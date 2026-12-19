@@ -26,6 +26,7 @@ import {
   sum,
   type TensorLike,
   toArray,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { sampleColumn } from './_columns.ts'
@@ -164,14 +165,15 @@ export interface LevelSampleOptions {
  */
 export function ddimSample(
   denoise: LevelDenoiser,
-  grid: readonly number[],
+  grid: TensorLike,
   x: TensorLike,
   options: LevelSampleOptions = {},
 ): Value {
-  if (grid.length < 2) throw new OmaiError('value', 'ddimSample: the grid needs at least two levels')
+  const gridFlat = toVector(grid, 'ddimSample')
+  if (gridFlat.length < 2) throw new OmaiError('value', 'ddimSample: the grid needs at least two levels')
   let y = promoteFloat(x)[0] as Value
-  for (let i = 0; i + 1 < grid.length; i++) {
-    const [from, to] = [grid[i] ?? 0, grid[i + 1] ?? 0]
+  for (let i = 0; i + 1 < gridFlat.length; i++) {
+    const [from, to] = [gridFlat[i] ?? 0, gridFlat[i + 1] ?? 0]
     y = options.method === 'heun' ? heunStep(denoise, y, from, to) : ddimStep(y, denoise(y, from), from, to)
   }
   return y

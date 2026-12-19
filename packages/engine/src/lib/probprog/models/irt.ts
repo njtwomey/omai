@@ -10,7 +10,7 @@
 
 import { type IrtItem, irtSimulate } from '../../pgm/index.ts'
 import type { Key } from '../../random/index.ts'
-import { add, arange, mul, toFlat } from '../../tensor/index.ts'
+import { add, arange, mul, type TensorLike, toFlat, toMatrix, toVector } from '../../tensor/index.ts'
 import * as d from '../model/dists/index.ts'
 import { defineModel } from '../model/index.ts'
 import { type MarginalOracle, weightedOracle } from '../validation/index.ts'
@@ -54,21 +54,19 @@ function generateResponses(key: Key, size = 12): BenchmarkData {
  * [Object.keys(t.marginals), t.marginals['theta[0]'].mean > 0, t.marginals['theta[1]'].mean < 0] // => [['theta[0]', 'theta[1]'], true, true]
  * ```
  */
-export function irtScoringTruth(
-  a: readonly number[],
-  b: readonly number[],
-  y: readonly (readonly number[])[],
-  points = 4001,
-): BenchmarkTruth {
+export function irtScoringTruth(a: TensorLike, b: TensorLike, y: TensorLike, points = 4001): BenchmarkTruth {
+  const yRows = toMatrix(y, 'irtScoringTruth')
+  const bFlat = toVector(b, 'irtScoringTruth')
+  const aFlat = toVector(a, 'irtScoringTruth')
   const step = 16 / (points - 1)
   const grid = toFlat(add(mul(arange(points), step), -8))
   const marginals: Record<string, MarginalOracle> = {}
   let logEvidence = 0
-  y.forEach((row, p) => {
+  yRows.forEach((row, p) => {
     const weights = Float64Array.from(grid, (t) => {
       let logp = -0.5 * t * t - 0.5 * Math.log(2 * Math.PI)
       row.forEach((r, j) => {
-        const eta = (a[j] as number) * (t - (b[j] as number))
+        const eta = (aFlat[j] as number) * (t - (bFlat[j] as number))
         // log sigmoid(eta) and log sigmoid(-eta), stable.
         logp += r === 1 ? -Math.log1p(Math.exp(-eta)) : -Math.log1p(Math.exp(eta))
       })

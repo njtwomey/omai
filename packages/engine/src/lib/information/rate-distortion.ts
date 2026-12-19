@@ -6,7 +6,7 @@
  */
 
 import { type Json, logSumExpOf, OmaiError, pairwiseSum } from '../base/index.ts'
-import { type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, tensor, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -230,10 +230,11 @@ export function rateDistortion(
 export function rateDistortionCurve(
   source: TensorLike,
   distortion: TensorLike,
-  betas: readonly number[],
+  betas: TensorLike,
   options: BlahutOptions = {},
 ): RateDistortionPoint[] {
-  return betas.map((beta) => rateDistortion(source, distortion, beta, options))
+  const betasFlat = toVector(betas, 'rateDistortionCurve')
+  return betasFlat.map((beta) => rateDistortion(source, distortion, beta, options))
 }
 
 /**
@@ -253,14 +254,15 @@ export function rateDistortionCurve(
  * ```
  */
 export function reverseWaterFilling(
-  variances: readonly number[],
+  variances: TensorLike,
   distortion: number,
   options: { readonly base?: number } = {},
 ): WaterFillingResult {
-  const total = pairwiseSum(variances)
-  if (variances.length === 0 || variances.some((s) => !(s > 0)) || !(distortion > 0 && distortion <= total))
+  const variancesFlat = toVector(variances, 'reverseWaterFilling')
+  const total = pairwiseSum(variancesFlat)
+  if (variancesFlat.length === 0 || variancesFlat.some((s) => !(s > 0)) || !(distortion > 0 && distortion <= total))
     throw new OmaiError('value', 'reverseWaterFilling: variances must be positive and 0 < D <= sum of variances')
-  const sorted = [...variances].sort((a, b) => a - b)
+  const sorted = [...variancesFlat].sort((a, b) => a - b)
   let level = sorted[sorted.length - 1] ?? 0
   let below = 0
   for (let k = 0; k < sorted.length; k++) {
@@ -272,8 +274,9 @@ export function reverseWaterFilling(
     }
     below += sorted[k] ?? 0
   }
-  const allocation = variances.map((s) => Math.min(level, s))
-  const rate = pairwiseSum(variances.map((s, i) => 0.5 * Math.log(s / (allocation[i] ?? s)))) / logOfBase(options.base)
+  const allocation = variancesFlat.map((s) => Math.min(level, s))
+  const rate =
+    pairwiseSum(variancesFlat.map((s, i) => 0.5 * Math.log(s / (allocation[i] ?? s)))) / logOfBase(options.base)
   return { allocation, level, total: rate }
 }
 

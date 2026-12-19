@@ -8,6 +8,7 @@
  */
 
 import { OmaiError, softmaxOf } from '../../base/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import { type DiscreteVariable, type Factor, logFactor } from '../factor.ts'
 import { interactionGraph } from '../graphs.ts'
 import { type BeliefPropagationOptions, beliefPropagation } from '../inference/belief-propagation.ts'
@@ -221,12 +222,9 @@ function potentialScore(p: Potentials, ys: readonly number[]): number {
  * [fg.variables.length, fg.factors.length] // => [3, 5]
  * ```
  */
-export function graphFactorGraph(
-  model: GraphCrf,
-  x: GraphInput,
-  weights: ArrayLike<number> = model.weights,
-): FactorGraph {
-  return factorGraphOf(model, potentials(model, x, weights))
+export function graphFactorGraph(model: GraphCrf, x: GraphInput, weights: TensorLike = model.weights): FactorGraph {
+  const weightsFlat = toVector(weights, 'graphFactorGraph')
+  return factorGraphOf(model, potentials(model, x, weightsFlat))
 }
 
 /** The structure of an input as far as inference cares: is it a factor forest, and how wide is its junction tree. */

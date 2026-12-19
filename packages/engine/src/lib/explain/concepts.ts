@@ -8,7 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { tests } from '../stats/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { type DifferentiableModel, type Target, targetGradient } from './gradients.ts'
 
 /** A linear probe: weights, bias and its training accuracy. */
@@ -129,12 +129,13 @@ export function conceptActivationVector(
 export function directionalDerivatives(
   tail: DifferentiableModel,
   activations: TensorLike,
-  vector: readonly number[],
+  vector: TensorLike,
   options: { readonly target?: Target } = {},
 ): number[] {
-  const m = matrixView(activations, 'directionalDerivatives', { nFeatures: vector.length })
+  const vectorFlat = toVector(vector, 'directionalDerivatives')
+  const m = matrixView(activations, 'directionalDerivatives', { nFeatures: vectorFlat.length })
   const g = toFlat(targetGradient(tail, fromStorage(m.data, [m.n, m.d], 'float64'), options.target ?? 0))
-  return Array.from({ length: m.n }, (_, i) => vector.reduce((s, v, j) => s + v * (g[i * m.d + j] ?? 0), 0))
+  return Array.from({ length: m.n }, (_, i) => vectorFlat.reduce((s, v, j) => s + v * (g[i * m.d + j] ?? 0), 0))
 }
 
 /** Options of {@link tcav}. */

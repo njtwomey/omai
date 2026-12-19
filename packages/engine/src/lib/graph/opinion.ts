@@ -8,7 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { permutation, uniformStream } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -197,14 +197,15 @@ export function voterModelAlgorithm(g: Graph, options: VoterOptions = {}): Algor
  * voterFixationProbability(starGraph(4), [1, 0, 0, 0, 0]) // => 0.5
  * ```
  */
-export function voterFixationProbability(g: Graph, initial: ArrayLike<number>): number {
+export function voterFixationProbability(g: Graph, initial: TensorLike): number {
+  const initialFlat = toVector(initial, 'voterFixationProbability')
   if (g.directed) throw new OmaiError('value', 'voterFixationProbability: undirected graphs only')
-  if (initial.length !== g.n) throw new OmaiError('shape', 'voterFixationProbability: one opinion per node')
+  if (initialFlat.length !== g.n) throw new OmaiError('shape', 'voterFixationProbability: one opinion per node')
   const d = degreesOf(g)
   const total = d.reduce((a, x) => a + x, 0)
   if (total === 0) throw new OmaiError('value', 'voterFixationProbability: the graph has no edges')
   let mass = 0
-  for (let v = 0; v < g.n; v++) if (initial[v] === 1) mass += d[v] ?? 0
+  for (let v = 0; v < g.n; v++) if (initialFlat[v] === 1) mass += d[v] ?? 0
   return mass / total
 }
 
@@ -365,10 +366,11 @@ export const opinionChannels: ChannelTable<OpinionChannels> = {
  */
 export function degrootAlgorithm(
   g: Graph,
-  initial: ArrayLike<number>,
+  initial: TensorLike,
   options: DeGrootOptions = {},
 ): Algorithm<OpinionState, OpinionPath> {
-  const stub = stubbornnessOf(g, initial, options.stubbornness)
+  const initialFlat = toVector(initial, 'degrootAlgorithm')
+  const stub = stubbornnessOf(g, initialFlat, options.stubbornness)
   const selfWeight = options.selfWeight ?? 0
   checkNumber('degrootAlgorithm', 'selfWeight', selfWeight, 0, 1)
   const tolerance = options.tolerance ?? 1e-10
@@ -378,8 +380,8 @@ export function degrootAlgorithm(
     config: { nodes: g.n, selfWeight, weighted: options.weighted ?? false, tolerance },
     schema: contractSchema(opinionContract),
     init: () => ({
-      x: Float64Array.from(initial),
-      x0: Float64Array.from(initial),
+      x: Float64Array.from(initialFlat),
+      x0: Float64Array.from(initialFlat),
       change: Number.POSITIVE_INFINITY,
       round: 0,
     }),
@@ -433,14 +435,15 @@ function stubbornnessOf(
  * degrootConsensus(starGraph(4), [4, 0, 0, 0, 0]) // => 2
  * ```
  */
-export function degrootConsensus(g: Graph, initial: ArrayLike<number>): number {
+export function degrootConsensus(g: Graph, initial: TensorLike): number {
+  const initialFlat = toVector(initial, 'degrootConsensus')
   if (g.directed) throw new OmaiError('value', 'degrootConsensus: undirected graphs only')
-  if (initial.length !== g.n) throw new OmaiError('shape', 'degrootConsensus: one opinion per node')
+  if (initialFlat.length !== g.n) throw new OmaiError('shape', 'degrootConsensus: one opinion per node')
   const d = degreesOf(g)
   const total = d.reduce((a, x) => a + x, 0)
   if (total === 0) throw new OmaiError('value', 'degrootConsensus: the graph has no edges')
   let mass = 0
-  for (let v = 0; v < g.n; v++) mass += (d[v] ?? 0) * (initial[v] ?? 0)
+  for (let v = 0; v < g.n; v++) mass += (d[v] ?? 0) * (initialFlat[v] ?? 0)
   return mass / total
 }
 
@@ -464,18 +467,19 @@ export function degrootConsensus(g: Graph, initial: ArrayLike<number>): number {
  */
 export function friedkinJohnsenEquilibrium(
   g: Graph,
-  initial: ArrayLike<number>,
+  initial: TensorLike,
   stubbornness: number | ArrayLike<number>,
   options: Pick<DeGrootOptions, 'selfWeight' | 'weighted'> = {},
 ): Float64Array {
-  const stub = stubbornnessOf(g, initial, stubbornness)
+  const initialFlat = toVector(initial, 'friedkinJohnsenEquilibrium')
+  const stub = stubbornnessOf(g, initialFlat, stubbornness)
   const row = averagingWeights(g, options.weighted ?? false, options.selfWeight ?? 0)
   const a = new Float64Array(g.n * g.n)
   const b = new Float64Array(g.n)
   for (let v = 0; v < g.n; v++) {
     a[v * g.n + v] = 1
     for (const [u, w] of row(v)) a[v * g.n + u] = (a[v * g.n + u] ?? 0) - (1 - (stub[v] ?? 0)) * w
-    b[v] = (stub[v] ?? 0) * (initial[v] ?? 0)
+    b[v] = (stub[v] ?? 0) * (initialFlat[v] ?? 0)
   }
   return Float64Array.from(
     toFlat(
@@ -511,19 +515,21 @@ export function friedkinJohnsenEquilibrium(
  */
 export function boundedConfidenceAlgorithm(
   g: Graph,
-  initial: ArrayLike<number>,
+  initial: TensorLike,
   confidence: number,
   tolerance = 1e-10,
 ): Algorithm<OpinionState, OpinionPath> {
-  if (initial.length !== g.n) throw new OmaiError('shape', 'boundedConfidenceAlgorithm: one initial opinion per node')
+  const initialFlat = toVector(initial, 'boundedConfidenceAlgorithm')
+  if (initialFlat.length !== g.n)
+    throw new OmaiError('shape', 'boundedConfidenceAlgorithm: one initial opinion per node')
   checkNumber('boundedConfidenceAlgorithm', 'confidence', confidence, 0)
   return {
     name: 'graph/bounded-confidence',
     config: { nodes: g.n, confidence, tolerance },
     schema: contractSchema(opinionContract),
     init: () => ({
-      x: Float64Array.from(initial),
-      x0: Float64Array.from(initial),
+      x: Float64Array.from(initialFlat),
+      x0: Float64Array.from(initialFlat),
       change: Number.POSITIVE_INFINITY,
       round: 0,
     }),

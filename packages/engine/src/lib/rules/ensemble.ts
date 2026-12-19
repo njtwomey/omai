@@ -12,7 +12,7 @@
 import { OmaiError } from '../base/index.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { encodeLabels, matrixView, targetVector } from '../estimator/validation.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { type FittedTree, isLeaf, nodeRegions, predictTree } from '../trees/index.ts'
 import { coverageOf, type Literal, type RuleModel } from './rule.ts'
 
@@ -336,12 +336,13 @@ export function ensembleRuleList(
 export function ensembleRuleLists(
   trees: readonly FittedTree[],
   data: LearnData,
-  minCoverages: readonly number[],
+  minCoverages: TensorLike,
   options: Omit<EnsembleRuleListOptions, 'minCoverage'> = {},
 ): EnsembleRuleList[] {
+  const minCoveragesFlat = toVector(minCoverages, 'ensembleRuleLists')
   const { table, pool } = poolOf(trees, data, options, 'ensembleRuleLists')
   const maxRules = options.maxRules ?? 100
-  return minCoverages.map((minCoverage) => ({ ...summarise(pool, table, { minCoverage, maxRules }), pool }))
+  return minCoveragesFlat.map((minCoverage) => ({ ...summarise(pool, table, { minCoverage, maxRules }), pool }))
 }
 
 /** The rows and target, and the distinct pruned conditions of the trees measured on them. */

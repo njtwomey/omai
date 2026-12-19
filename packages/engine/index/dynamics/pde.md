@@ -24,7 +24,7 @@ Part of [dynamics](../dynamics.md).
 - function `meshHeatRollout`: Heat equation on an irregular mesh as explicit message passing. `src/lib/dynamics/pde/mesh-heat.ts:172` `omai-engine/dynamics/pde`
 - function `messageWeights`: Message weights of the heat equation on an irregular 1-D mesh. `src/lib/dynamics/pde/mesh-heat.ts:90` `omai-engine/dynamics/pde`
 - function `poisson`: Solve a Poisson problem on a grid. `src/lib/dynamics/pde/finite-difference.ts:789` `omai-engine/dynamics/pde`
-- function `solveFem`: Solve an assembled finite-element problem. `src/lib/dynamics/pde/finite-element.ts:336` `omai-engine/dynamics/pde`
+- function `solveFem`: Solve an assembled finite-element problem. `src/lib/dynamics/pde/finite-element.ts:337` `omai-engine/dynamics/pde`
 - function `stationaryDensity`: The stationary density of a 1-D diffusion with reflecting walls. `src/lib/dynamics/pde/fokker-planck.ts:361` `omai-engine/dynamics/pde`
 - function `vonNeumann`: Von Neumann stability of a finite-difference scheme. `src/lib/dynamics/pde/stability.ts:74` `omai-engine/dynamics/pde`
 - function `wave1d`: Solve the one-dimensional wave equation. `src/lib/dynamics/pde/finite-difference.ts:450` `omai-engine/dynamics/pde`
@@ -34,7 +34,7 @@ Part of [dynamics](../dynamics.md).
 - algorithm `fokkerPlanckAlgorithm`: Fokker-Planck evolution of a density. `src/lib/dynamics/pde/fokker-planck.ts:245` `omai-engine/dynamics/pde`
 - algorithm `heat1dAlgorithm`: One-dimensional heat equation. `src/lib/dynamics/pde/finite-difference.ts:341` `omai-engine/dynamics/pde`
 - algorithm `heatAlgorithm`: Heat equation by finite differences in time. `src/lib/dynamics/pde/finite-difference.ts:242` `omai-engine/dynamics/pde`
-- algorithm `heatFemAlgorithm`: Finite-element heat equation. `src/lib/dynamics/pde/finite-element.ts:415` `omai-engine/dynamics/pde`
+- algorithm `heatFemAlgorithm`: Finite-element heat equation. `src/lib/dynamics/pde/finite-element.ts:416` `omai-engine/dynamics/pde`
 - algorithm `meshHeatAlgorithm`: Explicit message-passing heat equation on an irregular 1-D mesh, one Euler step a step. `src/lib/dynamics/pde/mesh-heat.ts:285` `omai-engine/dynamics/pde`
 - algorithm `poissonAlgorithm`: Poisson equation by iterative sweeps. `src/lib/dynamics/pde/finite-difference.ts:704` `omai-engine/dynamics/pde`
 - algorithm `spectralEtdrk4Algorithm`: Spectral ETDRK4 solver for periodic PDEs. `src/lib/dynamics/pde/spectral.ts:403` `omai-engine/dynamics/pde`

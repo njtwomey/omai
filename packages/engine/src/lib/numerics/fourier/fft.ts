@@ -24,6 +24,8 @@ import {
   promoteFloat,
   sliceAxis,
   type Tensor,
+  type TensorLike,
+  toVector,
   type Value,
   zeros,
   zerosLike,
@@ -378,10 +380,11 @@ export function hfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
 export function fftn(
   x: ComplexLike,
   shape?: readonly number[],
-  axes?: readonly number[],
+  axes?: TensorLike,
   norm: FftNorm = 'backward',
 ): ComplexValue {
-  return multi(x, shape, axes, norm, false)
+  const axesFlat = axes === undefined ? undefined : toVector(axes, 'fftn')
+  return multi(x, shape, axesFlat, norm, false)
 }
 
 /**
@@ -402,10 +405,11 @@ export function fftn(
 export function ifftn(
   x: ComplexLike,
   shape?: readonly number[],
-  axes?: readonly number[],
+  axes?: TensorLike,
   norm: FftNorm = 'backward',
 ): ComplexValue {
-  return multi(x, shape, axes, norm, true)
+  const axesFlat = axes === undefined ? undefined : toVector(axes, 'ifftn')
+  return multi(x, shape, axesFlat, norm, true)
 }
 
 function multi(

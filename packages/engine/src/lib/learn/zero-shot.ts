@@ -49,6 +49,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -320,10 +321,11 @@ const add2 = (a: Value, b: Value): Value => sub(a, mul(b, -1))
  * toArray(calibratedStacking([[-1, -2, -1.5]], [0, 1], 0.75)) // => [[-1.75, -2.75, -1.5]]
  * ```
  */
-export function calibratedStacking(scores: TensorLike, seen: readonly number[], gamma: number): Tensor {
+export function calibratedStacking(scores: TensorLike, seen: TensorLike, gamma: number): Tensor {
+  const seenFlat = toVector(seen, 'calibratedStacking')
   const s = asTensor(scores)
   const classes = s.shape[s.shape.length - 1] ?? 0
-  const mask = sum(oneHot(seen, classes), 0)
+  const mask = sum(oneHot(seenFlat, classes), 0)
   return sub(s, mul(mask, gamma)) as Tensor
 }
 
@@ -361,9 +363,10 @@ export interface GeneralisedZeroShot {
 export function generalisedZeroShot(
   predicted: TensorLike,
   truth: TensorLike,
-  seen: readonly number[],
+  seen: TensorLike,
   classes?: number,
 ): GeneralisedZeroShot {
+  const seenFlat = toVector(seen, 'generalisedZeroShot')
   const p = asTensor(predicted)
   const t = asTensor(truth)
   if (p.shape[0] !== t.shape[0])
@@ -375,7 +378,7 @@ export function generalisedZeroShot(
   const perClass = div(right, maximum(count, 1))
   const present = toFlat(count)
   const accuracy = toFlat(perClass)
-  const isSeen = new Set(seen)
+  const isSeen = new Set(seenFlat)
   const mean = (wanted: boolean): number => {
     const classesOf = range(C).filter((c) => isSeen.has(c) === wanted && (present[c] ?? 0) > 0)
     return classesOf.length === 0

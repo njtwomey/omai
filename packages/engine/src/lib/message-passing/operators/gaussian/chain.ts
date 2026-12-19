@@ -16,6 +16,7 @@
  */
 
 import { OmaiError } from '../../../base/index.ts'
+import { type TensorLike, toVector } from '../../../tensor/index.ts'
 import { arg, errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { etaOf, vectorParam } from '../../core/args.ts'
 import { defineOperator, siteRule } from '../../core/define.ts'
@@ -318,18 +319,16 @@ function weakPriors(
  * @returns The tilt.
  * @throws ImproperMessageError when the gamma cavity has no density or no precision makes the chain proper.
  */
-export function chainTilt(
-  spec: ChainSpec,
-  h: ArrayLike<number>,
-  j: ArrayLike<number>,
-  tau: readonly number[],
-): ChainTilt {
-  const { shape, rate } = gammaShapeRate(tau)
+export function chainTilt(spec: ChainSpec, h: TensorLike, j: TensorLike, tau: TensorLike): ChainTilt {
+  const tauFlat = toVector(tau, 'chainTilt')
+  const jFlat = toVector(j, 'chainTilt')
+  const hFlat = toVector(h, 'chainTilt')
+  const { shape, rate } = gammaShapeRate(tauFlat)
   if (!(shape > 0 && rate > 0 && Number.isFinite(shape) && Number.isFinite(rate)))
     throw new ImproperMessageError('a gamma message has no density (its shape and rate are not positive)')
   const precision = (t: number): number => spec.scale * Math.exp(t) + spec.offset
-  const weak = weakPriors(spec, h, j, precision(Math.log(shape / rate)))
-  const reg = weak === undefined ? { h, j, logZ: 0 } : weak
+  const weak = weakPriors(spec, hFlat, jFlat, precision(Math.log(shape / rate)))
+  const reg = weak === undefined ? { h: hFlat, j: jFlat, logZ: 0 } : weak
   const grid = tiltGrid(gammaLogWindow(shape, rate, windowProfiles.logTilt), POINTS, (t) => {
     const at = chainAt(spec, reg.h, reg.j, precision(t), false)
     return at === undefined ? Number.NEGATIVE_INFINITY : shape * t - rate * Math.exp(t) + at.logZ

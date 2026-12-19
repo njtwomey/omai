@@ -10,7 +10,7 @@ import { OmaiError } from '../base/index.ts'
 import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
-import { item, type TensorLike, toFlat } from '../tensor/index.ts'
+import { item, type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { type VariationalMixtureChannels, variationalMixtureChannels } from './channels.ts'
 import { type CovarianceType, componentLogDensities, gaussianMStep, normaliseLogDensities } from './gaussian.ts'
@@ -334,27 +334,28 @@ export interface VariationalOptions {
  */
 export function variationalMixtureAlgorithm(
   x: TensorLike,
-  start: readonly (readonly number[])[],
+  start: TensorLike,
   priors: VariationalPriors,
   options: VariationalOptions = {},
 ): Algorithm<VariationalState, keyof VariationalMixtureChannels> {
+  const startRows = toMatrix(start, 'variationalMixtureAlgorithm')
   const m = matrixView(x, 'variationalMixture')
-  if (start.length !== m.n)
-    throw new OmaiError('shape', `variationalMixture: ${start.length} responsibilities for ${m.n} rows`)
+  if (startRows.length !== m.n)
+    throw new OmaiError('shape', `variationalMixture: ${startRows.length} responsibilities for ${m.n} rows`)
   const prior = options.weightPrior ?? 'dirichlet_process'
   const type = options.covarianceType ?? 'full'
   const reg = options.regCovar ?? 1e-6
   const tol = options.tol ?? 1e-3
-  const k = start[0]?.length ?? 0
+  const k = startRows[0]?.length ?? 0
   return {
     name: 'bayesian-gaussian-mixture',
     schema: channelSchema(variationalMixtureChannels),
     config: { weightPrior: prior, covarianceType: type, regCovar: reg, tol, k },
     init: () => ({
-      posterior: variationalMStep(m, start, priors, prior, type, reg),
+      posterior: variationalMStep(m, startRows, priors, prior, type, reg),
       lowerBound: -Number.MAX_VALUE,
       change: Number.MAX_VALUE,
-      resp: start.map((r) => [...r]),
+      resp: startRows.map((r) => [...r]),
     }),
     step: (s) => {
       const { resp } = variationalResponsibilities(x, s.posterior)

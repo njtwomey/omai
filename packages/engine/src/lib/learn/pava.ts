@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { SpaceValue } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -169,13 +170,11 @@ export const pavaChannels: ChannelTable<PavaChannels> = {
  * [run.steps, run.state.merges, pavaFitted(run.state, 4)] // => [5, 1, [1, 2.5, 2.5, 4]]
  * ```
  */
-export function pavaAlgorithm(
-  y: ArrayLike<number>,
-  settings: PavaSettings = {},
-): Algorithm<PavaState, keyof PavaChannels> {
-  const n = y.length
+export function pavaAlgorithm(y: TensorLike, settings: PavaSettings = {}): Algorithm<PavaState, keyof PavaChannels> {
+  const yFlat = toVector(y, 'pavaAlgorithm')
+  const n = yFlat.length
   const sign = isotonicDirections.make(settings.direction)
-  const v = Float64Array.from(y, (t) => sign * t)
+  const v = Float64Array.from(yFlat, (t) => sign * t)
   const w = settings.weights === undefined ? new Float64Array(n).fill(1) : Float64Array.from(settings.weights)
   if (w.length !== n) throw new OmaiError('shape', `pavaAlgorithm: ${w.length} weights for ${n} values`)
   for (const t of w)

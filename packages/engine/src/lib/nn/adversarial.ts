@@ -40,6 +40,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -1283,10 +1284,11 @@ export function robustAccuracy(
   model: LogitsFunction,
   x: TensorLike,
   labels: TensorLike,
-  epsilons: readonly number[],
+  epsilons: TensorLike,
   attack: (epsilon: number) => TensorLike,
 ): { readonly epsilon: number; readonly accuracy: number }[] {
-  return epsilons.map((epsilon) => ({
+  const epsilonsFlat = toVector(epsilons, 'robustAccuracy')
+  return epsilonsFlat.map((epsilon) => ({
     epsilon,
     accuracy: accuracyOf(model, epsilon === 0 ? x : attack(epsilon), labels),
   }))

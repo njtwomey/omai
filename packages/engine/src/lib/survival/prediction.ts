@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { type SurvivalSample, survivalSample } from './data.ts'
 
 /**
@@ -116,15 +116,16 @@ export function integratedBrierScore(
   time: TensorLike,
   event: TensorLike | undefined,
   survival: TensorLike,
-  times: readonly number[],
+  times: TensorLike,
 ): number {
+  const timesFlat = toVector(times, 'integratedBrierScore')
   const sample = survivalSample(time, event, 'integratedBrierScore')
-  const m = times.length
+  const m = timesFlat.length
   if (m < 2) throw new OmaiError('value', 'integratedBrierScore: needs at least two horizons')
   const flat = toFlat(asTensor(survival))
   if (flat.length !== sample.n * m)
     throw new OmaiError('shape', `integratedBrierScore: expected ${sample.n} x ${m} predictions, got ${flat.length}`)
-  const scores = times.map((t, k) =>
+  const scores = timesFlat.map((t, k) =>
     brierScore(
       sample.time,
       sample.event,
@@ -134,8 +135,8 @@ export function integratedBrierScore(
   )
   let area = 0
   for (let k = 1; k < m; k++)
-    area += (((scores[k] ?? 0) + (scores[k - 1] ?? 0)) / 2) * ((times[k] ?? 0) - (times[k - 1] ?? 0))
-  return area / ((times[m - 1] ?? 0) - (times[0] ?? 0))
+    area += (((scores[k] ?? 0) + (scores[k - 1] ?? 0)) / 2) * ((timesFlat[k] ?? 0) - (timesFlat[k - 1] ?? 0))
+  return area / ((timesFlat[m - 1] ?? 0) - (timesFlat[0] ?? 0))
 }
 
 /**

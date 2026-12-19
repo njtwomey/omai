@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { dasum, daxpy, ddot, dgemv, dnrm2, dpotrf, dpotrs, dscal, dsyev } from '../../numerics/linalg/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
   type ChannelTable,
@@ -76,12 +77,13 @@ export interface ModifiedCholesky {
  * modifiedCholesky([2, 0, 0, 3], 2).tau // => 0
  * ```
  */
-export function modifiedCholesky(h: ArrayLike<number>, n: number, beta = 1e-3): ModifiedCholesky {
+export function modifiedCholesky(h: TensorLike, n: number, beta = 1e-3): ModifiedCholesky {
+  const hFlat = toVector(h, 'modifiedCholesky')
   let minDiag = Infinity
-  for (let i = 0; i < n; i++) minDiag = Math.min(minDiag, h[i * n + i] ?? 0)
+  for (let i = 0; i < n; i++) minDiag = Math.min(minDiag, hFlat[i * n + i] ?? 0)
   let tau = minDiag > 0 ? 0 : -minDiag + beta
   for (let attempts = 1; attempts <= 200; attempts++) {
-    const a = Float64Array.from(h)
+    const a = Float64Array.from(hFlat)
     for (let i = 0; i < n; i++) a[i * n + i] = (a[i * n + i] ?? 0) + tau
     const { factor, info } = dpotrf(a, n)
     if (info === 0) return { factor, tau, attempts }

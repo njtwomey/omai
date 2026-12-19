@@ -23,6 +23,7 @@ import { costOf, type SegmentCost } from './offline-costs.ts'
 
 export type { SegmentCost } from './offline-costs.ts'
 
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type ChannelTable,
   type CountSteps,
@@ -235,11 +236,12 @@ export const bocpdChannels: ChannelTable<BocpdChannels> = {
  * ```
  */
 export function bocpdAlgorithm(
-  y: readonly number[],
+  y: TensorLike,
   model: ConjugateModel,
   hazard: number | ((runLength: number) => number),
   options: BocpdOptions = {},
 ): Algorithm<BocpdState, BocpdPath> {
+  const yFlat = toVector(y, 'bocpdAlgorithm')
   if (typeof hazard === 'number' && !(hazard > 0 && hazard < 1))
     throw new OmaiError('value', 'bocpd: the hazard must be in (0, 1)')
   const h = typeof hazard === 'number' ? () => hazard : hazard
@@ -249,7 +251,7 @@ export function bocpdAlgorithm(
   return {
     name: 'bocpd',
     schema: withContract(channels({}), bocpdContract),
-    config: { model: model.kind, steps: y.length, threshold: cut },
+    config: { model: model.kind, steps: yFlat.length, threshold: cut },
     init: () => ({
       t: 0,
       hyps: [{ logp: 0, ...ops.fresh(0) }],
@@ -258,8 +260,8 @@ export function bocpdAlgorithm(
     }),
     step: (s, ctx) => {
       const t = s.t
-      const yt = y[t] ?? 0
-      const at = { t, prev: t > 0 ? (y[t - 1] ?? 0) : 0 }
+      const yt = yFlat[t] ?? 0
+      const at = { t, prev: t > 0 ? (yFlat[t - 1] ?? 0) : 0 }
       // The mixture over the run lengths before y_t: its mean and, from the second moment, its spread.
       let mean = 0
       let second = 0
@@ -316,9 +318,9 @@ export function bocpdAlgorithm(
         },
       }
     },
-    done: (s) => divergedIfNotFinite(s.logEvidence) ?? (s.t >= y.length ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.logEvidence) ?? (s.t >= yFlat.length ? 'completed' : undefined),
     reason: (_s, _t, status) =>
-      status === 'completed' ? `the last of ${y.length} observations was filtered` : undefined,
+      status === 'completed' ? `the last of ${yFlat.length} observations was filtered` : undefined,
   }
 }
 
@@ -341,17 +343,18 @@ export function bocpdAlgorithm(
  * ```
  */
 export function bocpd(
-  y: readonly number[],
+  y: TensorLike,
   model: ConjugateModel,
   hazard: number | ((runLength: number) => number),
   options: BocpdOptions & Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): BocpdResult {
+  const yFlat = toVector(y, 'bocpd')
   const { threshold, rows, ...run } = options
-  const algorithm = bocpdAlgorithm(y, model, hazard, {
+  const algorithm = bocpdAlgorithm(yFlat, model, hazard, {
     ...(threshold === undefined ? {} : { threshold }),
     ...(rows === undefined ? {} : { rows }),
   })
-  const st = runAlgorithm(algorithm, { maxSteps: y.length, ...run }).state
+  const st = runAlgorithm(algorithm, { maxSteps: yFlat.length, ...run }).state
   return { ...st.history, logEvidence: st.logEvidence }
 }
 
@@ -502,16 +505,17 @@ export const peltChannels: ChannelTable<PeltChannels> = {
  * ```
  */
 export function peltAlgorithm(
-  y: readonly number[],
+  y: TensorLike,
   penalty: number,
   options: OfflineOptions = {},
 ): Algorithm<PeltState, PeltPath> {
-  const n = y.length
-  const c = costOf(y, options.cost ?? 'l2')
+  const yFlat = toVector(y, 'peltAlgorithm')
+  const n = yFlat.length
+  const c = costOf(yFlat, options.cost ?? 'l2')
   const minSize = Math.max(options.minSize ?? 2, c.minSize)
   const jump = options.jump ?? 1
   if (n < minSize) throw new OmaiError('value', 'pelt: the series is shorter than the minimum segment')
-  assertFiniteSeries(y, 'pelt')
+  assertFiniteSeries(yFlat, 'pelt')
   const ends: number[] = []
   for (let k = 0; k < n; k += jump) if (k >= minSize) ends.push(k)
   ends.push(n)
@@ -608,9 +612,10 @@ export function peltSegments(state: Pick<PeltState, 'last'>, n: number): number[
  * filtering.pelt([0, 0, 0, 0, 5, 5, 5, 5], 1) // => [4, 8]
  * ```
  */
-export function pelt(y: readonly number[], penalty: number, options: OfflineOptions = {}): number[] {
-  const algorithm = peltAlgorithm(y, penalty, options)
-  const n = y.length
+export function pelt(y: TensorLike, penalty: number, options: OfflineOptions = {}): number[] {
+  const yFlat = toVector(y, 'pelt')
+  const algorithm = peltAlgorithm(yFlat, penalty, options)
+  const n = yFlat.length
   return peltSegments(runAlgorithm(algorithm, { maxSteps: n + 1 }).state, n)
 }
 
@@ -694,16 +699,17 @@ export const binarySegmentationChannels: ChannelTable<BinarySegmentationChannels
  * ```
  */
 export function binarySegmentationAlgorithm(
-  y: readonly number[],
+  y: TensorLike,
   stop: { readonly changepoints?: number; readonly penalty?: number },
   options: OfflineOptions = {},
 ): Algorithm<BinsegState, BinsegPath> {
+  const yFlat = toVector(y, 'binarySegmentationAlgorithm')
   if (stop.changepoints === undefined && stop.penalty === undefined) {
     throw new OmaiError('value', 'binarySegmentation: give a number of changepoints or a penalty')
   }
-  assertFiniteSeries(y, 'binarySegmentation')
-  const n = y.length
-  const c = costOf(y, options.cost ?? 'l2')
+  assertFiniteSeries(yFlat, 'binarySegmentation')
+  const n = yFlat.length
+  const c = costOf(yFlat, options.cost ?? 'l2')
   const minSize = Math.max(options.minSize ?? 2, c.minSize)
   const jump = options.jump ?? 1
   const single = (start: number, end: number): Split => {
@@ -788,10 +794,11 @@ export function binarySegmentationAlgorithm(
  * ```
  */
 export function binarySegmentation(
-  y: readonly number[],
+  y: TensorLike,
   stop: { readonly changepoints?: number; readonly penalty?: number },
   options: OfflineOptions = {},
 ): number[] {
-  const algorithm = binarySegmentationAlgorithm(y, stop, options)
-  return [...runAlgorithm(algorithm, { maxSteps: y.length }).state.bkps]
+  const yFlat = toVector(y, 'binarySegmentation')
+  const algorithm = binarySegmentationAlgorithm(yFlat, stop, options)
+  return [...runAlgorithm(algorithm, { maxSteps: yFlat.length }).state.bkps]
 }

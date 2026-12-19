@@ -14,7 +14,7 @@ import { dgemm, inv } from '../numerics/linalg/index.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { logNdtr, ndtr } from '../numerics/special/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
-import { fromStorage, item, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, item, primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 
 const flat = (v: Parameters<typeof primalOf>[0]): Float64Array => Float64Array.from(toFlat(primalOf(v)))
 const Phi = (x: number): number => item(ndtr(x))
@@ -311,19 +311,16 @@ function inferModel(
  * lassoPolyhedron([[1, 0], [0, 1], [1, 1]], [0], [1], 0.5).rows // => 3
  * ```
  */
-export function lassoPolyhedron(
-  x: TensorLike,
-  active: readonly number[],
-  signs: readonly number[],
-  lambda: number,
-): Polyhedron {
+export function lassoPolyhedron(x: TensorLike, active: TensorLike, signs: TensorLike, lambda: number): Polyhedron {
+  const signsFlat = toVector(signs, 'lassoPolyhedron')
+  const activeFlat = toVector(active, 'lassoPolyhedron')
   const m0 = matrixView(x, 'lassoPolyhedron')
   const { n, d: p } = m0
-  const e = active.length
+  const e = activeFlat.length
   if (e === 0) throw new OmaiError('value', 'lassoPolyhedron: the active set is empty')
-  const inactive = Array.from({ length: p }, (_, j) => j).filter((j) => !active.includes(j))
+  const inactive = Array.from({ length: p }, (_, j) => j).filter((j) => !activeFlat.includes(j))
   const xe = new Float64Array(n * e)
-  active.forEach((c, k) => {
+  activeFlat.forEach((c, k) => {
     for (let i = 0; i < n; i++) xe[i * e + k] = m0.data[i * p + c] ?? 0
   })
   const xo = new Float64Array(n * inactive.length)
@@ -340,7 +337,7 @@ export function lassoPolyhedron(
     { length: q * n },
     (_, k) => (xo[(k % n) * q + Math.floor(k / n)] ?? 0) - (proj[k] ?? 0),
   )
-  const sv = Float64Array.from(signs)
+  const sv = Float64Array.from(signsFlat)
   const shift = dgemm(xoh, sv, q, e, 1)
   const rows = 2 * q + e
   const a = new Float64Array(rows * n)
@@ -357,8 +354,8 @@ export function lassoPolyhedron(
   const giXe = dgemm(gi, xe, e, e, n, { transposeB: true })
   const gis = dgemm(gi, sv, e, e, 1)
   for (let k = 0; k < e; k++) {
-    for (let i = 0; i < n; i++) a[(2 * q + k) * n + i] = -(signs[k] ?? 0) * (giXe[k * n + i] ?? 0)
-    b[2 * q + k] = -lambda * (signs[k] ?? 0) * (gis[k] ?? 0)
+    for (let i = 0; i < n; i++) a[(2 * q + k) * n + i] = -(signsFlat[k] ?? 0) * (giXe[k * n + i] ?? 0)
+    b[2 * q + k] = -lambda * (signsFlat[k] ?? 0) * (gis[k] ?? 0)
   }
   return { a, b, rows, n }
 }

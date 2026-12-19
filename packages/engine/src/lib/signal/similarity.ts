@@ -7,7 +7,7 @@
 import { type Json, minOf, OmaiError } from '../base/index.ts'
 import { type ConvolutionMethod, correlate, correlationLags } from '../numerics/convolution/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -621,22 +621,20 @@ export function sax(x: TensorLike, w: number, a: number): SaxResult {
  * saxMindist(a.symbols, a.symbols, a.breakpoints, 8) // => 0
  * ```
  */
-export function saxMindist(
-  s1: readonly number[],
-  s2: readonly number[],
-  breakpoints: readonly number[],
-  n: number,
-): number {
-  if (s1.length !== s2.length) throw new OmaiError('shape', 'saxMindist: words must have the same length')
+export function saxMindist(s1: TensorLike, s2: TensorLike, breakpoints: TensorLike, n: number): number {
+  const breakpointsFlat = toVector(breakpoints, 'saxMindist')
+  const s2Flat = toVector(s2, 'saxMindist')
+  const s1Flat = toVector(s1, 'saxMindist')
+  if (s1Flat.length !== s2Flat.length) throw new OmaiError('shape', 'saxMindist: words must have the same length')
   let s = 0
-  for (const [i, r] of s1.entries()) {
-    const c = s2[i] ?? 0
+  for (const [i, r] of s1Flat.entries()) {
+    const c = s2Flat[i] ?? 0
     if (Math.abs(r - c) <= 1) continue
     const hi = Math.max(r, c)
     const lo = Math.min(r, c)
-    s += ((breakpoints[hi - 1] ?? 0) - (breakpoints[lo] ?? 0)) ** 2
+    s += ((breakpointsFlat[hi - 1] ?? 0) - (breakpointsFlat[lo] ?? 0)) ** 2
   }
-  return Math.sqrt(n / s1.length) * Math.sqrt(s)
+  return Math.sqrt(n / s1Flat.length) * Math.sqrt(s)
 }
 
 /**

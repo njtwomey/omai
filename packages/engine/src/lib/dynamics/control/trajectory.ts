@@ -20,9 +20,11 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   tanh,
   toArray,
   toFlat,
+  toVector,
   transpose,
   type Value,
   zeros,
@@ -770,7 +772,7 @@ export interface ContinuousProblem {
  */
 export function directCollocation(
   problem: ContinuousProblem,
-  x0: readonly number[],
+  x0: TensorLike,
   options: {
     readonly duration: number
     readonly nodes: number
@@ -780,6 +782,7 @@ export function directCollocation(
     readonly maxIterations?: number
   },
 ): TrajectoryResult {
+  const x0Flat = toVector(x0, 'directCollocation')
   const N = options.nodes
   if (!Number.isInteger(N) || N < 2) throw new OmaiError('value', 'directCollocation: at least two intervals')
   const n = problem.stateSize
@@ -791,7 +794,7 @@ export function directCollocation(
   })
   const final = options.final
   const guessX = Array.from({ length: N + 1 }, (_, k) =>
-    x0.map((v, i) => (final === undefined ? v : v + ((final[i] ?? v) - v) * (k / N))),
+    x0Flat.map((v, i) => (final === undefined ? v : v + ((final[i] ?? v) - v) * (k / N))),
   )
   const start = f64([...guessX.flat(), ...new Array<number>((N + 1) * m).fill(0)], [(N + 1) * (n + m)])
   const cost = (w: Value): Value => {
@@ -805,7 +808,7 @@ export function directCollocation(
   const defects = (w: Value): Value => {
     const { xs, us } = split(w)
     const fs = xs.map((x, k) => reshape(problem.dynamics(x, us[k] as Value), [n]))
-    const parts: Value[] = [sub(xs[0] as Value, vec(x0))]
+    const parts: Value[] = [sub(xs[0] as Value, vec(x0Flat))]
     for (let k = 0; k < N; k++) {
       parts.push(sub(sub(xs[k + 1] as Value, xs[k] as Value), mul(add(fs[k] as Value, fs[k + 1] as Value), h / 2)))
     }

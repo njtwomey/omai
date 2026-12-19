@@ -12,7 +12,7 @@ import { OmaiError } from '../base/index.ts'
 import { matrixView, targetVector } from '../estimator/index.ts'
 import type { Key } from '../random/index.ts'
 import { type CoxTies, coxData, coxProblem } from '../survival/index.ts'
-import { fromStorage, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toVector } from '../tensor/index.ts'
 import type { TraceTarget } from '../trace/index.ts'
 import {
   differencedLikelihood,
@@ -193,9 +193,10 @@ export function coxSurvival(
   model: CoxGamModel,
   fit: ExtendedFitResult,
   x: TensorLike,
-  times: ArrayLike<number>,
+  times: TensorLike,
   stratum?: number,
 ): number[][] {
+  const timesFlat = toVector(times, 'coxSurvival')
   const baseline = coxBaseline(model, fit)
   const base = stratum === undefined ? baseline[0] : baseline.find((b) => b.stratum === stratum)
   if (base === undefined) throw new OmaiError('value', `coxSurvival: no stratum ${String(stratum)}`)
@@ -206,5 +207,5 @@ export function coxSurvival(
       v = base.cumulativeHazard[k] ?? v
     return v
   }
-  return Array.from(eta, (e) => Array.from(times, (t) => Math.exp(-H(t) * Math.exp(e))))
+  return Array.from(eta, (e) => Array.from(timesFlat, (t) => Math.exp(-H(t) * Math.exp(e))))
 }

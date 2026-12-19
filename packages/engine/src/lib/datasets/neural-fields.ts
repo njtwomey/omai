@@ -10,7 +10,7 @@ import { maxOf, minOf } from '../base/index.ts'
 import { type DatasetGenerator, type GeneratorKnobs, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
 
 const norm = (v: readonly number[]): number => Math.hypot(...v)
@@ -29,8 +29,10 @@ const norm = (v: readonly number[]): number => Math.hypot(...v)
  * [sdfSphere([2, 0, 0], 0.5), sdfSphere([0, 0, 0], 0.5)] // => [1.5, -0.5]
  * ```
  */
-export function sdfSphere(p: readonly number[], radius: number, centre: readonly number[] = []): number {
-  return norm(p.map((v, i) => v - (centre[i] ?? 0))) - radius
+export function sdfSphere(p: TensorLike, radius: number, centre: TensorLike = []): number {
+  const centreFlat = toVector(centre, 'sdfSphere')
+  const pFlat = toVector(p, 'sdfSphere')
+  return norm(pFlat.map((v, i) => v - (centreFlat[i] ?? 0))) - radius
 }
 
 /**
@@ -47,8 +49,11 @@ export function sdfSphere(p: readonly number[], radius: number, centre: readonly
  * [sdfBox([2, 0], [1, 1]), sdfBox([2, 2], [1, 1]), sdfBox([0, 0], [1, 1])] // => [1, 1.4142135623730951, -1]
  * ```
  */
-export function sdfBox(p: readonly number[], half: readonly number[], centre: readonly number[] = []): number {
-  const q = p.map((v, i) => Math.abs(v - (centre[i] ?? 0)) - (half[i] ?? 0))
+export function sdfBox(p: TensorLike, half: TensorLike, centre: TensorLike = []): number {
+  const centreFlat = toVector(centre, 'sdfBox')
+  const halfFlat = toVector(half, 'sdfBox')
+  const pFlat = toVector(p, 'sdfBox')
+  const q = pFlat.map((v, i) => Math.abs(v - (centreFlat[i] ?? 0)) - (halfFlat[i] ?? 0))
   return norm(q.map((v) => Math.max(v, 0))) + Math.min(maxOf(q), 0)
 }
 
@@ -67,9 +72,10 @@ export function sdfBox(p: readonly number[], half: readonly number[], centre: re
  * [sdfTorus([0.5, 0, 0], 0.5, 0.2), sdfTorus([0, 0, 0], 0.5, 0.2)] // => [-0.2, 0.3]
  * ```
  */
-export function sdfTorus(p: readonly number[], major: number, minor: number): number {
-  if (p.length === 2) return Math.abs(Math.hypot(p[0] ?? 0, p[1] ?? 0) - major) - minor
-  return Math.hypot(Math.hypot(p[0] ?? 0, p[2] ?? 0) - major, p[1] ?? 0) - minor
+export function sdfTorus(p: TensorLike, major: number, minor: number): number {
+  const pFlat = toVector(p, 'sdfTorus')
+  if (pFlat.length === 2) return Math.abs(Math.hypot(pFlat[0] ?? 0, pFlat[1] ?? 0) - major) - minor
+  return Math.hypot(Math.hypot(pFlat[0] ?? 0, pFlat[2] ?? 0) - major, pFlat[1] ?? 0) - minor
 }
 
 /**
@@ -84,8 +90,9 @@ export function sdfTorus(p: readonly number[], major: number, minor: number): nu
  * sdfUnion([0.3, -0.1, 2]) // => -0.1
  * ```
  */
-export function sdfUnion(distances: readonly number[]): number {
-  return minOf(distances)
+export function sdfUnion(distances: TensorLike): number {
+  const distancesFlat = toVector(distances, 'sdfUnion')
+  return minOf(distancesFlat)
 }
 
 /** The analytic shapes of {@link signedDistance}, as functions of a point in two or three dimensions. */

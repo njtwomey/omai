@@ -8,7 +8,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { fft, fftfreq, ifft } from '../numerics/fourier/index.ts'
 import { type Key, permutation } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 
 /**
  * The complex Fourier coefficients of a closed curve sampled at N points round one loop: c_k = (1/N) sum_n z_n
@@ -102,8 +102,9 @@ export type ChainOrder = 'magnitude' | 'speed' | 'frequency' | 'random'
  * chainOrder(s, [3, 1], 'speed').map((b) => s.k[b]) // => [1, -1]
  * ```
  */
-export function chainOrder(s: CurveSpectrum, kept: readonly number[], order: ChainOrder, key?: Key): number[] {
-  const bins = [...kept]
+export function chainOrder(s: CurveSpectrum, kept: TensorLike, order: ChainOrder, key?: Key): number[] {
+  const keptFlat = toVector(kept, 'chainOrder')
+  const bins = [...keptFlat]
   const k = (b: number): number => s.k[b] ?? 0
   if (order === 'magnitude') return bins
   if (order === 'speed') return bins.sort((a, b) => Math.abs(k(a)) - Math.abs(k(b)) || k(b) - k(a))
@@ -131,16 +132,17 @@ export function chainOrder(s: CurveSpectrum, kept: readonly number[], order: Cha
  */
 export function partialSum(
   s: CurveSpectrum,
-  kept: readonly number[],
+  kept: TensorLike,
   m: number,
 ): { readonly x: number[]; readonly y: number[] } {
-  const top = Math.max(0, maxOf(kept.map((b) => Math.abs(s.k[b] ?? 0))))
+  const keptFlat = toVector(kept, 'partialSum')
+  const top = Math.max(0, maxOf(keptFlat.map((b) => Math.abs(s.k[b] ?? 0))))
   if (!(Number.isInteger(m) && m > 2 * top)) throw new OmaiError('value', `partialSum: m must exceed ${2 * top}`)
   const re = new Array<number>(m).fill(0)
   const im = new Array<number>(m).fill(0)
   re[0] = s.re[0] ?? 0
   im[0] = s.im[0] ?? 0
-  for (const b of kept) {
+  for (const b of keptFlat) {
     const at = ((((s.k[b] ?? 0) % m) + m) % m) as number
     re[at] = (re[at] ?? 0) + (s.re[b] ?? 0)
     im[at] = (im[at] ?? 0) + (s.im[b] ?? 0)
@@ -169,14 +171,15 @@ export function partialSum(
  */
 export function epicycleJoints(
   s: CurveSpectrum,
-  chain: readonly number[],
+  chain: TensorLike,
   t: number,
 ): { readonly x: number[]; readonly y: number[] } {
+  const chainFlat = toVector(chain, 'epicycleJoints')
   let x = s.re[0] ?? 0
   let y = s.im[0] ?? 0
   const xs = [x]
   const ys = [y]
-  for (const b of chain) {
+  for (const b of chainFlat) {
     const a = 2 * Math.PI * (s.k[b] ?? 0) * t
     const c = Math.cos(a)
     const sn = Math.sin(a)

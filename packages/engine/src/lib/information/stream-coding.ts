@@ -7,7 +7,7 @@
  */
 
 import { fenwick, OmaiError, pairwiseSum } from '../base/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -227,11 +227,12 @@ const QUARTER = 2 ** 30
  * arithmeticDecode(bits, 6, spec) // => [0, 0, 1, 0, 0, 0]
  * ```
  */
-export function arithmeticEncode(symbols: readonly number[], spec: FrequencyModel): number[] {
+export function arithmeticEncode(symbols: TensorLike, spec: FrequencyModel): number[] {
+  const symbolsFlat = toVector(symbols, 'arithmeticEncode')
   const m = model(spec, 'arithmeticEncode')
   const out: number[] = []
   let state: ArithmeticCore = { low: 0, high: FULL - 1, pending: 0 }
-  for (const s of symbols) {
+  for (const s of symbolsFlat) {
     checkSymbol(m, s, 'arithmeticEncode')
     state = arithmeticStep(state, { low: m.low(s), freq: m.freq(s), total: m.total() }, out)
     m.update(s)
@@ -297,10 +298,11 @@ function arithmeticFinish(state: ArithmeticCore, out: number[]): void {
  * arithmeticDecode(arithmeticEncode([2, 2, 2, 1], spec), 4, spec) // => [2, 2, 2, 1]
  * ```
  */
-export function arithmeticDecode(bits: readonly number[], length: number, spec: FrequencyModel): number[] {
+export function arithmeticDecode(bits: TensorLike, length: number, spec: FrequencyModel): number[] {
+  const bitsFlat = toVector(bits, 'arithmeticDecode')
   const m = model(spec, 'arithmeticDecode')
   let position = 0
-  const next = (): number => (bits[position++] ?? 0) & 1
+  const next = (): number => (bitsFlat[position++] ?? 0) & 1
   let low = 0
   let high = FULL - 1
   let value = 0
@@ -350,11 +352,12 @@ const u32 = (x: number): number => x >>> 0
  * rangeDecode(rangeEncode([0, 0, 1, 0, 2], spec), 5, spec) // => [0, 0, 1, 0, 2]
  * ```
  */
-export function rangeEncode(symbols: readonly number[], spec: FrequencyModel): Uint8Array {
+export function rangeEncode(symbols: TensorLike, spec: FrequencyModel): Uint8Array {
+  const symbolsFlat = toVector(symbols, 'rangeEncode')
   const m = model(spec, 'rangeEncode')
   const out: number[] = []
   let state: RangeCore = { low: 0, range: FULL - 1 }
-  for (const s of symbols) {
+  for (const s of symbolsFlat) {
     checkSymbol(m, s, 'rangeEncode')
     state = rangeStep(state, { low: m.low(s), freq: m.freq(s), total: m.total() }, out)
     m.update(s)
@@ -410,10 +413,11 @@ function rangeFinish(state: RangeCore, out: number[]): void {
  * rangeDecode(rangeEncode([1, 1, 1, 0, 1], spec), 5, spec) // => [1, 1, 1, 0, 1]
  * ```
  */
-export function rangeDecode(bytes: ArrayLike<number>, length: number, spec: FrequencyModel): number[] {
+export function rangeDecode(bytes: TensorLike, length: number, spec: FrequencyModel): number[] {
+  const bytesFlat = toVector(bytes, 'rangeDecode')
   const m = model(spec, 'rangeDecode')
   let position = 0
-  const next = (): number => (bytes[position++] ?? 0) & 0xff
+  const next = (): number => (bytesFlat[position++] ?? 0) & 0xff
   let low = 0
   let range = FULL - 1
   let code = 0
@@ -650,14 +654,15 @@ export const arithmeticEncoderChannels: ChannelTable<ArithmeticEncoderChannels> 
  * ```
  */
 export function arithmeticEncoderAlgorithm(
-  symbols: readonly number[],
+  symbols: TensorLike,
   spec: FrequencyModel,
 ): Algorithm<StreamEncoderState, ArithmeticEncoderPath> {
-  const { counts, increment } = encoderSetup(symbols, spec, 'arithmeticEncoderAlgorithm')
+  const symbolsFlat = toVector(symbols, 'arithmeticEncoderAlgorithm')
+  const { counts, increment } = encoderSetup(symbolsFlat, spec, 'arithmeticEncoderAlgorithm')
   const adaptive = spec.kind === 'adaptive'
   return {
     name: 'information/arithmetic-encoder',
-    config: { symbols: symbols.length, alphabet: counts.length, model: spec.kind },
+    config: { symbols: symbolsFlat.length, alphabet: counts.length, model: spec.kind },
     schema: contractSchema(arithmeticEncoderContract),
     init: () => ({
       index: 0,
@@ -672,7 +677,7 @@ export function arithmeticEncoderAlgorithm(
       finished: false,
     }),
     step: (s, ctx) => {
-      const next = encoderStep(s, symbols, adaptive, increment, arithmeticStep, arithmeticFinish)
+      const next = encoderStep(s, symbolsFlat, adaptive, increment, arithmeticStep, arithmeticFinish)
       if (next.finished) ctx.emit('code/done', { bits: next.output.length })
       return next
     },
@@ -744,10 +749,11 @@ export const rangeEncoderChannels: ChannelTable<RangeEncoderChannels> = {
  * ```
  */
 export function rangeEncoderAlgorithm(
-  symbols: readonly number[],
+  symbols: TensorLike,
   spec: FrequencyModel,
 ): Algorithm<StreamEncoderState, RangeEncoderPath> {
-  const { counts, increment } = encoderSetup(symbols, spec, 'rangeEncoderAlgorithm')
+  const symbolsFlat = toVector(symbols, 'rangeEncoderAlgorithm')
+  const { counts, increment } = encoderSetup(symbolsFlat, spec, 'rangeEncoderAlgorithm')
   const adaptive = spec.kind === 'adaptive'
   // The range coder's registers are (low, range); the state keeps the range in `high`.
   const code = (st: { low: number; high: number; pending: number }, r: SymbolRange, out: number[]) => {
@@ -758,7 +764,7 @@ export function rangeEncoderAlgorithm(
     rangeFinish({ low: st.low, range: st.high }, out)
   return {
     name: 'information/range-encoder',
-    config: { symbols: symbols.length, alphabet: counts.length, model: spec.kind },
+    config: { symbols: symbolsFlat.length, alphabet: counts.length, model: spec.kind },
     schema: contractSchema(rangeEncoderContract),
     init: () => ({
       index: 0,
@@ -773,7 +779,7 @@ export function rangeEncoderAlgorithm(
       finished: false,
     }),
     step: (s, ctx) => {
-      const next = encoderStep(s, symbols, adaptive, increment, code, finish)
+      const next = encoderStep(s, symbolsFlat, adaptive, increment, code, finish)
       if (next.finished) ctx.emit('code/done', { bits: 8 * next.output.length })
       return next
     },
@@ -887,10 +893,11 @@ export const streamDecoderChannels: ChannelTable<StreamDecoderChannels> = {
  * ```
  */
 export function arithmeticDecoderAlgorithm(
-  bits: readonly number[],
+  bits: TensorLike,
   length: number,
   spec: FrequencyModel,
 ): Algorithm<StreamDecoderState, StreamDecoderPath> {
+  const bitsFlat = toVector(bits, 'arithmeticDecoderAlgorithm')
   if (!(Number.isInteger(length) && length >= 0))
     throw new OmaiError('value', 'arithmeticDecoderAlgorithm: length must be a non-negative integer')
   const counts = startingCounts(spec, 'arithmeticDecoderAlgorithm')
@@ -902,7 +909,7 @@ export function arithmeticDecoderAlgorithm(
     schema: contractSchema(streamDecoderContract),
     init: () => {
       let value = 0
-      for (let i = 0; i < 32; i++) value = 2 * value + ((bits[i] ?? 0) & 1)
+      for (let i = 0; i < 32; i++) value = 2 * value + ((bitsFlat[i] ?? 0) & 1)
       return { index: 0, low: 0, high: FULL - 1, value, position: 32, counts, output: [] }
     },
     step: (s) => {
@@ -922,7 +929,7 @@ export function arithmeticDecoderAlgorithm(
         value -= offset
         low = 2 * low
         high = 2 * high + 1
-        value = 2 * value + ((bits[position++] ?? 0) & 1)
+        value = 2 * value + ((bitsFlat[position++] ?? 0) & 1)
       }
       return {
         index: s.index + 1,
@@ -962,10 +969,11 @@ export function arithmeticDecoderAlgorithm(
  * ```
  */
 export function rangeDecoderAlgorithm(
-  bytes: ArrayLike<number>,
+  bytes: TensorLike,
   length: number,
   spec: FrequencyModel,
 ): Algorithm<StreamDecoderState, StreamDecoderPath> {
+  const bytesFlat = toVector(bytes, 'rangeDecoderAlgorithm')
   if (!(Number.isInteger(length) && length >= 0))
     throw new OmaiError('value', 'rangeDecoderAlgorithm: length must be a non-negative integer')
   const counts = startingCounts(spec, 'rangeDecoderAlgorithm')
@@ -977,7 +985,7 @@ export function rangeDecoderAlgorithm(
     schema: contractSchema(streamDecoderContract),
     init: () => {
       let code = 0
-      for (let i = 0; i < 4; i++) code = u32(code * 256 + ((bytes[i] ?? 0) & 0xff))
+      for (let i = 0; i < 4; i++) code = u32(code * 256 + ((bytesFlat[i] ?? 0) & 0xff))
       return { index: 0, low: 0, high: FULL - 1, value: code, position: 4, counts, output: [] }
     },
     step: (s) => {
@@ -993,7 +1001,7 @@ export function rangeDecoderAlgorithm(
           if (range >= BOTTOM) break
           range = u32(-low) & (BOTTOM - 1)
         }
-        code = u32(code * 256 + ((bytes[position++] ?? 0) & 0xff))
+        code = u32(code * 256 + ((bytesFlat[position++] ?? 0) & 0xff))
         low = u32(low * 256)
         range = u32(range * 256)
       }

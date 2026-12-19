@@ -6,7 +6,7 @@
  */
 import { binIndex, quantileEdges } from '../ensembles/cyclic-binning.ts'
 import { columnOf, matrixView } from '../estimator/validation.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 export {
   type ExplainableBoostingOptions,
@@ -61,15 +61,16 @@ export interface Scorecard {
  * ```
  */
 export function scorecard(
-  coef: readonly number[],
+  coef: TensorLike,
   intercept: number,
   x: TensorLike,
   options: ScorecardOptions = {},
 ): Scorecard {
-  const m = matrixView(x, 'scorecard', { nFeatures: coef.length })
+  const coefFlat = toVector(coef, 'scorecard')
+  const m = matrixView(x, 'scorecard', { nFeatures: coefFlat.length })
   const factor = (options.pdo ?? 20) / Math.LN2
   const offset = (options.baseScore ?? 600) - factor * Math.log(options.baseOdds ?? 50)
-  const features = coef.map((w, j) => {
+  const features = coefFlat.map((w, j) => {
     const col = columnOf(m, j)
     const e = quantileEdges(col, options.bins ?? 5)
     const sums = new Array<number>(e.length + 1).fill(0)

@@ -12,6 +12,7 @@ import { resolveKey } from '../context/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -309,14 +310,15 @@ export interface Smooth {
  * problemOf({ value: (x) => (x[0] ?? 0) ** 2, gradient: (x) => [2 * (x[0] ?? 0)] }, [3]).x0 // => [3]
  * ```
  */
-export function problemOf(f: Smooth, x0: ArrayLike<number>): SmoothProblem {
+export function problemOf(f: Smooth, x0: TensorLike): SmoothProblem {
+  const x0Flat = toVector(x0, 'problemOf')
   return {
     objective: analyticObjective({
       value: (x) => f.value(x),
       gradient: (x) => f.gradient(x),
       ...(f.hessian === undefined ? {} : { hessian: (x: ArrayLike<number>) => f.hessian?.(x) as ArrayLike<number> }),
     }),
-    x0: Array.from(x0),
+    x0: Array.from(x0Flat),
   }
 }
 

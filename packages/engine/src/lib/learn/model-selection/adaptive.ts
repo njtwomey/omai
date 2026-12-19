@@ -12,7 +12,7 @@ import { resolveKey } from '../../context/index.ts'
 import type { LearnData } from '../../estimator/estimator.ts'
 import { matrixView, targetVector } from '../../estimator/validation.ts'
 import { foldIn, type Key, laplace, randint } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -297,25 +297,26 @@ export const ladderChannels: ChannelTable<LadderChannels> = {
  * ```
  */
 export function ladderAlgorithm(
-  losses: readonly number[],
+  losses: TensorLike,
   options: LadderOptions = {},
 ): Algorithm<LadderState, keyof LadderChannels> {
+  const lossesFlat = toVector(losses, 'ladderAlgorithm')
   const eta = options.step ?? 0.01
   const start = options.initial ?? 1
   if (!(eta > 0)) throw new OmaiError('value', 'ladder: step must be positive')
   return {
     name: 'ladder',
-    config: { step: eta, initial: start, submissions: losses.length },
+    config: { step: eta, initial: start, submissions: lossesFlat.length },
     schema: channelSchema(ladderChannels),
     init: () => ({ t: 0, reported: [], losses: [] }),
     step: (s) => {
-      const loss = losses[s.t]
+      const loss = lossesFlat[s.t]
       if (loss === undefined) throw new OmaiError('value', 'ladder: no submission for this step')
       const best = s.reported[s.reported.length - 1] ?? start
       const next = loss < best - eta ? Math.round(loss / eta) * eta : best
       return { t: s.t + 1, reported: [...s.reported, next], losses: [...s.losses, loss] }
     },
-    done: (s) => (s.t >= losses.length ? 'completed' : undefined),
+    done: (s) => (s.t >= lossesFlat.length ? 'completed' : undefined),
     observe: (s): ObservationOf<LadderChannels> => ({
       metrics: {
         reported: s.reported[s.reported.length - 1] ?? start,

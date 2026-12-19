@@ -8,7 +8,7 @@
 
 import { dasum, ddot } from '../../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem } from '../../optim/index.ts'
-import type { Value } from '../../tensor/index.ts'
+import { type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import type { StructuredExample, StructuredOracle, StructuredPenalty, StructuredProblem } from './oracle.ts'
 
 const asFloat = (w: ArrayLike<number>): Float64Array => (w instanceof Float64Array ? w : Float64Array.from(w))
@@ -75,11 +75,13 @@ export function addStructuredPenalty(
 export function structuredObjective<X, Y>(
   oracle: StructuredOracle<X, Y>,
   data: readonly StructuredExample<X, Y>[],
-  w: ArrayLike<number>,
+  w: TensorLike,
   penalty: StructuredPenalty = {},
-  batch?: readonly number[],
+  batch?: TensorLike,
 ): { readonly value: number; readonly gradient: Float64Array; readonly loss: number } {
-  const wf = asFloat(w)
+  const batchFlat = batch === undefined ? undefined : toVector(batch, 'structuredObjective')
+  const wFlat = toVector(w, 'structuredObjective')
+  const wf = asFloat(wFlat)
   const gradient = new Float64Array(oracle.size)
   let nll = 0
   const visit = (example: StructuredExample<X, Y> | undefined): void => {
@@ -96,9 +98,9 @@ export function structuredObjective<X, Y>(
     for (let q = 0; q < gradient.length; q++)
       gradient[q] = (gradient[q] ?? 0) + (free.counts[q] ?? 0) - (counts[q] ?? 0)
   }
-  if (batch === undefined) for (const example of data) visit(example)
-  else for (const i of batch) visit(data[i])
-  const scale = batch === undefined ? 1 : data.length / Math.max(1, batch.length)
+  if (batchFlat === undefined) for (const example of data) visit(example)
+  else for (const i of batchFlat) visit(data[i])
+  const scale = batchFlat === undefined ? 1 : data.length / Math.max(1, batchFlat.length)
   const c2 = penalty.c2 ?? 0
   const c1 = penalty.c1 ?? 0
   for (let q = 0; q < gradient.length; q++)

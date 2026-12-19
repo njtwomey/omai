@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 
 /** One token of a sequence as named columns (word, part of speech, ...), the input of attribute templates. */
 export type Token = Readonly<Record<string, string>>
@@ -135,17 +136,18 @@ export function parseAttributeTemplates(source: string): AttributeTemplate[] {
  */
 export function offsetConjunctions(
   items: readonly ItemAttributes[],
-  conjunctions: readonly (readonly number[])[],
+  conjunctions: TensorLike,
   options: { readonly includeOriginalSingletons?: boolean } = {},
 ): Record<string, number>[] {
+  const conjunctionsRows = toMatrix(conjunctions, 'offsetConjunctions')
   const keep = options.includeOriginalSingletons !== false
-  for (const c of conjunctions)
+  for (const c of conjunctionsRows)
     if (c.length === 1 && c[0] === 0 && keep)
       throw new OmaiError('value', 'offsetConjunctions: original singletons are already included')
   const lists = items.map((f) => Object.entries(f))
   return items.map((f, i) => {
     const out: Record<string, number> = keep ? { ...f } : {}
-    for (const conj of conjunctions) {
+    for (const conj of conjunctionsRows) {
       if (conj.some((o) => i + o < 0 || i + o >= items.length)) continue
       const choose = (k: number, picked: readonly (readonly [string, number, number])[]): void => {
         if (k === conj.length) {

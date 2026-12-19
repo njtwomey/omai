@@ -12,7 +12,17 @@
 
 import { OmaiError } from '../base/index.ts'
 import { homography } from '../numerics/geometry/index.ts'
-import { concat, reshape, sliceAxis, sub, tensor, toArray, type Value } from '../tensor/index.ts'
+import {
+  concat,
+  reshape,
+  sliceAxis,
+  sub,
+  type TensorLike,
+  tensor,
+  toArray,
+  toMatrix,
+  type Value,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -328,15 +338,18 @@ export interface StereoRectification {
  * ```
  */
 export function stereoRectify(
-  k1: readonly (readonly number[])[],
+  k1: TensorLike,
   d1: Distortion,
-  k2: readonly (readonly number[])[],
+  k2: TensorLike,
   d2: Distortion,
   size: readonly [number, number],
-  R: readonly (readonly number[])[],
+  R: TensorLike,
   T: readonly [number, number, number],
 ): StereoRectification {
-  const om = rodriguesVector(R).map((v) => -0.5 * v)
+  const RRows = toMatrix(R, 'stereoRectify')
+  const k2Rows = toMatrix(k2, 'stereoRectify')
+  const k1Rows = toMatrix(k1, 'stereoRectify')
+  const om = rodriguesVector(RRows).map((v) => -0.5 * v)
   const rr = rodrigues(om)
   const t = matMul(
     rr,
@@ -364,16 +377,16 @@ export function stereoRectify(
   const [w, h] = size
   let fc = Number.MAX_VALUE
   for (const [K, D] of [
-    [k1, d1],
-    [k2, d2],
+    [k1Rows, d1],
+    [k2Rows, d2],
   ] as const) {
     let f = K[idx ^ 1]?.[idx ^ 1] ?? 1
     const dk1 = D[0] ?? 0
     if (dk1 < 0) f *= 1 + (dk1 * (w * w + h * h)) / (4 * f * f)
     fc = Math.min(fc, f)
   }
-  const cx = ((k1[0]?.[2] ?? 0) + (k2[0]?.[2] ?? 0)) / 2
-  const cy = ((k1[1]?.[2] ?? 0) + (k2[1]?.[2] ?? 0)) / 2
+  const cx = ((k1Rows[0]?.[2] ?? 0) + (k2Rows[0]?.[2] ?? 0)) / 2
+  const cy = ((k1Rows[1]?.[2] ?? 0) + (k2Rows[1]?.[2] ?? 0)) / 2
   const P1 = [
     [fc, 0, cx, 0],
     [0, fc, cy, 0],

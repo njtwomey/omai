@@ -22,9 +22,11 @@ import {
   stack,
   sub,
   type Tensor,
+  type TensorLike,
   tensor,
   toArray,
   toFlat,
+  toVector,
   transpose,
 } from '../tensor/index.ts'
 import {
@@ -113,10 +115,11 @@ export interface ConstrainedMdpSolution {
 export function solveConstrainedMdp(
   mdp: TabularMdp,
   costs: readonly CostTable[],
-  limits: readonly number[],
+  limits: TensorLike,
 ): ConstrainedMdpSolution {
-  if (limits.length !== costs.length)
-    throw new OmaiError('shape', `solveConstrainedMdp: ${costs.length} cost tables but ${limits.length} limits`)
+  const limitsFlat = toVector(limits, 'solveConstrainedMdp')
+  if (limitsFlat.length !== costs.length)
+    throw new OmaiError('shape', `solveConstrainedMdp: ${costs.length} cost tables but ${limitsFlat.length} limits`)
   const { nStates: nS, nActions: nA, gamma } = mdp
   const n = nS * nA
   const rows = costs.map((c) => costRow(c, mdp, 'solveConstrainedMdp'))
@@ -129,7 +132,7 @@ export function solveConstrainedMdp(
     bEq: fromStorage(mdp.initial, [nS], 'float64'),
     ...(rows.length === 0
       ? {}
-      : { aUb: stack(rows.map((r) => fromStorage(r, [n], 'float64'))), bUb: tensor(Array.from(limits)) }),
+      : { aUb: stack(rows.map((r) => fromStorage(r, [n], 'float64'))), bUb: tensor(Array.from(limitsFlat)) }),
   })
   if (program.status === 'infeasible')
     return { feasible: false, policy: [], reward: Number.NaN, costs: [], multipliers: [], occupancy: [] }

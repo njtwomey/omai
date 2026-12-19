@@ -9,6 +9,7 @@ import { foldIn, type Key, uniform } from '../random/index.ts'
 import { type Env, type EnvDefinition, type Outcome, tabularEnv } from '../rl/index.ts'
 import { circle, line, rect, type Scene, type SceneNode, scene, text } from '../scene/index.ts'
 import { bool, dict, discrete, int, real, tuple } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { destination, taxiWorld, toScene } from '../worlds/index.ts'
 import type { GridEnv } from './grid-env.ts'
 
@@ -39,9 +40,10 @@ const usableAce = (hand: readonly number[]): boolean => hand.includes(1) && hand
  * blackjackSum([1, 6]) // => 17
  * ```
  */
-export function blackjackSum(hand: readonly number[]): number {
-  const s = hand.reduce((a, b) => a + b, 0)
-  return usableAce(hand) ? s + 10 : s
+export function blackjackSum(hand: TensorLike): number {
+  const handFlat = toVector(hand, 'blackjackSum')
+  const s = handFlat.reduce((a, b) => a + b, 0)
+  return usableAce(handFlat) ? s + 10 : s
 }
 
 const score = (hand: readonly number[]): number => (blackjackSum(hand) > 21 ? 0 : blackjackSum(hand))

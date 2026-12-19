@@ -15,6 +15,7 @@ import {
   sqrt,
   type Tensor,
   type TensorLike,
+  toVector,
   type Value,
 } from '../../tensor/index.ts'
 import { axisOf, float } from '../_shared.ts'
@@ -847,22 +848,24 @@ export function gabor(
  */
 export function gaborBank(
   x: TensorLike,
-  frequencies: readonly number[],
-  thetas: readonly number[],
+  frequencies: TensorLike,
+  thetas: TensorLike,
   options: Omit<GaborOptions, 'theta'> & BorderOptions = {},
 ): Tensor {
+  const thetasFlat = toVector(thetas, 'gaborBank')
+  const frequenciesFlat = toVector(frequencies, 'gaborBank')
   const v = float(x)
   const h = v.shape[0] ?? 0
   const w = v.shape[1] ?? 0
-  const out = new Float64Array(frequencies.length * thetas.length * h * w)
+  const out = new Float64Array(frequenciesFlat.length * thetasFlat.length * h * w)
   let o = 0
-  for (const f of frequencies)
-    for (const theta of thetas) {
+  for (const f of frequenciesFlat)
+    for (const theta of thetasFlat) {
       const r = gabor(v, f, { ...options, theta })
       const re = primalOf(r.real).data
       const im = primalOf(r.imag).data
       for (let i = 0; i < h * w; i++) out[o + i] = Math.hypot(Number(re[i] ?? 0), Number(im[i] ?? 0))
       o += h * w
     }
-  return fromStorage(out, [frequencies.length, thetas.length, h, w], 'float64')
+  return fromStorage(out, [frequenciesFlat.length, thetasFlat.length, h, w], 'float64')
 }

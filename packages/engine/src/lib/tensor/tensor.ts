@@ -1,7 +1,7 @@
 /**
  * The `Tensor` type, an n-dimensional array with a dtype, a shape and contiguous row-major storage owned by a backend,
  * and the ways in and out of it: `tensor` (like `numpy.array`), wrapping existing storage, conversion of tensor-like
- * inputs, `fromVector` (a float64 vector from a list), and `toArray`, `toFlat`, `toVector`, `item` and `clone`.
+ * inputs, `fromVector` (a float64 vector from a list), and `toArray`, `toFlat`, `toVector`, `toMatrix`, `item` and `clone`.
  *
  * @index structure The Tensor type, its constructors and conversions to plain arrays.
  */
@@ -339,6 +339,37 @@ export function toVector(x: TensorLike, name: string): readonly number[] {
   if (t.shape.length !== 1)
     throw new OmaiError('shape', `${name}: expected a vector, got shape ${formatShape(t.shape)}`)
   return numbersFrom(t.data, 0, t.data.length)
+}
+
+/**
+ * The rows of a matrix given as a tensor-like, for a function whose own loops read plain numbers (a design matrix read
+ * once at the boundary): a rank-2 tensor or a list of rows of numbers. A list of rows of numbers is returned as it is,
+ * without a copy (ragged rows included, for a function whose rows differ in length), so the caller must not write into
+ * the result; an empty list is no rows.
+ *
+ * @param x - The matrix: a tensor or a nested array of depth two.
+ * @param name - The caller's name, for error messages.
+ * @returns The rows.
+ * @throws OmaiError with code `shape` unless `x` is a list of rows or has rank 2, and `not-differentiable` for a
+ * traced value.
+ * @index function Rows of a matrix tensor-like as plain numbers, read once.
+ * @example
+ * ```ts
+ * import { tensor, toMatrix } from 'omai-engine/tensor'
+ * toMatrix(tensor([[1, 2], [3, 4]]), 'example') // => [[1, 2], [3, 4]]
+ * toMatrix([[5, 6]], 'example') // => [[5, 6]]
+ * ```
+ */
+export function toMatrix(x: TensorLike, name: string): readonly (readonly number[])[] {
+  if (Array.isArray(x)) {
+    if (x.length === 0) return []
+    const plain = (r: unknown): boolean => Array.isArray(r) && r.every((v) => typeof v === 'number')
+    if (x.every(plain)) return x as readonly (readonly number[])[]
+  }
+  const t = concrete(asTensor(x), name)
+  if (t.shape.length !== 2)
+    throw new OmaiError('shape', `${name}: expected a matrix, got shape ${formatShape(t.shape)}`)
+  return toArray(t) as readonly (readonly number[])[]
 }
 
 /**

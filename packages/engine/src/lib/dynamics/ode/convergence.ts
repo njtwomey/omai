@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { complexOps as C, type ComplexNumber } from '../../numerics/differentiate/index.ts'
-import type { TensorLike, Value } from '../../tensor/index.ts'
+import { type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import { floatState, numbersOf, rms } from './_vec.ts'
 import type { OdeVectorField, Stepper } from './problem.ts'
 import { type OdeMethodName, solveIvp } from './solve-ivp.ts'
@@ -382,10 +382,12 @@ export function aStability(method: RungeKuttaCoefficients): AStabilityReport {
  * ```
  */
 export function boundaryLocus(
-  alpha: readonly number[],
-  beta: readonly number[],
+  alpha: TensorLike,
+  beta: TensorLike,
   n = 200,
 ): { readonly re: number[]; readonly im: number[] } {
+  const betaFlat = toVector(beta, 'boundaryLocus')
+  const alphaFlat = toVector(alpha, 'boundaryLocus')
   const re: number[] = []
   const im: number[] = []
   const poly = (c: readonly number[], z: ComplexNumber): ComplexNumber => {
@@ -396,7 +398,7 @@ export function boundaryLocus(
   for (let k = 0; k < n; k++) {
     const theta = (2 * Math.PI * k) / n
     const zeta = C.of(Math.cos(theta), Math.sin(theta))
-    const z = C.div(poly(alpha, zeta), poly(beta, zeta))
+    const z = C.div(poly(alphaFlat, zeta), poly(betaFlat, zeta))
     re.push(z.re)
     im.push(z.im)
   }

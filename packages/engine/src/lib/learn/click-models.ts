@@ -9,7 +9,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import type { InteractionData } from '../data/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -276,8 +276,9 @@ export function positionBasedModel(
  * positionBasedClickProbabilities({ examination: [1, 0.5], attractiveness: [0.4, 0.8], logLikelihood: 0 }, [0, 1]) // => [0.4, 0.4]
  * ```
  */
-export function positionBasedClickProbabilities(model: PositionBasedModel, items: readonly number[]): number[] {
-  return items.map((i, r) => (model.examination[r] ?? 0) * (model.attractiveness[i] ?? 0))
+export function positionBasedClickProbabilities(model: PositionBasedModel, items: TensorLike): number[] {
+  const itemsFlat = toVector(items, 'positionBasedClickProbabilities')
+  return itemsFlat.map((i, r) => (model.examination[r] ?? 0) * (model.attractiveness[i] ?? 0))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -357,9 +358,10 @@ function cascadeLogLikelihood(sessions: readonly ClickSession[], attractiveness:
  * cascadeClickProbabilities({ attractiveness: [0.5, 0.5], logLikelihood: 0 }, [0, 1]) // => [0.5, 0.25]
  * ```
  */
-export function cascadeClickProbabilities(model: CascadeModel, items: readonly number[]): number[] {
+export function cascadeClickProbabilities(model: CascadeModel, items: TensorLike): number[] {
+  const itemsFlat = toVector(items, 'cascadeClickProbabilities')
   let reach = 1
-  return items.map((i) => {
+  return itemsFlat.map((i) => {
     const a = model.attractiveness[i] ?? 0
     const p = reach * a
     reach *= 1 - a
@@ -601,10 +603,11 @@ export function dbnModel(
  * dbnClickProbabilities({ attractiveness: [0.5, 0.5], satisfaction: [1, 1], continuation: 1, logLikelihood: 0 }, [0, 1]) // => [0.5, 0.25]
  * ```
  */
-export function dbnClickProbabilities(model: DbnModel, items: readonly number[]): number[] {
+export function dbnClickProbabilities(model: DbnModel, items: TensorLike): number[] {
+  const itemsFlat = toVector(items, 'dbnClickProbabilities')
   const out: number[] = []
   let examine = 1
-  for (const i of items) {
+  for (const i of itemsFlat) {
     const a = model.attractiveness[i] ?? 0
     const s = model.satisfaction[i] ?? 0
     out.push(examine * a)

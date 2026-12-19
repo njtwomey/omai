@@ -13,13 +13,13 @@ Part of [message-passing](../message-passing.md).
 
 - function `compileGraph`: Validate and compile a factor graph against a registry of operators. `src/lib/message-passing/core/graph.ts:137` `omai-engine/message-passing`
 - function `defineOperator`: Build a factor operator from its declaration, with support derived. `src/lib/message-passing/core/define.ts:228` `omai-engine/message-passing`
-- function `dirichlet`: The Dirichlet message family of a given dimension. `src/lib/message-passing/core/families-vector.ts:190` `omai-engine/message-passing`
-- function `discrete`: The discrete message family on k states: log weights. `src/lib/message-passing/core/families-vector.ts:151` `omai-engine/message-passing`
-- function `gaussianMv`: The multivariate Gaussian message family of a given dimension. `src/lib/message-passing/core/families-vector.ts:57` `omai-engine/message-passing`
-- function `normalWishart`: The normal-Wishart message family: a Gaussian vector's mean and precision matrix jointly. `src/lib/message-passing/core/families-matrix.ts:265` `omai-engine/message-passing`
+- function `dirichlet`: The Dirichlet message family of a given dimension. `src/lib/message-passing/core/families-vector.ts:192` `omai-engine/message-passing`
+- function `discrete`: The discrete message family on k states: log weights. `src/lib/message-passing/core/families-vector.ts:153` `omai-engine/message-passing`
+- function `gaussianMv`: The multivariate Gaussian message family of a given dimension. `src/lib/message-passing/core/families-vector.ts:59` `omai-engine/message-passing`
+- function `normalWishart`: The normal-Wishart message family: a Gaussian vector's mean and precision matrix jointly. `src/lib/message-passing/core/families-matrix.ts:269` `omai-engine/message-passing`
 - function `projectedPrior`: A prior factor from any density: projected once onto a Gaussian or gamma by moment matching. `src/lib/message-passing/core/priors.ts:242` `omai-engine/message-passing`
 - function `truncatedNormalMoments`: Mass, mean and variance of a Gaussian truncated to an interval. `src/lib/message-passing/core/truncated.ts:40` `omai-engine/message-passing`
-- function `wishart`: The Wishart message family of a given dimension: the precision matrix of a Gaussian. `src/lib/message-passing/core/families-matrix.ts:150` `omai-engine/message-passing`
+- function `wishart`: The Wishart message family of a given dimension: the precision matrix of a Gaussian. `src/lib/message-passing/core/families-matrix.ts:152` `omai-engine/message-passing`
 
 - structure `FactorOperator`: A factor operator: the message to each argument of a factor. `src/lib/message-passing/core/types.ts:271` `omai-engine/message-passing`
 - structure `Family`: A message family: natural parameters, moments, quotient, KL. `src/lib/message-passing/core/types.ts:80` `omai-engine/message-passing`

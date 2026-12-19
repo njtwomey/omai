@@ -7,7 +7,7 @@ Celestial mechanics: Kepler's equation and the anomalies, orbits as elements and
 Part of [dynamics](../dynamics.md).
 
 - function `lagrangePoints`: The Lagrange points of the restricted problem. `src/lib/dynamics/celestial/three-body.ts:180` `omai-engine/dynamics/celestial`
-- function `nBodyStep`: One step of an integrator on a Hamiltonian system. `src/lib/dynamics/celestial/nbody.ts:239` `omai-engine/dynamics/celestial`
+- function `nBodyStep`: One step of an integrator on a Hamiltonian system. `src/lib/dynamics/celestial/nbody.ts:242` `omai-engine/dynamics/celestial`
 - function `propagateKepler`: The elements a time dt later. `src/lib/dynamics/celestial/elements.ts:205` `omai-engine/dynamics/celestial`
 - function `restrictedThreeBodyField`: Vector field of the restricted three-body problem. `src/lib/dynamics/celestial/three-body.ts:60` `omai-engine/dynamics/celestial`
 - function `solarSystem`: The Sun and planets at J2000 from their mean elements. `src/lib/dynamics/celestial/configurations.ts:351` `omai-engine/dynamics/celestial`
@@ -15,7 +15,7 @@ Part of [dynamics](../dynamics.md).
 
 - algorithm `keplerAlgorithm`: Solve Kepler's equation iteratively. `src/lib/dynamics/celestial/kepler.ts:442` `omai-engine/dynamics/celestial`
 - algorithm `lightRayAlgorithm`: A light ray passing a black hole. `src/lib/dynamics/celestial/geodesics.ts:308` `omai-engine/dynamics/celestial`
-- algorithm `nBodyAlgorithm`: N-body gravity integration. `src/lib/dynamics/celestial/nbody.ts:389` `omai-engine/dynamics/celestial`
+- algorithm `nBodyAlgorithm`: N-body gravity integration. `src/lib/dynamics/celestial/nbody.ts:392` `omai-engine/dynamics/celestial`
 - algorithm `restrictedThreeBodyAlgorithm`: Restricted three-body orbit. `src/lib/dynamics/celestial/three-body.ts:349` `omai-engine/dynamics/celestial`
 
 - table `keplerSolvers`: Solvers of Kepler's equation as one slot. `src/lib/dynamics/celestial/kepler.ts:498` `omai-engine/dynamics/celestial`

@@ -10,6 +10,7 @@
 
 import { type Estimate, logSumExpOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { lowerCholesky } from './_linear.ts'
 import { ess } from './diagnostics/index.ts'
 import { type ChainProposal, proposal } from './target.ts'
@@ -182,23 +183,21 @@ export interface BridgeResult {
  * bridgeSamplingFromRatios([0, 0, 0, 0], [0, 0, 0, 0]).logEvidence // => 0
  * ```
  */
-export function bridgeSamplingFromRatios(
-  l1: ArrayLike<number>,
-  l2: ArrayLike<number>,
-  options: BridgeOptions = {},
-): BridgeResult {
-  const n1 = l1.length
-  const n2 = l2.length
+export function bridgeSamplingFromRatios(l1: TensorLike, l2: TensorLike, options: BridgeOptions = {}): BridgeResult {
+  const l2Flat = toVector(l2, 'bridgeSamplingFromRatios')
+  const l1Flat = toVector(l1, 'bridgeSamplingFromRatios')
+  const n1 = l1Flat.length
+  const n2 = l2Flat.length
   if (!(n1 >= 2 && n2 >= 2))
     throw new OmaiError('value', 'bridgeSamplingFromRatios: need at least two draws in each set')
   const maxIterations = options.maxIterations ?? 1000
   const tol = options.tol ?? 1e-10
   const s1 = n1 / (n1 + n2)
   const s2 = n2 / (n1 + n2)
-  const sorted = Float64Array.from(l1).sort()
+  const sorted = Float64Array.from(l1Flat).sort()
   const star = sorted[Math.floor(n1 / 2)] ?? 0
-  const e1 = Float64Array.from(l1, (v) => Math.exp(v - star))
-  const e2 = Float64Array.from(l2, (v) => Math.exp(v - star))
+  const e1 = Float64Array.from(l1Flat, (v) => Math.exp(v - star))
+  const e2 = Float64Array.from(l2Flat, (v) => Math.exp(v - star))
   // The fixed point in the shifted scale (r' = r e^{-star}).
   let r = Math.max(1e-300, e2.reduce((a, b) => a + b, 0) / n2)
   let iterations = 0

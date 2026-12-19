@@ -15,8 +15,8 @@ Part of [pgm](../pgm.md).
 - algorithm `factorialHmmAlgorithm`: EM for a factorial HMM. `src/lib/pgm/learning/factorial-hmm.ts:362` `omai-engine/pgm/learning`
 - algorithm `gmmHmmAlgorithm`: EM for a Gaussian-mixture HMM. `src/lib/pgm/learning/gmm-hmm.ts:176` `omai-engine/pgm/learning`
 - algorithm `hillClimbAlgorithm`: Greedy hill climbing over DAGs. `src/lib/pgm/learning/structure.ts:725` `omai-engine/pgm/learning`
-- algorithm `hsmmAlgorithm`: EM for a hidden semi-Markov model. `src/lib/pgm/learning/hsmm.ts:440` `omai-engine/pgm/learning`
+- algorithm `hsmmAlgorithm`: EM for a hidden semi-Markov model. `src/lib/pgm/learning/hsmm.ts:441` `omai-engine/pgm/learning`
 - algorithm `ioHmmAlgorithm`: EM for an input-output HMM. `src/lib/pgm/learning/io-hmm.ts:326` `omai-engine/pgm/learning`
 - algorithm `meekRulesAlgorithm`: Meek orientation rules. `src/lib/pgm/learning/equivalence.ts:378` `omai-engine/pgm/learning`
 - algorithm `pdagToDagAlgorithm`: Consistent DAG extension of a PDAG. `src/lib/pgm/learning/equivalence.ts:562` `omai-engine/pgm/learning`
-- algorithm `viterbiTrainingAlgorithm`: Viterbi (hard EM) training. `src/lib/pgm/learning/hmm-variants.ts:112` `omai-engine/pgm/learning`
+- algorithm `viterbiTrainingAlgorithm`: Viterbi (hard EM) training. `src/lib/pgm/learning/hmm-variants.ts:114` `omai-engine/pgm/learning`

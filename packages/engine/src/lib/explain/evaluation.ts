@@ -12,7 +12,7 @@ import type { Estimator, LearnData } from '../estimator/estimator.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { baselineRows, targetOutputs } from './_outputs.ts'
 import type { Target } from './gradients.ts'
 import type { PredictFunction } from './shapley.ts'
@@ -428,14 +428,15 @@ export function localLipschitz(explainer: Explainer, x: TensorLike, options: Sen
  * ```
  */
 export function localisation(
-  attribution: readonly number[],
+  attribution: TensorLike,
   mask: readonly boolean[],
 ): { readonly hit: boolean; readonly mass: number; readonly rank: number } {
-  if (mask.length !== attribution.length) throw new OmaiError('shape', 'localisation: one mask entry per feature')
-  const ranked = order(attribution, true)
+  const attributionFlat = toVector(attribution, 'localisation')
+  if (mask.length !== attributionFlat.length) throw new OmaiError('shape', 'localisation: one mask entry per feature')
+  const ranked = order(attributionFlat, true)
   const k = mask.filter(Boolean).length
-  const pos = attribution.reduce((s, v) => s + Math.max(0, v), 0)
-  const inside = attribution.reduce((s, v, j) => s + (mask[j] === true ? Math.max(0, v) : 0), 0)
+  const pos = attributionFlat.reduce((s, v) => s + Math.max(0, v), 0)
+  const inside = attributionFlat.reduce((s, v, j) => s + (mask[j] === true ? Math.max(0, v) : 0), 0)
   return {
     hit: mask[ranked[0] ?? 0] === true,
     mass: pos === 0 ? 0 : inside / pos,
@@ -572,12 +573,14 @@ export function explainerAgreement(
  */
 export function completenessGap(
   attributions: AttributionRows,
-  outputs: readonly number[],
-  baselineOutputs: readonly number[],
+  outputs: TensorLike,
+  baselineOutputs: TensorLike,
 ): number[] {
-  if (outputs.length !== attributions.length) throw new OmaiError('shape', 'completenessGap: one output per row')
+  const baselineOutputsFlat = toVector(baselineOutputs, 'completenessGap')
+  const outputsFlat = toVector(outputs, 'completenessGap')
+  if (outputsFlat.length !== attributions.length) throw new OmaiError('shape', 'completenessGap: one output per row')
   return attributions.map((a, i) => {
-    const b = baselineOutputs.length === 1 ? (baselineOutputs[0] ?? 0) : (baselineOutputs[i] ?? 0)
-    return Math.abs(a.reduce((s, v) => s + v, 0) - ((outputs[i] ?? 0) - b))
+    const b = baselineOutputsFlat.length === 1 ? (baselineOutputsFlat[0] ?? 0) : (baselineOutputsFlat[i] ?? 0)
+    return Math.abs(a.reduce((s, v) => s + v, 0) - ((outputsFlat[i] ?? 0) - b))
   })
 }

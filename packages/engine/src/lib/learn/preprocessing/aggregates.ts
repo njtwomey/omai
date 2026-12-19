@@ -8,7 +8,7 @@
 
 import { maxOf, minOf, OmaiError } from '../../base/index.ts'
 import { matrixView } from '../../estimator/validation.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 
 /** A statistic of a set of values. */
 export type Aggregate = 'mean' | 'sum' | 'min' | 'max' | 'std' | 'median' | 'count'
@@ -58,24 +58,25 @@ export interface GroupAggregateOptions {
  * ```
  */
 export function groupAggregates(
-  groups: ArrayLike<number>,
+  groups: TensorLike,
   values: TensorLike,
   aggregates: readonly Aggregate[],
   options: GroupAggregateOptions = {},
 ): Tensor {
+  const groupsFlat = toVector(groups, 'groupAggregates')
   const t =
     Array.isArray(values) && !Array.isArray((values as unknown[])[0]) ? (values as number[]).map((v) => [v]) : values
   const m = matrixView(t as TensorLike, 'groupAggregates', { allowNaN: true })
-  if (groups.length !== m.n) throw new OmaiError('shape', 'groupAggregates: one group per row')
+  if (groupsFlat.length !== m.n) throw new OmaiError('shape', 'groupAggregates: one group per row')
   const members = new Map<number, number[]>()
   for (let i = 0; i < m.n; i++) {
-    const g = groups[i] ?? 0
+    const g = groupsFlat[i] ?? 0
     members.set(g, [...(members.get(g) ?? []), i])
   }
   const k = aggregates.length
   const out = new Float64Array(m.n * m.d * k)
   for (let i = 0; i < m.n; i++) {
-    const rows = (members.get(groups[i] ?? 0) ?? []).filter((r) => !(options.excludeSelf === true && r === i))
+    const rows = (members.get(groupsFlat[i] ?? 0) ?? []).filter((r) => !(options.excludeSelf === true && r === i))
     for (let j = 0; j < m.d; j++) {
       const v = rows.map((r) => m.data[r * m.d + j] ?? 0)
       aggregates.forEach((a, c) => {
@@ -158,13 +159,14 @@ export function rollingFeatures(
  * toArray(lagFeatures([1, 2, 3], [1, 2])) // => [[NaN, NaN], [1, NaN], [2, 1]]
  * ```
  */
-export function lagFeatures(series: ArrayLike<number>, lags: readonly number[]): Tensor {
-  const n = series.length
+export function lagFeatures(series: TensorLike, lags: readonly number[]): Tensor {
+  const seriesFlat = toVector(series, 'lagFeatures')
+  const n = seriesFlat.length
   const out = new Float64Array(n * lags.length).fill(Number.NaN)
   for (let i = 0; i < n; i++)
     lags.forEach((l, c) => {
       const r = i - l
-      if (r >= 0 && r < n) out[i * lags.length + c] = series[r] ?? Number.NaN
+      if (r >= 0 && r < n) out[i * lags.length + c] = seriesFlat[r] ?? Number.NaN
     })
   return fromStorage(out, [n, lags.length], 'float64')
 }

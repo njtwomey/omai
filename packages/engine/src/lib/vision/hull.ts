@@ -6,6 +6,7 @@
 
 import { OmaiError, roundHalfEven } from '../base/index.ts'
 import type { Point2 } from '../numerics/geometry/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { f32, type PointsLike, pointsOf } from './_image.ts'
 
 /** OpenCV's Sklansky scan of one quarter of the hull (from start towards end), into `stack`; returns its size. */
@@ -243,21 +244,22 @@ export interface ConvexityDefect {
  * convexityDefects(c, convexHull(c)) // => [{ start: 2, end: 4, farthest: 3, depth: 3 }]
  * ```
  */
-export function convexityDefects(contour: PointsLike, hull: readonly number[]): ConvexityDefect[] {
+export function convexityDefects(contour: PointsLike, hull: TensorLike): ConvexityDefect[] {
+  const hullFlat = toVector(hull, 'convexityDefects')
   const pts = pointsOf(contour, 'convexityDefects')
   const n = pts.length
-  const h = hull.length
+  const h = hullFlat.length
   if (n <= 3 || h < 3) return []
   const reversed =
-    ((hull[1] ?? 0) > (hull[0] ?? 0) ? 1 : 0) +
-      ((hull[2] ?? 0) > (hull[1] ?? 0) ? 1 : 0) +
-      ((hull[0] ?? 0) > (hull[2] ?? 0) ? 1 : 0) !==
+    ((hullFlat[1] ?? 0) > (hullFlat[0] ?? 0) ? 1 : 0) +
+      ((hullFlat[2] ?? 0) > (hullFlat[1] ?? 0) ? 1 : 0) +
+      ((hullFlat[0] ?? 0) > (hullFlat[2] ?? 0) ? 1 : 0) !==
     2
-  let hcurr = hull[reversed ? 0 : h - 1] ?? 0
+  let hcurr = hullFlat[reversed ? 0 : h - 1] ?? 0
   let increasing = -1
   const out: ConvexityDefect[] = []
   for (let i = 0; i < h; i++) {
-    const hnext = hull[reversed ? h - i - 1 : i] ?? 0
+    const hnext = hullFlat[reversed ? h - i - 1 : i] ?? 0
     if (hcurr < 0 || hcurr >= n || hnext < 0 || hnext >= n)
       throw new OmaiError('value', 'convexityDefects: hull index out of range')
     const p0 = pts[hcurr] as Point2

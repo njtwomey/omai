@@ -8,12 +8,12 @@ Part of [dynamics](../dynamics.md).
 
 - function `escapeCount`: The escape time of one point. `src/lib/dynamics/fractals/escape-time.ts:137` `omai-engine/dynamics/fractals`
 - function `newtonStep`: One Newton step for the polynomial with the given roots. `src/lib/dynamics/fractals/newton.ts:58` `omai-engine/dynamics/fractals`
-- function `rewrite`: The string after some generations of a grammar. `src/lib/dynamics/fractals/l-systems.ts:149` `omai-engine/dynamics/fractals`
-- function `turtle`: Turtle drawing of an L-system string. `src/lib/dynamics/fractals/l-systems.ts:183` `omai-engine/dynamics/fractals`
+- function `rewrite`: The string after some generations of a grammar. `src/lib/dynamics/fractals/l-systems.ts:151` `omai-engine/dynamics/fractals`
+- function `turtle`: Turtle drawing of an L-system string. `src/lib/dynamics/fractals/l-systems.ts:185` `omai-engine/dynamics/fractals`
 
 - algorithm `chaosGame`: The chaos game for drawing fractals. `src/lib/dynamics/fractals/ifs.ts:239` `omai-engine/dynamics/fractals`
 - algorithm `escapeTimeAlgorithm`: Escape-time fractal image. `src/lib/dynamics/fractals/escape-time.ts:318` `omai-engine/dynamics/fractals`
 - algorithm `ifsDeterministic`: Iterated function system fractal on a pixel grid. `src/lib/dynamics/fractals/ifs.ts:377` `omai-engine/dynamics/fractals`
-- algorithm `lSystemAlgorithm`: L-system rewriting, one generation per step. `src/lib/dynamics/fractals/l-systems.ts:305` `omai-engine/dynamics/fractals`
+- algorithm `lSystemAlgorithm`: L-system rewriting, one generation per step. `src/lib/dynamics/fractals/l-systems.ts:307` `omai-engine/dynamics/fractals`
 - algorithm `mapCloud`: Orbit of an iterated map as an accumulating cloud. `src/lib/dynamics/fractals/attractors.ts:104` `omai-engine/dynamics/fractals`
 - algorithm `newtonFractal`: Newton fractal over a window. `src/lib/dynamics/fractals/newton.ts:161` `omai-engine/dynamics/fractals`

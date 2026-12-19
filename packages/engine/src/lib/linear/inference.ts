@@ -12,7 +12,7 @@ import { featureNamesOf, type LearnData } from '../estimator/index.ts'
 import { type CoefficientTable, coefficientTable, type Explained } from '../exposition/index.ts'
 import { inv, pinv, weightedGram } from '../numerics/linalg/index.ts'
 import { fdtrc, ndtr, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
-import { primalOf, toFlat } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { type Design, designOf, matrixTensor, withIntercept } from './design.ts'
 import { leastSquaresSolve } from './solvers.ts'
 
@@ -51,24 +51,26 @@ function bread(a: Float64Array, n: number, p: number, w: ArrayLike<number>): Flo
  */
 export function waldTable(
   names: readonly string[],
-  estimates: readonly number[],
-  covariance: ArrayLike<number>,
+  estimates: TensorLike,
+  covariance: TensorLike,
   options: { readonly df?: number; readonly level?: number } = {},
 ): CoefficientTable {
+  const covarianceFlat = toVector(covariance, 'waldTable')
+  const estimatesFlat = toVector(estimates, 'waldTable')
   const p = names.length
   const level = options.level ?? 0.95
   const df = options.df
   const crit = df === undefined ? scalar(ndtri(0.5 + level / 2)) : scalar(stdtrit(df, 0.5 + level / 2))
-  const se = Array.from({ length: p }, (_, j) => Math.sqrt(Math.max(covariance[j * p + j] ?? 0, 0)))
-  const pValues = estimates.map((b, j) => {
+  const se = Array.from({ length: p }, (_, j) => Math.sqrt(Math.max(covarianceFlat[j * p + j] ?? 0, 0)))
+  const pValues = estimatesFlat.map((b, j) => {
     const t = Math.abs(b / (se[j] ?? Number.NaN))
     return 2 * (1 - (df === undefined ? scalar(ndtr(t)) : scalar(stdtr(df, t))))
   })
   return coefficientTable({
     names,
-    estimates,
+    estimates: estimatesFlat,
     standardErrors: se,
-    intervals: estimates.map((b, j): [number, number] => [b - crit * (se[j] ?? 0), b + crit * (se[j] ?? 0)]),
+    intervals: estimatesFlat.map((b, j): [number, number] => [b - crit * (se[j] ?? 0), b + crit * (se[j] ?? 0)]),
     pValues,
     level,
   })
@@ -85,12 +87,13 @@ export function waldTable(
  */
 export function glmCovariance(
   design: Design,
-  workingWeights: ArrayLike<number>,
+  workingWeights: TensorLike,
   scale: number,
   fitIntercept: boolean,
 ): Float64Array {
+  const workingWeightsFlat = toVector(workingWeights, 'glmCovariance')
   const { a, p } = withIntercept(design, fitIntercept)
-  return Float64Array.from(bread(a, design.x.n, p, workingWeights), (v) => v * scale)
+  return Float64Array.from(bread(a, design.x.n, p, workingWeightsFlat), (v) => v * scale)
 }
 
 /** Options of {@link olsSummary}. */

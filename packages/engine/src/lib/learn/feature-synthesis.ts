@@ -10,6 +10,7 @@
 import { type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
 import type { Estimator, LearnData } from '../estimator/estimator.ts'
 import { fromView } from '../estimator/validation.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { crossValScore } from './model-selection/cross-validation.ts'
 
 /** A table of rows with numeric columns. A child table names the parent table and the column holding the parent row's index. */
@@ -272,15 +273,16 @@ function correlation(a: ArrayLike<number>, b: ArrayLike<number>): number {
  */
 export function selectSynthesised(
   features: readonly SynthesisedFeature[],
-  y: ArrayLike<number>,
+  y: TensorLike,
   options: SelectOptions,
 ): SynthesisSelection {
+  const yFlat = toVector(y, 'selectSynthesised')
   const maxFeatures = options.maxFeatures ?? 5
   const folds = options.folds ?? 4
   const minGain = options.minGain ?? 1e-4
-  const n = y.length
+  const n = yFlat.length
   const ranked = [...features]
-    .map((f) => ({ f, c: Math.abs(correlation(f.values, y)) }))
+    .map((f) => ({ f, c: Math.abs(correlation(f.values, yFlat)) }))
     .sort((a, b) => b.c - a.c)
     .slice(0, options.candidates ?? 30)
     .map((r) => r.f)
@@ -296,7 +298,7 @@ export function selectSynthesised(
         (_, k) => cols[k % cols.length]?.values[Math.floor(k / cols.length)] ?? 0,
       ),
     }),
-    y: Float64Array.from(y),
+    y: Float64Array.from(yFlat),
   })
   while (chosen.length < maxFeatures) {
     let pick: SynthesisedFeature | undefined

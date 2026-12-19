@@ -71,7 +71,7 @@ Part of [datasets](../datasets.md).
 - dataset `burgersOperator`: Operator-learning pairs for Burgers' equation. `src/lib/datasets/operators.ts:207` `omai-engine/datasets`
 - dataset `californiaHousing`: California housing data. `src/lib/datasets/regression-real.ts:269` `omai-engine/datasets`
 - dataset `captionedShapes`: Captioned images of shapes. `src/lib/datasets/captions.ts:85` `omai-engine/datasets`
-- dataset `changepointSeries`: Series with tunable changepoints for detection methods. `src/lib/datasets/changepoints.ts:170` `omai-engine/datasets`
+- dataset `changepointSeries`: Series with tunable changepoints for detection methods. `src/lib/datasets/changepoints.ts:172` `omai-engine/datasets`
 - dataset `checkerboard`: Checkerboard classification data. `src/lib/datasets/classification.ts:904` `omai-engine/datasets`
 - dataset `checkerboardDensity`: The FFJORD checkerboard: uniform on the dark squares of a 4 by 4 board. `src/lib/datasets/densities.ts:395` `omai-engine/datasets`
 - dataset `circles`: A large circle containing a smaller one. `src/lib/datasets/classification.ts:608` `omai-engine/datasets`
@@ -102,7 +102,7 @@ Part of [datasets](../datasets.md).
 - dataset `factorCovarianceData`: Data from a factor model. `src/lib/datasets/known-covariance.ts:62` `omai-engine/datasets`
 - dataset `familyGraph`: A random graph from a chosen family. `src/lib/datasets/graphs.ts:412` `omai-engine/datasets`
 - dataset `feasibilityTask`: Feasible and infeasible points under known constraints, with the exact rule and slack. `src/lib/datasets/classification-tasks.ts:141` `omai-engine/datasets`
-- dataset `fieldImage`: Procedural colour image as coordinate-to-colour data, with its continuous truth. `src/lib/datasets/neural-fields.ts:228` `omai-engine/datasets`
+- dataset `fieldImage`: Procedural colour image as coordinate-to-colour data, with its continuous truth. `src/lib/datasets/neural-fields.ts:235` `omai-engine/datasets`
 - dataset `forrester`: Forrester one-dimensional test function. `src/lib/datasets/objectives.ts:286` `omai-engine/datasets`
 - dataset `friedman1`: Friedman's first nonlinear regression problem. `src/lib/datasets/regression.ts:140` `omai-engine/datasets`
 - dataset `friedman2`: Friedman's second regression problem. `src/lib/datasets/regression.ts:264` `omai-engine/datasets`
@@ -129,7 +129,7 @@ Part of [datasets](../datasets.md).
 - dataset `heatOperator`: Operator-learning pairs for the heat equation. `src/lib/datasets/operators.ts:133` `omai-engine/datasets`
 - dataset `heteroscedastic`: Regression with input-dependent noise. `src/lib/datasets/regression-curves.ts:389` `omai-engine/datasets`
 - dataset `himmelblau`: Himmelblau test function. `src/lib/datasets/objectives.ts:133` `omai-engine/datasets`
-- dataset `hyphenationWords`: English words with their hyphenation points, one tag per letter (Moby Hyphenator sample). `src/lib/datasets/hyphenation.ts:39` `omai-engine/datasets`
+- dataset `hyphenationWords`: English words with their hyphenation points, one tag per letter (Moby Hyphenator sample). `src/lib/datasets/hyphenation.ts:40` `omai-engine/datasets`
 - dataset `implicitFeedback`: Implicit-feedback interaction counts. `src/lib/datasets/ranking.ts:383` `omai-engine/datasets`
 - dataset `inContextRegression`: In-context linear regression as tokens. `src/lib/datasets/sequence-tasks.ts:686` `omai-engine/datasets`
 - dataset `inductionHeads`: Induction-head task. `src/lib/datasets/sequence-tasks.ts:926` `omai-engine/datasets`
@@ -152,7 +152,7 @@ Part of [datasets](../datasets.md).
 - dataset `linearRegressionPrompts`: Real-valued in-context linear regression prompts, tokens and targets. `src/lib/datasets/in-context-regression.ts:74` `omai-engine/datasets`
 - dataset `linearScm`: Random linear structural causal model. `src/lib/datasets/causal.ts:54` `omai-engine/datasets`
 - dataset `linkageTables`: Person records for record linkage. `src/lib/datasets/planted-embeddings.ts:256` `omai-engine/datasets`
-- dataset `loggedBandit`: Logged bandit data for off-policy evaluation. `src/lib/datasets/trajectories.ts:31` `omai-engine/datasets`
+- dataset `loggedBandit`: Logged bandit data for off-policy evaluation. `src/lib/datasets/trajectories.ts:32` `omai-engine/datasets`
 - dataset `lowRankRatings`: Ratings with low-rank truth. `src/lib/datasets/ranking.ts:63` `omai-engine/datasets`
 - dataset `majorityTask`: Sequence task: predict the most frequent symbol. `src/lib/datasets/sequence-tasks.ts:442` `omai-engine/datasets`
 - dataset `makeBiclusters`: Matrix with planted biclusters. `src/lib/datasets/matrices.ts:283` `omai-engine/datasets`
@@ -180,7 +180,7 @@ Part of [datasets](../datasets.md).
 - dataset `noisyDigits`: Stroke digits under Gaussian, salt-and-pepper, speckle or occlusion corruption, the clean images kept. `src/lib/datasets/noisy-digits.ts:113` `omai-engine/datasets`
 - dataset `nonstationaryMixture`: Segment-wise nonstationary sources through an invertible nonlinear mixing. `src/lib/datasets/nonstationary.ts:46` `omai-engine/datasets`
 - dataset `numberSets`: Sets of numbers with a known permutation-invariant target. `src/lib/datasets/sets-and-clouds.ts:80` `omai-engine/datasets`
-- dataset `offlineMdp`: Offline reinforcement-learning data. `src/lib/datasets/trajectories.ts:240` `omai-engine/datasets`
+- dataset `offlineMdp`: Offline reinforcement-learning data. `src/lib/datasets/trajectories.ts:242` `omai-engine/datasets`
 - dataset `oldFaithful`: Old Faithful eruptions. `src/lib/datasets/clustering.ts:334` `omai-engine/datasets`
 - dataset `ordinalRatings`: Ratings from 1 to 5 of items by raters, with ordered probit truth. `src/lib/datasets/ranking.ts:179` `omai-engine/datasets`
 - dataset `oscillatorRegimes`: Series switching between oscillation periods, with the true regimes. `src/lib/datasets/oscillator-regimes.ts:48` `omai-engine/datasets`
@@ -217,7 +217,7 @@ Part of [datasets](../datasets.md).
 - dataset `shapeTexture`: Textured shapes whose texture agrees with the shape to a chosen degree. `src/lib/datasets/shape-images.ts:172` `omai-engine/datasets`
 - dataset `shapeletSeries`: Series with a planted shapelet. `src/lib/datasets/shapelet-series.ts:35` `omai-engine/datasets`
 - dataset `shapes`: Images of circles, squares and triangles with labels. `src/lib/datasets/images.ts:43` `omai-engine/datasets`
-- dataset `signedDistance`: Exact signed distance samples of sphere, box, torus or union shapes. `src/lib/datasets/neural-fields.ts:125` `omai-engine/datasets`
+- dataset `signedDistance`: Exact signed distance samples of sphere, box, torus or union shapes. `src/lib/datasets/neural-fields.ts:132` `omai-engine/datasets`
 - dataset `sincCurve`: Noisy sinc function. `src/lib/datasets/regression-curves.ts:320` `omai-engine/datasets`
 - dataset `sineCurve`: Noisy sine regression with known function. `src/lib/datasets/regression-curves.ts:216` `omai-engine/datasets`
 - dataset `sineTasks`: Sine-wave tasks with random amplitude and phase, the few-shot regression benchmark. `src/lib/datasets/task-distributions.ts:64` `omai-engine/datasets`

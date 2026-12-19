@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -182,8 +183,9 @@ function symbols(code: ReedSolomonCode, xs: ArrayLike<number>, name: string): nu
  * rsEncode(reedSolomon(4), [1, 2, 3, 4]).slice(4) // => [117, 163, 178, 96]
  * ```
  */
-export function rsEncode(code: ReedSolomonCode, message: ArrayLike<number>): number[] {
-  const msg = symbols(code, message, 'rsEncode')
+export function rsEncode(code: ReedSolomonCode, message: TensorLike): number[] {
+  const messageFlat = toVector(message, 'rsEncode')
+  const msg = symbols(code, messageFlat, 'rsEncode')
   if (msg.length + code.nsym > code.field.size - 1)
     throw new OmaiError('value', `rsEncode: at most ${code.field.size - 1 - code.nsym} message symbols`)
   const g = code.generator
@@ -323,11 +325,12 @@ export const rsDecodeChannels: ChannelTable<RsDecodeChannels> = {
  */
 export function rsDecodeAlgorithm(
   code: ReedSolomonCode,
-  received: ArrayLike<number>,
+  received: TensorLike,
   options: { readonly erasures?: readonly number[] } = {},
 ): Algorithm<RsDecodeState, RsPath> {
+  const receivedFlat = toVector(received, 'rsDecodeAlgorithm')
   const f = code.field
-  const r = symbols(code, received, 'rsDecode')
+  const r = symbols(code, receivedFlat, 'rsDecode')
   const n = r.length
   const nsym = code.nsym
   if (n <= nsym || n > f.size - 1)
@@ -475,9 +478,10 @@ export function rsDecodeResult(state: RsDecodeState, code: ReedSolomonCode): RsD
  */
 export function rsDecode(
   code: ReedSolomonCode,
-  received: ArrayLike<number>,
+  received: TensorLike,
   options: { readonly erasures?: readonly number[] } = {},
 ): RsDecodeResult {
-  const run = runAlgorithm(rsDecodeAlgorithm(code, received, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+  const receivedFlat = toVector(received, 'rsDecode')
+  const run = runAlgorithm(rsDecodeAlgorithm(code, receivedFlat, options), { maxSteps: Number.MAX_SAFE_INTEGER })
   return rsDecodeResult(run.state, code)
 }

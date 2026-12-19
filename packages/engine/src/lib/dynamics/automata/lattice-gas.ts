@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { foldIn } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -327,14 +328,16 @@ export function latticeGasContract(
  * automata.curl2d(ux, uy, 5, 5)[12] // => 2
  * ```
  */
-export function curl2d(ux: ArrayLike<number>, uy: ArrayLike<number>, width: number, height: number): Float64Array {
+export function curl2d(ux: TensorLike, uy: TensorLike, width: number, height: number): Float64Array {
+  const uyFlat = toVector(uy, 'curl2d')
+  const uxFlat = toVector(ux, 'curl2d')
   const out = new Float64Array(width * height)
   for (let r = 0; r < height; r++)
     for (let c = 0; c < width; c++) {
       const at = (rr: number, cc: number): number => mod(rr, height) * width + mod(cc, width)
-      const duyDx = ((uy[at(r, c + 1)] ?? 0) - (uy[at(r, c - 1)] ?? 0)) / 2
+      const duyDx = ((uyFlat[at(r, c + 1)] ?? 0) - (uyFlat[at(r, c - 1)] ?? 0)) / 2
       // y points up while rows run down, so d/dy = -d/drow.
-      const duxDy = -((ux[at(r + 1, c)] ?? 0) - (ux[at(r - 1, c)] ?? 0)) / 2
+      const duxDy = -((uxFlat[at(r + 1, c)] ?? 0) - (uxFlat[at(r - 1, c)] ?? 0)) / 2
       out[r * width + c] = duyDx - duxDy
     }
   return out

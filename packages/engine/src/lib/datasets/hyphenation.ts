@@ -6,6 +6,7 @@
  */
 
 import { type SequenceLabellingData, sequenceLabelling } from '../data/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 import { type HyphenationPatterns, hyphenationPatterns, type TokenTable } from '../text/index.ts'
 import { HYPHENATION_EXCEPTIONS_EN_US, HYPHENATION_PATTERNS_EN_US } from './_data/hyphenation-patterns.data.ts'
 import {
@@ -96,8 +97,9 @@ export function hyphenationTables(words: readonly (string | readonly string[])[]
  * hyphenationLabels([[0, 1, 0]]) // => [['O', 'B', 'O']]
  * ```
  */
-export function hyphenationLabels(tags: readonly (readonly number[])[]): string[][] {
-  return tags.map((t) => t.map((k) => HYPHENATION_TAG_NAMES[k] ?? 'O'))
+export function hyphenationLabels(tags: TensorLike): string[][] {
+  const tagsRows = toMatrix(tags, 'hyphenationLabels')
+  return tagsRows.map((t) => t.map((k) => HYPHENATION_TAG_NAMES[k] ?? 'O'))
 }
 
 /**

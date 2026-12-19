@@ -50,6 +50,7 @@ import {
   type TensorLike,
   tanh,
   toFlat,
+  toVector,
   transpose,
   type Value,
   where,
@@ -436,8 +437,9 @@ export function tablePredicate(sizes: readonly number[], init = 0): PredicateMod
  * networkPredicate([2, 2], 3, key(0)).size // => 4 * 3 + 3 + 3 + 1
  * ```
  */
-export function networkPredicate(inputDims: readonly number[], hidden: number, k: Key): PredicateModel {
-  const d = inputDims.reduce((a, b) => a + b, 0)
+export function networkPredicate(inputDims: TensorLike, hidden: number, k: Key): PredicateModel {
+  const inputDimsFlat = toVector(inputDims, 'networkPredicate')
+  const d = inputDimsFlat.reduce((a, b) => a + b, 0)
   if (!(d > 0 && hidden > 0)) throw new OmaiError('value', 'networkPredicate: widths must be positive')
   const w1 = Array.from(normal(k, [d * hidden], { scale: 1 / Math.sqrt(d) }).data)
   const w2 = Array.from(normal(makeKey(0x5eed), [hidden], { scale: 1 / Math.sqrt(hidden) }).data)
@@ -446,12 +448,13 @@ export function networkPredicate(inputDims: readonly number[], hidden: number, k
     size,
     init: [...w1, ...new Array<number>(hidden).fill(0), ...w2, 0],
     truth: (theta, args) => {
-      if (args.length !== inputDims.length) throw new OmaiError('value', 'networkPredicate: wrong number of arguments')
+      if (args.length !== inputDimsFlat.length)
+        throw new OmaiError('value', 'networkPredicate: wrong number of arguments')
       const counts = args.map((a) => a.shape[0] ?? 1)
       const wide = args.map((a, i) => {
         // [n_i, d_i] to [1, .., n_i, .., 1, d_i], broadcast over the other arguments.
-        const shape = [...counts.map((_, j) => (j === i ? counts[i] : 1)), inputDims[i] as number]
-        return broadcastTo(reshape(a, shape as number[]), [...counts, inputDims[i] as number])
+        const shape = [...counts.map((_, j) => (j === i ? counts[i] : 1)), inputDimsFlat[i] as number]
+        return broadcastTo(reshape(a, shape as number[]), [...counts, inputDimsFlat[i] as number])
       })
       const features = args.length === 1 ? (wide[0] as Value) : concat(wide, -1)
       const W1 = reshape(sliceAxis(theta, 0, 0, d * hidden), [d, hidden])

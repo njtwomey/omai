@@ -31,6 +31,8 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toMatrix,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -62,8 +64,9 @@ const coeffs = (d: Distortion | undefined): number[] => Array.from({ length: 8 }
  * rodrigues([0, 0, Math.PI / 2]).map((r) => r.map((v) => Math.round(v * 1e12) / 1e12)) // => [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
  * ```
  */
-export function rodrigues(rvec: readonly number[]): MutableRows {
-  const m = toFlat(rotationFromRotvec(rvec).asMatrix())
+export function rodrigues(rvec: TensorLike): MutableRows {
+  const rvecFlat = toVector(rvec, 'rodrigues')
+  const m = toFlat(rotationFromRotvec(rvecFlat).asMatrix())
   return [m.slice(0, 3), m.slice(3, 6), m.slice(6, 9)]
 }
 
@@ -239,7 +242,7 @@ export function projectValue(
  */
 export function undistortPoints(
   points: PointsLike,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   distortion: Distortion,
   options: {
     readonly R?: readonly (readonly number[])[]
@@ -247,13 +250,14 @@ export function undistortPoints(
     readonly iterations?: number
   } = {},
 ): [number, number][] {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'undistortPoints')
   const pts = pointsOf(points, 'undistortPoints')
   const k = coeffs(distortion)
   const any = distortion.some((v) => v !== 0)
-  const fx = cameraMatrix[0]?.[0] ?? 1
-  const fy = cameraMatrix[1]?.[1] ?? 1
-  const cx = cameraMatrix[0]?.[2] ?? 0
-  const cy = cameraMatrix[1]?.[2] ?? 0
+  const fx = cameraMatrixRows[0]?.[0] ?? 1
+  const fy = cameraMatrixRows[1]?.[1] ?? 1
+  const cx = cameraMatrixRows[0]?.[2] ?? 0
+  const cy = cameraMatrixRows[1]?.[2] ?? 0
   let RR: MutableRows | undefined = options.R?.map((r) => [...r])
   if (options.P !== undefined) {
     const Vec3 = options.P.map((r) => [r[0] ?? 0, r[1] ?? 0, r[2] ?? 0])
@@ -317,7 +321,7 @@ export function undistortPoints(
  * ```
  */
 export function initUndistortRectifyMap(
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   distortion: Distortion,
   size: readonly [number, number],
   options: {
@@ -325,10 +329,11 @@ export function initUndistortRectifyMap(
     readonly newCameraMatrix?: readonly (readonly number[])[]
   } = {},
 ): { readonly mapX: Tensor; readonly mapY: Tensor } {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'initUndistortRectifyMap')
   const [w, h] = size
   const k = coeffs(distortion)
-  const A = cameraMatrix
-  const Ar = (options.newCameraMatrix ?? cameraMatrix).map((r) => [r[0] ?? 0, r[1] ?? 0, r[2] ?? 0])
+  const A = cameraMatrixRows
+  const Ar = (options.newCameraMatrix ?? cameraMatrixRows).map((r) => [r[0] ?? 0, r[1] ?? 0, r[2] ?? 0])
   const R = options.R?.map((r) => [...r]) ?? [
     [1, 0, 0],
     [0, 1, 0],
@@ -432,12 +437,13 @@ export function remap(x: TensorLike, mapX: TensorLike, mapY: TensorLike): Tensor
  */
 export function undistortImage(
   x: TensorLike,
-  cameraMatrix: readonly (readonly number[])[],
+  cameraMatrix: TensorLike,
   distortion: Distortion,
   options: { readonly newCameraMatrix?: readonly (readonly number[])[] } = {},
 ): Tensor {
+  const cameraMatrixRows = toMatrix(cameraMatrix, 'undistortImage')
   const r = rasterOf(x, 'undistortImage')
-  const { mapX, mapY } = initUndistortRectifyMap(cameraMatrix, distortion, [r.w, r.h], options)
+  const { mapX, mapY } = initUndistortRectifyMap(cameraMatrixRows, distortion, [r.w, r.h], options)
   return remap(x, mapX, mapY)
 }
 

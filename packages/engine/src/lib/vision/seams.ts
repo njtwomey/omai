@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { Tensor, TensorLike } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -126,11 +126,12 @@ function dropSeam(r: Raster, seam: readonly number[]): Raster {
  * toArray(removeVerticalSeam([[1, 2, 3], [4, 5, 6]], [0, 2])) // => [[2, 3], [4, 5]]
  * ```
  */
-export function removeVerticalSeam(x: TensorLike, seam: readonly number[]): Tensor {
+export function removeVerticalSeam(x: TensorLike, seam: TensorLike): Tensor {
+  const seamFlat = toVector(seam, 'removeVerticalSeam')
   const r = rasterOf(x, 'removeVerticalSeam')
-  if (seam.length !== r.h || seam.some((v) => !(v >= 0 && v < r.w)))
+  if (seamFlat.length !== r.h || seamFlat.some((v) => !(v >= 0 && v < r.w)))
     throw new OmaiError('value', 'removeVerticalSeam: one column per row, inside the image')
-  return rasterTensor(dropSeam(r, seam))
+  return rasterTensor(dropSeam(r, seamFlat))
 }
 
 const transposed = (r: Raster): Raster => {

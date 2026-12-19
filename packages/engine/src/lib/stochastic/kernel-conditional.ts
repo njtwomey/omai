@@ -7,7 +7,21 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { asTensor, exp, min, mul, square, sub, sum, take, tensor, toArray, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  exp,
+  min,
+  mul,
+  square,
+  sub,
+  sum,
+  type TensorLike,
+  take,
+  tensor,
+  toArray,
+  toFlat,
+  toVector,
+} from '../tensor/index.ts'
 import { type GaussianMixtureTruth, gaussianMixtureTruth } from './diffusion-models.ts'
 
 /** Options of {@link kernelConditionalMixture}. */
@@ -55,9 +69,10 @@ const NEGLIGIBLE = 1e-12
  */
 export function kernelConditionalMixture(
   pairs: readonly { readonly x: readonly number[]; readonly y: readonly number[] }[],
-  x: readonly number[],
+  x: TensorLike,
   options: KernelConditionalOptions,
 ): KernelConditionalMixture {
+  const xFlat = toVector(x, 'kernelConditionalMixture')
   const { bandwidth, std } = options
   if (pairs.length === 0) throw new OmaiError('value', 'kernelConditionalMixture: need at least one pair')
   if (!(bandwidth > 0) || !(std > 0))
@@ -65,7 +80,7 @@ export function kernelConditionalMixture(
   const keep = options.neighbours ?? pairs.length
   if (!(Number.isInteger(keep) && keep >= 1))
     throw new OmaiError('value', 'kernelConditionalMixture: neighbours must be a positive integer')
-  const dx = x.length
+  const dx = xFlat.length
   const dy = pairs[0]?.y.length ?? 0
   if (pairs.some((p) => p.x.length !== dx || p.y.length !== dy) || dy === 0)
     throw new OmaiError(
@@ -73,7 +88,7 @@ export function kernelConditionalMixture(
       'kernelConditionalMixture: every pair needs the dimensions of the query and of the first y',
     )
   // Kernel weights relative to the nearest sample: exp(-(d2 - min d2) / (2 h^2)).
-  const d2 = sum(square(sub(tensor(pairs.map((p) => [...p.x])), asTensor([...x]))), -1)
+  const d2 = sum(square(sub(tensor(pairs.map((p) => [...p.x])), asTensor([...xFlat]))), -1)
   const relative = toFlat(exp(mul(sub(d2, min(d2)), -1 / (2 * bandwidth * bandwidth))))
   const order = relative
     .map((w, i) => [w, i] as const)

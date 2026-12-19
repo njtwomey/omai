@@ -8,7 +8,7 @@
 import { jvp } from '../autodiff/index.ts'
 import { kahanSum, OmaiError } from '../base/index.ts'
 import { convolve, fftConvolve } from '../numerics/convolution/index.ts'
-import { abs, mul, onesLike, promoteFloat, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import { abs, mul, onesLike, promoteFloat, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
 
 /** A finite probability space: outcomes with their probabilities (non-negative, summing to one). */
 export interface ProbabilitySpace<T> {
@@ -36,8 +36,9 @@ export type RandomVariable<T> = (outcome: T) => number
  * probabilitySpace(['H', 'T'], [3, 1]).probabilities // => [0.75, 0.25]
  * ```
  */
-export function probabilitySpace<T>(outcomes: readonly T[], weights?: readonly number[]): ProbabilitySpace<T> {
-  const w = weights ?? outcomes.map(() => 1)
+export function probabilitySpace<T>(outcomes: readonly T[], weights?: TensorLike): ProbabilitySpace<T> {
+  const weightsFlat = weights === undefined ? undefined : toVector(weights, 'probabilitySpace')
+  const w = weightsFlat ?? outcomes.map(() => 1)
   if (w.length !== outcomes.length) throw new OmaiError('value', 'probabilitySpace: one weight per outcome')
   if (w.some((x) => !(x >= 0))) throw new OmaiError('value', 'probabilitySpace: weights must be non-negative')
   const total = kahanSum(w)
@@ -180,14 +181,17 @@ export interface BayesUpdate {
  * bayesRule([0.5, 0.5], [0.3, 0.8]).posterior // => [0.2727272727272727, 0.7272727272727273]
  * ```
  */
-export function bayesRule(prior: readonly number[], likelihood: readonly number[]): BayesUpdate {
-  if (prior.length !== likelihood.length) throw new OmaiError('value', 'bayesRule: one likelihood per hypothesis')
-  const total = kahanSum(prior)
-  const p = prior.map((x) => x / total)
-  const joint = p.map((x, i) => x * (likelihood[i] ?? 0))
+export function bayesRule(prior: TensorLike, likelihood: TensorLike): BayesUpdate {
+  const likelihoodFlat = toVector(likelihood, 'bayesRule')
+  const priorFlat = toVector(prior, 'bayesRule')
+  if (priorFlat.length !== likelihoodFlat.length)
+    throw new OmaiError('value', 'bayesRule: one likelihood per hypothesis')
+  const total = kahanSum(priorFlat)
+  const p = priorFlat.map((x) => x / total)
+  const joint = p.map((x, i) => x * (likelihoodFlat[i] ?? 0))
   const evidence = kahanSum(joint)
   if (!(evidence > 0)) throw new OmaiError('value', 'bayesRule: the data have probability 0 under every hypothesis')
-  return { prior: p, likelihood: [...likelihood], joint, evidence, posterior: joint.map((x) => x / evidence) }
+  return { prior: p, likelihood: [...likelihoodFlat], joint, evidence, posterior: joint.map((x) => x / evidence) }
 }
 
 /** The quantities of a diagnostic test. */

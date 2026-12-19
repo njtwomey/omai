@@ -7,4 +7,4 @@ Linear time-invariant systems, scipy.signal and python-control style: transfer-f
 - structure `representations.ts` (file): Transfer function, zero-pole-gain and state-space forms as one Lti type. `src/lib/systems/representations.ts:1` `omai-engine/systems`
 
 - function `bode`: Bode frequency response. `src/lib/systems/frequency.ts:291` `omai-engine/systems`
-- function `step`: Step response of a linear system. `src/lib/systems/responses.ts:360` `omai-engine/systems`
+- function `step`: Step response of a linear system. `src/lib/systems/responses.ts:361` `omai-engine/systems`

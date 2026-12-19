@@ -9,7 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../estimator/validation.ts'
-import { fromStorage, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toVector } from '../tensor/index.ts'
 import { type Prepared, pick, pickRows, prepare, withTreatment } from './_dense.ts'
 import type { CausalData } from './data.ts'
 import { doublyRobustScores, nuisancesFor, scoreContrast } from './estimation.ts'
@@ -286,10 +286,12 @@ export function drLearner(data: CausalData, options: MetaOptions = {}): CateMode
  * pehe([1, 2, 3], [1, 2, 5]) // => 1.1547005383792515
  * ```
  */
-export function pehe(estimated: ArrayLike<number>, truth: ArrayLike<number>): number {
-  if (estimated.length !== truth.length)
+export function pehe(estimated: TensorLike, truth: TensorLike): number {
+  const truthFlat = toVector(truth, 'pehe')
+  const estimatedFlat = toVector(estimated, 'pehe')
+  if (estimatedFlat.length !== truthFlat.length)
     throw new OmaiError('shape', 'pehe: estimated and true effects must have the same length')
   let s = 0
-  for (let i = 0; i < estimated.length; i++) s += ((estimated[i] ?? 0) - (truth[i] ?? 0)) ** 2
-  return Math.sqrt(s / estimated.length)
+  for (let i = 0; i < estimatedFlat.length; i++) s += ((estimatedFlat[i] ?? 0) - (truthFlat[i] ?? 0)) ** 2
+  return Math.sqrt(s / estimatedFlat.length)
 }

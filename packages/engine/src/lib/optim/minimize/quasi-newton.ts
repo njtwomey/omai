@@ -5,7 +5,7 @@
  */
 
 import { daxpy, ddot, dgemv, dnrm2, dscal } from '../../numerics/linalg/index.ts'
-import { fromStorage, type Tensor } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
   type ChannelTable,
@@ -367,11 +367,12 @@ export function bfgs(
 export function twoLoopRecursion(
   s: readonly Float64Array[],
   y: readonly Float64Array[],
-  q: ArrayLike<number>,
+  q: TensorLike,
   gamma?: number,
 ): Float64Array {
+  const qFlat = toVector(q, 'twoLoopRecursion')
   const m = s.length
-  let r: Float64Array = Float64Array.from(q)
+  let r: Float64Array = Float64Array.from(qFlat)
   const alpha = new Float64Array(m)
   const rho = new Float64Array(m)
   for (let i = m - 1; i >= 0; i--) {

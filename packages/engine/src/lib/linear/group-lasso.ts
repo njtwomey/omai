@@ -83,11 +83,13 @@ export interface GroupStructure {
  */
 export function groupStructure(
   d: number,
-  groups?: readonly number[],
-  groupWeights?: readonly number[],
+  groups?: TensorLike,
+  groupWeights?: TensorLike,
   scaleByGroupSize = true,
 ): GroupStructure {
-  const raw = groups === undefined ? Array.from({ length: d }, (_, j) => j) : [...groups]
+  const groupWeightsFlat = groupWeights === undefined ? undefined : toVector(groupWeights, 'groupStructure')
+  const groupsFlat = groups === undefined ? undefined : toVector(groups, 'groupStructure')
+  const raw = groupsFlat === undefined ? Array.from({ length: d }, (_, j) => j) : [...groupsFlat]
   if (raw.length !== d)
     throw new OmaiError('shape', `groupStructure: ${raw.length} group labels for ${d} features`, { d, got: raw.length })
   const labels = [...new Set(raw)].sort((a, b) => a - b)
@@ -97,10 +99,10 @@ export function groupStructure(
   positions.forEach((g, j) => {
     members[g]?.push(j)
   })
-  if (groupWeights !== undefined && groupWeights.length !== labels.length)
-    throw new OmaiError('shape', `groupStructure: ${groupWeights.length} weights for ${labels.length} groups`)
+  if (groupWeightsFlat !== undefined && groupWeightsFlat.length !== labels.length)
+    throw new OmaiError('shape', `groupStructure: ${groupWeightsFlat.length} weights for ${labels.length} groups`)
   const weights = members.map((m, g) => {
-    const w = groupWeights === undefined ? (scaleByGroupSize ? Math.sqrt(m.length) : 1) : (groupWeights[g] ?? 1)
+    const w = groupWeightsFlat === undefined ? (scaleByGroupSize ? Math.sqrt(m.length) : 1) : (groupWeightsFlat[g] ?? 1)
     if (!(w >= 0)) throw new OmaiError('value', 'groupStructure: group weights must be non-negative')
     return w
   })

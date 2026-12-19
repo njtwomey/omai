@@ -5,6 +5,7 @@
  */
 
 import type { Key } from '../random/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
 import {
   bronKerboschAlgorithm,
@@ -57,8 +58,9 @@ export function greedyColouring(
  * [isProperColouring(pathGraph(3), [0, 1, 0]), isProperColouring(pathGraph(3), [0, 0, 1])] // => [true, false]
  * ```
  */
-export function isProperColouring(g: Graph, colours: ArrayLike<number>): boolean {
-  return g.edges.every((e) => e.source === e.target || colours[e.source] !== colours[e.target])
+export function isProperColouring(g: Graph, colours: TensorLike): boolean {
+  const coloursFlat = toVector(colours, 'isProperColouring')
+  return g.edges.every((e) => e.source === e.target || coloursFlat[e.source] !== coloursFlat[e.target])
 }
 
 /**

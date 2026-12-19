@@ -9,7 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type RuleSet as RuleSetRecord, ruleSet as ruleSetRecord } from '../exposition/index.ts'
 import { chdtrc } from '../numerics/special/index.ts'
-import { item } from '../tensor/index.ts'
+import { item, type TensorLike, toVector } from '../tensor/index.ts'
 
 /** A test on one feature: equal to a (category) value, at most a threshold, or above a threshold. */
 export type Literal = { readonly feature: number; readonly op: '==' | '<=' | '>'; readonly value: number }
@@ -101,12 +101,13 @@ export function coverageOf(literals: readonly Literal[], data: ArrayLike<number>
  * Array.from(predictCounts(model, Float64Array.of(0, 2))) // => [4, 0, 0, 3]
  * ```
  */
-export function predictCounts(model: RuleModel, data: ArrayLike<number>): Float64Array {
+export function predictCounts(model: RuleModel, data: TensorLike): Float64Array {
+  const dataFlat = toVector(data, 'predictCounts')
   const k = model.classes.length
   const d = model.nFeatures
-  const n = Math.floor(data.length / Math.max(1, d))
+  const n = Math.floor(dataFlat.length / Math.max(1, d))
   const out = new Float64Array(n * k)
-  const cover = model.rules.map((r) => coverageOf(r.literals, data, d))
+  const cover = model.rules.map((r) => coverageOf(r.literals, dataFlat, d))
   for (let i = 0; i < n; i++) {
     let fired = false
     for (let r = 0; r < model.rules.length; r++) {
@@ -134,10 +135,11 @@ export function predictCounts(model: RuleModel, data: ArrayLike<number>): Float6
  * firingRule(model, Float64Array.of(0, 2)) // => [-1, 0]
  * ```
  */
-export function firingRule(model: RuleModel, data: ArrayLike<number>): number[] {
+export function firingRule(model: RuleModel, data: TensorLike): number[] {
+  const dataFlat = toVector(data, 'firingRule')
   const d = model.nFeatures
-  const n = Math.floor(data.length / Math.max(1, d))
-  const cover = model.rules.map((r) => coverageOf(r.literals, data, d))
+  const n = Math.floor(dataFlat.length / Math.max(1, d))
+  const cover = model.rules.map((r) => coverageOf(r.literals, dataFlat, d))
   return Array.from({ length: n }, (_, i) => cover.findIndex((c) => c[i] === 1))
 }
 
@@ -306,12 +308,13 @@ export type RuleStatistics = {
  */
 export function ruleStatistics(
   rule: Pick<Rule, 'literals' | 'label'>,
-  data: ArrayLike<number>,
+  data: TensorLike,
   d: number,
   labels: ArrayLike<number>,
   k: number,
 ): RuleStatistics {
-  const cover = coverageOf(rule.literals, data, d)
+  const dataFlat = toVector(data, 'ruleStatistics')
+  const cover = coverageOf(rule.literals, dataFlat, d)
   const n = labels.length
   if (cover.length !== n) throw new OmaiError('shape', 'ruleStatistics: labels and rows differ in length')
   let covered = 0

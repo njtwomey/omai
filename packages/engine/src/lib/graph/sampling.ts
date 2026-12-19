@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, subsample, uniform, uniformStream } from '../random/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { type Graph, graph, hasEdge, type NodeId, nodeIndex, subgraph } from './graph.ts'
 
 /** Which neighbours a node draws from: those that point to it (`'in'`, the messages it receives), those it points to, or both. */
@@ -85,20 +86,21 @@ export interface NeighbourSampleOptions {
 export function neighbourSample(
   g: Graph,
   targets: readonly NodeId[],
-  fanouts: readonly number[],
+  fanouts: TensorLike,
   key: Key,
   options: NeighbourSampleOptions = {},
 ): NeighbourSample {
+  const fanoutsFlat = toVector(fanouts, 'neighbourSample')
   const direction = options.direction ?? 'in'
   const replace = options.replace ?? false
-  if (fanouts.some((f) => !Number.isInteger(f)))
+  if (fanoutsFlat.some((f) => !Number.isInteger(f)))
     throw new OmaiError('value', 'neighbourSample: fan-outs must be integers')
   const known: number[] = [...new Set(targets.map((v) => nodeIndex(g, v)))]
   const seen = new Set(known)
   const layers: number[][] = [[...known]]
   const hops: SampledHop[] = []
   const pairs = new Map<string, [number, number]>()
-  fanouts.forEach((fan, h) => {
+  fanoutsFlat.forEach((fan, h) => {
     const dst: number[] = []
     const src: number[] = []
     const weight: number[] = []
@@ -154,15 +156,16 @@ export function neighbourSample(
  * neighbourSampleVariance([1, 2, 3, 4], 4) // => 0
  * ```
  */
-export function neighbourSampleVariance(values: ArrayLike<number>, k: number, replace = false): number {
-  const d = values.length
+export function neighbourSampleVariance(values: TensorLike, k: number, replace = false): number {
+  const valuesFlat = toVector(values, 'neighbourSampleVariance')
+  const d = valuesFlat.length
   if (!(Number.isInteger(k) && k >= 1 && (replace || k <= d)))
     throw new OmaiError(
       'value',
       'neighbourSampleVariance: need an integer fan-out in [1, d] (any k >= 1 with replacement)',
     )
-  const mean = Array.from(values).reduce((a, b) => a + b, 0) / d
-  const sigma2 = Array.from(values).reduce((a, b) => a + (b - mean) ** 2, 0) / d
+  const mean = Array.from(valuesFlat).reduce((a, b) => a + b, 0) / d
+  const sigma2 = Array.from(valuesFlat).reduce((a, b) => a + (b - mean) ** 2, 0) / d
   const factor = replace || d === 1 ? 1 : (d - k) / (d - 1)
   return ((d * d * sigma2) / k) * factor
 }
@@ -495,18 +498,14 @@ export function layerwiseImportanceSample(
  * sampledAggregate(starGraph(4), [0], { nodes: [1], probabilities: [0.25], weights: [4] }, [0, 1, 2, 3, 4]) // => [1]
  * ```
  */
-export function sampledAggregate(
-  g: Graph,
-  layer: readonly NodeId[],
-  sample: LayerSample,
-  x: ArrayLike<number>,
-): number[] {
+export function sampledAggregate(g: Graph, layer: readonly NodeId[], sample: LayerSample, x: TensorLike): number[] {
+  const xFlat = toVector(x, 'sampledAggregate')
   return layer.map((raw) => {
     const v = nodeIndex(g, raw)
     const nb = new Set(neighbourList(g, v, 'in'))
     let total = 0
     sample.nodes.forEach((u, i) => {
-      if (nb.has(u)) total += ((sample.weights[i] ?? 0) * (x[u] ?? 0)) / nb.size
+      if (nb.has(u)) total += ((sample.weights[i] ?? 0) * (xFlat[u] ?? 0)) / nb.size
     })
     return total
   })

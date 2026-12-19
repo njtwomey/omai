@@ -39,6 +39,7 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
   where,
   zeros,
@@ -423,11 +424,13 @@ export function fineGray(
  */
 export function fineGrayPredictIncidence(
   fit: Pick<FineGrayFit, 'baseline' | 'beta'>,
-  x: ArrayLike<number>,
-  times: ArrayLike<number>,
+  x: TensorLike,
+  times: TensorLike,
 ): number[] {
-  const risk = Math.exp(fit.beta.reduce((a, b, j) => a + b * (x[j] ?? 0), 0))
-  return Array.from(times, (t) => {
+  const timesFlat = toVector(times, 'fineGrayPredictIncidence')
+  const xFlat = toVector(x, 'fineGrayPredictIncidence')
+  const risk = Math.exp(fit.beta.reduce((a, b, j) => a + b * (xFlat[j] ?? 0), 0))
+  return Array.from(timesFlat, (t) => {
     const k = fit.baseline.time.findLastIndex((s) => s <= t)
     return 1 - Math.exp(-(k < 0 ? 0 : (fit.baseline.cumulativeHazard[k] as number)) * risk)
   })

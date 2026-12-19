@@ -29,6 +29,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toMatrix,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -431,12 +432,13 @@ export interface DictionaryRecovery {
  * dictionaryRecovery([[1, 0], [0, 1]], [[0, -2], [3, 0.01]]).match // => [1, 0]
  * ```
  */
-export function dictionaryRecovery(truth: readonly (readonly number[])[], learned: TensorLike): DictionaryRecovery {
+export function dictionaryRecovery(truth: TensorLike, learned: TensorLike): DictionaryRecovery {
+  const truthRows = toMatrix(truth, 'dictionaryRecovery')
   const l = matrixView(learned, 'dictionaryRecovery')
   const norm = (v: ArrayLike<number>): number => Math.hypot(...Array.from(v)) || 1
   const similarity: number[] = []
   const match: number[] = []
-  for (const t of truth) {
+  for (const t of truthRows) {
     if (t.length !== l.d) throw new OmaiError('shape', 'dictionaryRecovery: directions must share one dimension')
     let best = -1
     let arg = 0

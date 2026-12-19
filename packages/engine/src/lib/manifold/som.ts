@@ -11,7 +11,7 @@ import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts
 import { geometry } from '../numerics/index.ts'
 import { permutation, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import {
   SOM_FIT,
@@ -73,14 +73,15 @@ function bestUnits(
  */
 export function somAlgorithm(
   x: TensorLike,
-  init: readonly (readonly number[])[],
+  init: TensorLike,
   grid: readonly [number, number],
   options: { readonly epochs: number; readonly learningRate?: number; readonly sigma?: number },
 ): Algorithm<SomState, keyof SomChannels> {
+  const initRows = toMatrix(init, 'somAlgorithm')
   const m = matrixView(x, 'som')
   const [rows, cols] = grid
-  if (rows * cols !== init.length)
-    throw new OmaiError('shape', `som: ${init.length} nodes for a ${rows} x ${cols} grid`)
+  if (rows * cols !== initRows.length)
+    throw new OmaiError('shape', `som: ${initRows.length} nodes for a ${rows} x ${cols} grid`)
   const lr0 = options.learningRate ?? 0.5
   const s0 = options.sigma ?? Math.max(rows, cols) / 2
   const coords = Array.from({ length: rows * cols }, (_, u) => [Math.floor(u / cols), u % cols] as const)
@@ -89,7 +90,7 @@ export function somAlgorithm(
     config: { rows, cols, learningRate: lr0, sigma: s0 },
     schema: channelSchema(somChannels),
     init: () => {
-      const weights = init.map((r) => [...r])
+      const weights = initRows.map((r) => [...r])
       return { weights, error: bestUnits(x, weights).error }
     },
     step: (s, ctx) => {
@@ -148,9 +149,10 @@ export function somAlgorithm(
  * uMatrix([[0], [1], [3]], [1, 3]) // => [[1, 1.5, 2]]
  * ```
  */
-export function uMatrix(weights: readonly (readonly number[])[], grid: readonly [number, number]): number[][] {
+export function uMatrix(weights: TensorLike, grid: readonly [number, number]): number[][] {
+  const weightsRows = toMatrix(weights, 'uMatrix')
   const [rows, cols] = grid
-  const at = (r: number, c: number): readonly number[] => weights[r * cols + c] ?? []
+  const at = (r: number, c: number): readonly number[] => weightsRows[r * cols + c] ?? []
   const dist = (a: readonly number[], b: readonly number[]): number =>
     Math.sqrt(a.reduce((s, v, q) => s + (v - (b[q] ?? 0)) ** 2, 0))
   return Array.from({ length: rows }, (_, r) =>

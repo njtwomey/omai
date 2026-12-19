@@ -9,6 +9,7 @@ import { type DatasetGenerator, type TrajectoryData, trajectories } from '../dat
 import { categorical, dirichlet, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { policyEvaluation as rlPolicyEvaluation, tabularMdp } from '../rl/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
 
 const logistic = (z: number): number => 1 / (1 + Math.exp(-z))
@@ -152,12 +153,13 @@ export interface TabularMdp {
  */
 export function policyEvaluation(
   mdp: TabularMdp,
-  policy: readonly (readonly number[])[],
+  policy: TensorLike,
 ): { readonly values: readonly number[]; readonly value: number } {
+  const policyRows = toMatrix(policy, 'policyEvaluation')
   // rl's exact policy evaluation on the same table (no terminal states: the rows already sum to one).
   const values = rlPolicyEvaluation(
     tabularMdp({ transitions: mdp.transitions, rewards: mdp.rewards, initial: mdp.start, gamma: mdp.gamma }),
-    policy,
+    policyRows,
   )
   return { values, value: values.reduce((t, v, i) => t + v * (mdp.start[i] ?? 0), 0) }
 }

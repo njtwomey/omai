@@ -27,6 +27,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -85,13 +86,14 @@ export interface MeanEmbedding {
  * toFlat(meanEmbedding(rbfKernel(), [[0], [0]]).evaluate([[0]])) // => [1]
  * ```
  */
-export function meanEmbedding(kernel: Kernel, x: TensorLike, weights?: ArrayLike<number>): MeanEmbedding {
+export function meanEmbedding(kernel: Kernel, x: TensorLike, weights?: TensorLike): MeanEmbedding {
+  const weightsFlat = weights === undefined ? undefined : toVector(weights, 'meanEmbedding')
   const points = rowsOf(x, 'meanEmbedding')
   const n = points.shape[0] ?? 0
-  if (weights !== undefined && weights.length !== n) {
-    throw new OmaiError('shape', `meanEmbedding: ${weights.length} weights for ${n} points`)
+  if (weightsFlat !== undefined && weightsFlat.length !== n) {
+    throw new OmaiError('shape', `meanEmbedding: ${weightsFlat.length} weights for ${n} points`)
   }
-  const w = weights === undefined ? new Float64Array(n).fill(1 / n) : Float64Array.from(weights)
+  const w = weightsFlat === undefined ? new Float64Array(n).fill(1 / n) : Float64Array.from(weightsFlat)
   return {
     kernel,
     points,

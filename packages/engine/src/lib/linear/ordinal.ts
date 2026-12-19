@@ -61,6 +61,7 @@ import {
   type TensorLike,
   takeAlongAxis,
   toFlat,
+  toVector,
   type Value,
   where,
   zeros,
@@ -227,15 +228,17 @@ function adjacentLogLikelihood(
  */
 export function ordinalLogLikelihood(
   problem: OrdinalProblem,
-  coef: ArrayLike<number>,
-  thresholds: ArrayLike<number>,
+  coef: TensorLike,
+  thresholds: TensorLike,
   link: OrdinalLink = 'logit',
   mode: OrdinalMode = 'cumulative',
 ): OrdinalLikelihood {
-  if (mode === 'adjacent') return adjacentLogLikelihood(problem, coef, thresholds, link)
+  const thresholdsFlat = toVector(thresholds, 'ordinalLogLikelihood')
+  const coefFlat = toVector(coef, 'ordinalLogLikelihood')
+  if (mode === 'adjacent') return adjacentLogLikelihood(problem, coefFlat, thresholdsFlat, link)
   const { x, codes, w, nClasses: K } = problem
   const F = LINKS[link]
-  const eta = dgemv(x.data, x.n, x.d, coef)
+  const eta = dgemv(x.data, x.n, x.d, coefFlat)
   const gradCoef = new Float64Array(x.d)
   const gradThresholds = new Float64Array(K - 1)
   let ll = 0
@@ -245,7 +248,7 @@ export function ordinalLogLikelihood(
     const wi = w[i] ?? 0
     if (wi === 0) continue
     dA.fill(0)
-    const a = (k: number): number => (thresholds[k] ?? 0) - (eta[i] ?? 0)
+    const a = (k: number): number => (thresholdsFlat[k] ?? 0) - (eta[i] ?? 0)
     if (mode === 'cumulative') {
       const hasUpper = y < K - 1
       const hasLower = y > 0

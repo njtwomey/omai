@@ -38,6 +38,7 @@ import {
   sum,
   type TensorLike,
   toFlat,
+  toVector,
   transpose,
   treePaths,
   type Value,
@@ -581,10 +582,11 @@ export function netTerm(feature: number, options: NetTermOptions = {}): TermSpec
  * subnetTerm([0, 1, 2], { width: 8 }).features // => [0, 1, 2]
  * ```
  */
-export function subnetTerm(features: readonly number[], options: NetTermOptions = {}): TermSpec {
+export function subnetTerm(features: TensorLike, options: NetTermOptions = {}): TermSpec {
+  const featuresFlat = toVector(features, 'subnetTerm')
   const { label, ...knobs } = options
   return {
-    features: [...features],
+    features: [...featuresFlat],
     ...(label === undefined ? {} : { label }),
     config: { kind: 'net', ...defined(knobs as Record<string, SpaceValue | undefined>) },
   }

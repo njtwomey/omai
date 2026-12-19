@@ -18,6 +18,7 @@ import {
   stack,
   sub,
   type TensorLike,
+  toVector,
   transpose,
   type Value,
   zeros,
@@ -304,8 +305,9 @@ export function riccatiOde(
   r: TensorLike,
   qf: TensorLike,
   horizon: number,
-  times: readonly number[] = [0],
+  times: TensorLike = [0],
 ): { readonly P: Value; readonly K: Value } {
+  const timesFlat = toVector(times, 'riccatiOde')
   const A = asTensor(a)
   const B = asTensor(b)
   const Q = asTensor(q)
@@ -318,7 +320,7 @@ export function riccatiOde(
     // dP/dt = -(A^T P + P A - P B R^-1 B^T P + Q)
     return reshape(neg(rhs), [n * n])
   }
-  const ordered = [...times].sort((x, y) => y - x)
+  const ordered = [...timesFlat].sort((x, y) => y - x)
   const sol = solveIvp(
     field,
     [horizon, Math.min(0, ordered[ordered.length - 1] ?? 0)],
@@ -331,7 +333,7 @@ export function riccatiOde(
     },
   )
   const byTime = new Map(sol.t.map((t, i) => [t, sol.ys[i] as Value]))
-  const Ps = times.map((t) => reshape(byTime.get(t) ?? (sol.ys.at(-1) as Value), [n, n]))
+  const Ps = timesFlat.map((t) => reshape(byTime.get(t) ?? (sol.ys.at(-1) as Value), [n, n]))
   const Ks = Ps.map((P) => solve(R, matmul(transpose(B), P)))
   return { P: Ps.length === 1 ? (Ps[0] as Value) : stack(Ps), K: Ks.length === 1 ? (Ks[0] as Value) : stack(Ks) }
 }

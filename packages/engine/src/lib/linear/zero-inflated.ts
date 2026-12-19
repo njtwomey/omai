@@ -61,6 +61,7 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toVector,
   where,
 } from '../tensor/index.ts'
 import type { Algorithm, ModeSpec, ModeTable, ObservationOf } from '../trace/index.ts'
@@ -338,13 +339,10 @@ export interface CountModelProblem {
  * z[1] // => 0
  * ```
  */
-export function countStructuralProbability(
-  problem: CountProblem,
-  family: CountFamily,
-  theta: ArrayLike<number>,
-): number[] {
+export function countStructuralProbability(problem: CountProblem, family: CountFamily, theta: TensorLike): number[] {
+  const thetaFlat = toVector(theta, 'countStructuralProbability')
   const { n, p, q } = problem
-  const t = Float64Array.from(theta)
+  const t = Float64Array.from(thetaFlat)
   const mu = exp(fromStorage(dgemv(problem.x, n, p, t.slice(0, p)), [n], 'float64'))
   const pi = expit(fromStorage(dgemv(problem.z, n, q, t.slice(p, p + q)), [n], 'float64'))
   // The chance of a zero from the count part: exp(-mu), or (1 + alpha mu)^(-1/alpha) with r = 1 / alpha.

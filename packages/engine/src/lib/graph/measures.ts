@@ -6,7 +6,7 @@
 
 import { maxOf, meanOf, minOf, OmaiError } from '../base/index.ts'
 import { ddot, eigvalsh } from '../numerics/linalg/index.ts'
-import { concreteOrThrow, type Tensor, toFlat } from '../tensor/index.ts'
+import { concreteOrThrow, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { hopBuffers, hopDistances } from './_hops.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { degree, type Graph, inDegree, type NodeId, nodeIndex, outDegree } from './graph.ts'
@@ -386,8 +386,9 @@ export function degreeAssortativity(
  * numericAssortativity(pathGraph(4), [1, 1, 2, 2]).toFixed(4) // => '0.3333'
  * ```
  */
-export function numericAssortativity(g: Graph, values: ArrayLike<number>): number {
-  const [xs, ys] = edgeEnds(g, values, values)
+export function numericAssortativity(g: Graph, values: TensorLike): number {
+  const valuesFlat = toVector(values, 'numericAssortativity')
+  const [xs, ys] = edgeEnds(g, valuesFlat, valuesFlat)
   return pearson(xs, ys)
 }
 

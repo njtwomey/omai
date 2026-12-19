@@ -10,6 +10,7 @@ import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/
 import { bocpd, type ConjugateModel } from '../dynamics/filtering/index.ts'
 import { foldIn, gamma, normal, poisson, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { labels, stamp, vector } from './_util.ts'
 
 /** The kinds of regime change {@link changepointSeries} generates. */
@@ -103,13 +104,14 @@ export interface BocpdResult {
  * ```
  */
 export function exactBocpd(
-  y: readonly number[],
+  y: TensorLike,
   model: SegmentModel,
   hazard: number | ((runLength: number) => number),
 ): BocpdResult {
+  const yFlat = toVector(y, 'exactBocpd')
   if (typeof hazard === 'number' && !(hazard > 0 && hazard < 1))
     throw new OmaiError('value', 'exactBocpd: the hazard must be in (0, 1)')
-  const r = bocpd(y, conjugateModelOf(model), hazard)
+  const r = bocpd(yFlat, conjugateModelOf(model), hazard)
   return {
     logPredictive: r.logPredictive,
     predictiveMean: r.predictiveMean,

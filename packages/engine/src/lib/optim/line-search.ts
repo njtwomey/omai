@@ -358,17 +358,15 @@ export function withFallback(primary: LineSearch, fallback: LineSearch): LineSea
  * phi.at(0.5).value // => 0.5
  * ```
  */
-export function lineFunction(
-  objective: FlatObjective,
-  x: ArrayLike<number>,
-  direction: ArrayLike<number>,
-): LineFunction {
+export function lineFunction(objective: FlatObjective, x: TensorLike, direction: TensorLike): LineFunction {
+  const directionFlat = toVector(direction, 'lineFunction')
+  const xFlat = toVector(x, 'lineFunction')
   return {
     at: (alpha) => {
-      const { value, grad } = objective.valueAndGrad(daxpy(alpha, direction, x))
-      return { value, slope: ddot(grad, direction), grad }
+      const { value, grad } = objective.valueAndGrad(daxpy(alpha, directionFlat, xFlat))
+      return { value, slope: ddot(grad, directionFlat), grad }
     },
-    valueAt: (alpha) => objective.value(daxpy(alpha, direction, x)),
+    valueAt: (alpha) => objective.value(daxpy(alpha, directionFlat, xFlat)),
   }
 }
 

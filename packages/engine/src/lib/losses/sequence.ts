@@ -24,6 +24,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -207,14 +208,15 @@ class Lattice {
  */
 export function ctcTrellis(
   logProbs: TensorLike,
-  target: readonly number[],
+  target: TensorLike,
   options: { readonly blank?: number } = {},
 ): CtcTrellis {
+  const targetFlat = toVector(target, 'ctcTrellis')
   const lp = asTensor(logProbs)
   const [frames, classes] = [lp.shape[0] ?? 0, lp.shape[1] ?? 0]
   const flat = toFlat(lp)
   const blank = options.blank ?? 0
-  const extended = extend(target, blank)
+  const extended = extend(targetFlat, blank)
   const states = extended.length
   const skip = skipAllowed(extended, blank)
   const emit = (t: number, s: number): number => flat[t * classes + (extended[s] ?? blank)] ?? Number.NEGATIVE_INFINITY
@@ -282,15 +284,17 @@ export function ctcTrellis(
  */
 export function ctcForcedAlignment(
   logProbs: TensorLike,
-  target: readonly number[],
+  target: TensorLike,
   options: { readonly blank?: number } = {},
 ): { readonly path: number[]; readonly logProbability: number } {
+  const targetFlat = toVector(target, 'ctcForcedAlignment')
   const lp = asTensor(logProbs)
   const [frames, classes] = [lp.shape[0] ?? 0, lp.shape[1] ?? 0]
   const flat = toFlat(lp)
   const blank = options.blank ?? 0
-  if (frames < minimumFrames(target)) throw new OmaiError('value', 'ctcForcedAlignment: too few frames for the target')
-  const extended = extend(target, blank)
+  if (frames < minimumFrames(targetFlat))
+    throw new OmaiError('value', 'ctcForcedAlignment: too few frames for the target')
+  const extended = extend(targetFlat, blank)
   const states = extended.length
   const skip = skipAllowed(extended, blank)
   const emit = (t: number, s: number): number => flat[t * classes + (extended[s] ?? blank)] ?? Number.NEGATIVE_INFINITY

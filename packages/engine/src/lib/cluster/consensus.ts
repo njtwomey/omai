@@ -49,6 +49,7 @@ import {
   take,
   toArray,
   toFlat,
+  toVector,
   transpose,
   triu,
   where,
@@ -446,15 +447,16 @@ export interface ConsensusSweep {
  */
 export function consensusSweep(
   x: TensorLike,
-  ks: readonly number[],
+  ks: TensorLike,
   key: Key,
   options: Omit<ConsensusOptions, 'nClusters' | 'key'> & TraceTarget = {},
 ): ConsensusSweep {
+  const ksFlat = toVector(ks, 'consensusSweep')
   const m = matrixView(x, 'consensusSweep', { minSamples: 2 })
-  if (ks.length === 0) throw new OmaiError('value', 'consensusSweep: no number of clusters to try')
+  if (ksFlat.length === 0) throw new OmaiError('value', 'consensusSweep: no number of clusters to try')
   const runs = options.runs ?? 100
   const compute = (): ConsensusSweep => {
-    const points = ks.map((k) => {
+    const points = ksFlat.map((k) => {
       const alg = consensusAlgorithm(rowsTensor(m), { ...options, nClusters: k })
       const fit = partition(consensusOf(runAlgorithm(alg, { key, maxSteps: runs }).state, m.n), m, k)
       const matrix = asTensor(fit.consensus)
@@ -476,8 +478,8 @@ export function consensusSweep(
     const before = slice(areas, [0], [-1])
     const gain = div(sub(slice(areas, [1]), before), where(equal(before, 0), 1, before))
     const delta = toFlat(concat([slice(areas, [0], [1]), gain], 0))
-    const best = ks[item(argmin(asTensor(ambiguity)))] as number
-    return { ks: [...ks], ambiguity, area, delta, cdf: points.map((p) => p.cdf), fits, best }
+    const best = ksFlat[item(argmin(asTensor(ambiguity)))] as number
+    return { ks: [...ksFlat], ambiguity, area, delta, cdf: points.map((p) => p.cdf), fits, best }
   }
   return traceGrid(
     'consensusSweep',

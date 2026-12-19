@@ -28,6 +28,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -256,16 +257,17 @@ export function absorption(p: TensorLike): Absorption {
  * toArray(hittingProbabilities([[1, 0, 0, 0], [0.5, 0, 0.5, 0], [0, 0.5, 0, 0.5], [0, 0, 0, 1]], [3])).map((v) => Math.round(v * 1e12) / 1e12) // => [0, 0.333333333333, 0.666666666667, 1]
  * ```
  */
-export function hittingProbabilities(p: TensorLike, target: readonly number[]): Value {
+export function hittingProbabilities(p: TensorLike, target: TensorLike): Value {
+  const targetFlat = toVector(target, 'hittingProbabilities')
   const { n, rows } = stochasticRows(p, 'hittingProbabilities')
-  const mask = targetMask(n, target, 'hittingProbabilities')
+  const mask = targetMask(n, targetFlat, 'hittingProbabilities')
   const can = reach(n, rows, mask)
   const free = Array.from({ length: n }, (_, i) => i).filter((i) => !mask[i] && can[i] === true)
   const parts = new Array<Value | number>(n).fill(0)
-  for (const s of target) parts[s] = 1
+  for (const s of targetFlat) parts[s] = 1
   if (free.length > 0) {
     const pt = asFloat(asTensor(p))
-    const h = solve(sub(eye(free.length), block(pt, free, free)), sum(block(pt, free, [...target]), 1))
+    const h = solve(sub(eye(free.length), block(pt, free, free)), sum(block(pt, free, [...targetFlat]), 1))
     for (const [i, s] of free.entries()) parts[s] = sliceAxis(h, 0, i, i + 1)
   }
   return assemble(parts)
@@ -286,13 +288,14 @@ export function hittingProbabilities(p: TensorLike, target: readonly number[]): 
  * toArray(expectedHittingTimes([[0.5, 0.5], [0, 1]], [1])) // => [2, 0]
  * ```
  */
-export function expectedHittingTimes(p: TensorLike, target: readonly number[]): Value {
+export function expectedHittingTimes(p: TensorLike, target: TensorLike): Value {
+  const targetFlat = toVector(target, 'expectedHittingTimes')
   const { n } = stochasticRows(p, 'expectedHittingTimes')
-  const mask = targetMask(n, target, 'expectedHittingTimes')
-  const h = primalNumbers(hittingProbabilities(p, target))
+  const mask = targetMask(n, targetFlat, 'expectedHittingTimes')
+  const h = primalNumbers(hittingProbabilities(p, targetFlat))
   const sure = Array.from({ length: n }, (_, i) => i).filter((i) => !mask[i] && Math.abs((h[i] ?? 0) - 1) < 1e-9)
   const parts = new Array<Value | number>(n).fill(Number.POSITIVE_INFINITY)
-  for (const s of target) parts[s] = 0
+  for (const s of targetFlat) parts[s] = 0
   if (sure.length > 0) {
     const pt = asFloat(asTensor(p))
     const k = solve(sub(eye(sure.length), block(pt, sure, sure)), ones([sure.length]))

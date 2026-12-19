@@ -11,7 +11,20 @@ import { bayesRule } from '../foundations/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { categorical, foldIn, type Key } from '../random/index.ts'
-import { add, concat, full, ones, reshape, sub, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
+import {
+  add,
+  concat,
+  full,
+  ones,
+  reshape,
+  sub,
+  type TensorLike,
+  tensor,
+  toArray,
+  toFlat,
+  toMatrix,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -698,13 +711,14 @@ export const pointBasedValueIterationChannels: ChannelTable<PointBasedValueItera
  */
 export function pointBasedValueIterationAlgorithm(
   p: Pomdp,
-  beliefs: readonly (readonly number[])[],
+  beliefs: TensorLike,
   options: PointBasedOptions = {},
 ): Algorithm<PointBasedState, keyof PointBasedValueIterationChannels> {
+  const beliefsRows = toMatrix(beliefs, 'pointBasedValueIterationAlgorithm')
   const tol = options.tol ?? 1e-8
   const lowest = p.gamma < 1 ? Math.min(...p.rewards.map((row) => Math.min(...row))) / (1 - p.gamma) : 0
   const start = options.init ?? [{ values: toFlat(full([p.nStates], lowest)), action: -1 }]
-  const values = (alphas: readonly AlphaVector[]): number[] => beliefs.map((b) => beliefValue(alphas, b).value)
+  const values = (alphas: readonly AlphaVector[]): number[] => beliefsRows.map((b) => beliefValue(alphas, b).value)
   // An infinite reward (an action that is forbidden, or one that wins outright) makes the changes between the vectors
   // infinite or undefined, for a while or for good; that is the model speaking. With finite rewards a change that is
   // not finite means the vectors are lost.
@@ -713,7 +727,7 @@ export function pointBasedValueIterationAlgorithm(
     !p.rewards.some((row) => row.some(Number.isNaN))
   return {
     name: 'pointBasedValueIteration',
-    config: { nStates: p.nStates, nActions: p.nActions, gamma: p.gamma, beliefs: beliefs.length, tol } as Json,
+    config: { nStates: p.nStates, nActions: p.nActions, gamma: p.gamma, beliefs: beliefsRows.length, tol } as Json,
     schema: channels({
       metrics: {
         delta: {
@@ -728,7 +742,7 @@ export function pointBasedValueIterationAlgorithm(
     init: () => ({ alphas: start, iteration: 0, delta: Infinity }),
     step: (s) => {
       const next: AlphaVector[] = []
-      for (const b of beliefs) {
+      for (const b of beliefsRows) {
         const alpha = backupAt(p, s.alphas, b)
         if (!next.some((w) => w.action === alpha.action && w.values.every((x, i) => x === alpha.values[i])))
           next.push(alpha)
@@ -776,12 +790,13 @@ export function pointBasedValueIterationAlgorithm(
  */
 export function pointBasedValueIteration(
   p: Pomdp,
-  beliefs: readonly (readonly number[])[],
+  beliefs: TensorLike,
   options: PointBasedOptions & { readonly iterations?: number } & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): { alphas: AlphaVector[]; iterations: number; converged: boolean } {
+  const beliefsRows = toMatrix(beliefs, 'pointBasedValueIteration')
   const { iterations, init, tol, ...run } = options
   const solver: PointBasedOptions = { ...(init === undefined ? {} : { init }), ...(tol === undefined ? {} : { tol }) }
-  const result = runAlgorithm(pointBasedValueIterationAlgorithm(p, beliefs, solver), {
+  const result = runAlgorithm(pointBasedValueIterationAlgorithm(p, beliefsRows, solver), {
     ...run,
     maxSteps: iterations ?? 500,
   })

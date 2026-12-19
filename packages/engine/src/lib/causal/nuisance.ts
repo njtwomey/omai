@@ -12,7 +12,7 @@ import type { Estimator, Fitted } from '../estimator/estimator.ts'
 import { type Fold, splitIndices, stratifiedKFold } from '../learn/model-selection/splitters.ts'
 import { linearModel } from '../linear/model.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
-import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { mean, type Prepared, pick, pickRows, prepare, variance } from './_dense.ts'
 import type { CausalData } from './data.ts'
 
@@ -262,8 +262,9 @@ export function allRows(n: number): Int32Array {
  * crossFitFolds([0, 1, 0, 1, 0, 1, 0, 1], 2).map((f) => f.test.length) // => [4, 4]
  * ```
  */
-export function crossFitFolds(treatment: ArrayLike<number>, folds = 5, key: Key = makeKey(0)): Fold[] {
-  return splitIndices(stratifiedKFold(folds, { shuffle: true }), { n: treatment.length, y: treatment }, key)
+export function crossFitFolds(treatment: TensorLike, folds = 5, key: Key = makeKey(0)): Fold[] {
+  const treatmentFlat = toVector(treatment, 'crossFitFolds')
+  return splitIndices(stratifiedKFold(folds, { shuffle: true }), { n: treatmentFlat.length, y: treatmentFlat }, key)
 }
 
 /**
@@ -359,12 +360,13 @@ export function overlap(scores: ArrayLike<number>, treatment: ArrayLike<number>,
  * [effectiveSampleSize([1, 1, 1, 1]), effectiveSampleSize([4, 0, 0, 0])] // => [4, 1]
  * ```
  */
-export function effectiveSampleSize(weights: ArrayLike<number>): number {
+export function effectiveSampleSize(weights: TensorLike): number {
+  const weightsFlat = toVector(weights, 'effectiveSampleSize')
   let s = 0
   let s2 = 0
-  for (let i = 0; i < weights.length; i++) {
-    s += weights[i] ?? 0
-    s2 += (weights[i] ?? 0) ** 2
+  for (let i = 0; i < weightsFlat.length; i++) {
+    s += weightsFlat[i] ?? 0
+    s2 += (weightsFlat[i] ?? 0) ** 2
   }
   return s2 === 0 ? 0 : (s * s) / s2
 }
@@ -394,14 +396,15 @@ export interface BalanceRow {
  * balanceTable([[0], [1], [2], [3]], [0, 0, 1, 1])[0].before // => 2.8284271247461903
  * ```
  */
-export function balanceTable(x: TensorLike, treatment: TensorLike, weights?: ArrayLike<number>): BalanceRow[] {
+export function balanceTable(x: TensorLike, treatment: TensorLike, weights?: TensorLike): BalanceRow[] {
+  const weightsFlat = weights === undefined ? undefined : toVector(weights, 'balanceTable')
   const p = prepare(x, treatment, treatment, 'balanceTable')
   const rows: BalanceRow[] = []
   for (let j = 0; j < p.d; j++) {
     const g = [0, 1].map((a) => {
       const idx = Array.from({ length: p.n }, (_, i) => i).filter((i) => p.t[i] === a)
       const v = idx.map((i) => p.x[i * p.d + j] ?? 0)
-      const w = idx.map((i) => weights?.[i] ?? 1)
+      const w = idx.map((i) => weightsFlat?.[i] ?? 1)
       const sw = w.reduce((s, b) => s + b, 0)
       return { m: mean(v), v: variance(v, 1), wm: v.reduce((s, b, k) => s + b * (w[k] ?? 0), 0) / sw }
     })

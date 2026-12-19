@@ -57,7 +57,7 @@ Part of [stats](../stats.md).
 - function `oas`: The oracle approximating shrinkage covariance. `src/lib/stats/covariance.ts:164` `omai-engine/stats`
 - function `oneWayAnova`: One-way analysis of variance. `src/lib/stats/design.ts:1216` `omai-engine/stats`
 - function `pearson`: Pearson's correlation coefficient with its test. `src/lib/stats/correlation.ts:68` `omai-engine/stats`
-- function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:46` `omai-engine/stats`
+- function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:47` `omai-engine/stats`
 - function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:323` `omai-engine/stats`
 - function `powerProportions`: Power of a two-proportion test. `src/lib/stats/power.ts:122` `omai-engine/stats`
 - function `powerTTest`: The power of a t test. `src/lib/stats/power.ts:49` `omai-engine/stats`
@@ -75,13 +75,13 @@ Part of [stats](../stats.md).
 - function `sure`: Stein's unbiased estimate of an estimator's squared error. `src/lib/stats/normal-means.ts:239` `omai-engine/stats`
 - function `sureSoftThreshold`: The soft threshold of least unbiased risk estimate. `src/lib/stats/normal-means.ts:264` `omai-engine/stats`
 - function `theilslopes`: Theil-Sen line: median of pairwise slopes with Sen's interval. `src/lib/stats/slopes.ts:106` `omai-engine/stats`
-- function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
+- function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:121` `omai-engine/stats`
 - function `tokensForLoss`: Training tokens a model needs to reach a loss. `src/lib/stats/scaling-laws.ts:224` `omai-engine/stats`
 - function `twoWayAnova`: Two-way analysis of variance. `src/lib/stats/design.ts:1394` `omai-engine/stats`
 - function `variableKde`: Abramson variable-bandwidth kernel density estimate from a pilot density. `src/lib/stats/kernel-density.ts:240` `omai-engine/stats`
 - function `verifierCeiling`: Large-n limit of verifier-selection accuracy. `src/lib/stats/answer-selection.ts:193` `omai-engine/stats`
 - function `verifierSelectionAccuracy`: Accuracy of returning a random accepted sample among n, given a verifier. `src/lib/stats/answer-selection.ts:163` `omai-engine/stats`
-- function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:95` `omai-engine/stats`
+- function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:98` `omai-engine/stats`
 - function `yeojohnson`: The Yeo-Johnson power transform. `src/lib/stats/transforms.ts:254` `omai-engine/stats`
 - function `zscore`: Standard scores (x - mean) / std (scipy.stats.zscore). `src/lib/stats/descriptive.ts:282` `omai-engine/stats`
 

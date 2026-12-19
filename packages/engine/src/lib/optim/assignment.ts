@@ -6,7 +6,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { asTensor, primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, primalOf, type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -517,20 +517,22 @@ export const galeShapleyChannels: ChannelTable<GaleShapleyChannels> = {
  * ```
  */
 export function galeShapleyAlgorithm(
-  proposerPrefs: readonly (readonly number[])[],
-  receiverPrefs: readonly (readonly number[])[],
+  proposerPrefs: TensorLike,
+  receiverPrefs: TensorLike,
 ): Algorithm<GaleShapleyState, keyof GaleShapleyChannels> {
-  const p = proposerPrefs.length
-  const r = receiverPrefs.length
+  const receiverPrefsRows = toMatrix(receiverPrefs, 'galeShapleyAlgorithm')
+  const proposerPrefsRows = toMatrix(proposerPrefs, 'galeShapleyAlgorithm')
+  const p = proposerPrefsRows.length
+  const r = receiverPrefsRows.length
   // rank[receiver][proposer]: position in the receiver's list (Infinity when unacceptable).
-  const rank = receiverPrefs.map((list) => {
+  const rank = receiverPrefsRows.map((list) => {
     const out = new Float64Array(p).fill(Infinity)
     for (const [k, who] of list.entries()) out[who] = k
     return out
   })
   const free = (s: GaleShapleyState): number => {
     for (let i = 0; i < p; i++)
-      if ((s.proposerMatch[i] ?? -1) < 0 && (s.next[i] ?? 0) < (proposerPrefs[i]?.length ?? 0)) return i
+      if ((s.proposerMatch[i] ?? -1) < 0 && (s.next[i] ?? 0) < (proposerPrefsRows[i]?.length ?? 0)) return i
     return -1
   }
   return {
@@ -554,7 +556,7 @@ export function galeShapleyAlgorithm(
       const proposerMatch = Int32Array.from(s.proposerMatch)
       const receiverMatch = Int32Array.from(s.receiverMatch)
       const next = Int32Array.from(s.next)
-      const j = proposerPrefs[i]?.[next[i] ?? 0] ?? 0
+      const j = proposerPrefsRows[i]?.[next[i] ?? 0] ?? 0
       next[i] = (next[i] ?? 0) + 1
       const ranks = rank[j] as Float64Array
       const current = receiverMatch[j] ?? -1
@@ -607,12 +609,14 @@ export function galeShapleyAlgorithm(
  * ```
  */
 export function stableMatching(
-  proposerPrefs: readonly (readonly number[])[],
-  receiverPrefs: readonly (readonly number[])[],
+  proposerPrefs: TensorLike,
+  receiverPrefs: TensorLike,
   options: Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): StableMatchingResult {
-  const total = proposerPrefs.reduce((s, l) => s + l.length, 0)
-  const { state } = runAlgorithm(galeShapleyAlgorithm(proposerPrefs, receiverPrefs), {
+  const receiverPrefsRows = toMatrix(receiverPrefs, 'stableMatching')
+  const proposerPrefsRows = toMatrix(proposerPrefs, 'stableMatching')
+  const total = proposerPrefsRows.reduce((s, l) => s + l.length, 0)
+  const { state } = runAlgorithm(galeShapleyAlgorithm(proposerPrefsRows, receiverPrefsRows), {
     ...options,
     maxSteps: total + 1,
   })
@@ -639,19 +643,22 @@ export function stableMatching(
  * ```
  */
 export function blockingPairs(
-  proposerMatch: readonly number[],
-  proposerPrefs: readonly (readonly number[])[],
-  receiverPrefs: readonly (readonly number[])[],
+  proposerMatch: TensorLike,
+  proposerPrefs: TensorLike,
+  receiverPrefs: TensorLike,
 ): [number, number][] {
-  const receiverMatch = new Array<number>(receiverPrefs.length).fill(-1)
-  for (const [i, j] of proposerMatch.entries()) if (j >= 0) receiverMatch[j] = i
+  const receiverPrefsRows = toMatrix(receiverPrefs, 'blockingPairs')
+  const proposerPrefsRows = toMatrix(proposerPrefs, 'blockingPairs')
+  const proposerMatchFlat = toVector(proposerMatch, 'blockingPairs')
+  const receiverMatch = new Array<number>(receiverPrefsRows.length).fill(-1)
+  for (const [i, j] of proposerMatchFlat.entries()) if (j >= 0) receiverMatch[j] = i
   const out: [number, number][] = []
-  for (const [i, list] of proposerPrefs.entries()) {
-    const mine = proposerMatch[i] ?? -1
+  for (const [i, list] of proposerPrefsRows.entries()) {
+    const mine = proposerMatchFlat[i] ?? -1
     for (const j of list) {
       if (j === mine) break
       const theirs = receiverMatch[j] ?? -1
-      const rl = receiverPrefs[j] ?? []
+      const rl = receiverPrefsRows[j] ?? []
       const ri = rl.indexOf(i)
       if (ri < 0) continue
       const rc = theirs < 0 ? Infinity : rl.indexOf(theirs)

@@ -26,7 +26,7 @@ import {
 } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
-import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -336,18 +336,19 @@ export interface PartialDependenceResult {
 export function partialDependence(
   fitted: Fitted,
   x: TensorLike,
-  features: readonly number[],
+  features: TensorLike,
   options: PartialDependenceOptions = {},
 ): PartialDependenceResult {
+  const featuresFlat = toVector(features, 'partialDependence')
   const m = matrixView(x, 'partialDependence', { allowNaN: true })
-  if (features.length === 0) throw new OmaiError('value', 'partialDependence: no features')
-  for (const f of features) {
+  if (featuresFlat.length === 0) throw new OmaiError('value', 'partialDependence: no features')
+  for (const f of featuresFlat) {
     if (!(Number.isInteger(f) && f >= 0 && f < m.d))
       throw new OmaiError('value', `partialDependence: feature ${f} out of range`)
   }
   const resolution = options.gridResolution ?? 100
   const [pLo, pHi] = options.percentiles ?? [0.05, 0.95]
-  const values = features.map((f, a) => {
+  const values = featuresFlat.map((f, a) => {
     const given = options.values?.[a]
     if (given !== undefined) return [...given]
     const col = columnOf(m, f)
@@ -368,15 +369,15 @@ export function partialDependence(
   const individual: number[][][] = []
   for (let g = 0; g < gridSize; g++) {
     let r = g
-    const point = new Array<number>(features.length)
-    for (let a = features.length - 1; a >= 0; a--) {
+    const point = new Array<number>(featuresFlat.length)
+    for (let a = featuresFlat.length - 1; a >= 0; a--) {
       const len = values[a]?.length ?? 1
       point[a] = values[a]?.[r % len] ?? 0
       r = Math.floor(r / len)
     }
     const evalX = Float64Array.from(m.data)
     for (let i = 0; i < m.n; i++)
-      features.forEach((f, a) => {
+      featuresFlat.forEach((f, a) => {
         evalX[i * m.d + f] = point[a] ?? 0
       })
     const out = response(fromStorage(evalX, [m.n, m.d], 'float64'))
@@ -658,8 +659,9 @@ export function functionalAnova(
  * centredIce([[1, 2, 4], [5, 6, 8]]) // => [[0, 1, 3], [0, 1, 3]]
  * ```
  */
-export function centredIce(individual: readonly (readonly number[])[], at = 0): number[][] {
-  return individual.map((curve) => {
+export function centredIce(individual: TensorLike, at = 0): number[][] {
+  const individualRows = toMatrix(individual, 'centredIce')
+  return individualRows.map((curve) => {
     if (!(Number.isInteger(at) && at >= 0 && at < curve.length))
       throw new OmaiError('value', `centredIce: grid index ${at} out of range`)
     const c = curve[at] ?? 0
@@ -681,16 +683,18 @@ export function centredIce(individual: readonly (readonly number[])[], at = 0): 
  * iceDerivative([0, 1, 2], [[0, 1, 4]]) // => [[1, 2, 3]]
  * ```
  */
-export function iceDerivative(grid: readonly number[], individual: readonly (readonly number[])[]): number[][] {
-  const g = grid.length
+export function iceDerivative(grid: TensorLike, individual: TensorLike): number[][] {
+  const individualRows = toMatrix(individual, 'iceDerivative')
+  const gridFlat = toVector(grid, 'iceDerivative')
+  const g = gridFlat.length
   if (g < 2) throw new OmaiError('value', 'iceDerivative: needs at least two grid points')
-  return individual.map((curve) => {
+  return individualRows.map((curve) => {
     if (curve.length !== g) throw new OmaiError('shape', 'iceDerivative: a curve does not match the grid')
     return curve.map((_, i) => {
-      if (i === 0) return ((curve[1] ?? 0) - (curve[0] ?? 0)) / ((grid[1] ?? 0) - (grid[0] ?? 0))
-      if (i === g - 1) return ((curve[i] ?? 0) - (curve[i - 1] ?? 0)) / ((grid[i] ?? 0) - (grid[i - 1] ?? 0))
-      const h1 = (grid[i] ?? 0) - (grid[i - 1] ?? 0)
-      const h2 = (grid[i + 1] ?? 0) - (grid[i] ?? 0)
+      if (i === 0) return ((curve[1] ?? 0) - (curve[0] ?? 0)) / ((gridFlat[1] ?? 0) - (gridFlat[0] ?? 0))
+      if (i === g - 1) return ((curve[i] ?? 0) - (curve[i - 1] ?? 0)) / ((gridFlat[i] ?? 0) - (gridFlat[i - 1] ?? 0))
+      const h1 = (gridFlat[i] ?? 0) - (gridFlat[i - 1] ?? 0)
+      const h2 = (gridFlat[i + 1] ?? 0) - (gridFlat[i] ?? 0)
       return (
         (h1 * h1 * (curve[i + 1] ?? 0) - h2 * h2 * (curve[i - 1] ?? 0) + (h2 * h2 - h1 * h1) * (curve[i] ?? 0)) /
         (h1 * h2 * (h1 + h2))

@@ -38,6 +38,7 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -1018,22 +1019,23 @@ export interface Recourse {
  * ```
  */
 export function linearRecourse(
-  weights: readonly number[],
+  weights: TensorLike,
   intercept: number,
   x: TensorLike,
   options: RecourseOptions = {},
 ): Recourse {
+  const weightsFlat = toVector(weights, 'linearRecourse')
   const x0 = rowOf(x, 'linearRecourse')
   const d = x0.length
-  if (weights.length !== d) throw new OmaiError('shape', 'linearRecourse: one weight per feature')
+  if (weightsFlat.length !== d) throw new OmaiError('shape', 'linearRecourse: one weight per feature')
   const costs = options.costs ?? new Array<number>(d).fill(1)
   if (costs.some((c) => !(c > 0))) throw new OmaiError('value', 'linearRecourse: costs must be positive')
   const fixed = new Set(options.immutable ?? [])
-  const score = weights.reduce((s, w, j) => s + w * (x0[j] ?? 0), intercept)
+  const score = weightsFlat.reduce((s, w, j) => s + w * (x0[j] ?? 0), intercept)
   let need = (options.margin ?? 0) - score
   const action = new Array<number>(d).fill(0)
   if (need <= 0) return { action, cost: 0, feasible: true }
-  const order = weights
+  const order = weightsFlat
     .map((w, j) => ({ j, w, eff: Math.abs(w) / (costs[j] ?? 1) }))
     .filter((e) => e.w !== 0 && !fixed.has(e.j))
     .sort((a, b) => b.eff - a.eff || a.j - b.j)

@@ -9,6 +9,7 @@ import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { labelValues, sortLabels } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { ks2samp, wassersteinDistance } from '../stats/tests/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** Rows of each group, by sorted group label. */
 function byGroup(name: string, groups: MetricInput, n: number): { names: string[]; rows: number[][] } {
@@ -46,15 +47,17 @@ export interface GroupLoss {
  * ```
  */
 export function boundedGroupLoss(
-  yTrue: readonly number[],
-  yPred: readonly number[],
+  yTrue: TensorLike,
+  yPred: TensorLike,
   groups: MetricInput,
   options: { readonly loss?: RegressionLoss } = {},
 ): GroupLoss {
-  if (yTrue.length !== yPred.length) throw new OmaiError('shape', 'boundedGroupLoss: one prediction per target')
-  const { names, rows } = byGroup('boundedGroupLoss', groups, yTrue.length)
+  const yPredFlat = toVector(yPred, 'boundedGroupLoss')
+  const yTrueFlat = toVector(yTrue, 'boundedGroupLoss')
+  if (yTrueFlat.length !== yPredFlat.length) throw new OmaiError('shape', 'boundedGroupLoss: one prediction per target')
+  const { names, rows } = byGroup('boundedGroupLoss', groups, yTrueFlat.length)
   const lossOf = (i: number): number => {
-    const e = (yPred[i] ?? 0) - (yTrue[i] ?? 0)
+    const e = (yPredFlat[i] ?? 0) - (yTrueFlat[i] ?? 0)
     return options.loss === 'absolute' ? Math.abs(e) : e * e
   }
   const mean = (r: readonly number[]): number => r.reduce((s, i) => s + lossOf(i), 0) / Math.max(1, r.length)
@@ -65,7 +68,7 @@ export function boundedGroupLoss(
     groups: names,
     losses,
     worst: { group: names[w] ?? '', loss: losses[w] ?? 0 },
-    overall: mean(yTrue.map((_, i) => i)),
+    overall: mean(yTrueFlat.map((_, i) => i)),
   }
 }
 
@@ -121,12 +124,13 @@ function pairwise(
  * ```
  */
 export function distributionParity(
-  scores: readonly number[],
+  scores: TensorLike,
   groups: MetricInput,
   options: { readonly distance?: DistributionDistance } = {},
 ): DistributionParity {
-  const { names, rows } = byGroup('distributionParity', groups, scores.length)
-  return pairwise(scores, names, rows, options.distance ?? 'ks')
+  const scoresFlat = toVector(scores, 'distributionParity')
+  const { names, rows } = byGroup('distributionParity', groups, scoresFlat.length)
+  return pairwise(scoresFlat, names, rows, options.distance ?? 'ks')
 }
 
 /**
@@ -146,19 +150,21 @@ export function distributionParity(
  * ```
  */
 export function equalOpportunityInDistribution(
-  scores: readonly number[],
-  yTrue: readonly number[],
+  scores: TensorLike,
+  yTrue: TensorLike,
   groups: MetricInput,
   options: { readonly distance?: DistributionDistance; readonly positive?: number } = {},
 ): DistributionParity {
-  if (scores.length !== yTrue.length)
+  const yTrueFlat = toVector(yTrue, 'equalOpportunityInDistribution')
+  const scoresFlat = toVector(scores, 'equalOpportunityInDistribution')
+  if (scoresFlat.length !== yTrueFlat.length)
     throw new OmaiError('shape', 'equalOpportunityInDistribution: one target per score')
   const cut = options.positive ?? 1
-  const { names, rows } = byGroup('equalOpportunityInDistribution', groups, scores.length)
+  const { names, rows } = byGroup('equalOpportunityInDistribution', groups, scoresFlat.length)
   return pairwise(
-    scores,
+    scoresFlat,
     names,
-    rows.map((r) => r.filter((i) => (yTrue[i] ?? 0) >= cut)),
+    rows.map((r) => r.filter((i) => (yTrueFlat[i] ?? 0) >= cut)),
     options.distance ?? 'ks',
   )
 }
@@ -192,17 +198,15 @@ export interface RegressionGaps {
  * r.calibrationGap // => 1
  * ```
  */
-export function regressionGaps(
-  yTrue: readonly number[],
-  yPred: readonly number[],
-  groups: MetricInput,
-): RegressionGaps {
-  if (yTrue.length !== yPred.length) throw new OmaiError('shape', 'regressionGaps: one prediction per target')
-  const { names, rows } = byGroup('regressionGaps', groups, yTrue.length)
+export function regressionGaps(yTrue: TensorLike, yPred: TensorLike, groups: MetricInput): RegressionGaps {
+  const yPredFlat = toVector(yPred, 'regressionGaps')
+  const yTrueFlat = toVector(yTrue, 'regressionGaps')
+  if (yTrueFlat.length !== yPredFlat.length) throw new OmaiError('shape', 'regressionGaps: one prediction per target')
+  const { names, rows } = byGroup('regressionGaps', groups, yTrueFlat.length)
   const mean = (r: readonly number[], f: (i: number) => number): number =>
     r.reduce((s, i) => s + f(i), 0) / Math.max(1, r.length)
-  const meanPrediction = rows.map((r) => mean(r, (i) => yPred[i] ?? 0))
-  const meanResidual = rows.map((r) => mean(r, (i) => (yTrue[i] ?? 0) - (yPred[i] ?? 0)))
+  const meanPrediction = rows.map((r) => mean(r, (i) => yPredFlat[i] ?? 0))
+  const meanResidual = rows.map((r) => mean(r, (i) => (yTrueFlat[i] ?? 0) - (yPredFlat[i] ?? 0)))
   const spread = (v: readonly number[]): number => maxOf(v) - minOf(v)
   return {
     groups: names,

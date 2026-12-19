@@ -31,7 +31,7 @@ import { inv } from '../numerics/linalg/index.ts'
 import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -1329,12 +1329,13 @@ export interface ShrunkenCentroids {
  */
 export function shrunkenCentroidPath(
   data: LearnData,
-  thresholds: readonly number[],
+  thresholds: TensorLike,
   hyper: Partial<Omit<NearestCentroidHyper, 'shrinkThreshold'>> = {},
 ): ShrunkenCentroids[] {
+  const thresholdsFlat = toVector(thresholds, 'shrunkenCentroidPath')
   const m = matrixView(data.x, 'shrunkenCentroidPath')
   const { classes, codes } = encodeLabels(data.y ?? [], 'shrunkenCentroidPath', m.n)
-  return thresholds.map((threshold) => {
+  return thresholdsFlat.map((threshold) => {
     const fit = centroidFit(m, codes, classes.length, {
       metric: 'euclidean',
       priors: 'uniform',

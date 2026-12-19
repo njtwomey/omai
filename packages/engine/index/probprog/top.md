@@ -15,4 +15,4 @@ Part of [probprog](../probprog.md).
 - function `posteriorChains`: MCMC posterior draws by chain and coordinate, with divergences and energy. `src/lib/probprog/posterior-chains.ts:50` `omai-engine/probprog`
 - function `regenerate`: Redraw selected sites from the program given the rest, with the MH weight (Gen's regenerate). `src/lib/probprog/trace-ops.ts:259` `omai-engine/probprog`
 
-- algorithm `initialParamsAlgorithm`: Find a starting point with finite density. `src/lib/probprog/density.ts:710` `omai-engine/probprog`
+- algorithm `initialParamsAlgorithm`: Find a starting point with finite density. `src/lib/probprog/density.ts:711` `omai-engine/probprog`

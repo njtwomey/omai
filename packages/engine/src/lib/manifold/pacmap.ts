@@ -14,7 +14,16 @@ import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
+import {
+  asTensor,
+  primalOf,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+  type Value,
+} from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
@@ -183,18 +192,19 @@ export function pacmapWeights(
  * ```
  */
 export function pacmapLoss(
-  y: ArrayLike<number>,
+  y: TensorLike,
   k: number,
   pairs: PacmapPairs,
   w: PacmapWeights,
 ): { readonly loss: number; readonly grad: Float64Array } {
-  const grad = new Float64Array(y.length)
+  const yFlat = toVector(y, 'pacmapLoss')
+  const grad = new Float64Array(yFlat.length)
   let loss = 0
   const run = (list: readonly PacmapPair[], weight: number, kind: 'near' | 'mid' | 'far'): void => {
     if (weight === 0) return
     for (const [i, j] of list) {
       let d = 1
-      for (let q = 0; q < k; q++) d += ((y[i * k + q] ?? 0) - (y[j * k + q] ?? 0)) ** 2
+      for (let q = 0; q < k; q++) d += ((yFlat[i * k + q] ?? 0) - (yFlat[j * k + q] ?? 0)) ** 2
       let coef: number
       if (kind === 'near') {
         loss += (weight * d) / (10 + d)
@@ -207,7 +217,7 @@ export function pacmapLoss(
         coef = (-weight * 2) / (1 + d) ** 2
       }
       for (let q = 0; q < k; q++) {
-        const g = coef * ((y[i * k + q] ?? 0) - (y[j * k + q] ?? 0))
+        const g = coef * ((yFlat[i * k + q] ?? 0) - (yFlat[j * k + q] ?? 0))
         grad[i * k + q] = (grad[i * k + q] ?? 0) + g
         grad[j * k + q] = (grad[j * k + q] ?? 0) - g
       }
@@ -235,14 +245,15 @@ export function pacmapLoss(
  * p.x0 // => [0, 1, 5]
  * ```
  */
-export function pacmapProblem(pairs: PacmapPairs, w: PacmapWeights, y0: readonly (readonly number[])[]): SmoothProblem {
-  const k = y0[0]?.length ?? 0
+export function pacmapProblem(pairs: PacmapPairs, w: PacmapWeights, y0: TensorLike): SmoothProblem {
+  const y0Rows = toMatrix(y0, 'pacmapProblem')
+  const k = y0Rows[0]?.length ?? 0
   return {
     objective: analyticObjective({
       value: (y) => pacmapLoss(y, k, pairs, w).loss,
       gradient: (y) => pacmapLoss(y, k, pairs, w).grad,
     }),
-    x0: y0.flat(),
+    x0: y0Rows.flat(),
   }
 }
 
@@ -295,11 +306,12 @@ export const pacmapAdam: SpaceValue = { kind: 'adam', b1: 0.9, b2: 0.999, eps: 1
  */
 export function pacmapAlgorithm(
   pairs: PacmapPairs,
-  init: readonly (readonly number[])[],
+  init: TensorLike,
   options: PacmapOptions = {},
 ): Algorithm<PacmapState, keyof PacmapChannels> {
-  const n = init.length
-  const k = init[0]?.length ?? 0
+  const initRows = toMatrix(init, 'pacmapAlgorithm')
+  const n = initRows.length
+  const k = initRows[0]?.length ?? 0
   const lr = options.learningRate ?? 1
   const phases = options.phases ?? [100, 100, 250]
   const midInit = options.midInit ?? 1000
@@ -319,10 +331,10 @@ export function pacmapAlgorithm(
     },
     schema: channelSchema(pacmapChannels),
     init: () => {
-      const flat = Float64Array.from(init.flat())
+      const flat = Float64Array.from(initRows.flat())
       const { loss, grad } = pacmapLoss(flat, k, pairs, pacmapWeights(0, phases, midInit))
       return {
-        y: init.map((r) => [...r]),
+        y: initRows.map((r) => [...r]),
         opt: optimiser.init(asTensor(flat)),
         loss,
         grad: Array.from(grad),

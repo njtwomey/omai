@@ -9,6 +9,7 @@
 import { type Decoded, type Encodable, fromJson, type Json, OmaiError, toJson } from '../base/index.ts'
 import { hypervolume, nonDominatedSort } from '../optim/index.ts'
 import type { Space, SpaceValue } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** Which way an objective value is better. */
 export type StudyDirection = 'minimize' | 'maximize'
@@ -216,12 +217,13 @@ export function bestTrials(study: Study): Trial[] {
  * studyHypervolume(study, [3, 3]) // => 3
  * ```
  */
-export function studyHypervolume(study: Study, reference: readonly number[]): number {
+export function studyHypervolume(study: Study, reference: TensorLike): number {
+  const referenceFlat = toVector(reference, 'studyHypervolume')
   const complete = completeTrials(study)
   if (complete.length === 0) return 0
-  if (reference.length !== study.directions.length)
+  if (referenceFlat.length !== study.directions.length)
     throw new OmaiError('shape', 'studyHypervolume: one reference coordinate per objective')
-  const ref = study.directions.map((d, j) => lossOf(d, reference[j] ?? 0))
+  const ref = study.directions.map((d, j) => lossOf(d, referenceFlat[j] ?? 0))
   return hypervolume(lossMatrix(study, complete), ref)
 }
 

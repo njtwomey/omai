@@ -23,7 +23,9 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -277,35 +279,41 @@ export interface CausalTrace {
  * r.effects['out']?.shape // => [2, 4]
  * ```
  */
-export function causalTrace(model: ResidualModel, tokens: readonly number[], options: CausalTraceOptions): CausalTrace {
-  const run = model.run([tokens])
+export function causalTrace(model: ResidualModel, tokens: TensorLike, options: CausalTraceOptions): CausalTrace {
+  const tokensFlat = toVector(tokens, 'causalTrace')
+  const run = model.run([tokensFlat])
   const embed = asTensor(run.sites.get('embed') as Value)
   const flat = toFlat(embed)
   const mean = flat.reduce((a, b) => a + b, 0) / flat.length
   const sd = Math.sqrt(flat.reduce((a, b) => a + (b - mean) ** 2, 0) / flat.length)
   const sigma = options.noise ?? 3 * sd
-  const eps = normal(options.key, [1, tokens.length, model.dim]) as Tensor
+  const eps = normal(options.key, [1, tokensFlat.length, model.dim]) as Tensor
   const mask = fromStorage(
-    Float64Array.from({ length: tokens.length }, (_, p) => (options.subject.includes(p) ? sigma : 0)),
-    [1, tokens.length, 1],
+    Float64Array.from({ length: tokensFlat.length }, (_, p) => (options.subject.includes(p) ? sigma : 0)),
+    [1, tokensFlat.length, 1],
     'float64',
   )
   const perturb: SiteHook = (site, v) => (site === 'embed' ? add(v, mul(eps, mask)) : undefined)
   const kinds =
     options.kinds ?? (['out', 'mlp', 'attn'] as const).filter((kind) => model.sites.includes(`layer0.${kind}`))
-  const corrupted: Corrupted = { tokens, perturb }
+  const corrupted: Corrupted = { tokens: tokensFlat, perturb }
   const effects: Record<string, Tensor> = {}
   let clean = 0
   let corruptedMetric = 0
   for (const kind of kinds) {
     const sites = Array.from({ length: model.numLayers }, (_, l) => `layer${l}.${kind}`)
-    const r = activationPatching(model, tokens, corrupted, { metric: options.metric, sites })
+    const r = activationPatching(model, tokensFlat, corrupted, { metric: options.metric, sites })
     effects[kind] = r.recovered
     clean = r.clean
     corruptedMetric = r.corrupted
   }
-  const emb = activationPatching(model, tokens, corrupted, { metric: options.metric, sites: ['embed'] })
-  return { clean, corrupted: corruptedMetric, effects, embedding: reshape(emb.recovered, [tokens.length]) as Tensor }
+  const emb = activationPatching(model, tokensFlat, corrupted, { metric: options.metric, sites: ['embed'] })
+  return {
+    clean,
+    corrupted: corruptedMetric,
+    effects,
+    embedding: reshape(emb.recovered, [tokensFlat.length]) as Tensor,
+  }
 }
 
 /** Options of {@link attributionPatching}. */
@@ -351,20 +359,22 @@ export interface AttributionPatching {
  */
 export function attributionPatching(
   model: ResidualModel,
-  clean: readonly number[],
-  corrupted: readonly number[],
+  clean: TensorLike,
+  corrupted: TensorLike,
   options: AttributionPatchingOptions,
 ): AttributionPatching {
-  if (corrupted.length !== clean.length)
+  const corruptedFlat = toVector(corrupted, 'attributionPatching')
+  const cleanFlat = toVector(clean, 'attributionPatching')
+  if (corruptedFlat.length !== cleanFlat.length)
     throw new OmaiError('shape', 'attributionPatching: the prompts need equal length')
   const direction = options.direction ?? 'denoise'
   const sites = options.sites ?? defaultSites(model, options.heads ?? false)
-  const cleanRun = model.run([clean])
-  const corruptRun = model.run([corrupted])
-  const base = direction === 'denoise' ? corrupted : clean
+  const cleanRun = model.run([cleanFlat])
+  const corruptRun = model.run([corruptedFlat])
+  const base = direction === 'denoise' ? corruptedFlat : cleanFlat
   const other = direction === 'denoise' ? cleanRun : corruptRun
   const own = direction === 'denoise' ? corruptRun : cleanRun
-  const t = clean.length
+  const t = cleanFlat.length
   const zeroDeltas: Record<string, Value> = {}
   for (const s of sites) zeroDeltas[s] = zeros([1, t, model.dim]) as Value
   const metricOf = (deltas: Record<string, Value>): Value =>
@@ -442,19 +452,22 @@ export interface PathPatchingOptions {
  */
 export function pathPatching(
   model: ResidualModel,
-  clean: readonly number[],
-  corrupted: readonly number[],
+  clean: TensorLike,
+  corrupted: TensorLike,
   senders: readonly string[],
   options: PathPatchingOptions,
 ): PathPatchingResult[] {
-  if (corrupted.length !== clean.length) throw new OmaiError('shape', 'pathPatching: the prompts need equal length')
+  const corruptedFlat = toVector(corrupted, 'pathPatching')
+  const cleanFlat = toVector(clean, 'pathPatching')
+  if (corruptedFlat.length !== cleanFlat.length)
+    throw new OmaiError('shape', 'pathPatching: the prompts need equal length')
   const receivers = options.receivers ?? 'logits'
-  const cleanRun = model.run([clean])
-  const corruptRun = model.run([corrupted])
+  const cleanRun = model.run([cleanFlat])
+  const corruptRun = model.run([corruptedFlat])
   const cleanMetric = scalarOf(options.metric(cleanRun.logits))
   const corruptMetric = scalarOf(options.metric(corruptRun.logits))
   return senders.map((sender) => {
-    const run = model.run([clean], (site, v) => {
+    const run = model.run([cleanFlat], (site, v) => {
       if (site === sender) return corruptRun.sites.get(site)
       if (model.components.includes(site) && (receivers === 'logits' || !receivers.includes(site)))
         return cleanRun.sites.get(site) ?? v
@@ -514,13 +527,14 @@ export interface LogitAttribution {
  */
 export function directLogitAttribution(
   model: ResidualModel,
-  tokens: readonly number[],
+  tokens: TensorLike,
   correct: number,
   wrong: number,
   position = -1,
 ): LogitAttribution {
-  const run = model.run([tokens])
-  const t = tokens.length
+  const tokensFlat = toVector(tokens, 'directLogitAttribution')
+  const run = model.run([tokensFlat])
+  const t = tokensFlat.length
   const p = position < 0 ? t + position : position
   const final = run.residual[run.residual.length - 1] as Value
   const row = (v: Value): Value => reshape(sliceAxis(v, 1, p, p + 1), [1, model.dim])

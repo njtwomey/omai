@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { type Key, normal } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   choleskyLower,
   dotVec,
@@ -259,9 +260,10 @@ export interface Gmrf {
  * gmrf(['a', 'b'], [0, 0], [[2, -1], [-1, 2]]).precision[0] // => [2, -1]
  * ```
  */
-export function gmrf(variables: readonly string[], mean: readonly number[], precision: Rows): Gmrf {
+export function gmrf(variables: readonly string[], mean: TensorLike, precision: Rows): Gmrf {
+  const meanFlat = toVector(mean, 'gmrf')
   const n = variables.length
-  if (mean.length !== n || precision.length !== n || precision.some((r) => r.length !== n))
+  if (meanFlat.length !== n || precision.length !== n || precision.some((r) => r.length !== n))
     throw new OmaiError('shape', `gmrf: expected ${n} means and a ${n} x ${n} precision`)
   for (let i = 0; i < n; i++)
     for (let j = 0; j < i; j++)
@@ -271,7 +273,7 @@ export function gmrf(variables: readonly string[], mean: readonly number[], prec
       )
         throw new OmaiError('value', 'gmrf: the precision must be symmetric')
   logdetPositive(precision, 'gmrf')
-  return { kind: 'gmrf', variables: [...variables], mean: [...mean], precision: symmetrise(precision) }
+  return { kind: 'gmrf', variables: [...variables], mean: [...meanFlat], precision: symmetrise(precision) }
 }
 
 /**
@@ -302,13 +304,10 @@ export interface GmrfInformation {
  * gmrfInformation(['a', 'b'], [[2, -1], [-1, 2]], [1, 0]).potential // => [1, 0]
  * ```
  */
-export function gmrfInformation(
-  variables: readonly string[],
-  precision: Rows,
-  potential: readonly number[],
-): GmrfInformation {
+export function gmrfInformation(variables: readonly string[], precision: Rows, potential: TensorLike): GmrfInformation {
+  const potentialFlat = toVector(potential, 'gmrfInformation')
   const n = variables.length
-  if (potential.length !== n || precision.length !== n || precision.some((r) => r.length !== n))
+  if (potentialFlat.length !== n || precision.length !== n || precision.some((r) => r.length !== n))
     throw new OmaiError('shape', `gmrfInformation: expected ${n} potentials and a ${n} x ${n} precision`)
   for (let i = 0; i < n; i++)
     for (let j = 0; j < i; j++)
@@ -321,7 +320,7 @@ export function gmrfInformation(
     kind: 'gmrfInformation',
     variables: [...variables],
     precision: symmetrise(precision),
-    potential: [...potential],
+    potential: [...potentialFlat],
   }
 }
 

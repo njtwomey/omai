@@ -25,6 +25,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
   where,
   zeros,
@@ -306,12 +307,13 @@ function tridiagonalOf(alpha: readonly number[], beta: readonly number[]): Lancz
  */
 export function slqLogdet(
   lanczos: readonly LanczosTridiagonal[],
-  weights: readonly number[],
+  weights: TensorLike,
 ): { readonly estimate: number; readonly standardError: number } {
-  if (lanczos.length === 0 || lanczos.length !== weights.length)
+  const weightsFlat = toVector(weights, 'slqLogdet')
+  if (lanczos.length === 0 || lanczos.length !== weightsFlat.length)
     throw new OmaiError(
       'value',
-      `slqLogdet: needs one weight per probe, got ${lanczos.length} tridiagonals and ${weights.length} weights`,
+      `slqLogdet: needs one weight per probe, got ${lanczos.length} tridiagonals and ${weightsFlat.length} weights`,
     )
   const values = lanczos.map((tri, c) => {
     const m = tri.diagonal.length
@@ -326,7 +328,7 @@ export function slqLogdet(
     }
     const { eigenvalues, eigenvectors } = eigh(fromStorage(entries, [m, m], 'float64'))
     const first = sliceAxis(eigenvectors, 0, 0, 1)
-    return (item(sum(mul(mul(first, first), log(eigenvalues)))) as number) * (weights[c] as number)
+    return (item(sum(mul(mul(first, first), log(eigenvalues)))) as number) * (weightsFlat[c] as number)
   })
   const p = values.length
   const mean = values.reduce((acc, v) => acc + v, 0) / p

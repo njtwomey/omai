@@ -12,7 +12,7 @@ import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { type MinMaxScalerParams, minMaxScaler, polynomialFeatures } from '../learn/preprocessing/index.ts'
 import { cholesky, choleskyLogdet, choSolve, ddot, dgemv, eigvalsh, weightedGram } from '../numerics/linalg/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { eye, fromStorage, item, type TensorLike, toFlat } from '../tensor/index.ts'
+import { eye, fromStorage, item, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -137,17 +137,21 @@ export function priorPosterior(p: number, prior: BayesianPrior): BayesianPosteri
  */
 export function bayesianUpdate(
   posterior: BayesianPosterior,
-  phi: ArrayLike<number>,
+  phi: TensorLike,
   y: number,
   beta: number,
 ): BayesianPosterior {
+  const phiFlat = toVector(phi, 'bayesianUpdate')
   const p = posterior.mean.length
-  if (phi.length !== p) throw new OmaiError('shape', `bayesianUpdate: expected ${p} basis functions, got ${phi.length}`)
-  const variance = 1 / beta + ddot(phi, dgemv(flatten(posterior.covariance), p, p, phi))
-  const residual = y - ddot(phi, posterior.mean)
+  if (phiFlat.length !== p)
+    throw new OmaiError('shape', `bayesianUpdate: expected ${p} basis functions, got ${phiFlat.length}`)
+  const variance = 1 / beta + ddot(phiFlat, dgemv(flatten(posterior.covariance), p, p, phiFlat))
+  const residual = y - ddot(phiFlat, posterior.mean)
   const logPredictive = -0.5 * (LOG_2PI + Math.log(variance) + (residual * residual) / variance)
-  const precision = posterior.precision.map((row, i) => row.map((v, j) => v + beta * (phi[i] ?? 0) * (phi[j] ?? 0)))
-  const information = posterior.information.map((v, i) => v + beta * y * (phi[i] ?? 0))
+  const precision = posterior.precision.map((row, i) =>
+    row.map((v, j) => v + beta * (phiFlat[i] ?? 0) * (phiFlat[j] ?? 0)),
+  )
+  const information = posterior.information.map((v, i) => v + beta * y * (phiFlat[i] ?? 0))
   const { mean, covariance } = solveGaussian(precision, information)
   return {
     n: posterior.n + 1,

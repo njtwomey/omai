@@ -9,7 +9,7 @@ import { complexOps as C, type ComplexNumber } from '../numerics/differentiate/i
 import { chebyshevNodes } from '../numerics/interpolate/index.ts'
 import { det, eigvals, norm } from '../numerics/linalg/index.ts'
 import { type ComplexArray, orthofit, orthoToPower } from '../numerics/polynomial/index.ts'
-import { concat, eye, mul, primalOf, sub, type TensorLike, toFlat } from '../tensor/index.ts'
+import { concat, eye, mul, primalOf, sub, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   evalAt,
   float,
@@ -281,7 +281,8 @@ function rootsAt(num: readonly number[], den: readonly number[], k: number): Com
  * rootLocus(tf([1], [1, 3, 2]), [0]).roots[0].re // => [-2, -1]
  * ```
  */
-export function rootLocus(sys: Lti, gains?: readonly number[]): RootLocus {
+export function rootLocus(sys: Lti, gains?: TensorLike): RootLocus {
+  const gainsFlat = gains === undefined ? undefined : toVector(gains, 'rootLocus')
   const g = toTf(sys)
   if (g.num.shape.length !== 1) throw new OmaiError('shape', 'rootLocus: one input and one output are needed')
   const num = trimLeading(numbers(g.num))
@@ -312,7 +313,7 @@ export function rootLocus(sys: Lti, gains?: readonly number[]): RootLocus {
     }
   }
   let ks: number[]
-  if (gains !== undefined) ks = [...gains]
+  if (gainsFlat !== undefined) ks = [...gainsFlat]
   else {
     const lead = (den[0] ?? 1) / (num[0] ?? 1)
     let kmax = Math.abs(lead) * 3

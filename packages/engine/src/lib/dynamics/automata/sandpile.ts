@@ -7,6 +7,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -54,10 +55,11 @@ export interface Stabilised {
  * [Array.from(r.heights), r.rounds, r.lost] // => [[0, 1, 0, 1, 0, 1, 0, 1, 0], 1, 0]
  * ```
  */
-export function stabilise(heights: ArrayLike<number>, width: number, height: number): Stabilised {
-  if (heights.length !== width * height) throw new OmaiError('shape', 'stabilise: the pile must be width x height')
+export function stabilise(heights: TensorLike, width: number, height: number): Stabilised {
+  const heightsFlat = toVector(heights, 'stabilise')
+  if (heightsFlat.length !== width * height) throw new OmaiError('shape', 'stabilise: the pile must be width x height')
   const threshold = 4
-  const h = Int32Array.from(heights)
+  const h = Int32Array.from(heightsFlat)
   const topplings = new Int32Array(h.length)
   const mark = new Uint8Array(h.length)
   let active: number[] = []
@@ -118,8 +120,10 @@ export function stabilise(heights: ArrayLike<number>, width: number, height: num
  * Array.from(automata.sandpileAdd(Int32Array.of(3, 3), Int32Array.of(1, 0), 2, 1)) // => [1, 0]
  * ```
  */
-export function sandpileAdd(a: ArrayLike<number>, b: ArrayLike<number>, width: number, height: number): Int32Array {
-  const sum = Int32Array.from(a, (x, i) => x + (b[i] ?? 0))
+export function sandpileAdd(a: TensorLike, b: TensorLike, width: number, height: number): Int32Array {
+  const bFlat = toVector(b, 'sandpileAdd')
+  const aFlat = toVector(a, 'sandpileAdd')
+  const sum = Int32Array.from(aFlat, (x, i) => x + (bFlat[i] ?? 0))
   return stabilise(sum, width, height).heights
 }
 

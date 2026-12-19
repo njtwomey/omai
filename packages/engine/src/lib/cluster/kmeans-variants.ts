@@ -11,7 +11,7 @@ import { type PairwiseKernelMetric, pairwiseKernels } from '../kernels/index.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, tensor, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -496,26 +496,30 @@ export interface KernelKMeansState {
  * ```
  */
 export function featureSpaceDistances(
-  kxx: ArrayLike<number>,
-  kxt: ArrayLike<number>,
-  ktt: ArrayLike<number>,
+  kxx: TensorLike,
+  kxt: TensorLike,
+  ktt: TensorLike,
   labels: readonly number[],
   k: number,
 ): number[] {
+  const kttFlat = toVector(ktt, 'featureSpaceDistances')
+  const kxtFlat = toVector(kxt, 'featureSpaceDistances')
+  const kxxFlat = toVector(kxx, 'featureSpaceDistances')
   const n = labels.length
-  const rows = kxx.length
+  const rows = kxxFlat.length
   const members = Array.from({ length: k }, (_, c) => labels.flatMap((l, i) => (l === c ? [i] : [])))
   const within = members.map((ms) => {
     let t = 0
-    for (const i of ms) for (const j of ms) t += ktt[i * n + j] ?? 0
+    for (const i of ms) for (const j of ms) t += kttFlat[i * n + j] ?? 0
     return t / Math.max(1, ms.length) ** 2
   })
   const out = new Array<number>(rows * k).fill(0)
   for (let i = 0; i < rows; i++)
     for (const [c, ms] of members.entries()) {
       let cross = 0
-      for (const j of ms) cross += kxt[i * n + j] ?? 0
-      out[i * k + c] = ms.length === 0 ? Number.MAX_VALUE : (kxx[i] ?? 0) - (2 * cross) / ms.length + (within[c] ?? 0)
+      for (const j of ms) cross += kxtFlat[i * n + j] ?? 0
+      out[i * k + c] =
+        ms.length === 0 ? Number.MAX_VALUE : (kxxFlat[i] ?? 0) - (2 * cross) / ms.length + (within[c] ?? 0)
     }
   return out
 }
@@ -538,19 +542,21 @@ export function featureSpaceDistances(
  * ```
  */
 export function kernelKMeansAlgorithm(
-  gram: ArrayLike<number>,
+  gram: TensorLike,
   n: number,
-  initial: readonly number[],
+  initial: TensorLike,
   k: number,
 ): Algorithm<KernelKMeansState, keyof KernelKMeansChannels> {
-  const diag = Array.from({ length: n }, (_, i) => gram[i * n + i] ?? 0)
+  const initialFlat = toVector(initial, 'kernelKMeansAlgorithm')
+  const gramFlat = toVector(gram, 'kernelKMeansAlgorithm')
+  const diag = Array.from({ length: n }, (_, i) => gramFlat[i * n + i] ?? 0)
   return {
     name: 'kernel-kmeans',
     config: { k, n },
     schema: channelSchema(kernelKMeansChannels),
-    init: () => ({ labels: [...initial], objective: Number.MAX_VALUE, changed: true }),
+    init: () => ({ labels: [...initialFlat], objective: Number.MAX_VALUE, changed: true }),
     step: (s) => {
-      const d = featureSpaceDistances(diag, gram, gram, s.labels, k)
+      const d = featureSpaceDistances(diag, gramFlat, gramFlat, s.labels, k)
       let objective = 0
       const labels = Array.from({ length: n }, (_, i) => {
         let best = 0
@@ -589,8 +595,9 @@ export function kernelKMeansAlgorithm(
  * spectralRelaxation([1, 0.9, 0, 0, 0.9, 1, 0, 0, 0, 0, 1, 0.9, 0, 0, 0.9, 1], 4, 2, key(0)).length // => 4
  * ```
  */
-export function spectralRelaxation(gram: ArrayLike<number>, n: number, k: number, key: Key): number[] {
-  return relaxationLabels(relaxationRows(gram, n, k), k, key)
+export function spectralRelaxation(gram: TensorLike, n: number, k: number, key: Key): number[] {
+  const gramFlat = toVector(gram, 'spectralRelaxation')
+  return relaxationLabels(relaxationRows(gramFlat, n, k), k, key)
 }
 
 /** The unit-length rows of the k leading eigenvectors of a Gram matrix: what the k-means of the relaxation runs on. */

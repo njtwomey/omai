@@ -15,7 +15,7 @@ import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
-import { primalOf, toFlat } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -375,21 +375,22 @@ export type HuberState = {
  */
 export function huberObjective(
   design: Design,
-  coef: ArrayLike<number>,
+  coef: TensorLike,
   intercept: number,
   scale: number,
   epsilon: number,
   alpha: number,
 ): number {
+  const coefFlat = toVector(coef, 'huberObjective')
   const { n, d } = design.x
   let total = 0
   for (let i = 0; i < n; i++) {
-    const r = (design.y[i] ?? 0) - intercept - ddot(design.x.data.subarray(i * d, (i + 1) * d), coef)
+    const r = (design.y[i] ?? 0) - intercept - ddot(design.x.data.subarray(i * d, (i + 1) * d), coefFlat)
     const z = Math.abs(r) / scale
     const w = design.w[i] ?? 0
     total += w * (scale + (z <= epsilon ? (r * r) / scale : 2 * epsilon * Math.abs(r) - epsilon * epsilon * scale))
   }
-  return total + penaltyOf(alpha, ddot(coef, coef))
+  return total + penaltyOf(alpha, ddot(coefFlat, coefFlat))
 }
 
 /**

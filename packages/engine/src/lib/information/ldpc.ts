@@ -6,7 +6,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -112,9 +112,10 @@ export function ldpcCode(parityCheck: BitMatrix): LdpcCode {
  * ldpcEncode(code, [1, 0, 1]).length // => 6
  * ```
  */
-export function ldpcEncode(code: LdpcCode, message: readonly number[]): number[] {
-  if (message.length !== code.k) throw new OmaiError('shape', `ldpcEncode: expected ${code.k} message bits`)
-  return vecMat(message, code.generator)
+export function ldpcEncode(code: LdpcCode, message: TensorLike): number[] {
+  const messageFlat = toVector(message, 'ldpcEncode')
+  if (messageFlat.length !== code.k) throw new OmaiError('shape', `ldpcEncode: expected ${code.k} message bits`)
+  return vecMat(messageFlat, code.generator)
 }
 
 /**
@@ -148,10 +149,11 @@ export function bpskLlr(received: TensorLike, noiseVariance: number): number[] {
  * bscLlr([0, 1], 0.2).map((l) => Math.round(l * 1000) / 1000) // => [1.386, -1.386]
  * ```
  */
-export function bscLlr(bits: readonly number[], p: number): number[] {
+export function bscLlr(bits: TensorLike, p: number): number[] {
+  const bitsFlat = toVector(bits, 'bscLlr')
   if (!(p > 0 && p <= 0.5)) throw new OmaiError('value', 'bscLlr: p must lie in (0, 1/2]')
   const l = Math.log((1 - p) / p)
-  return bits.map((b) => (b === 1 ? -l : l))
+  return bitsFlat.map((b) => (b === 1 ? -l : l))
 }
 
 /** The state of {@link beliefPropagationAlgorithm}. */
@@ -219,12 +221,13 @@ export const beliefPropagationChannels: ChannelTable<BeliefPropagationChannels> 
  */
 export function beliefPropagationAlgorithm(
   parityCheck: BitMatrix,
-  llr: readonly number[],
+  llr: TensorLike,
   options: BeliefPropagationOptions = {},
 ): Algorithm<BeliefPropagationState, keyof BeliefPropagationChannels> {
+  const llrFlat = toVector(llr, 'beliefPropagationAlgorithm')
   const h = bitMatrix(parityCheck, 'beliefPropagation')
   const n = h[0]?.length ?? 0
-  if (llr.length !== n) throw new OmaiError('shape', `beliefPropagation: expected ${n} LLRs`)
+  if (llrFlat.length !== n) throw new OmaiError('shape', `beliefPropagation: expected ${n} LLRs`)
   const minSum = options.method === 'minSum'
   const scale = options.scale ?? 1
   const edgeCheck: number[] = []
@@ -252,7 +255,7 @@ export function beliefPropagationAlgorithm(
     const total = s.posterior[v] ?? 0
     const own = s.messages[e] ?? 0
     if (Number.isFinite(total) && Number.isFinite(own)) return total - own
-    return (variableEdges[v] ?? []).reduce((sum, f) => (f === e ? sum : sum + (s.messages[f] ?? 0)), llr[v] ?? 0)
+    return (variableEdges[v] ?? []).reduce((sum, f) => (f === e ? sum : sum + (s.messages[f] ?? 0)), llrFlat[v] ?? 0)
   }
   const unsatisfiedOf = (posterior: Float64Array): number =>
     matVec(
@@ -269,7 +272,7 @@ export function beliefPropagationAlgorithm(
       },
     }),
     init: () => {
-      const posterior = Float64Array.from(llr)
+      const posterior = Float64Array.from(llrFlat)
       return { iteration: 0, messages: new Float64Array(edges), posterior, unsatisfied: unsatisfiedOf(posterior) }
     },
     step: (s) => {
@@ -296,7 +299,7 @@ export function beliefPropagationAlgorithm(
           }
         }
       }
-      const posterior = Float64Array.from(llr)
+      const posterior = Float64Array.from(llrFlat)
       for (let e = 0; e < edges; e++) posterior[edgeVar[e] ?? 0] = (posterior[edgeVar[e] ?? 0] ?? 0) + (r[e] ?? 0)
       return { iteration: s.iteration + 1, messages: r, posterior, unsatisfied: unsatisfiedOf(posterior) }
     },
@@ -343,13 +346,14 @@ export interface LdpcDecodeResult {
  */
 export function ldpcDecode(
   code: LdpcCode,
-  llr: readonly number[],
+  llr: TensorLike,
   options: BeliefPropagationOptions & { readonly maxIterations?: number } & Partial<
       Omit<RunOptions, 'maxSteps' | 'start'>
     > = {},
 ): LdpcDecodeResult {
+  const llrFlat = toVector(llr, 'ldpcDecode')
   const { method, scale, maxIterations, ...run } = options
-  const algorithm = beliefPropagationAlgorithm(code.parityCheck, llr, {
+  const algorithm = beliefPropagationAlgorithm(code.parityCheck, llrFlat, {
     ...(method === undefined ? {} : { method }),
     ...(scale === undefined ? {} : { scale }),
   })

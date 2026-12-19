@@ -4,6 +4,7 @@
  * bipartite matching by Hopcroft-Karp, as in NetworkX and scipy.
  */
 
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { edgeFlows, type ResidualNetwork, residualNetwork, sourceSide } from './_residual.ts'
 import { runFields } from './_run.ts'
@@ -136,10 +137,11 @@ export interface MinCostFlow {
  */
 export function minCostFlow(
   g: Graph,
-  demand: ArrayLike<number>,
+  demand: TensorLike,
   options: FlowOptions & GraphRunOptions & { readonly cost?: ArrayLike<number> } = {},
 ): MinCostFlow {
-  const run = runAlgorithm(minCostFlowAlgorithm(g, demand, options), {
+  const demandFlat = toVector(demand, 'minCostFlow')
+  const run = runAlgorithm(minCostFlowAlgorithm(g, demandFlat, options), {
     ...runFields(options),
     maxSteps: Number.MAX_SAFE_INTEGER,
   })

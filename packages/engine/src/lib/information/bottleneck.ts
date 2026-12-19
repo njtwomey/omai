@@ -10,7 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { svdvals } from '../numerics/linalg/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -433,21 +433,22 @@ export const bottleneckCurveChannels: ChannelTable<BottleneckCurveChannels> = {
  */
 export function bottleneckCurveAlgorithm(
   joint: TensorLike,
-  betas: readonly number[],
+  betas: TensorLike,
   options: BottleneckCurveOptions = {},
 ): Algorithm<BottleneckCurveState, BottleneckCurvePath> {
+  const betasFlat = toVector(betas, 'bottleneckCurveAlgorithm')
   const j = readJoint(joint, 'bottleneckCurveAlgorithm')
   const nt = options.clusters ?? 4
   const iterations = options.iterations ?? 2000
   const tolerance = options.tolerance ?? 1e-9
   const perturbation = options.perturbation ?? 0.05
-  if (betas.length === 0 || betas.some((b) => !(b >= 0)))
+  if (betasFlat.length === 0 || betasFlat.some((b) => !(b >= 0)))
     throw new OmaiError('value', 'bottleneckCurveAlgorithm: need one or more non-negative betas')
   if (!(Number.isInteger(nt) && nt >= 2))
     throw new OmaiError('value', 'bottleneckCurveAlgorithm: need at least two clusters')
   return {
     name: 'information/bottleneck-curve',
-    config: { betas: [...betas], clusters: nt, iterations, tolerance, perturbation },
+    config: { betas: [...betasFlat], clusters: nt, iterations, tolerance, perturbation },
     schema: contractSchema(bottleneckCurveContract),
     init: (key) => ({
       index: 0,
@@ -457,7 +458,7 @@ export function bottleneckCurveAlgorithm(
       effectiveClusters: 1,
     }),
     step: (s, ctx) => {
-      const beta = betas[s.index] as number
+      const beta = betasFlat[s.index] as number
       let enc = s.index === 0 ? s.encoder : randomEncoder(j, nt, foldIn(ctx.key, 0), perturbation, s.encoder)
       let used = 0
       for (; used < iterations; used++) {
@@ -476,13 +477,13 @@ export function bottleneckCurveAlgorithm(
         effectiveClusters: 2 ** (m.ixt / LN2),
       }
     },
-    done: (s) => (s.index >= betas.length ? 'completed' : undefined),
-    reason: () => `every beta of the curve is solved (${betas.length})`,
+    done: (s) => (s.index >= betasFlat.length ? 'completed' : undefined),
+    reason: () => `every beta of the curve is solved (${betasFlat.length})`,
     observe: (s): ObservationOf<BottleneckCurveChannels> => {
       const k = s.points.length / 2
       return {
         metrics: {
-          'solver/beta': betas[Math.max(s.index - 1, 0)] ?? 0,
+          'solver/beta': betasFlat[Math.max(s.index - 1, 0)] ?? 0,
           'solver/compression': s.points[2 * k - 2] ?? 0,
           'solver/relevance': s.points[2 * k - 1] ?? 0,
           'solver/iterations': s.iterations,

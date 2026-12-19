@@ -15,7 +15,16 @@ import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { lgammaOf as logGamma } from '../numerics/special/scalar.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { add, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  fromStorage,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  type Value,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -667,16 +676,17 @@ export function dataBanzhaf(
  */
 export function representerValues(
   trainFeatures: TensorLike,
-  outputGradients: readonly number[],
+  outputGradients: TensorLike,
   testFeatures: TensorLike,
   lambda: number,
 ): { readonly values: readonly (readonly number[])[]; readonly alpha: readonly number[] } {
+  const outputGradientsFlat = toVector(outputGradients, 'representerValues')
   const tr = matrixView(trainFeatures, 'representerValues')
   const te = matrixView(testFeatures, 'representerValues', { nFeatures: tr.d })
-  if (outputGradients.length !== tr.n)
+  if (outputGradientsFlat.length !== tr.n)
     throw new OmaiError('shape', 'representerValues: one gradient per training point')
   if (!(lambda > 0)) throw new OmaiError('value', 'representerValues: lambda must be positive')
-  const alpha = outputGradients.map((g) => -g / (2 * lambda * tr.n))
+  const alpha = outputGradientsFlat.map((g) => -g / (2 * lambda * tr.n))
   const values = Array.from({ length: te.n }, (_, t) =>
     alpha.map((a, i) => {
       let dot = 0

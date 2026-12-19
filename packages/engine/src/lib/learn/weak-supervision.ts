@@ -72,6 +72,8 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toMatrix,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -2249,19 +2251,21 @@ function bagLaplacian(summaries: Tensor): Tensor {
  */
 export function meanOperator(
   x: TensorLike,
-  bags: readonly number[],
-  proportions: readonly (readonly number[])[],
+  bags: TensorLike,
+  proportions: TensorLike,
   options: MeanOperatorOptions = {},
 ): MeanOperator {
+  const proportionsRows = toMatrix(proportions, 'meanOperator')
+  const bagsFlat = toVector(bags, 'meanOperator')
   const who = 'meanOperator'
   const m = matrixView(x, who)
-  const B = proportions.length
-  const C = proportions[0]?.length ?? 0
-  if (bags.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} instances but ${bags.length} bag ids`)
-  const unknown = bags.find((b) => !(Number.isInteger(b) && b >= 0 && b < B))
+  const B = proportionsRows.length
+  const C = proportionsRows[0]?.length ?? 0
+  if (bagsFlat.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} instances but ${bagsFlat.length} bag ids`)
+  const unknown = bagsFlat.find((b) => !(Number.isInteger(b) && b >= 0 && b < B))
   if (unknown !== undefined) throw new OmaiError('value', `${who}: bag ${unknown} has no proportions`)
-  const P = asTensor(proportions, 'float64') as Tensor
-  const ids = asTensor(bags, 'int32') as Tensor
+  const P = asTensor(proportionsRows, 'float64') as Tensor
+  const ids = asTensor(bagsFlat, 'int32') as Tensor
   const sizes = cast(bincount(ids, B), 'float64')
   const means = div(segmentSum(fromView(m), ids, B), reshape(maximum(sizes, 1), [B, 1])) as Tensor
   const share = div(sizes, m.n) as Tensor

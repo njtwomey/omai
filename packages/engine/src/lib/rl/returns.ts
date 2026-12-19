@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** A per-step flag as a number (0 or 1) or a boolean. */
 type Flags = ArrayLike<number | boolean>
@@ -95,14 +96,17 @@ export function tdTargets(
  * ```
  */
 export function tdErrors(
-  rewards: ArrayLike<number>,
-  values: ArrayLike<number>,
-  nextValues: ArrayLike<number>,
+  rewards: TensorLike,
+  values: TensorLike,
+  nextValues: TensorLike,
   terminated: Flags,
   gamma: number,
 ): number[] {
-  sameLength('tdErrors', rewards.length, values, nextValues, terminated)
-  return tdTargets(rewards, nextValues, terminated, gamma).map((y, t) => y - (values[t] ?? 0))
+  const nextValuesFlat = toVector(nextValues, 'tdErrors')
+  const valuesFlat = toVector(values, 'tdErrors')
+  const rewardsFlat = toVector(rewards, 'tdErrors')
+  sameLength('tdErrors', rewardsFlat.length, valuesFlat, nextValuesFlat, terminated)
+  return tdTargets(rewardsFlat, nextValuesFlat, terminated, gamma).map((y, t) => y - (valuesFlat[t] ?? 0))
 }
 
 /**
@@ -123,14 +127,17 @@ export function tdErrors(
  * ```
  */
 export function nStepReturns(
-  rewards: ArrayLike<number>,
-  values: ArrayLike<number>,
+  rewards: TensorLike,
+  values: TensorLike,
   dones: Flags,
   gamma: number,
   n: number,
 ): number[] {
-  const T = rewards.length
-  if (values.length !== T + 1) throw new OmaiError('shape', `nStepReturns: need ${T + 1} values, got ${values.length}`)
+  const valuesFlat = toVector(values, 'nStepReturns')
+  const rewardsFlat = toVector(rewards, 'nStepReturns')
+  const T = rewardsFlat.length
+  if (valuesFlat.length !== T + 1)
+    throw new OmaiError('shape', `nStepReturns: need ${T + 1} values, got ${valuesFlat.length}`)
   sameLength('nStepReturns', T, dones)
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'nStepReturns: n must be a positive integer')
   return Array.from({ length: T }, (_, t) => {
@@ -138,12 +145,12 @@ export function nStepReturns(
     let discount = 1
     for (let k = 0; k < n; k++) {
       const i = t + k
-      if (i >= T) return g + discount * (values[T] ?? 0)
-      g += discount * (rewards[i] ?? 0)
+      if (i >= T) return g + discount * (valuesFlat[T] ?? 0)
+      g += discount * (rewardsFlat[i] ?? 0)
       discount *= gamma
       if (flag(dones, i) === 1) return g
     }
-    return g + discount * (values[t + n] ?? 0)
+    return g + discount * (valuesFlat[t + n] ?? 0)
   })
 }
 
@@ -166,20 +173,22 @@ export function nStepReturns(
  * ```
  */
 export function lambdaReturns(
-  rewards: ArrayLike<number>,
-  nextValues: ArrayLike<number>,
+  rewards: TensorLike,
+  nextValues: TensorLike,
   dones: Flags,
   gamma: number,
   lambda: number,
 ): number[] {
-  const T = rewards.length
-  sameLength('lambdaReturns', T, nextValues, dones)
+  const nextValuesFlat = toVector(nextValues, 'lambdaReturns')
+  const rewardsFlat = toVector(rewards, 'lambdaReturns')
+  const T = rewardsFlat.length
+  sameLength('lambdaReturns', T, nextValuesFlat, dones)
   const out = new Array<number>(T)
-  let g = nextValues[T - 1] ?? 0
+  let g = nextValuesFlat[T - 1] ?? 0
   for (let t = T - 1; t >= 0; t--) {
-    const v = nextValues[t] ?? 0
+    const v = nextValuesFlat[t] ?? 0
     const blend = t === T - 1 ? v : (1 - lambda) * v + lambda * g
-    g = (rewards[t] ?? 0) + gamma * (1 - flag(dones, t)) * blend
+    g = (rewardsFlat[t] ?? 0) + gamma * (1 - flag(dones, t)) * blend
     out[t] = g
   }
   return out
@@ -213,25 +222,27 @@ export interface Advantages {
  * ```
  */
 export function gae(
-  rewards: ArrayLike<number>,
-  values: ArrayLike<number>,
+  rewards: TensorLike,
+  values: TensorLike,
   dones: Flags,
   lastValue: number,
   gamma = 0.99,
   lambda = 0.95,
 ): Advantages {
-  const T = rewards.length
-  sameLength('gae', T, values, dones)
+  const valuesFlat = toVector(values, 'gae')
+  const rewardsFlat = toVector(rewards, 'gae')
+  const T = rewardsFlat.length
+  sameLength('gae', T, valuesFlat, dones)
   const advantages = new Array<number>(T)
   let last = 0
   for (let t = T - 1; t >= 0; t--) {
     const notDone = 1 - flag(dones, t)
-    const next = t === T - 1 ? lastValue : (values[t + 1] ?? 0)
-    const delta = (rewards[t] ?? 0) + gamma * next * notDone - (values[t] ?? 0)
+    const next = t === T - 1 ? lastValue : (valuesFlat[t + 1] ?? 0)
+    const delta = (rewardsFlat[t] ?? 0) + gamma * next * notDone - (valuesFlat[t] ?? 0)
     last = delta + gamma * lambda * notDone * last
     advantages[t] = last
   }
-  return { advantages, returns: advantages.map((a, t) => a + (values[t] ?? 0)) }
+  return { advantages, returns: advantages.map((a, t) => a + (valuesFlat[t] ?? 0)) }
 }
 
 /** The result of {@link vtrace}. */
@@ -262,32 +273,39 @@ export interface VTraceResult {
  * ```
  */
 export function vtrace(
-  rewards: ArrayLike<number>,
-  discounts: ArrayLike<number>,
-  values: ArrayLike<number>,
+  rewards: TensorLike,
+  discounts: TensorLike,
+  values: TensorLike,
   bootstrapValue: number,
-  logRhos: ArrayLike<number>,
+  logRhos: TensorLike,
   options: { readonly clipRho?: number; readonly clipPgRho?: number; readonly lambda?: number } = {},
 ): VTraceResult {
-  const T = rewards.length
-  sameLength('vtrace', T, discounts, values, logRhos)
+  const logRhosFlat = toVector(logRhos, 'vtrace')
+  const valuesFlat = toVector(values, 'vtrace')
+  const discountsFlat = toVector(discounts, 'vtrace')
+  const rewardsFlat = toVector(rewards, 'vtrace')
+  const T = rewardsFlat.length
+  sameLength('vtrace', T, discountsFlat, valuesFlat, logRhosFlat)
   const clipRho = options.clipRho ?? 1
   const clipPg = options.clipPgRho ?? 1
   const lambda = options.lambda ?? 1
-  const rhos = Array.from({ length: T }, (_, t) => Math.exp(logRhos[t] ?? 0))
-  const next = (t: number): number => (t + 1 < T ? (values[t + 1] ?? 0) : bootstrapValue)
+  const rhos = Array.from({ length: T }, (_, t) => Math.exp(logRhosFlat[t] ?? 0))
+  const next = (t: number): number => (t + 1 < T ? (valuesFlat[t + 1] ?? 0) : bootstrapValue)
   const vs = new Array<number>(T)
   let acc = 0
   for (let t = T - 1; t >= 0; t--) {
     const rho = rhos[t] ?? 1
-    const delta = Math.min(clipRho, rho) * ((rewards[t] ?? 0) + (discounts[t] ?? 0) * next(t) - (values[t] ?? 0))
-    acc = delta + (discounts[t] ?? 0) * lambda * Math.min(1, rho) * acc
-    vs[t] = acc + (values[t] ?? 0)
+    const delta =
+      Math.min(clipRho, rho) * ((rewardsFlat[t] ?? 0) + (discountsFlat[t] ?? 0) * next(t) - (valuesFlat[t] ?? 0))
+    acc = delta + (discountsFlat[t] ?? 0) * lambda * Math.min(1, rho) * acc
+    vs[t] = acc + (valuesFlat[t] ?? 0)
   }
   const vsNext = (t: number): number => (t + 1 < T ? (vs[t + 1] ?? 0) : bootstrapValue)
   const pgAdvantages = Array.from(
     { length: T },
-    (_, t) => Math.min(clipPg, rhos[t] ?? 1) * ((rewards[t] ?? 0) + (discounts[t] ?? 0) * vsNext(t) - (values[t] ?? 0)),
+    (_, t) =>
+      Math.min(clipPg, rhos[t] ?? 1) *
+      ((rewardsFlat[t] ?? 0) + (discountsFlat[t] ?? 0) * vsNext(t) - (valuesFlat[t] ?? 0)),
   )
   return { vs, pgAdvantages }
 }
@@ -311,23 +329,30 @@ export function vtrace(
  * ```
  */
 export function retrace(
-  rewards: ArrayLike<number>,
-  discounts: ArrayLike<number>,
-  nextExpectedQ: ArrayLike<number>,
-  nextTakenQ: ArrayLike<number>,
-  traces: ArrayLike<number>,
+  rewards: TensorLike,
+  discounts: TensorLike,
+  nextExpectedQ: TensorLike,
+  nextTakenQ: TensorLike,
+  traces: TensorLike,
 ): number[] {
-  const T = rewards.length
-  sameLength('retrace', T, discounts, nextExpectedQ)
-  if (nextTakenQ.length !== T - 1 || traces.length !== T - 1) {
+  const tracesFlat = toVector(traces, 'retrace')
+  const nextTakenQFlat = toVector(nextTakenQ, 'retrace')
+  const nextExpectedQFlat = toVector(nextExpectedQ, 'retrace')
+  const discountsFlat = toVector(discounts, 'retrace')
+  const rewardsFlat = toVector(rewards, 'retrace')
+  const T = rewardsFlat.length
+  sameLength('retrace', T, discountsFlat, nextExpectedQFlat)
+  if (nextTakenQFlat.length !== T - 1 || tracesFlat.length !== T - 1) {
     throw new OmaiError('shape', `retrace: nextTakenQ and traces need ${T - 1} entries`)
   }
   const out = new Array<number>(T)
-  let g = (rewards[T - 1] ?? 0) + (discounts[T - 1] ?? 0) * (nextExpectedQ[T - 1] ?? 0)
+  let g = (rewardsFlat[T - 1] ?? 0) + (discountsFlat[T - 1] ?? 0) * (nextExpectedQFlat[T - 1] ?? 0)
   out[T - 1] = g
   for (let t = T - 2; t >= 0; t--) {
-    const c = traces[t] ?? 0
-    g = (rewards[t] ?? 0) + (discounts[t] ?? 0) * ((nextExpectedQ[t] ?? 0) - c * (nextTakenQ[t] ?? 0) + c * g)
+    const c = tracesFlat[t] ?? 0
+    g =
+      (rewardsFlat[t] ?? 0) +
+      (discountsFlat[t] ?? 0) * ((nextExpectedQFlat[t] ?? 0) - c * (nextTakenQFlat[t] ?? 0) + c * g)
     out[t] = g
   }
   return out
@@ -347,10 +372,12 @@ export function retrace(
  * retraceTraces([0.5, 0.9], [0.25, 1]) // => [1, 0.9]
  * ```
  */
-export function retraceTraces(targetProbs: ArrayLike<number>, behaviourProbs: ArrayLike<number>, lambda = 1): number[] {
-  sameLength('retraceTraces', targetProbs.length, behaviourProbs)
+export function retraceTraces(targetProbs: TensorLike, behaviourProbs: TensorLike, lambda = 1): number[] {
+  const behaviourProbsFlat = toVector(behaviourProbs, 'retraceTraces')
+  const targetProbsFlat = toVector(targetProbs, 'retraceTraces')
+  sameLength('retraceTraces', targetProbsFlat.length, behaviourProbsFlat)
   return Array.from(
-    { length: targetProbs.length },
-    (_, t) => lambda * Math.min(1, (targetProbs[t] ?? 0) / Math.max(behaviourProbs[t] ?? 0, 1e-300)),
+    { length: targetProbsFlat.length },
+    (_, t) => lambda * Math.min(1, (targetProbsFlat[t] ?? 0) / Math.max(behaviourProbsFlat[t] ?? 0, 1e-300)),
   )
 }

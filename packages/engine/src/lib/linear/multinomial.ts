@@ -48,6 +48,7 @@ import {
   type Tensor,
   type TensorLike,
   tile,
+  toVector,
   transpose,
   type Value,
   zeros,
@@ -127,15 +128,16 @@ const freeClasses = (nClasses: number, alpha: number): number[] =>
  * Array.from(softmaxRows([0, 0], 2)) // => [0.5, 0.5]
  * ```
  */
-export function softmaxRows(logits: ArrayLike<number>, nClasses: number): Float64Array {
-  const n = logits.length / nClasses
-  const out = new Float64Array(logits.length)
+export function softmaxRows(logits: TensorLike, nClasses: number): Float64Array {
+  const logitsFlat = toVector(logits, 'softmaxRows')
+  const n = logitsFlat.length / nClasses
+  const out = new Float64Array(logitsFlat.length)
   for (let i = 0; i < n; i++) {
     let mx = Number.NEGATIVE_INFINITY
-    for (let c = 0; c < nClasses; c++) mx = Math.max(mx, logits[i * nClasses + c] ?? 0)
+    for (let c = 0; c < nClasses; c++) mx = Math.max(mx, logitsFlat[i * nClasses + c] ?? 0)
     let total = 0
     for (let c = 0; c < nClasses; c++) {
-      const e = Math.exp((logits[i * nClasses + c] ?? 0) - mx)
+      const e = Math.exp((logitsFlat[i * nClasses + c] ?? 0) - mx)
       out[i * nClasses + c] = e
       total += e
     }

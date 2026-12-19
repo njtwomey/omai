@@ -6,5 +6,5 @@ Convolution and padding: 1-D convolution and correlation (direct, FFT and overla
 
 Part of [numerics](../numerics.md).
 
-- function `convNd`: Deep-learning convolution over any number of spatial axes. `src/lib/numerics/convolution/n-d.ts:149` `omai-engine/numerics/convolution`
+- function `convNd`: Deep-learning convolution over any number of spatial axes. `src/lib/numerics/convolution/n-d.ts:161` `omai-engine/numerics/convolution`
 - function `convolve`: Discrete 1-D linear convolution, like numpy.convolve, by loop or FFT. `src/lib/numerics/convolution/one-d.ts:219` `omai-engine/numerics/convolution`

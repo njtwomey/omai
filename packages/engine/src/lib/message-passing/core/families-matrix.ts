@@ -24,6 +24,7 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toVector,
   transpose,
 } from '../../tensor/index.ts'
 import { float64Of, identityArray, nanArray } from '../numerics/_arrays.ts'
@@ -106,8 +107,9 @@ export function wishartShapeFromMoments(logDetMean: number, meanLogDet: number, 
 }
 
 /** The Wishart message from the degrees of freedom `nu` and the scale matrix `S` (row-major `d x d`): `[(nu - d - 1) / 2, -S^-1 / 2]`. */
-export function wishartEta(nu: number, scale: ArrayLike<number>, d: number): Eta {
-  const factor = spd(scale, d)
+export function wishartEta(nu: number, scale: TensorLike, d: number): Eta {
+  const scaleFlat = toVector(scale, 'wishartEta')
+  const factor = spd(scaleFlat, d)
   if (factor === undefined) throw new ImproperMessageError('wishartEta: the scale matrix is not positive definite')
   return [(nu - d - 1) / 2, ...scaled(symmetric(factor.inverse(), d), -0.5, d * d)]
 }
@@ -204,14 +206,16 @@ export function wishart(d: number): Family {
 }
 
 /** The normal-Wishart message from `(m, beta, nu, S)`: `mu | L ~ N(m, (beta L)^-1)`, `L ~ W(nu, S)`. */
-export function normalWishartEta(m: readonly number[], beta: number, nu: number, scale: ArrayLike<number>): Eta {
-  const d = m.length
-  const factor = spd(scale, d)
+export function normalWishartEta(m: TensorLike, beta: number, nu: number, scale: TensorLike): Eta {
+  const scaleFlat = toVector(scale, 'normalWishartEta')
+  const mFlat = toVector(m, 'normalWishartEta')
+  const d = mFlat.length
+  const factor = spd(scaleFlat, d)
   if (factor === undefined)
     throw new ImproperMessageError('normalWishartEta: the scale matrix is not positive definite')
   const inverse = factor.inverse()
-  const betaM = mul(m, beta)
-  const b = toFlat(mul(add(reshape(inverse, [d, d]), outer(betaM, m)), -0.5))
+  const betaM = mul(mFlat, beta)
+  const b = toFlat(mul(add(reshape(inverse, [d, d]), outer(betaM, mFlat)), -0.5))
   return [(nu - d) / 2, ...symmetric(b, d), ...toFlat(betaM), -beta / 2]
 }
 

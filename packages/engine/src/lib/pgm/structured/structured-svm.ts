@@ -25,7 +25,7 @@ import {
 } from '../../optim/index.ts'
 import { foldIn, key as makeKey, permutation } from '../../random/index.ts'
 import { bool, choice, dict, real, type SpaceValue } from '../../space/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -149,10 +149,11 @@ function hingePass<X, Y>(
 export function structuredHingeObjective<X, Y>(
   oracle: StructuredOracle<X, Y>,
   data: readonly StructuredExample<X, Y>[],
-  w: ArrayLike<number>,
+  w: TensorLike,
   penalty: StructuredPenalty = {},
 ): { readonly value: number; readonly gradient: Float64Array; readonly hinge: number } {
-  const p = hingePass(oracle, data, w instanceof Float64Array ? w : Float64Array.from(w), penalty.c2 ?? 0)
+  const wFlat = toVector(w, 'structuredHingeObjective')
+  const p = hingePass(oracle, data, wFlat instanceof Float64Array ? wFlat : Float64Array.from(wFlat), penalty.c2 ?? 0)
   return { value: p.value, gradient: p.grad, hinge: p.hinge }
 }
 

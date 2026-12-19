@@ -6,7 +6,7 @@
 
 import { heap, OmaiError } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
-import type { Tensor, TensorLike } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -597,18 +597,20 @@ export interface KnapsackResult {
  * ```
  */
 export function knapsack(
-  values: ArrayLike<number>,
-  weights: ArrayLike<number>,
+  values: TensorLike,
+  weights: TensorLike,
   capacity: number,
   options: { readonly method?: 'dynamic-programming' | 'branch-and-bound' } = {},
 ): KnapsackResult {
-  const n = values.length
-  if (weights.length !== n) throw new OmaiError('shape', 'knapsack: values and weights differ in length')
-  const integral = Array.from(weights).every(Number.isInteger) && Number.isInteger(capacity)
+  const weightsFlat = toVector(weights, 'knapsack')
+  const valuesFlat = toVector(values, 'knapsack')
+  const n = valuesFlat.length
+  if (weightsFlat.length !== n) throw new OmaiError('shape', 'knapsack: values and weights differ in length')
+  const integral = Array.from(weightsFlat).every(Number.isInteger) && Number.isInteger(capacity)
   const method = options.method ?? (integral ? 'dynamic-programming' : 'branch-and-bound')
   const pick = (items: number[]): KnapsackResult & { nodes: number } => ({
-    value: items.reduce((s, i) => s + (values[i] ?? 0), 0),
-    weight: items.reduce((s, i) => s + (weights[i] ?? 0), 0),
+    value: items.reduce((s, i) => s + (valuesFlat[i] ?? 0), 0),
+    weight: items.reduce((s, i) => s + (weightsFlat[i] ?? 0), 0),
     items: items.sort((a, b) => a - b),
     nodes: 0,
   })
@@ -618,8 +620,8 @@ export function knapsack(
     // best[i][w]: the best value of the first i items within capacity w.
     const best = new Float64Array((n + 1) * (W + 1))
     for (let i = 1; i <= n; i++) {
-      const wi = weights[i - 1] ?? 0
-      const vi = values[i - 1] ?? 0
+      const wi = weightsFlat[i - 1] ?? 0
+      const vi = valuesFlat[i - 1] ?? 0
       for (let w = 0; w <= W; w++) {
         const skip = best[(i - 1) * (W + 1) + w] ?? 0
         best[i * (W + 1) + w] = wi <= w ? Math.max(skip, (best[(i - 1) * (W + 1) + w - wi] ?? 0) + vi) : skip
@@ -630,12 +632,12 @@ export function knapsack(
     for (let i = n; i >= 1; i--) {
       if ((best[i * (W + 1) + w] ?? 0) !== (best[(i - 1) * (W + 1) + w] ?? 0)) {
         items.push(i - 1)
-        w -= weights[i - 1] ?? 0
+        w -= weightsFlat[i - 1] ?? 0
       }
     }
     return pick(items)
   }
-  const { state } = runAlgorithm(knapsackAlgorithm(values, weights, capacity), { maxSteps: 2 ** 31 - 1 })
+  const { state } = runAlgorithm(knapsackAlgorithm(valuesFlat, weightsFlat, capacity), { maxSteps: 2 ** 31 - 1 })
   return { ...pick([...state.bestItems]), nodes: state.nodes }
 }
 
@@ -716,24 +718,26 @@ export const knapsackChannels: ChannelTable<KnapsackChannels> = {
  * ```
  */
 export function knapsackAlgorithm(
-  values: ArrayLike<number>,
-  weights: ArrayLike<number>,
+  values: TensorLike,
+  weights: TensorLike,
   capacity: number,
 ): Algorithm<KnapsackState, keyof KnapsackChannels> {
-  const n = values.length
+  const weightsFlat = toVector(weights, 'knapsackAlgorithm')
+  const valuesFlat = toVector(values, 'knapsackAlgorithm')
+  const n = valuesFlat.length
   const order = Array.from({ length: n }, (_, i) => i).sort(
-    (a, b) => (values[b] ?? 0) / (weights[b] || 1e-300) - (values[a] ?? 0) / (weights[a] || 1e-300),
+    (a, b) => (valuesFlat[b] ?? 0) / (weightsFlat[b] || 1e-300) - (valuesFlat[a] ?? 0) / (weightsFlat[a] || 1e-300),
   )
   const bound = (k: number, value: number, room: number): number => {
     let v = value
     let r = room
     for (let t = k; t < n; t++) {
       const i = order[t] ?? 0
-      const wi = weights[i] ?? 0
+      const wi = weightsFlat[i] ?? 0
       if (wi <= r) {
         r -= wi
-        v += values[i] ?? 0
-      } else return v + ((values[i] ?? 0) * r) / wi
+        v += valuesFlat[i] ?? 0
+      } else return v + ((valuesFlat[i] ?? 0) * r) / wi
     }
     return v
   }
@@ -760,11 +764,11 @@ export function knapsackAlgorithm(
       if (!pruned) {
         const i = order[node.k] ?? 0
         stack.push({ k: node.k + 1, value: node.value, room: node.room, items: node.items })
-        if ((weights[i] ?? 0) <= node.room)
+        if ((weightsFlat[i] ?? 0) <= node.room)
           stack.push({
             k: node.k + 1,
-            value: node.value + (values[i] ?? 0),
-            room: node.room - (weights[i] ?? 0),
+            value: node.value + (valuesFlat[i] ?? 0),
+            room: node.room - (weightsFlat[i] ?? 0),
             items: [...node.items, i],
           })
       }
