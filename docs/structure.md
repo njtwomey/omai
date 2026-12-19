@@ -1349,7 +1349,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 `quadrature/` (scipy.integrate; differentiable in the integrand's parameters)
 - `newton-cotes.ts`: `trapezoid`, `simpson`, `cumulativeTrapezoid`, `romberg` (step records).
 - `gauss.ts`: `gaussLegendre`, `gaussHermite`, `gaussLaguerre`, `gaussJacobi`, `fixedQuad`, `normalExpectation`.
-- `_rules.ts` (private): the Gauss rules as plain arrays (Golub-Welsch, Newton for Legendre beyond 64 points) in one bounded
+- `rule-arrays.ts`: the Gauss rules as plain arrays (`legendreRule`, `hermiteRule`, `hermiteUnitRule`, `laguerreRule`, `jacobiRule`; read by the message-passing numerics) (Golub-Welsch, Newton for Legendre beyond 64 points) in one bounded
   cache keyed by family, order and parameters; `gauss.ts` hands out copies, the message-passing numerics read the arrays.
 - `adaptive.ts`: `quad` (Gauss-Kronrod G7-K15, globally adaptive, infinite limits, breakpoints, traced intervals; a run
   of `quadAlgorithm`, whose step bisects the worst interval, with the `quadContract` paths `quad/estimate`, `quad/error`,
@@ -2429,9 +2429,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   rho and Platt's b after each step in the state and on the tape; `svcDual`
   (C-SVC with per-sample C) and `svrDual` (epsilon-SVR over 2n variables), `oneClassDual` and `svddDual`. `smo-rho.ts` is
   `smoRho`, libsvm's threshold of a state, which the solver and its callers share. The
-  solvers themselves are `_smo-core.ts` (`smoCore`, `nuSmoCore`), which read the matrix of a dual through
+  solvers themselves are `smo-core.ts` (`smoCore`, `nuSmoCore`), which read the matrix of a dual through
   `_smo-matrix.ts` (a dense matrix, or a signed, indexed view of the Gram matrix, so the signed n x n or 2n x 2n copy
-  is never made); `_smo-problems.ts` states the six duals over a Gram matrix, and `svm/_dual.ts` steps them.
+  is never made); `smo-sources.ts` states the six duals over a Gram matrix, and `svm/_dual.ts` steps them.
 - `dual-cd.ts`: dual coordinate descent for the linear SVM (`linearSvmDualCdAlgorithm`, `linearSvmDualCd`; Hsieh et al.,
   liblinear's algorithm) for the hinge and squared-hinge losses, random sweeps with shrinking, the primal, dual and
   duality gap on the tape. It sits here beside SMO because `svm` imports `learn`; an SVM estimator takes it as a mode of its
@@ -3796,6 +3796,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   `delongTest`), `evaluate` (many metrics in one pass, with shared bootstrap intervals).
 - `metric.ts`: `Metric`, `defineMetric`, `metricResult`, sample weights, `weightedPercentile`, row selection and
   `streaming` (update / compute over batches).
+- `labels.ts`: `Label`, `labelValues` and `sortLabels`, how every metric of labels (and `fairness`) reads its labels.
 - `classification.ts`: confusion matrices (`confusionMatrix`, `multilabelConfusionMatrix`) and the rates computed from
   them: `accuracyScore`, `subsetAccuracy`, `balancedAccuracyScore`, `precisionScore`, `recallScore`, `fbetaScore`,
   `f1Score`, `precisionRecallFscoreSupport`, `sensitivityScore`, `specificityScore`, `negativePredictiveValue`,
@@ -4056,7 +4057,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `finite-horizon.ts`: `finiteHorizonValueIteration` (backward induction: a step-dependent policy and values, with a reward `cap`
   and a value-dependent `bonus` for optimistic models) and `evaluateNonStationaryPolicy`.
 - `tables.ts`: what a tabular method reports (`qTable`, `valueTable`, `greedyTable`, `TabularState`, `StateValues`),
-  here so that `learn` can read them without importing `agents`; `_tables.ts` (private) splits flat tables into rows.
+  here so that `learn` can read them without importing `agents`; `tables.ts` also has `tableRow` and `nestedTable`, which split flat tables into rows (the tabular agents of `agents` read them).
 - `counts.ts`: `TransitionCounts` and the MDPs they define: `mdpFromCounts` (maximum likelihood, with a rule for unvisited
   pairs), `rmaxMdp` (unvisited pairs are optimistic) and `samplePosteriorMdp` (a Dirichlet draw, for posterior sampling).
 - `off-policy-sequential.ts`: off-policy evaluation over logged trajectories: `perDecisionIs`, `weightedPerDecisionIs` and

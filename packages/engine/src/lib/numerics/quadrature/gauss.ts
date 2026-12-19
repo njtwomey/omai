@@ -17,7 +17,7 @@ import {
   type TensorLike,
   type Value,
 } from '../../tensor/index.ts'
-import { hermiteRule, jacobiRule, laguerreRule, legendreRule, type RuleArrays } from './_rules.ts'
+import { hermiteRule, jacobiRule, laguerreRule, legendreRule, type RuleArrays } from './rule-arrays.ts'
 
 /** Nodes and weights of a quadrature rule. */
 export interface QuadratureRule {

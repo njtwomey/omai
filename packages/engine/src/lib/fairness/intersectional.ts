@@ -7,7 +7,7 @@
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type GroupRateName, type GroupRateValues, tableRates } from '../exposition/index.ts'
-import { labelValues } from '../metrics/_labels.ts'
+import { labelValues } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { toFlat } from '../tensor/index.ts'

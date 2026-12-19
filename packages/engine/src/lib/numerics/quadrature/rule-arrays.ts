@@ -154,6 +154,11 @@ function legendreByEigen(n: number): RuleArrays {
  *
  * @param n - Number of points.
  * @returns The shared nodes and weights.
+ * @example
+ * ```ts
+ * import { legendreRule } from 'omai-engine/numerics/quadrature'
+ * Math.abs(legendreRule(3).weights.reduce((a, w) => a + w, 0) - 2) < 1e-14 // => true
+ * ```
  */
 export function legendreRule(n: number): RuleArrays {
   return cached(`legendre/${n}`, () =>
@@ -166,6 +171,11 @@ export function legendreRule(n: number): RuleArrays {
  *
  * @param n - Number of points.
  * @returns The shared nodes and weights.
+ * @example
+ * ```ts
+ * import { hermiteRule } from 'omai-engine/numerics/quadrature'
+ * Math.abs(hermiteRule(4).weights.reduce((a, w) => a + w, 0) - Math.sqrt(Math.PI)) < 1e-14 // => true
+ * ```
  */
 export function hermiteRule(n: number): RuleArrays {
   return cached(`hermite/${n}`, () =>
@@ -184,6 +194,11 @@ export function hermiteRule(n: number): RuleArrays {
  *
  * @param n - Number of points.
  * @returns The shared nodes and weights.
+ * @example
+ * ```ts
+ * import { hermiteUnitRule } from 'omai-engine/numerics/quadrature'
+ * Math.abs(hermiteUnitRule(5).weights.reduce((a, w) => a + w, 0) - 1) < 1e-14 // => true
+ * ```
  */
 export function hermiteUnitRule(n: number): RuleArrays {
   return cached(`hermite-unit/${n}`, () => {
@@ -199,6 +214,11 @@ export function hermiteUnitRule(n: number): RuleArrays {
  * @param n - Number of points.
  * @param alpha - Exponent of x in the weight (above -1).
  * @returns The shared nodes and weights.
+ * @example
+ * ```ts
+ * import { laguerreRule } from 'omai-engine/numerics/quadrature'
+ * Math.abs(laguerreRule(4, 0).weights.reduce((a, w) => a + w, 0) - 1) < 1e-14 // => true
+ * ```
  */
 export function laguerreRule(n: number, alpha: number): RuleArrays {
   if (!(alpha > -1)) throw new OmaiError('value', 'gaussLaguerre: alpha must exceed -1')
@@ -219,6 +239,11 @@ export function laguerreRule(n: number, alpha: number): RuleArrays {
  * @param alpha - Exponent at 1 (above -1).
  * @param beta - Exponent at -1 (above -1).
  * @returns The shared nodes and weights.
+ * @example
+ * ```ts
+ * import { jacobiRule } from 'omai-engine/numerics/quadrature'
+ * Math.abs(jacobiRule(4, 0, 0).weights.reduce((a, w) => a + w, 0) - 2) < 1e-14 // => true
+ * ```
  */
 export function jacobiRule(n: number, alpha: number, beta: number): RuleArrays {
   if (!(alpha > -1 && beta > -1)) throw new OmaiError('value', 'gaussJacobi: alpha and beta must exceed -1')

@@ -1,33 +1,14 @@
 import { OmaiError } from '../base/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { type Label, labelValues, sortLabels } from './labels.ts'
 import { isStringInput, type MetricInput, sampleWeights } from './metric.ts'
 
-/** A class label: a number or a string. */
-export type Label = number | string
-
-/** The values of a label input: numbers or strings. */
-export function labelValues(x: MetricInput): Label[] {
-  const values = isStringInput(x) ? [...x] : toFlat(asTensor(x as TensorLike))
-  if (values.length === 0) throw new OmaiError('value', 'a metric of labels needs at least one sample')
-  // A NaN is not a label: as a Map key it would equal itself, so a missing label would count as a class and as correct.
-  if (values.some((v) => typeof v === 'number' && Number.isNaN(v)))
-    throw new OmaiError('value', 'a metric of labels does not accept NaN labels (drop or encode the missing ones)')
-  return values
-}
+export { type Label, labelValues, sortLabels }
 
 /** Reject `sampleWeight` for a metric that has no weighted definition (silently ignoring it would be a wrong answer). */
 export function rejectSampleWeight(name: string, options: { readonly sampleWeight?: TensorLike } | undefined): void {
   if (options?.sampleWeight !== undefined)
     throw new OmaiError('value', `${name}: sampleWeight is not supported by this metric`)
-}
-
-/** Sort labels as sklearn's unique_labels does: numbers numerically, strings lexicographically. */
-export function sortLabels(labels: Iterable<Label>): Label[] {
-  const unique = [...new Set(labels)]
-  return unique.sort((a, b) => {
-    if (typeof a === 'number' && typeof b === 'number') return a - b
-    return String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0
-  })
 }
 
 /** Targets and predictions encoded as indices into a class list, with weights. */

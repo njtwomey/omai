@@ -28,8 +28,8 @@ import {
   tensor,
   type Value,
 } from '../../tensor/index.ts'
-import { hermiteUnitRule, legendreRule } from './_rules.ts'
 import * as Q from './index.ts'
+import { hermiteUnitRule, legendreRule } from './rule-arrays.ts'
 
 const INTEGRANDS: Readonly<Record<string, readonly [(x: Value) => Value, number, number]>> = {
   poly: [(x) => add(sub(pow(x, 3), mul(x, 2)), 1), 0, 2],

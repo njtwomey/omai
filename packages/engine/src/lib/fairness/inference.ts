@@ -6,7 +6,7 @@
 
 import { type Estimate, type MetricResult, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
-import { labelValues, sortLabels } from '../metrics/_labels.ts'
+import { labelValues, sortLabels } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { brentq } from '../numerics/roots/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'

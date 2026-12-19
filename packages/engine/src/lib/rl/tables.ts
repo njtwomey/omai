@@ -5,7 +5,7 @@
  */
 
 import { argmaxOf, maxOf } from '../base/index.ts'
-import { nested, row } from './_tables.ts'
+import { asTensor, reshape, toArray } from '../tensor/index.ts'
 
 /** The state of a tabular control agent: the action-value table `Q[s * nActions + a]`, visit counts and counters. */
 export interface TabularState {
@@ -42,7 +42,7 @@ export interface StateValues {
  * ```
  */
 export function qTable(state: TabularState): number[][] {
-  return nested(state.Q, state.nStates, state.nActions)
+  return nestedTable(state.Q, state.nStates, state.nActions)
 }
 
 /**
@@ -59,7 +59,7 @@ export function qTable(state: TabularState): number[][] {
  */
 export function valueTable(state: TabularState | StateValues): number[] {
   if ('V' in state) return Array.from(state.V)
-  return Array.from({ length: state.nStates }, (_, s) => maxOf(row(state.Q, s, state.nActions)))
+  return Array.from({ length: state.nStates }, (_, s) => maxOf(tableRow(state.Q, s, state.nActions)))
 }
 
 /**
@@ -77,5 +77,39 @@ export function valueTable(state: TabularState | StateValues): number[] {
  * ```
  */
 export function greedyTable(state: TabularState): number[] {
-  return Array.from({ length: state.nStates }, (_, s) => argmaxOf(row(state.Q, s, state.nActions)))
+  return Array.from({ length: state.nStates }, (_, s) => argmaxOf(tableRow(state.Q, s, state.nActions)))
+}
+
+/**
+ * Row `s` of a flat `[nStates * nActions]` table: a view on the table, not a copy.
+ *
+ * @param table - The flat table.
+ * @param s - The state.
+ * @param nA - The number of actions (the length of a row).
+ * @returns The row.
+ * @example
+ * ```ts
+ * import { tableRow } from 'omai-engine/rl'
+ * Array.from(tableRow(Float64Array.from([1, 2, 3, 4, 5, 6]), 1, 3)) // => [4, 5, 6]
+ * ```
+ */
+export function tableRow(table: Float64Array, s: number, nA: number): Float64Array {
+  return table.subarray(s * nA, (s + 1) * nA)
+}
+
+/**
+ * A flat `[rows * cols]` table as nested rows.
+ *
+ * @param table - The flat table.
+ * @param rows - The number of rows.
+ * @param cols - The number of columns.
+ * @returns The rows.
+ * @example
+ * ```ts
+ * import { nestedTable } from 'omai-engine/rl'
+ * nestedTable([1, 2, 3, 4], 2, 2) // => [[1, 2], [3, 4]]
+ * ```
+ */
+export function nestedTable(table: ArrayLike<number>, rows: number, cols: number): number[][] {
+  return toArray(reshape(asTensor(Array.from(table), 'float64'), [rows, cols])) as number[][]
 }

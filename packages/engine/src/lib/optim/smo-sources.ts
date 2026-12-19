@@ -1,14 +1,15 @@
-// The statements of the six SVM duals as the quadratic programs the SMO solvers take: the signed Gram matrix, the linear
-// term, the labels, the bounds and the feasible start of each model. `optim`'s run-to-the-end functions (`svcDual` and
-// the others of `smo.ts` and `smo-nu.ts`) and `svm`'s steppable duals both build their problem here, so a fix to a
-// start or a bound reaches both. The signed matrix of a dual is a view of its Gram matrix (`_smo-matrix.ts`), never a
-// copy: the C-SVC of a pair of classes reads the rows of its classes of the full Gram matrix, and the regression duals
-// read the one n x n matrix as the four blocks `[K, -K; -K, K]`. Not exported from the barrel.
-
+/**
+ * The statements of the six SVM duals as the quadratic programs the SMO solvers of `smo-core.ts` take: the signed Gram
+ * matrix, the linear term, the labels, the bounds and the feasible start of each model. `optim`'s run-to-the-end
+ * functions (`svcDual` and the others of `smo.ts` and `smo-nu.ts`) and `svm`'s steppable duals both build their
+ * problem here, so a fix to a start or a bound reaches both. The signed matrix of a dual is a view of its Gram matrix,
+ * never a copy: the C-SVC of a pair of classes reads the rows of its classes of the full Gram matrix, and the regression
+ * duals read the one n x n matrix as the four blocks `[K, -K; -K, K]`.
+ */
 import { add, asTensor, concat, sub, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { finiteVectorFrom, vectorFrom } from './_programming.ts'
-import { checkLabels, type SmoNuSource, type SmoSource } from './_smo-core.ts'
 import { denseMatrix, gramView, type SmoMatrix } from './_smo-matrix.ts'
+import { checkLabels, type SmoNuSource, type SmoSource } from './smo-core.ts'
 
 /** The labels of the 2n variables (alpha, alpha*) of a regression dual: +1 for the first block, -1 for the second. */
 function regressionLabels(n: number): Float64Array {
@@ -49,6 +50,13 @@ function boundsOf(C: number | TensorLike, n: number): Float64Array {
 /**
  * The source of the solvers for a dual stated by its dense matrix, its vectors and bounds, checked as `smoAlgorithm`
  * checks a problem: the linear term, then the matrix, then the labels.
+ * @example
+ * ```ts
+ * import { denseSource, smoCore } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const source = denseSource(Float64Array.from([1, 0, 0, 1]), Float64Array.from([-1, -1]), Float64Array.from([1, -1]), 1)
+ * runAlgorithm(smoCore(source, {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function denseSource(
   Q: Float64Array,
@@ -82,6 +90,13 @@ function nuSourceOf(Q: SmoMatrix, p: Float64Array, y: Float64Array, C: number, a
  * @param C - The penalty: one, or one per variable.
  * @param rows - The rows of `K` the variables are (default the first `y.length` rows in order).
  * @returns The source for {@link smoCore}.
+ * @example
+ * ```ts
+ * import { svcSource, smoCore } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * runAlgorithm(smoCore(svcSource(K, Float64Array.from([1, -1]), 1), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function svcSource(
   K: Float64Array,
@@ -103,6 +118,13 @@ export function svcSource(
  * @param C - The penalty: one, or one per sample.
  * @param epsilon - Half-width of the insensitive tube: one, or one per sample.
  * @returns The source for {@link smoCore}.
+ * @example
+ * ```ts
+ * import { svrSource, smoCore } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * runAlgorithm(smoCore(svrSource(K, Float64Array.from([1, -1]), 1, 0.1), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function svrSource(
   K: Float64Array,
@@ -131,6 +153,13 @@ export function svrSource(
  * @param K - The flat n x n Gram matrix.
  * @param nu - In (0, 1].
  * @returns The source for {@link smoCore}.
+ * @example
+ * ```ts
+ * import { oneClassSource, smoCore } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * runAlgorithm(smoCore(oneClassSource(K, 0.5), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function oneClassSource(K: Float64Array, nu: number): SmoSource {
   const n = sampleCount(K)
@@ -150,6 +179,13 @@ export function oneClassSource(K: Float64Array, nu: number): SmoSource {
  * @param K - The flat n x n Gram matrix.
  * @param C - The penalty, at least 1/n.
  * @returns The source for {@link smoCore}.
+ * @example
+ * ```ts
+ * import { svddSource, smoCore } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * runAlgorithm(smoCore(svddSource(K, 1), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function svddSource(K: Float64Array, C: number): SmoSource {
   const n = sampleCount(K)
@@ -172,6 +208,14 @@ export function svddSource(K: Float64Array, C: number): SmoSource {
  * @param alpha0 - The feasible start (`nuSvcStart`).
  * @param rows - The rows of `K` the variables are (default the first `y.length` rows in order).
  * @returns The source for {@link nuSmoCore}.
+ * @example
+ * ```ts
+ * import { nuSmoCore, nuSvcSource, nuSvcStart } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * const y = Float64Array.from([1, -1])
+ * runAlgorithm(nuSmoCore(nuSvcSource(K, y, nuSvcStart(y, 0.5)), {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function nuSvcSource(
   K: Float64Array,
@@ -193,6 +237,14 @@ export function nuSvcSource(
  * @param C - The penalty.
  * @param alpha0 - The feasible start (`nuSvrStart`).
  * @returns The source for {@link nuSmoCore}.
+ * @example
+ * ```ts
+ * import { nuSmoCore, nuSvrSource, nuSvrStart } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const K = Float64Array.from([1, 0, 0, 1])
+ * const source = nuSvrSource(K, Float64Array.from([1, -1]), 1, nuSvrStart(2, 1, 0.5))
+ * runAlgorithm(nuSmoCore(source, {}), { maxSteps: 50 }).status // => 'converged'
+ * ```
  */
 export function nuSvrSource(K: Float64Array, t: Float64Array, C: number, alpha0: Float64Array): SmoNuSource {
   const n = t.length

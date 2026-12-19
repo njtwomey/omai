@@ -22,9 +22,9 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
-import { type SmoSource, smoCore, smoSourceOf } from './_smo-core.ts'
-import { oneClassSource, svcSource, svddSource, svrSource } from './_smo-problems.ts'
+import { type SmoSource, smoCore, smoSourceOf } from './smo-core.ts'
 import { smoRho } from './smo-rho.ts'
+import { oneClassSource, svcSource, svddSource, svrSource } from './smo-sources.ts'
 
 /**
  * The quadratic program SMO solves (libsvm's general form): minimise 1/2 alpha^T Q alpha + p^T alpha subject to
