@@ -1,7 +1,7 @@
 /**
  * Model evaluation figures from the engine's `metrics`: ROC, precision-recall and precision-recall-gain curves, reliability (calibration)
- * diagrams, learning and validation curves with spread bands, residual plots, and forest plots and bars of metric
- * results with their intervals.
+ * diagrams, learning and validation curves with spread bands, residual plots, forest plots and bars of metric results
+ * with their intervals, and confusion matrices. Most draw through the figure spec (`spec/plot.ts`).
  */
 
 import type { EChartsOption, SeriesOption } from 'echarts'
@@ -9,13 +9,16 @@ import type { Estimate, MetricResult } from 'omai-engine/base'
 import type { CalibrationCurve, PrecisionRecallCurve, PrGainCurve, RocCurve } from 'omai-engine/metrics'
 import type { Tensor, TensorLike } from 'omai-engine/tensor'
 import { extentOf } from '../figure/limits.ts'
-import { plotChart } from '../spec/plot.ts'
-import { bandMark, barMark, lineMark, type Mark, pointMark } from '../spec/spec.ts'
+import { indices } from '../spec/_scales.ts'
+import { cellMark } from '../spec/derived.ts'
+import { axisScale, plotChart } from '../spec/plot.ts'
+import { bandMark, barMark, lineMark, type Mark, type PositionScale, pointMark } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
-import { colourFor, modeOf, numbers } from './_data.ts'
+import { colourFor, grid2d, modeOf, numbers } from './_data.ts'
 import { plainPlot } from './_spec.ts'
 import { bars } from './bars.ts'
 import { band, lines } from './lines.ts'
+import { matrix } from './matrices.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
 import { points } from './points.ts'
 
@@ -503,4 +506,57 @@ export function metricBarChart(
     ],
     plot,
   )
+}
+
+/**
+ * A confusion matrix: true classes down, predicted classes across, optionally normalised by row (recall per class).
+ *
+ * @param counts - The counts `[k, k]›.
+ * @param labels - The class names.
+ * @param options - Row normalisation (default false), colour mode, and plot options.
+ * @returns The ECharts option.
+ * @index function A labelled confusion matrix: `confusionMatrixChart(counts, ['cat', 'dog'])›.
+ * @example
+ * ```ts
+ * import { confusionMatrixChart } from 'omai-render/charts'
+ * confusionMatrixChart([[5, 1], [2, 7]], ['cat', 'dog']).xAxis[0].name // => 'predicted'
+ * ```
+ */
+export function confusionMatrixChart(
+  counts: TensorLike,
+  labels: readonly string[],
+  options: PlotOptions & { readonly normalise?: boolean } = {},
+): EChartsOption {
+  const g = grid2d(counts, 'confusionMatrixChart')
+  const rows = indices(g.rows).map((r) => numbers(g.values.subarray(r * g.cols, (r + 1) * g.cols)))
+  const { normalise, ...plot } = options
+  const values =
+    normalise === true
+      ? rows.map((row) => {
+          const s = row.reduce((a, b) => a + b, 0)
+          return row.map((v) => (s > 0 ? v / s : 0))
+        })
+      : rows
+  const write = normalise === true ? (v: number) => formatNumber(v, { digits: 2 }) : (v: number) => formatNumber(v)
+  const x = { label: 'predicted', ...plot.x, scale: 'category' as const }
+  const y = { label: 'true', ...plot.y, scale: 'category' as const }
+  if (!plainPlot({ ...plot, x, y }))
+    return cartesian(
+      [
+        matrix(values, {
+          rowLabels: labels,
+          colLabels: labels,
+          ramp: 'blues',
+          mode: modeOf(options),
+          ...(normalise === true ? { range: [0, 1], format: write } : {}),
+        }),
+      ],
+      { ...plot, x: { label: 'predicted', ...plot.x }, y: { label: 'true', ...plot.y } },
+    )
+  // Drawn through the figure spec: cells on two band scales of the class names, the first class at the top.
+  return plotChart([cellMark(values, { labels: write })], plot, {
+    x: { ...axisScale(x), domain: [...labels] } as PositionScale,
+    y: { ...axisScale({ ...y, inverse: true }), domain: [...labels] } as PositionScale,
+    colour: { kind: 'sequential', ramp: 'blues', ...(normalise === true ? { domain: [0, 1] } : {}) },
+  })
 }

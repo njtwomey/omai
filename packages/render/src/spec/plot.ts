@@ -11,8 +11,22 @@ import { figure as makeFigure } from '../figure/figure.ts'
 import { specToECharts } from './echarts.ts'
 import { type FigureSpec, figureSpec, type Mark, type PositionScale, type ScaleSpec } from './spec.ts'
 
-// A builder's axis as a position scale; `include› keeps the range shown before when the limits expand.
-function scaleOf(axis: AxisSpec | undefined, previous: readonly [number, number] | undefined): PositionScale {
+/**
+ * A chart builder's axis as a figure-spec position scale: its label, visibility, grid, direction, format and ticks, a
+ * `category` axis as a band scale, and its limits (with `previous`, the range shown before, kept in reach when the
+ * limits expand).
+ *
+ * @param axis - The axis spec.
+ * @param previous - The range shown before.
+ * @returns The scale.
+ * @index function A chart builder's axis spec as a figure-spec position scale.
+ * @example
+ * ```ts
+ * import { axisScale } from 'omai-render/spec'
+ * axisScale({ label: 'class', scale: 'category', inverse: true }) // => { kind: 'band', label: 'class', reverse: true }
+ * ```
+ */
+export function axisScale(axis?: AxisSpec, previous?: readonly [number, number]): PositionScale {
   const a = axis ?? {}
   const common = {
     ...(a.label === undefined ? {} : { label: a.label }),
@@ -66,9 +80,9 @@ export function plotSpec(
     figure: fig,
     ...(options.title === undefined ? {} : { title: options.title }),
     scales: {
-      x: scaleOf(options.x, options.previous?.x),
-      y: scaleOf(options.y, options.previous?.y),
-      ...(y2 ? { y2: scaleOf(options.y2, undefined) } : {}),
+      x: axisScale(options.x, options.previous?.x),
+      y: axisScale(options.y, options.previous?.y),
+      ...(y2 ? { y2: axisScale(options.y2, undefined) } : {}),
       ...scales,
     },
     panels: [

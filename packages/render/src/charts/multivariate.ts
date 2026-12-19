@@ -1,22 +1,29 @@
 /**
  * Charts of tables with many columns: parallel coordinates (one axis per column, one polyline per row) with axis
- * brushing that filters rows, radar charts, and scatter matrices (every pair of columns as a scatter, histograms on the
- * diagonal), plus the layout helpers overlays need to place themselves on these charts.
+ * brushing that filters rows, radar charts, scatter matrices (every pair of columns as a scatter, histograms on the
+ * diagonal) and correlation matrices, plus the layout helpers overlays need to place themselves on these charts.
  */
 
 import type { EChartsOption, SeriesOption } from 'echarts'
 import { maxOf, OmaiError } from 'omai-engine/base'
+import type { TensorLike } from 'omai-engine/tensor'
 import type { Range } from '../figure/aspect.ts'
 import { type Figure, figure as makeFigure, type Rect } from '../figure/figure.ts'
 import { gridSpec } from '../figure/grid.ts'
 import { extentOf, niceRange, padRange } from '../figure/limits.ts'
+import { cellMark } from '../spec/derived.ts'
+import { axisScale, plotChart } from '../spec/plot.ts'
+import type { PositionScale } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import { categoricalColour, colourScale, sequentialRamp } from '../theme/palettes.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { modeOf } from './_data.ts'
 import { type Header, headerLayout } from './_header.ts'
+import { plainPlot } from './_spec.ts'
 import { histogram } from './bars.ts'
 import { type Panel, subplotRects, subplots } from './compose.ts'
-import { chartFrame } from './plot.ts'
+import { matrix } from './matrices.ts'
+import { cartesian, chartFrame, type PlotOptions } from './plot.ts'
 import { points } from './points.ts'
 
 /**
@@ -697,4 +704,38 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
         }
       : {}),
   } as EChartsOption
+}
+
+/**
+ * A correlation matrix on a diverging ramp fixed to [-1, 1].
+ *
+ * @param corr - The correlations `[k, k]›.
+ * @param labels - The variable names.
+ * @param options - Plot options.
+ * @returns The ECharts option.
+ * @index function A correlation matrix on a diverging ramp fixed to [-1, 1].
+ * @example
+ * ```ts
+ * import { correlationChart } from 'omai-render/charts'
+ * correlationChart([[1, 0.5], [0.5, 1]], ['a', 'b']).xAxis[0].data // => ['a', 'b']
+ * ```
+ */
+export function correlationChart(
+  corr: TensorLike,
+  labels: readonly string[],
+  options: PlotOptions = {},
+): EChartsOption {
+  const x = { ...options.x, scale: 'category' as const }
+  const y = { ...options.y, scale: 'category' as const }
+  if (!plainPlot({ ...options, x, y }))
+    return cartesian(
+      [matrix(corr, { rowLabels: labels, colLabels: labels, range: [-1, 1], centre: 0, mode: modeOf(options) })],
+      options,
+    )
+  // Drawn through the figure spec: cells on two band scales of the names, the first at the top.
+  return plotChart([cellMark(corr)], options, {
+    x: { ...axisScale(x), domain: [...labels] } as PositionScale,
+    y: { ...axisScale({ ...y, inverse: true }), domain: [...labels] } as PositionScale,
+    colour: { kind: 'diverging', domain: [-1, 1] },
+  })
 }
