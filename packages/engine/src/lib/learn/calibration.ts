@@ -24,6 +24,7 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { interp } from '../numerics/interpolate/index.ts'
 import { fminbound, lbfgs, newtonAt } from '../optim/index.ts'
@@ -628,10 +629,11 @@ const BINARY: Readonly<
 function responseOf(
   fitted: Fitted,
   x: TensorLike,
+  response: CalibrationResponse = 'auto',
 ): { readonly values: readonly number[]; readonly n: number; readonly k: number; readonly kind: 'decision' | 'proba' } {
-  const f = fitted.decisionFunction ?? fitted.predictProba
-  if (f === undefined)
-    throw new OmaiError('value', `calibration: ${fitted.estimator} has neither decisionFunction nor predictProba`)
+  const method = responseMethod(fitted, response)
+  const f = method === 'decisionFunction' ? fitted.decisionFunction : fitted.predictProba
+  if (f === undefined) throw new OmaiError('value', `calibration: ${fitted.estimator} has no ${method}`)
   const out = f(x)
   const n = out.shape[0] ?? 0
   const k = out.shape.length === 2 ? (out.shape[1] ?? 1) : 1
@@ -639,8 +641,22 @@ function responseOf(
     values: toFlat(out),
     n,
     k,
-    kind: fitted.decisionFunction !== undefined ? 'decision' : 'proba',
+    kind: method === 'decisionFunction' ? 'decision' : 'proba',
   }
+}
+
+/**
+ * Which response of a classifier a calibrator is fitted to: `'auto'` takes the decision function when there is one and
+ * the probabilities otherwise (scikit-learn's order); `'decision'` and `'proba'` ask for one.
+ */
+export type CalibrationResponse = 'auto' | 'decision' | 'proba'
+
+function responseMethod(fitted: Fitted, response: CalibrationResponse): 'decisionFunction' | 'predictProba' {
+  if (response === 'decision') return 'decisionFunction'
+  if (response === 'proba') return 'predictProba'
+  if (fitted.decisionFunction !== undefined) return 'decisionFunction'
+  if (fitted.predictProba !== undefined) return 'predictProba'
+  throw new OmaiError('value', `calibration: ${fitted.estimator} has neither decisionFunction nor predictProba`)
 }
 
 /** One fitted member of a calibrated classifier: the classifier and one calibrator per class column. */
@@ -775,6 +791,12 @@ export interface CalibratedHyper {
   readonly cv?: CvOption
   /** Keep one calibrated classifier per fold and average them (default true), or calibrate one classifier on out-of-fold scores. */
   readonly ensemble: boolean
+  /**
+   * What the calibrators are fitted to (default `'auto'`: the decision function when the classifier has one, else its
+   * probabilities). `naiveBayes` has a decision function (its log-odds) where scikit-learn's GaussianNB has none, so
+   * `'proba'` is what reproduces scikit-learn over naive Bayes.
+   */
+  readonly response: CalibrationResponse
 }
 
 /** Parameters of a fitted calibrated classifier. */
@@ -795,9 +817,10 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * classifier on the training rows and a calibrator (Platt, isotonic, beta, histogram, temperature or vector scaling)
  * on its scores for the held-out rows; predictions average the folds' calibrated probabilities. With `ensemble:
  * false`, one calibrator is fitted on out-of-fold scores and the classifier refitted on all the data. Multiclass
- * one-vs-rest calibrations are renormalised (uniform when they sum to 0).
+ * one-vs-rest calibrations are renormalised (uniform when they sum to 0). The calibrators are fitted to the decision
+ * function when the classifier has one and to its probabilities otherwise, unless `response` asks for one of them.
  *
- * @param hyper - estimator, method (default `'sigmoid'`), cv and ensemble.
+ * @param hyper - estimator, method (default `'sigmoid'`), cv, ensemble and response.
  * @returns The estimator.
  * @index estimator Calibrate a classifier's probabilities by cross-validation.
  * @example
@@ -830,9 +853,17 @@ function calibratedParts(
   NoChannels,
   CalibratedPredictChannels
 > {
+  checkOptions('calibrated-classifier', hyper, {
+    estimator: 'any',
+    method: ['sigmoid', 'isotonic', 'beta', 'histogram', 'temperature', 'vector'],
+    cv: 'any',
+    ensemble: 'boolean',
+    response: ['auto', 'decision', 'proba'],
+  })
   const h: CalibratedHyper = {
     method: hyper.method ?? 'sigmoid',
     ensemble: hyper.ensemble ?? true,
+    response: hyper.response ?? 'auto',
     estimator: hyper.estimator,
     ...(hyper.cv === undefined ? {} : { cv: hyper.cv }),
   }
@@ -840,7 +871,7 @@ function calibratedParts(
   const build = (classes: readonly number[], members: readonly Member[]): FittedCalibrated => {
     const k = classes.length
     const chain: Chain<CalibratedAnswers, CalibratedPredictChannels> = (x, step) => {
-      const responses = step('responses', () => members.map((m) => responseOf(m.fitted, x)))
+      const responses = step('responses', () => members.map((m) => responseOf(m.fitted, x, h.response)))
       const parts = step('members', () =>
         members.map((m, i) => memberProba(m, responses()[i] as ReturnType<typeof responseOf>, classes, h.method)),
       )
@@ -925,7 +956,7 @@ function calibratedParts(
           const test = takeData(data, fold.test)
           return calibrateMember(
             fitted,
-            responseOf(fitted, test.x),
+            responseOf(fitted, test.x, h.response),
             toFlat(take(asTensor(codes), fold.test)),
             classes,
             h.method,
@@ -935,7 +966,7 @@ function calibratedParts(
         return build(classes, members)
       }
       const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
-      const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
+      const method = responseMethod(probe, h.response)
       const oof = crossValPredict(h.estimator, data, {
         cv: splitter,
         method,
@@ -981,6 +1012,7 @@ function calibratedParts(
  * @param fitted - The fitted classifier.
  * @param data - Calibration data (not used to fit the classifier).
  * @param method - The calibration method (default `'sigmoid'`).
+ * @param response - What the calibrator is fitted to (default `'auto'`, as {@link calibratedClassifierCV}).
  * @returns Calibrated class probabilities as a function of features.
  * @example
  * ```ts
@@ -995,11 +1027,12 @@ export function calibrateFitted(
   fitted: Fitted,
   data: LearnData,
   method: CalibrationMethod = 'sigmoid',
+  response: CalibrationResponse = 'auto',
 ): (x: TensorLike) => Tensor {
   const { classes, codes } = encodeLabels(requireTargets(data, 'calibrateFitted'), 'calibrateFitted')
   const member = calibrateMember(
     fitted,
-    responseOf(fitted, data.x),
+    responseOf(fitted, data.x, response),
     codes,
     fitted.classes ?? classes,
     method,
@@ -1007,7 +1040,7 @@ export function calibrateFitted(
   )
   const all = fitted.classes ?? classes
   return (x) => {
-    const p = memberProba(member, responseOf(member.fitted, x), all, method)
+    const p = memberProba(member, responseOf(member.fitted, x, response), all, method)
     return fromStorage(p, [p.length / all.length, all.length], 'float64')
   }
 }
