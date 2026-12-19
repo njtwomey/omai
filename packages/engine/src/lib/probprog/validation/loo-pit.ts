@@ -65,7 +65,8 @@ const columnOf = (m: Tensor, i: number): Tensor => primalOf(take(m, i, 1)) as Te
  * @param observed - The observations `[n]`.
  * @param options - Relative efficiency, the k threshold and the key of the tie breaks.
  * @returns The values, the two masses they are made of and the Pareto k.
- * @throws OmaiError with code `shape` when the three do not agree, or `value` for fewer than 25 draws.
+ * @throws OmaiError with code `shape` when the three do not agree, or `value` for fewer than 25 draws, no observations or
+ *   a value that is not a finite number.
  * @concept predictive-checks
  * @index function Leave-one-out probability integral transform of each observation.
  * @example
@@ -99,6 +100,14 @@ export function looPit(
     y.shape[0] !== n
   )
     throw new OmaiError('shape', 'looPit: need logLik [S, n], replicated [S, n] and observed [n]')
+  if (n < 1) throw new OmaiError('value', 'looPit: need at least one observation')
+  for (const [name, t] of [
+    ['logLik', ll],
+    ['replicated', reps],
+    ['observed', y],
+  ] as const)
+    if (!toFlat(t).every(Number.isFinite))
+      throw new OmaiError('value', `looPit: ${name} has a value that is not a finite number`)
   const threshold = options.kThreshold ?? Math.min(1 - 1 / Math.log10(S), 0.7)
   const rows = toFlat(arange(n)).map((i) => {
     const r = importanceWeights(primalOf(neg(columnOf(ll, i))) as Tensor, options.rEff)

@@ -135,3 +135,15 @@ describe('the option names of leave-future-out', () => {
     )
   })
 })
+
+describe('what looPit refuses', () => {
+  it('a value that is not a number, and no observations, with errors that say so', () => {
+    const ll = full([30, 2], -1)
+    const reps = full([30, 2], 0.5)
+    const bad = add(ll, tensor([Number.NaN, 0]))
+    expect(() => looPit(bad, reps, [0, 1])).toThrow('looPit: logLik has a value that is not a finite number')
+    expect(() => looPit(full([30, 0], -1), full([30, 0], 0), full([0], 0))).toThrow(
+      'looPit: need at least one observation',
+    )
+  })
+})
