@@ -31,5 +31,5 @@ export function affineVerbs(
     predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
     featureImportances: coef.map(Math.abs),
   }
-  return { ...base, score: withDefaultScore('regressor', base).score ?? ((): number => Number.NaN) }
+  return withDefaultScore('regressor', base)
 }
