@@ -2,8 +2,6 @@
 // the path read (move, line, horizontal, vertical, cubic and quadratic curves, smooth curves, close; absolute and
 // relative; an arc as a line to its end), curves flattened, and the whole fitted to a marker's box keeping its aspect.
 
-type Point = readonly [number, number]
-
 const CURVE_STEPS = 8
 
 /**
@@ -12,14 +10,14 @@ const CURVE_STEPS = 8
  * @param d - The path, with or without the `path://` prefix.
  * @returns The polygons.
  */
-export function pathPolygons(d: string): Point[][] {
+export function pathPolygons(d: string): Vec2[][] {
   const tokens = d.replace(/^path:\/\//, '').match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []
-  const out: Point[][] = []
-  let current: Point[] = []
+  const out: Vec2[][] = []
+  let current: Vec2[] = []
   let x = 0
   let y = 0
-  let start: Point = [0, 0]
-  let control: Point | undefined
+  let start: Vec2 = [0, 0]
+  let control: Vec2 | undefined
   let command = ''
   let i = 0
   const isCommand = (t: string | undefined): boolean => t !== undefined && /^[a-zA-Z]$/.test(t)
@@ -28,14 +26,14 @@ export function pathPolygons(d: string): Point[][] {
     if (current.length > 1) out.push(current)
     current = []
   }
-  const lineTo = (p: Point): void => {
+  const lineTo = (p: Vec2): void => {
     if (current.length === 0) current.push([x, y])
     current.push(p)
     x = p[0]
     y = p[1]
   }
-  const cubic = (c1: Point, c2: Point, p: Point): void => {
-    const p0: Point = [x, y]
+  const cubic = (c1: Vec2, c2: Vec2, p: Vec2): void => {
+    const p0: Vec2 = [x, y]
     for (let k = 1; k <= CURVE_STEPS; k++) {
       const t = k / CURVE_STEPS
       const u = 1 - t
@@ -47,8 +45,8 @@ export function pathPolygons(d: string): Point[][] {
     }
     control = c2
   }
-  const quad = (c: Point, p: Point): void => {
-    const p0: Point = [x, y]
+  const quad = (c: Vec2, p: Vec2): void => {
+    const p0: Vec2 = [x, y]
     for (let k = 1; k <= CURVE_STEPS; k++) {
       const t = k / CURVE_STEPS
       const u = 1 - t
@@ -62,7 +60,7 @@ export function pathPolygons(d: string): Point[][] {
     const rel = command === command.toLowerCase()
     const ox = rel ? x : 0
     const oy = rel ? y : 0
-    const at = (): Point => {
+    const at = (): Vec2 => {
       const px = num()
       return [px + ox, num() + oy]
     }
@@ -98,7 +96,7 @@ export function pathPolygons(d: string): Point[][] {
         break
       }
       case 'S': {
-        const c1: Point = control === undefined ? [x, y] : [2 * x - control[0], 2 * y - control[1]]
+        const c1: Vec2 = control === undefined ? [x, y] : [2 * x - control[0], 2 * y - control[1]]
         const c2 = at()
         cubic(c1, c2, at())
         break
@@ -109,7 +107,7 @@ export function pathPolygons(d: string): Point[][] {
         break
       }
       case 'T': {
-        const c: Point = control === undefined ? [x, y] : [2 * x - control[0], 2 * y - control[1]]
+        const c: Vec2 = control === undefined ? [x, y] : [2 * x - control[0], 2 * y - control[1]]
         quad(c, at())
         break
       }
@@ -143,7 +141,7 @@ export function pathPolygons(d: string): Point[][] {
  * @param size - The side of the box in pixels.
  * @returns The polygons in pixels about the origin.
  */
-export function fitPolygons(polygons: readonly (readonly Point[])[], size: number): Point[][] {
+export function fitPolygons(polygons: readonly (readonly Vec2[])[], size: number): Vec2[][] {
   let x0 = Number.POSITIVE_INFINITY
   let y0 = Number.POSITIVE_INFINITY
   let x1 = Number.NEGATIVE_INFINITY
@@ -161,5 +159,7 @@ export function fitPolygons(polygons: readonly (readonly Point[])[], size: numbe
   const s = size / Math.max(w, h)
   const cx = (x0 + x1) / 2
   const cy = (y0 + y1) / 2
-  return polygons.map((poly) => poly.map(([px, py]): Point => [(px - cx) * s, (py - cy) * s]))
+  return polygons.map((poly) => poly.map(([px, py]): Vec2 => [(px - cx) * s, (py - cy) * s]))
 }
+
+import type { Vec2 } from 'omai-engine/base'

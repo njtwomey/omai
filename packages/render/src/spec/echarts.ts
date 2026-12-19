@@ -24,7 +24,7 @@ import {
   type ResolvedPanel,
   resolveFigure,
 } from './resolve.ts'
-import type { FigureSpec, Shape } from './spec.ts'
+import type { FigureSpec, MarkShape } from './spec.ts'
 
 /** What a custom series' renderItem is given: the value of a dimension, a point's pixel, and a band's size. */
 interface ItemApi {
@@ -38,7 +38,7 @@ interface ItemParams {
   readonly coordSys: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 }
 
-const SYMBOL: Readonly<Record<Shape, string>> = {
+const SYMBOL: Readonly<Record<MarkShape, string>> = {
   circle: 'circle',
   square: 'rect',
   triangle: 'triangle',

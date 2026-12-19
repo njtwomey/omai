@@ -9,7 +9,7 @@ import { maxOf, minOf, OmaiError } from 'omai-engine/base'
 import type { TensorLike } from 'omai-engine/tensor'
 import { extentOf } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
-import { type Mark, type PointLabelStyle, pointMark, type Shape, type TextMark, textMark } from '../spec/spec.ts'
+import { type Mark, type MarkShape, type PointLabelStyle, pointMark, type TextMark, textMark } from '../spec/spec.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
@@ -295,7 +295,7 @@ export function scatterChart(sets: readonly PointSet[], options: PlotOptions = {
 }
 
 // The markers the figure spec draws, by the names a point set uses.
-const SHAPES: Readonly<Record<string, Shape>> = {
+const SHAPES: Readonly<Record<string, MarkShape>> = {
   circle: 'circle',
   rect: 'square',
   square: 'square',
@@ -303,7 +303,7 @@ const SHAPES: Readonly<Record<string, Shape>> = {
   diamond: 'diamond',
   cross: 'cross',
 }
-const SHAPE_CYCLE: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
+const SHAPE_CYCLE: readonly MarkShape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
 
 // ECharts' own markers that are not spec shapes, as paths in ECharts' proportions; `empty…` markers are hollow shapes.
 const BUILTIN_PATHS: Readonly<Record<string, string>> = {
@@ -313,7 +313,7 @@ const BUILTIN_PATHS: Readonly<Record<string, string>> = {
 }
 
 // The marker a set asks for, as the spec says it: a shape (hollow for ECharts' `empty…` names) or a path.
-function markerOf(symbol: string): { readonly shape?: Shape; readonly symbol?: string; readonly hollow?: boolean } {
+function markerOf(symbol: string): { readonly shape?: MarkShape; readonly symbol?: string; readonly hollow?: boolean } {
   const known = SHAPES[symbol]
   if (known !== undefined) return { shape: known }
   if (symbol.startsWith('empty')) {

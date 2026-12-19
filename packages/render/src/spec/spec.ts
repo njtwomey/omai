@@ -90,7 +90,7 @@ export type PositionScale =
 export type BarPlacement = 'panel' | 'figure' | 'none'
 
 /** A marker shape. */
-export type Shape = 'circle' | 'square' | 'triangle' | 'diamond' | 'cross'
+export type MarkShape = 'circle' | 'square' | 'triangle' | 'diamond' | 'cross'
 
 /**
  * A scale of a non-position channel. `categorical`: classes to colours, drawn from the figure's colour cycle unless
@@ -127,7 +127,7 @@ export type ColourScale =
 /** A scale of marker sizes or shapes. */
 export type MarkerScale =
   | { readonly kind: 'size'; readonly domain?: Range; readonly range?: Range; readonly label?: string }
-  | { readonly kind: 'shape'; readonly domain: readonly (string | number)[]; readonly shapes?: readonly Shape[] }
+  | { readonly kind: 'shape'; readonly domain: readonly (string | number)[]; readonly shapes?: readonly MarkShape[] }
 
 /** Any scale of a figure. */
 export type ScaleSpec = PositionScale | ColourScale | MarkerScale
@@ -215,7 +215,7 @@ export interface PointMark extends MarkBase {
   readonly shapes?: readonly (string | number)[]
   readonly shapeScale?: string
   /** One shape for every point (default a circle). */
-  readonly shape?: Shape
+  readonly shape?: MarkShape
   /**
    * A marker of its own instead of a shape: an SVG path (`path://M…`, the form ECharts takes; `SYMBOLS` of
    * `omai-render/charts` has a plane), filled and fitted to the marker's size keeping its aspect.

@@ -53,7 +53,14 @@ describe('layoutParts', () => {
   })
 
   it('sets the parts in a page under their titles, framed by pageSvg', () => {
-    const parts = layoutParts([{ kind: 'curves', paths: ['loss'] }, { kind: 'series', path: 'w' }], ctx as never, 4)
+    const parts = layoutParts(
+      [
+        { kind: 'curves', paths: ['loss'] },
+        { kind: 'series', path: 'w' },
+      ],
+      ctx as never,
+      4,
+    )
     const page = partsPage(parts, { mode: 'dark' })
     expect(page.width).toBe(16 + 2 * (200 + 16))
     const framed = pageSvg(page.svg, page.width, page.height, { mode: 'dark', title: 'A page' })

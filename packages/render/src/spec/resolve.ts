@@ -46,11 +46,11 @@ import type {
   LegendSpec,
   Mark,
   MarkerScale,
+  MarkShape,
   PanelSpec,
   PointMark,
   PositionScale,
   ScaleSpec,
-  Shape,
 } from './spec.ts'
 
 type Dash = 'solid' | 'dashed' | 'dotted'
@@ -121,9 +121,9 @@ export type ResolvedMark =
       readonly size: number
       /** A size per point in pixels (points sized by value). */
       readonly sizes?: readonly number[]
-      readonly shape: Shape
+      readonly shape: MarkShape
       /** A shape per point (points shaped by class). */
-      readonly shapes?: readonly Shape[]
+      readonly shapes?: readonly MarkShape[]
       /** A marker of its own: an SVG path fitted to the size (instead of the shape). */
       readonly symbol?: string
       /** An angle per point in degrees clockwise. */
@@ -254,7 +254,7 @@ export interface LegendEntry {
   readonly colour: string
   readonly icon: 'line' | 'band' | 'points' | 'rect'
   readonly dash?: Dash
-  readonly shape?: Shape
+  readonly shape?: MarkShape
 }
 
 /**
@@ -312,7 +312,7 @@ export interface ResolvedFigure {
 
 const PAD = 0.04
 const ICON_RANK: Readonly<Record<LegendEntry['icon'], number>> = { line: 0, points: 1, rect: 2, band: 3 }
-const SHAPES: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
+const SHAPES: readonly MarkShape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
 const BAR_GAP = 0.3
 const BAR_MAX = 48
 
@@ -654,7 +654,11 @@ function planColours(spec: FigureSpec, scales: Readonly<Record<string, ScaleSpec
   return { colour, legend }
 }
 
-function shapeOf(scale: ScaleSpec | undefined, value: string | number | undefined, fixed: Shape | undefined): Shape {
+function shapeOf(
+  scale: ScaleSpec | undefined,
+  value: string | number | undefined,
+  fixed: MarkShape | undefined,
+): MarkShape {
   if (scale?.kind !== 'shape' || value === undefined) return fixed ?? 'circle'
   const i = scale.domain.indexOf(value)
   return i < 0 ? (fixed ?? 'circle') : (scale.shapes?.[i] ?? SHAPES[i % SHAPES.length] ?? 'circle')

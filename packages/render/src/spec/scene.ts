@@ -6,6 +6,7 @@
  * panels and leaving out what is not finite.
  */
 
+import type { Vec2 } from 'omai-engine/base'
 import { polygonClip } from 'omai-engine/numerics/geometry'
 import type { Paint, Scene, SceneNode } from 'omai-engine/scene'
 import { textWidth } from '../charts/_header.ts'
@@ -23,9 +24,7 @@ import {
   type ResolvedPanel,
   resolveFigure,
 } from './resolve.ts'
-import type { FigureSpec, Shape } from './spec.ts'
-
-type Point = readonly [number, number]
+import type { FigureSpec, MarkShape } from './spec.ts'
 
 // Where a value lands along each axis of a panel, in pixels (y grows downwards); the y of a secondary mark is read on
 // the panel's secondary axis.
@@ -42,7 +41,7 @@ function projector(panel: ResolvedPanel): {
 }
 
 // A segment clipped to a rectangle (Liang-Barsky), or undefined when it lies outside.
-function clipSegment(a: Point, b: Point, r: Rect): [Point, Point] | undefined {
+function clipSegment(a: Vec2, b: Vec2, r: Rect): [Vec2, Vec2] | undefined {
   const dx = b[0] - a[0]
   const dy = b[1] - a[1]
   let t0 = 0
@@ -70,16 +69,16 @@ function clipSegment(a: Point, b: Point, r: Rect): [Point, Point] | undefined {
 }
 
 // A polyline cut where it leaves the rectangle and at non-finite points, as the runs that stay inside.
-function clipPolyline(points: readonly Point[], r: Rect): Point[][] {
-  const runs: Point[][] = []
-  let run: Point[] = []
+function clipPolyline(points: readonly Vec2[], r: Rect): Vec2[][] {
+  const runs: Vec2[][] = []
+  let run: Vec2[] = []
   const flush = (): void => {
     if (run.length > 1) runs.push(run)
     run = []
   }
   for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1] as Point
-    const b = points[i] as Point
+    const a = points[i - 1] as Vec2
+    const b = points[i] as Vec2
     if (![a[0], a[1], b[0], b[1]].every(Number.isFinite)) {
       flush()
       continue
@@ -106,13 +105,13 @@ function dashOf(dash: 'solid' | 'dashed' | 'dotted', width: number): readonly nu
   return dash === 'dashed' ? [4 * width + 1, 3 * width + 1] : dash === 'dotted' ? [width, 2 * width + 1] : undefined
 }
 
-function inside(p: Point, r: Rect): boolean {
+function inside(p: Vec2, r: Rect): boolean {
   return p[0] >= r.x - 1e-9 && p[0] <= r.x + r.width + 1e-9 && p[1] >= r.y - 1e-9 && p[1] <= r.y + r.height + 1e-9
 }
 
 // A marker of a shape and size (its box's side in pixels) centred on a point.
 // The polygons of the path symbols drawn so far, by path: a symbol is read once however many points use it.
-const SYMBOL_POLYGONS = new Map<string, Point[][]>()
+const SYMBOL_POLYGONS = new Map<string, Vec2[][]>()
 
 // A marker of its own (an SVG path) fitted to a box of the size about the origin, keeping its aspect.
 function symbolNode(symbol: string, size: number, style: Record<string, unknown>): SceneNode {
@@ -126,9 +125,9 @@ function symbolNode(symbol: string, size: number, style: Record<string, unknown>
   return paths.length === 1 ? (paths[0] as SceneNode) : { kind: 'group', children: paths }
 }
 
-function marker(shape: Shape, cx: number, cy: number, size: number, style: Record<string, unknown>): SceneNode {
+function marker(shape: MarkShape, cx: number, cy: number, size: number, style: Record<string, unknown>): SceneNode {
   const h = size / 2
-  const poly = (pts: readonly Point[]): SceneNode =>
+  const poly = (pts: readonly Vec2[]): SceneNode =>
     ({ kind: 'path', points: pts.map((q) => [cx + q[0], cy + q[1]] as const), closed: true, ...style }) as SceneNode
   switch (shape) {
     case 'circle':
@@ -151,7 +150,7 @@ function marker(shape: Shape, cx: number, cy: number, size: number, style: Recor
     case 'cross': {
       // The filled x of the ECharts symbol `SYMBOLS.cross`, fitted to the box.
       const s = size / 6
-      const pts: readonly Point[] = [
+      const pts: readonly Vec2[] = [
         [-3, -2],
         [-2, -3],
         [0, -1],
@@ -171,7 +170,7 @@ function marker(shape: Shape, cx: number, cy: number, size: number, style: Recor
 }
 
 // The two edges of an arrow head at a tip, pointing along a direction, as a filled triangle.
-function arrowHead(from: Point, tip: Point, length: number): Point[] {
+function arrowHead(from: Vec2, tip: Vec2, length: number): Vec2[] {
   const dx = tip[0] - from[0]
   const dy = tip[1] - from[1]
   const d = Math.hypot(dx, dy) || 1
@@ -187,7 +186,7 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
   const { px, py } = projector(panel)
   const r = panel.rect
   const second = 'secondary' in mark && mark.secondary === true
-  const to = (x: number, y: number): Point => [px(x), py(y, second)]
+  const to = (x: number, y: number): Vec2 => [px(x), py(y, second)]
   switch (mark.kind) {
     case 'line': {
       const pts = mark.x.map((x, i) => to(x, mark.y[i] ?? Number.NaN))
@@ -205,7 +204,7 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
       // One polygon per run of finite values: the upper edge, then the lower edge back.
       const out: SceneNode[] = []
       let run: number[] = []
-      const box: Point[] = [
+      const box: Vec2[] = [
         [r.x, r.y],
         [r.x + r.width, r.y],
         [r.x + r.width, r.y + r.height],
@@ -236,7 +235,7 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
       return out
     }
     case 'points': {
-      const shown = mark.x.flatMap((x, i): { readonly p: Point; readonly i: number; readonly size: number }[] => {
+      const shown = mark.x.flatMap((x, i): { readonly p: Vec2; readonly i: number; readonly size: number }[] => {
         const p = to(x, mark.y[i] ?? Number.NaN)
         const size = mark.sizes?.[i] ?? mark.size
         if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !inside(p, r) || !(size > 0)) return []
