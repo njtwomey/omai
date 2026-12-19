@@ -21,7 +21,7 @@ import { innerFitOptions, watchesValidation } from '../../estimator/members.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { type Explained, learningCurve as learningCurveRecord } from '../../exposition/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
-import { fromStorage, type Tensor, toFlat } from '../../tensor/index.ts'
+import { arange, fromStorage, type Tensor, toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -45,6 +45,7 @@ import {
 } from '../../trace/index.ts'
 import { type Scorer, type Scoring, scorersOf } from '../scoring.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
+import { foldMasks, type MemberSeries, memberSeries, runOfFitted } from './member-runs.ts'
 import { type Fold, kFold, type SplitInput, type Splitter, splitIndices, stratifiedKFold } from './splitters.ts'
 
 /** A splitter, or a number of folds (stratified for classifiers, plain k-fold otherwise, as sklearn's `check_cv`). */
@@ -137,6 +138,23 @@ export interface CrossValidateResult<F extends Fitted = Fitted> {
   /** Mean and standard deviation (population) of the test scores per scorer. */
   readonly mean: Readonly<Record<string, number>>
   readonly std: Readonly<Record<string, number>>
+  /** Which rows each fold trained on, `[fold, row]` (int32): 1 a training row, 0 held out, -1 not used by the fold. */
+  readonly masks: Tensor
+  /**
+   * The model fitted on a fold, with its run and, for a model given `withObservables`, what it recorded
+   * (`observed`). Kept whether or not `returnEstimator` was asked.
+   *
+   * @throws OmaiError with code `value` for a fold out of range or one whose fit failed (`errorScore`).
+   */
+  readonly fit: (fold: number) => F
+  /**
+   * One recorded metric of every fold's fit on axes `['fold', 'step']`, padded with NaN to the longest, with each
+   * fold's length. A fold records what its model's `withObservables` switched on (`train/loss`, or `eval/loss` on
+   * the held-out rows under `validateOnHeldOut`).
+   *
+   * @throws OmaiError with code `value` when no fold recorded the path.
+   */
+  readonly series: (path: string) => MemberSeries
 }
 
 interface FoldOutcome<F extends Fitted = Fitted> {
@@ -185,7 +203,7 @@ function runFold<F extends Fitted>(
       return {
         test: scoreAll(scorers, fitted, test),
         ...(options.returnTrainScore === true ? { train: scoreAll(scorers, fitted, train) } : {}),
-        ...(options.returnEstimator === true ? { fitted } : {}),
+        fitted,
       }
     },
     done: (s) => (s === undefined ? undefined : 'completed'),
@@ -234,6 +252,8 @@ interface CvRun<F extends Fitted = Fitted> {
   readonly scorers: Readonly<Record<string, Scorer>>
   /** The fitted estimators of the folds so far, when `returnEstimator`. */
   readonly kept: F[]
+  /** The model fitted on each fold so far (undefined for a fold whose fit failed), whatever `returnEstimator`. */
+  readonly fits: (F | undefined)[]
 }
 
 // The paths a cross-validation writes: the contract's, with its two patterns filled in by the names of the scorers.
@@ -256,7 +276,6 @@ export type FittedFold = { readonly fold: number; readonly train: number; readon
 
 /** What {@link crossValidateAlgorithm} writes. */
 export interface CrossValidateChannels {
-  readonly neg_mean_squared_error: RealSteps
   readonly 'cv/fold': RealSteps
   readonly 'cv/trainSize': RealSteps
   readonly 'cv/testSize': RealSteps
@@ -273,11 +292,10 @@ export interface CrossValidateChannels {
  * @example
  * ```ts
  * import { crossValidateChannels } from 'omai-engine/learn/model-selection'
- * Object.keys(crossValidateChannels).length // => 9
+ * Object.keys(crossValidateChannels).length // => 8
  * ```
  */
 export const crossValidateChannels: ChannelTable<CrossValidateChannels> = {
-  neg_mean_squared_error: stepChannels.real('the test neg_mean_squared_error of the fold', 'higher'),
   'cv/fold': stepChannels.real(crossValidateContract['cv/fold'].description),
   'cv/trainSize': stepChannels.real(crossValidateContract['cv/trainSize'].description),
   'cv/testSize': stepChannels.real(crossValidateContract['cv/testSize'].description),
@@ -313,15 +331,14 @@ function crossValidateRun<F extends Fitted>(
   const names = Object.keys(scorers)
   const withTrain = options.returnTrainScore === true
   const kept: F[] = []
+  const fits: (F | undefined)[] = []
   const empty = (): Record<string, number[]> => Object.fromEntries(names.map((n) => [n, []]))
   const algorithm: Algorithm<CvState, CrossValidatePath> = {
     name: 'cross-validate',
     config: { estimator: estimator.name, splitter: splitter.name, folds: folds.length, scoring: names },
     schema: withContract(
+      // The scores by scorer are the contract's `cv/test/<name>`; the fold's own run has them under the bare names.
       channels({
-        metrics: Object.fromEntries(
-          names.map((n) => [n, { description: `the test ${n} of the fold`, direction: 'higher' as const }]),
-        ),
         messages: {
           fold: {
             description: crossValidateChannels.fold.description,
@@ -335,7 +352,8 @@ function crossValidateRun<F extends Fitted>(
     step: (s, ctx) => {
       const fold = folds[s.done] as Fold
       const o = runFold(ctx, s.done, estimator, data, fold, scorers, options)
-      if (o.fitted !== undefined) kept.push(o.fitted)
+      if (o.fitted !== undefined && options.returnEstimator === true) kept.push(o.fitted)
+      fits.push(o.fitted)
       ctx.log('cv/fold', s.done)
       ctx.log('cv/trainSize', fold.train.length)
       ctx.log('cv/testSize', fold.test.length)
@@ -355,10 +373,8 @@ function crossValidateRun<F extends Fitted>(
     },
     done: (s) => (s.done >= folds.length ? 'completed' : undefined),
     observe: (s): ObservationOf<CrossValidateChannels> => {
-      const last = Object.fromEntries(names.map((n) => [n, s.test[n]?.at(-1) ?? Number.NaN]))
       const f = folds[s.done - 1]
       return {
-        metrics: s.done === 0 ? {} : last,
         messages:
           f === undefined || s.done === 0
             ? []
@@ -371,7 +387,7 @@ function crossValidateRun<F extends Fitted>(
       return { done: o.done, test: scoreRecordFromJson(o.test), train: scoreRecordFromJson(o.train) }
     },
   }
-  return { algorithm, folds, scorers, kept }
+  return { algorithm, folds, scorers, kept, fits }
 }
 
 /**
@@ -419,13 +435,16 @@ export function crossValidateAlgorithm(
  * ```ts
  * import { crossValidate } from 'omai-engine/learn/model-selection'
  * import { defineEstimator, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
- * import { full, mean, item } from 'omai-engine/tensor'
+ * import { full, mean, item, toArray } from 'omai-engine/tensor'
  * const meanModel = defineEstimator(
  *   { name: 'mean', kind: 'regressor', channels: NOTHING_TO_OBSERVE, fit: (d) => ({ m: item(mean(d.y)) }), methods: (p) => ({ predict: (x) => full([x.shape[0]], p.m) }) },
  *   {},
  * )
  * const r = crossValidate(meanModel, { x: [[0], [1], [2], [3]], y: [1, 1, 1, 1] }, { cv: 2, scoring: 'neg_mean_absolute_error' })
  * r.testScores.neg_mean_absolute_error // => [-0, -0]
+ * // 1 marks the rows a fold trained on, 0 the rows it held out; each fold's fit is kept.
+ * toArray(r.masks) // => [[0, 0, 1, 1], [1, 1, 0, 0]]
+ * r.fit(1).estimator // => 'mean'
  * ```
  */
 export function crossValidate<F extends Fitted = Fitted>(
@@ -433,10 +452,21 @@ export function crossValidate<F extends Fitted = Fitted>(
   data: LearnData,
   options: CrossValidateOptions = {},
 ): CrossValidateResult<F> {
-  const { algorithm, folds, scorers, kept } = crossValidateRun(estimator, data, options)
+  const { algorithm, folds, scorers, kept, fits } = crossValidateRun(estimator, data, options)
   const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'crossValidate'), maxSteps: folds.length })
   const names = Object.keys(scorers)
   const testScores = Object.fromEntries(names.map((n) => [n, [...(state.test[n] ?? [])]]))
+  const fit = (fold: number): F => {
+    const fitted = fits[fold]
+    if (fitted === undefined)
+      throw new OmaiError(
+        'value',
+        fold >= 0 && fold < folds.length
+          ? `crossValidate: the fit of fold ${fold} failed (its score is errorScore)`
+          : `crossValidate: no fold ${fold} (there are ${folds.length})`,
+      )
+    return fitted
+  }
   return {
     testScores,
     ...(options.returnTrainScore === true
@@ -446,6 +476,10 @@ export function crossValidate<F extends Fitted = Fitted>(
     folds,
     mean: Object.fromEntries(names.map((n) => [n, meanOf(testScores[n] ?? [])])),
     std: Object.fromEntries(names.map((n) => [n, Math.sqrt(varianceOf(testScores[n] ?? [], 0))])),
+    masks: foldMasks(folds, rowsOf(data.x)),
+    fit,
+    series: (path) =>
+      memberSeries(fits.map(runOfFitted), path, ['fold'], [folds.length], { fold: toFlat(arange(folds.length)) }),
   }
 }
 

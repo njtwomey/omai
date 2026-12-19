@@ -5129,6 +5129,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   embargoed); spatial and cluster blocks; index-pair adapters.
 - `model-selection/cross-validation.ts`: `crossValidate` (traced, one child run per fold), `crossValPredict`, learning
   and validation curves, permutation-test scores.
+- `model-selection/member-runs.ts`: reading the member fits of a cross-validation or a search: the folds' row masks
+  (`foldMasks`) and one recorded curve of every member as a tensor on named axes, NaN padded, with the lengths
+  (`memberSeries`); what `crossValidate(...).series` and a search's `series` and `select` return.
 - `model-selection/search.ts`: parameter grids and samplers, `gridSearchCV` and `randomizedSearchCV` (traced, one
   child run per candidate), nested cross-validation. The general studies (samplers, pruners, multi-fidelity) are
   `lib/tune`; these are the sklearn-shaped searches it can generalise.
