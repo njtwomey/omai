@@ -15,7 +15,7 @@ import {
   type LearnData,
   requireVerb,
 } from '../estimator/estimator.ts'
-import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
+import { BROKEN_BASE, brokenFit, innerFitOptions } from '../estimator/members.ts'
 import { accuracyOf, r2Of } from '../estimator/scored.ts'
 import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -64,6 +64,7 @@ import {
   onceChannel,
   onlyWhen,
   type RealSteps,
+  type RunOptions,
   stepChannels,
   type TensorSteps,
   valueTypes,
@@ -219,8 +220,12 @@ export function selfPacedAlgorithm(
   const { n } = matrixView(data.x, 'selfPacedLearning')
   const y = targets(data, n)
   const lossOf = hyper.loss ?? defaultLoss
-  const fitOn = (rows: LearnData, key: Key): { readonly model: Json; readonly losses: Tensor } => {
-    const model = base.fit(rows, { key, explain: false }).params
+  const fitOn = (
+    rows: LearnData,
+    key: Key,
+    parent: RunOptions['parent'],
+  ): { readonly model: Json; readonly losses: Tensor } => {
+    const model = base.fit(rows, innerFitOptions({}, key, parent)).params
     return { model, losses: asTensor(lossOf(base.revive(model), data), 'float64') as Tensor }
   }
   /** The weights at a threshold, with the easiest row of a class that would otherwise be left out. */
@@ -239,8 +244,8 @@ export function selfPacedAlgorithm(
     name: 'self-paced',
     config: { base: base.name, growth, rounds, weighting, startFraction },
     schema: channelSchema(selfPacedChannels),
-    init: (key) => {
-      const first = fitOn(data, foldIn(key, 0))
+    init: (key, _watching, run) => {
+      const first = fitOn(data, foldIn(key, 0), run)
       const lambda = hyper.lambda0 ?? quantile(first.losses, startFraction)
       const last = lambda * growth ** (rounds - 1)
       if (weighting === 'log' && !(last < 1))
@@ -253,7 +258,7 @@ export function selfPacedAlgorithm(
       const weights = weightsAt(s.losses, lambda)
       // Nothing under the threshold: keep the model and let the threshold rise.
       if (item(max(weights)) === 0) return { ...s, round, lambda, weights }
-      return { round, lambda, weights, ...fitOn(weighted(data, weights), foldIn(ctx.key, round)) }
+      return { round, lambda, weights, ...fitOn(weighted(data, weights), foldIn(ctx.key, round), ctx.run) }
     },
     done: (s) => (brokenFit(base, s.model, data.x) ? 'diverged' : s.round >= rounds ? 'completed' : undefined),
     reason: (s, _t, status) =>

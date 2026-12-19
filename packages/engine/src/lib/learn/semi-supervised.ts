@@ -26,7 +26,7 @@ import {
   requireTargets,
   requireVerb,
 } from '../estimator/estimator.ts'
-import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
+import { BROKEN_BASE, brokenFit, innerFitOptions } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { accuracyOf, r2Of } from '../estimator/scored.ts'
 import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows } from '../estimator/validation.ts'
@@ -84,6 +84,7 @@ import {
   channels,
   type ObservationOf,
   type RealSteps,
+  type RunOptions,
   runAlgorithm,
   stepChannels,
 } from '../trace/index.ts'
@@ -401,8 +402,8 @@ export function selfTrainingAlgorithm(
 ): Algorithm<SelfTrainingState, keyof SelfTrainingChannels> {
   const who = 'selfTraining'
   const { m, y } = readPartial(data, who, false, hyper.unlabelled ?? UNLABELLED)
-  const fitOn = (labels: readonly number[], key: Key): Json =>
-    hyper.estimator.fit(relabelled(data, labelledRows(labels), labels), { key, explain: false }).params
+  const fitOn = (labels: readonly number[], key: Key, parent?: RunOptions['parent']): Json =>
+    hyper.estimator.fit(relabelled(data, labelledRows(labels), labels), innerFitOptions({}, key, parent)).params
   const stopOf = (labels: readonly number[], round: number, added: number): PseudoLabelStop =>
     unlabelledRows(labels).length === 0
       ? 'all-labelled'
@@ -421,7 +422,7 @@ export function selfTrainingAlgorithm(
       ...(hyper.fullConfidence === true ? { fullConfidence: true } : {}),
     },
     schema: channelSchema(selfTrainingChannels),
-    init: (key) => {
+    init: (key, _watching, run) => {
       const labels = Array.from(y)
       return {
         labels,
@@ -432,7 +433,7 @@ export function selfTrainingAlgorithm(
         confidence: [],
         proposed: [],
         proposedPerClass: [],
-        model: fitOn(labels, foldIn(key, 0)),
+        model: fitOn(labels, foldIn(key, 0), run),
         stop: stopOf(labels, 0, 0),
       }
     },
@@ -474,7 +475,7 @@ export function selfTrainingAlgorithm(
         perClass[c] = (perClass[c] ?? 0) + 1
         confSum += top[row] ?? 0
       }
-      const model = chosen.length === 0 ? s.model : fitOn(labels, foldIn(ctx.key, round))
+      const model = chosen.length === 0 ? s.model : fitOn(labels, foldIn(ctx.key, round), ctx.run)
       return {
         labels,
         iter,
@@ -697,7 +698,7 @@ export function coTrainingAlgorithm(
   const { m, y } = readPartial(data, who, false, hyper.unlabelled ?? UNLABELLED)
   const [va, vb] = viewsOf(m.d, hyper.viewA, hyper.viewB)
   const views: [MatrixView, MatrixView] = [takeColumns(m, va), takeColumns(m, vb)]
-  const fitView = (v: 0 | 1, labels: readonly number[], key: Key): Json => {
+  const fitView = (v: 0 | 1, labels: readonly number[], key: Key, parent?: RunOptions['parent']): Json => {
     const rows = labelledRows(labels)
     const sub = takeData({ x: fromView(views[v]), y: data.y ?? [] } as LearnData, rows)
     const yy = fromStorage(
@@ -705,7 +706,7 @@ export function coTrainingAlgorithm(
       [rows.length],
       'float64',
     )
-    return hyper.estimator.fit({ ...sub, y: yy }, { key, explain: false }).params
+    return hyper.estimator.fit({ ...sub, y: yy }, innerFitOptions({}, key, parent)).params
   }
   const stopOf = (labels: readonly number[], round: number, added: number): PseudoLabelStop =>
     unlabelledRows(labels).length === 0
@@ -719,7 +720,7 @@ export function coTrainingAlgorithm(
     name: 'co-training',
     config: { base: hyper.estimator.name, growth: hyper.growth, pool: hyper.pool, maxRounds: hyper.maxRounds },
     schema: channelSchema(coTrainingChannels),
-    init: (key) => {
+    init: (key, _watching, run) => {
       const labels = Array.from(y)
       const order = Array.from(permutation(foldIn(key, 1), m.n).data).filter((i) => Number.isNaN(labels[i] ?? 0))
       return {
@@ -728,8 +729,8 @@ export function coTrainingAlgorithm(
         round: 0,
         added: 0,
         disagreement: 0,
-        modelA: fitView(0, labels, foldIn(key, 2)),
-        modelB: fitView(1, labels, foldIn(key, 3)),
+        modelA: fitView(0, labels, foldIn(key, 2), run),
+        modelB: fitView(1, labels, foldIn(key, 3), run),
         order,
         stop: stopOf(labels, 0, 0),
       }
@@ -775,8 +776,8 @@ export function coTrainingAlgorithm(
         round,
         added: chosen.size,
         disagreement: pool.length === 0 ? 0 : disagree / pool.length,
-        modelA: chosen.size === 0 ? s.modelA : fitView(0, labels, foldIn(key, 0)),
-        modelB: chosen.size === 0 ? s.modelB : fitView(1, labels, foldIn(key, 1)),
+        modelA: chosen.size === 0 ? s.modelA : fitView(0, labels, foldIn(key, 0), ctx.run),
+        modelB: chosen.size === 0 ? s.modelB : fitView(1, labels, foldIn(key, 1), ctx.run),
         order: s.order,
         stop: stopOf(labels, round, chosen.size),
       }
@@ -1042,24 +1043,30 @@ export function triTrainingAlgorithm(
   const xl = tensorOfRows(m, lab)
   const xu = tensorOfRows(m, unl)
   const labelOf = (r: number): number => y[lab[r] ?? 0] ?? 0
-  const fitOn = (rowsL: readonly number[], pseudo: readonly { u: number; label: number }[], key: Key): Json => {
+  const fitOn = (
+    rowsL: readonly number[],
+    pseudo: readonly { u: number; label: number }[],
+    key: Key,
+    parent?: RunOptions['parent'],
+  ): Json => {
     const rows = [...rowsL.map((r) => lab[r] ?? 0), ...pseudo.map((p) => unl[p.u] ?? 0)]
     const labels = [...rowsL.map(labelOf), ...pseudo.map((p) => p.label)]
     const sub = takeData(data, rows)
-    return hyper.estimator.fit({ ...sub, y: rowsTensor(labels, [rows.length]) }, { key, explain: false }).params
+    return hyper.estimator.fit({ ...sub, y: rowsTensor(labels, [rows.length]) }, innerFitOptions({}, key, parent))
+      .params
   }
   return {
     name: 'tri-training',
     config: { base: hyper.estimator.name, maxRounds: hyper.maxRounds },
     schema: channelSchema(triTrainingChannels),
-    init: (key) => {
+    init: (key, _watching, run) => {
       const allRows = lab.map((_, r) => r)
       const classesL = new Set(allRows.map(labelOf)).size
       const models = [0, 1, 2].map((i) => {
         // A bootstrap sample of the labelled rows; one that misses a class falls back to all of them.
         const boot = Array.from(randint(foldIn(key, 10 + i), [lab.length], 0, lab.length).data)
         const rowsL = new Set(boot.map(labelOf)).size < classesL ? allRows : boot
-        return fitOn(rowsL, [], foldIn(key, 20 + i))
+        return fitOn(rowsL, [], foldIn(key, 20 + i), run)
       })
       return {
         round: 0,
@@ -1117,6 +1124,7 @@ export function triTrainingAlgorithm(
             lab.map((_, r) => r),
             pseudo,
             foldIn(ctx.key, 1000 * round + i),
+            ctx.run,
           )
           errors[i] = e
           sizes[i] = pseudo.length
@@ -2372,7 +2380,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
   const xAll = fromView(m)
   const given = Int8Array.from(y, (v) => (Number.isNaN(v) ? -1 : classes.indexOf(v)))
   const fraction = hyper.positiveFraction ?? lab.filter((i) => given[i] === 1).length / lab.length
-  const fitFor = (codes: readonly number[], weight: number, key: Key): Json => {
+  const fitFor = (codes: readonly number[], weight: number, key: Key, parent?: RunOptions['parent']): Json => {
     const labels = Float64Array.from(codes, (c) => classes[c] ?? 0)
     const w = Float64Array.from({ length: n }, (_, i) => (given[i] === -1 ? weight : 1))
     const rows = weight > 0 ? Array.from({ length: n }, (_, i) => i) : lab
@@ -2385,7 +2393,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
           [rows.length],
         ),
       },
-      { key, explain: false },
+      innerFitOptions({}, key, parent),
     ).params
   }
   const slacks = (model: Json, codes: readonly number[]): Float64Array => {
@@ -2405,11 +2413,12 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
       rows: n,
     },
     schema: channelSchema(s3vmChannels),
-    init: (key) => {
+    init: (key, _watching, run) => {
       const supervised = fitFor(
         Array.from(given, (c) => Math.max(0, c)),
         0,
         foldIn(key, 0),
+        run,
       )
       const f = confidence(hyper.estimator.revive(supervised), tensorOfRows(m, unl))
       const positives = Math.round(fraction * unl.length)
@@ -2419,7 +2428,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
         codes[unl[r] ?? 0] = rank < positives ? 1 : 0
       })
       const weight = Math.min(hyper.startWeight, hyper.unlabelledWeight)
-      const model = fitFor(codes, weight, foldIn(key, 1))
+      const model = fitFor(codes, weight, foldIn(key, 1), run)
       const s = sums(slacks(model, codes))
       return { codes, weight, model, switches: 0, slackLabelled: s.lab, slackUnlabelled: s.unl, stop: 'running' }
     },
@@ -2447,6 +2456,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
         codes,
         weight,
         foldIn(ctx.key, switches + 1000 * Math.round(Math.log2(weight / hyper.startWeight + 1))),
+        ctx.run,
       )
       const sm = sums(slacks(model, codes))
       return { codes, weight, model, switches, slackLabelled: sm.lab, slackUnlabelled: sm.unl, stop: 'running' }
