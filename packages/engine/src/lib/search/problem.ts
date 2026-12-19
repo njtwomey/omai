@@ -300,7 +300,8 @@ export function effectiveBranchingFactor(generated: number, depth: number): numb
 /**
  * A search problem over an explicit graph (AIMA's `GraphProblem`): states are node indices, the actions in a state are
  * its successors in adjacency order, step costs are edge weights (the smallest of parallel edges), and the goal is
- * the target node.
+ * the target node. It carries the goal and the predecessors of a node (its in-edges), so bidirectional search runs
+ * on it too.
  *
  * @param g - The graph (from `omai-engine/graph`).
  * @param source - The start node.
@@ -321,7 +322,10 @@ export function graphProblem(
   source: NodeId,
   target: NodeId,
   options: { readonly heuristic?: (node: number) => number } = {},
-): SearchProblem<number, number> {
+): SearchProblem<number, number> & {
+  readonly goal: number
+  predecessors(node: number): readonly { readonly state: number; readonly action: number; readonly cost: number }[]
+} {
   const s = nodeIndex(g, source)
   const t = nodeIndex(g, target)
   const a = g.out
@@ -347,6 +351,13 @@ export function graphProblem(
     actions: (u) => [...new Set(Array.from(a.indices.subarray(a.indptr[u] ?? 0, a.indptr[u + 1] ?? 0)))],
     result: (_u, v) => v,
     isGoal: (u) => u === t,
+    goal: t,
+    predecessors: (v) =>
+      [...new Set(Array.from(g.in.indices.subarray(g.in.indptr[v] ?? 0, g.in.indptr[v + 1] ?? 0)))].map((u) => ({
+        state: u,
+        action: v,
+        cost: weight(u, v),
+      })),
     stepCost: (u, _a, v) => weight(u, v),
     ...(heuristic === undefined ? {} : { heuristic }),
     key: (u) => u,
