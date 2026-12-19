@@ -2,8 +2,8 @@ import * as echarts from 'echarts'
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
 import { chartProjection } from '../react/interaction/projection.ts'
+import { heatmapChart } from './heatmap.ts'
 import { lines } from './lines.ts'
-import { heatmapChart } from './matrices.ts'
 import { cartesian } from './plot.ts'
 
 // ECharts 6's default `grid.outerBoundsMode: 'auto'` moves the plotting box inside the box the option names (to keep the

@@ -2,13 +2,20 @@ import type { Pixels } from 'omai-engine/scene'
 import { describe, expect, it } from 'vitest'
 import { parseColour } from '../theme/palettes.ts'
 import { tokens } from '../theme/tokens.ts'
-import { heatmap, heatmapChart, matrix } from './matrices.ts'
+import { heatmap, matrix } from './matrices.ts'
 import { cartesian, layer } from './plot.ts'
 import { colourSelection, DIMMED_OPACITY, dimColour, selectionFilter } from './selection.ts'
 
 // biome-ignore lint/suspicious/noExplicitAny: tests inspect untyped ECharts option trees
 type Opt = any
 const opt = (o: unknown): Opt => o as Opt
+// The layer heatmap in a chart, as `heatmapChart` drew it before it moved onto the figure spec: the visual map
+// selection tested here belongs to the layer.
+const layerHeatmap = (
+  z: Parameters<typeof heatmap>[0],
+  heat: Parameters<typeof heatmap>[1] = {},
+  options: { readonly mode?: 'light' | 'dark' } = {},
+): unknown => cartesian([heatmap(z, { mode: options.mode ?? 'light', ...heat })], options)
 const api = {
   coord: (p: readonly number[]) => [...p],
   size: (p: readonly number[]) => p.map((v) => v * 30),
@@ -62,7 +69,7 @@ describe('colour bar selections', () => {
   ]
   for (const mode of ['light', 'dark'] as const)
     it(`repaints a heatmap's image with the values outside dimmed (${mode})`, () => {
-      const option = opt(heatmapChart(z, { smooth: 'cells', ramp: ['#000000', '#ffffff'] }, { mode }))
+      const option = opt(layerHeatmap(z, { smooth: 'cells', ramp: ['#000000', '#ffffff'] }, { mode }))
       const map = option.visualMap[0]
       expect(map.calculable).toBe(true)
       const update = opt(colourSelection(option, { visualMapId: map.id, selected: [1.5, 3] }, raw))
@@ -81,7 +88,7 @@ describe('colour bar selections', () => {
     })
 
   it('dims a smooth heatmap with soft edges', () => {
-    const option = opt(heatmapChart(z, { ramp: ['#000000', '#ffffff'] }))
+    const option = opt(layerHeatmap(z, { ramp: ['#000000', '#ffffff'] }))
     const p = imageOf(colourSelection(option, { visualMapId: option.visualMap[0].id, selected: [1.5, 3] }, raw))
     const row = Array.from({ length: p.width }, (_, x) => rgbAt(p, x, 0)[0] ?? 0)
     // Dimmed on the left, full on the right, and some pixels between the two at the edge.
@@ -90,7 +97,7 @@ describe('colour bar selections', () => {
   })
 
   it('answers piece clicks on a contour heatmap', () => {
-    const option = opt(heatmapChart(z, { smooth: 'contours', levels: [1, 2] }))
+    const option = opt(layerHeatmap(z, { smooth: 'contours', levels: [1, 2] }))
     const map = option.visualMap[0]
     expect(map.type).toBe('piecewise')
     expect(map.selectedMode).toBe('multiple')

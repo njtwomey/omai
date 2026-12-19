@@ -224,6 +224,29 @@ export interface ResolvedColourBar {
   readonly rect: Rect
   /** The panel it sits beside, or none for a bar of the whole figure. */
   readonly panel?: string
+  /** The range of values selected on it (a field of its scale with `selected`), drawn over the bar. */
+  readonly selected?: Range
+}
+
+/**
+ * Where a colour bar's selection sits on it, in pixels: the top and bottom of the selected part (high values at the
+ * top), clamped to the bar; undefined when nothing is selected.
+ *
+ * @param bar - A resolved colour bar.
+ * @returns The selected part's top and bottom.
+ * @example
+ * ```ts
+ * import { barSelection } from 'omai-render/spec'
+ * const rect = { x: 0, y: 0, width: 10, height: 100 }
+ * barSelection({ scale: 'c', min: 0, max: 10, colours: [], rect, selected: [2, 5] }) // => { top: 50, bottom: 80 }
+ * ```
+ */
+export function barSelection(bar: ResolvedColourBar): { readonly top: number; readonly bottom: number } | undefined {
+  const s = bar.selected
+  if (s === undefined) return undefined
+  const span = bar.max - bar.min || 1
+  const at = (v: number): number => bar.rect.y + bar.rect.height * (1 - Math.min(1, Math.max(0, (v - bar.min) / span)))
+  return { top: at(Math.max(s[0], s[1])), bottom: at(Math.min(s[0], s[1])) }
 }
 
 /** A resolved panel: where it sits, its axes (a secondary y on the right when used) and its marks. */
@@ -1499,6 +1522,15 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
   // figure's, one after another.
   const colourBars: ResolvedColourBar[] = []
   const used = new Map<string, number>()
+  // The selection a bar shows: the range selected on a field of its scale.
+  const chosen = new Map<string, Range>()
+  for (const p of spec.panels)
+    for (const m of p.marks)
+      if (m.kind === 'field' && m.selected !== undefined) chosen.set(m.colourScale ?? 'colour', m.selected)
+  const choice = (scale: string): { selected?: Range } => {
+    const s = chosen.get(scale)
+    return s === undefined ? {} : { selected: s }
+  }
   for (const b of bars) {
     const { place, panels: ids, ...bar } = b
     if (place === 'panel') {
@@ -1509,6 +1541,7 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
       used.set(p.id, offset + barRoom(b.label, fontSize))
       colourBars.push({
         ...bar,
+        ...choice(bar.scale),
         panel: p.id,
         rect: { x: r.x + r.width + offset + 12, y: r.y, width: 10, height: Math.max(40, r.height - 24) },
       })
@@ -1517,7 +1550,11 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
   let at = inner.x + inner.width
   for (const b of figureBars) {
     const { place: _place, panels: _panels, ...bar } = b
-    colourBars.push({ ...bar, rect: { x: at + 12, y: inner.y, width: 10, height: Math.max(40, inner.height - 24) } })
+    colourBars.push({
+      ...bar,
+      ...choice(bar.scale),
+      rect: { x: at + 12, y: inner.y, width: 10, height: Math.max(40, inner.height - 24) },
+    })
     at += barRoom(b.label, fontSize)
   }
   // The legend's box: right of everything, under the panels, or in a panel's top right corner.

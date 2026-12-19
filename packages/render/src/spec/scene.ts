@@ -17,6 +17,7 @@ import { tokens } from '../theme/tokens.ts'
 import { fraction } from './_scales.ts'
 import { fitPolygons, pathPolygons } from './_symbol.ts'
 import {
+  barSelection,
   type LegendEntry,
   type ResolvedAxis,
   type ResolvedFigure,
@@ -345,10 +346,11 @@ function markNodes(mark: ResolvedMark, panel: ResolvedPanel, bg: string): SceneN
         const bottom = Math.min(r.y + r.height, Math.max(a[1], b[1]))
         if (!(right > left && bottom > top)) return []
         const fill = (mark.colours?.[i] ?? mark.colour) as Paint
-        if (fill === 'none') return []
-        return [
-          { kind: 'rect', x: left, y: top, width: right - left, height: bottom - top, fill, fillOpacity: mark.opacity },
-        ]
+        const title = mark.tooltip?.[i]
+        // A transparent rectangle is drawn only to carry its hover text (a heatmap's cells).
+        if (fill === 'none' || (mark.opacity === 0 && title === undefined)) return []
+        const box = { x: left, y: top, width: right - left, height: bottom - top }
+        return [{ kind: 'rect', ...box, fill, fillOpacity: mark.opacity, ...(title === undefined ? {} : { title }) }]
       })
     case 'text':
       return mark.x.flatMap((x, i): SceneNode[] => {
@@ -551,6 +553,19 @@ function colourBarNodes(fig: ResolvedFigure): SceneNode[] {
         height: h + 0.5,
         fill: interpolateColours(bar.colours, (k + 0.5) / n) as Paint,
       })
+    // A selection on the bar: the parts outside it veiled in the background, a handle at each end.
+    const chosen = barSelection(bar)
+    if (chosen !== undefined) {
+      const { x, y, width, height } = bar.rect
+      const veil = { fill: t.bg as Paint, fillOpacity: 0.75 }
+      nodes.push(
+        { kind: 'rect', x, y, width, height: chosen.top - y, ...veil },
+        { kind: 'rect', x, y: chosen.bottom, width, height: y + height - chosen.bottom, ...veil },
+        ...[chosen.top, chosen.bottom].map(
+          (at): SceneNode => ({ kind: 'rect', x: x - 3, y: at - 1, width: width + 6, height: 2, fill: t.fg as Paint }),
+        ),
+      )
+    }
     const at = bar.rect.x + bar.rect.width + 6
     const text = (y: number, s: string, baseline: 'top' | 'bottom', x = at): SceneNode => ({
       kind: 'text',
