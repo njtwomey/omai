@@ -16,6 +16,8 @@ import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { headerLayout, legendRows } from './_header.ts'
 import { atMode } from './_mode.ts'
+import { positiveExtent } from './_positive.ts'
+import { echartsNice, stepTicks, tickCount } from './_ticks.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
@@ -173,15 +175,6 @@ function formatter(spec: AxisSpec | undefined, scale: AxisScale): (value: number
   return (v) => formatNumber(v)
 }
 
-// ECharts' own rounding of a tick interval (numberUtil.nice with round): 1, 2, 3, 5 or 10 times a power of ten.
-function echartsNice(x: number): number {
-  if (!(x > 0) || !Number.isFinite(x)) return 1
-  const e = Math.floor(Math.log10(x))
-  const f = x / 10 ** e
-  const n = f < 1.5 ? 1 : f < 2.5 ? 2 : f < 4 ? 3 : f < 7 ? 5 : 10
-  return n * 10 ** e
-}
-
 // How many ticks a linear axis asks ECharts for (about one per 70 px across, 50 px up), and the labels at the ends
 // shown only where the ends fall on ECharts' ticks (a padded range ends between ticks).
 function linearTicks(
@@ -190,9 +183,7 @@ function linearTicks(
   dim: 'x' | 'y',
   fontSize: number,
 ): { readonly splitNumber: number; readonly showMinLabel: boolean; readonly showMaxLabel: boolean } {
-  // Bigger type needs more room per tick (the spacing is for the default 11 px).
-  const room = Math.max(1, fontSize / 11)
-  const splitNumber = Math.max(2, Math.min(10, Math.round(pixels / ((dim === 'x' ? 70 : 50) * room))))
+  const splitNumber = tickCount(pixels, dim, fontSize)
   const step = echartsNice((r[1] - r[0]) / splitNumber)
   const onTick = (v: number): boolean => Math.abs(v / step - Math.round(v / step)) < 1e-6
   return { splitNumber, showMinLabel: onTick(r[0]), showMaxLabel: onTick(r[1]) }
@@ -218,22 +209,13 @@ function logEnds(
   return { showMinLabel: shows(lo, first), showMaxLabel: shows(hi, last) }
 }
 
-// The ticks of a value axis with a given step: the multiples of the step inside the range, not the range's low end plus
-// multiples of it (ECharts' reading of `interval`). Undefined when the step would make more ticks than can be drawn.
-function stepTicks(r: Range, step: number): number[] | undefined {
-  if (!(step > 0)) return undefined
-  const first = Math.ceil(r[0] / step - 1e-9)
-  const count = Math.floor(r[1] / step + 1e-9) - first + 1
-  if (!(count >= 1 && count <= 1000)) return undefined
-  return Array.from({ length: count }, (_, i) => Number(((first + i) * step).toPrecision(12)))
-}
-
 /**
  * The range of a log axis under a limit policy: padding and `nice` (whole decades) work on the logarithms, and a fitted
- * range (auto or expand) ends on 1, 2 or 5 times a power of ten. Non-positive values are ignored.
+ * range (auto or expand) ends on 1, 2 or 5 times a power of ten. Only positive values can be shown: an extent whose
+ * low end is zero or below is fitted to its high end, and one with nothing positive gives the default range.
  *
  * @param limits - The policy, or a fixed range.
- * @param extent - The data's extent.
+ * @param extent - The data's extent (best the extent of its positive values, as `cartesian` passes it).
  * @param previous - The range shown before (for `expand`).
  * @returns The range.
  * @example
@@ -244,8 +226,10 @@ function stepTicks(r: Range, step: number): number[] | undefined {
  * ```
  */
 export function logRange(limits: Limits, extent: Range | undefined, previous?: Range): Range {
-  const positive =
-    extent === undefined ? undefined : ([Math.max(extent[0], 1e-300), Math.max(extent[1], 1e-300)] as const)
+  // Only the positive part of the extent can be shown: a low end at zero or below is unknown, so the range is fitted
+  // to the high end (callers that hold the data pass the extent of its positive values).
+  const positive: Range | undefined =
+    extent === undefined || !(extent[1] > 0) ? undefined : extent[0] > 0 ? extent : [extent[1], extent[1]]
   const toLog = (r: Range | undefined): Range | undefined =>
     r === undefined ? undefined : [Math.log10(Math.max(r[0], 1e-300)), Math.log10(Math.max(r[1], 1e-300))]
   const policy: Limits = Array.isArray(limits) ? (toLog(limits as Range) ?? [0, 1]) : limits
@@ -337,8 +321,11 @@ export function panelParts(
         : (given ?? { kind: 'auto' as const, pad, includeZero: zero && scale === 'linear' })
     return scale === 'log' ? logRange(limits, extent, prev) : legibleRange(resolveLimits(limits, extent, prev))
   }
-  let xr = range(xScale, options.x, xExtent, options.previous?.x, 'x')
-  let yr = range(yScale, options.y, yExtent, options.previous?.y, 'y')
+  // A log axis shows the positive values only: its range comes from them, not from an extent that reaches zero.
+  const xFit = xScale === 'log' ? positiveExtent(layers, 'x') : xExtent
+  const yFit = yScale === 'log' ? positiveExtent(primary, 'y') : yExtent
+  let xr = range(xScale, options.x, xFit, options.previous?.x, 'x')
+  let yr = range(yScale, options.y, yFit, options.previous?.y, 'y')
   let rect: Rect = area
   if (xr !== undefined && yr !== undefined && xScale === 'linear' && yScale === 'linear') {
     if (options.adjustable === 'box') {
@@ -419,7 +406,15 @@ export function panelParts(
   const hasSecondary = layers.some((l) => l.secondary === true)
   if (hasSecondary) {
     const y2Scale = options.y2?.scale ?? 'linear'
-    yAxes.push(axis('y', y2Scale, options.y2, range(y2Scale, options.y2, y2Extent), undefined, index, 'right'))
+    const y2Fit =
+      y2Scale === 'log'
+        ? positiveExtent(
+            layers.filter((l) => l.secondary === true),
+            'y',
+            (l) => l.extent.y2 ?? l.extent.y,
+          )
+        : y2Extent
+    yAxes.push(axis('y', y2Scale, options.y2, range(y2Scale, options.y2, y2Fit), undefined, index, 'right'))
   }
   const series: SeriesOption[] = []
   const visualMap: Record<string, unknown>[] = []
@@ -508,6 +503,9 @@ export function panelParts(
       width: rect.width,
       height: rect.height,
       containLabel: false,
+      // The plotting box is the rectangle given: ECharts 6 would otherwise move it inwards to fit its labels
+      // (`outerBoundsMode: 'auto'`), so overlays, projections and the figure spec would miss it by a few pixels.
+      outerBoundsMode: 'none',
       show: false,
       borderColor: t.grid,
     },

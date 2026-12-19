@@ -193,3 +193,22 @@ describe('Chart settled signal', () => {
     await m.unmount()
   })
 })
+
+describe('Chart groups', () => {
+  it('leaves its group when the group is removed or changed', async () => {
+    const change = (next: Partial<ChartProps>): Promise<void> => {
+      host.props = { ...host.props, ...next }
+      return inAct(host.redraw)
+    }
+    host.props = { option: { series: [{ type: 'line', data: [1] }] }, group: 'g' }
+    const m = await mountElement(<Host />)
+    const chart = made[0] as FakeChart
+    expect(chart.group).toBe('g')
+    host.props = { option: host.props.option }
+    await inAct(host.redraw)
+    expect(chart.group).toBe('')
+    await change({ group: 'h' })
+    expect([chart.group, connected]).toEqual(['h', ['g', 'h']])
+    await m.unmount()
+  })
+})

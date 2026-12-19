@@ -1,15 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { chartToSvg } from '../svg/export.ts'
 import { resample } from './_resample.ts'
-import {
-  confusionMatrixChart,
-  correlationChart,
-  heatmap,
-  heatmapChart,
-  image,
-  matrix,
-  rampStops,
-  reencodeImages,
-} from './matrices.ts'
+import { confusionMatrixChart } from './evaluation.ts'
+import { heatmap, heatmapChart, image, matrix, rampStops, reencodeImages } from './matrices.ts'
+import { correlationChart } from './multivariate.ts'
 
 // biome-ignore lint/suspicious/noExplicitAny: tests inspect untyped ECharts option trees
 type Opt = any
@@ -168,6 +162,8 @@ describe('matrix', () => {
     expect(rampStops('magma', 'dark')[0]).toBe('#000004')
   })
   it('builds confusion and correlation charts', () => {
+    // Drawn through the figure spec: the row-normalised rates are written in the cells, the first class is the top row
+    // (a band axis run downwards), and the correlation colour bar runs from -1 to 1.
     const o = opt(
       confusionMatrixChart(
         [
@@ -178,19 +174,22 @@ describe('matrix', () => {
         { normalise: true },
       ),
     )
-    expect(o.series[0].data.map((d: number[]) => d[2])).toEqual([0.75, 0.25, 0, 0])
-    expect(o.yAxis[0].data).toEqual(['b', 'a'])
-    expect(
-      opt(
-        correlationChart(
-          [
-            [1, -1],
-            [-1, 1],
-          ],
-          ['u', 'v'],
-        ),
-      ).visualMap[0].max,
-    ).toBe(1)
+    const svg = chartToSvg(o, { width: 400, height: 300 })
+    for (const rate of ['0.75', '0.25']) expect(svg).toContain(`>${rate}</text>`)
+    expect([o.yAxis[0].data, o.yAxis[0].inverse]).toEqual([['a', 'b'], true])
+    const corr = opt(
+      correlationChart(
+        [
+          [1, -1],
+          [-1, 1],
+        ],
+        ['u', 'v'],
+      ),
+    )
+    const bar = corr.graphic.elements
+      .filter((e: { type: string }) => e.type === 'text')
+      .map((e: { style: { text: string } }) => e.style.text)
+    expect(bar).toEqual(['1', '-1'])
   })
 })
 

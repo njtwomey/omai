@@ -1,7 +1,7 @@
 /**
  * Model evaluation figures from the engine's `metrics`: ROC, precision-recall and precision-recall-gain curves, reliability (calibration)
- * diagrams, learning and validation curves with spread bands, residual plots, and forest plots and bars of metric
- * results with their intervals.
+ * diagrams, learning and validation curves with spread bands, residual plots, forest plots and bars of metric results
+ * with their intervals, and confusion matrices. Most draw through the figure spec (`spec/plot.ts`).
  */
 
 import type { EChartsOption, SeriesOption } from 'echarts'
@@ -9,10 +9,16 @@ import type { Estimate, MetricResult } from 'omai-engine/base'
 import type { CalibrationCurve, PrecisionRecallCurve, PrGainCurve, RocCurve } from 'omai-engine/metrics'
 import type { Tensor, TensorLike } from 'omai-engine/tensor'
 import { extentOf } from '../figure/limits.ts'
+import { indices } from '../spec/_scales.ts'
+import { cellMark } from '../spec/derived.ts'
+import { axisScale, plotChart } from '../spec/plot.ts'
+import { bandMark, barMark, lineMark, type Mark, type PositionScale, pointMark } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
-import { colourFor, modeOf, numbers } from './_data.ts'
+import { colourFor, grid2d, modeOf, numbers } from './_data.ts'
+import { plainPlot } from './_spec.ts'
 import { bars } from './bars.ts'
 import { band, lines } from './lines.ts'
+import { matrix } from './matrices.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
 import { points } from './points.ts'
 
@@ -23,6 +29,11 @@ function named<T>(items: T | readonly { readonly name?: string; readonly curve: 
   return Array.isArray(items)
     ? (items as readonly { readonly name?: string; readonly curve: T }[]).map((i) => ({ ...i }))
     : [{ curve: items as T }]
+}
+
+// A thin dashed guide between two points (chance, no skill, perfect calibration): muted, with no legend entry.
+function guide(from: [number, number], to: [number, number]): Mark {
+  return lineMark({ x: [from[0], to[0]], y: [from[1], to[1]], colour: 'muted', dash: 'dashed', width: 1 })
 }
 
 function diagonal(mode: PlotOptions['mode'], from: [number, number], to: [number, number], name: string): Layer {
@@ -52,16 +63,27 @@ export function rocChart(
 ): EChartsOption {
   const mode = modeOf(options)
   const list = named(curves)
-  const l = lines(
-    list.map((c) => ({ x: c.curve.fpr, y: c.curve.tpr, ...(c.name === undefined ? {} : { name: c.name }) })),
-    { mode },
-  )
-  return cartesian([diagonal(mode, [0, 0], [1, 1], '__chance'), l], {
+  const plot: PlotOptions = {
     x: { label: 'false positive rate', limits: [0, 1] },
     y: { label: 'true positive rate', limits: [0, 1] },
     tooltip: 'item',
     ...options,
-  })
+  }
+  if (plainPlot(plot))
+    return plotChart(
+      [
+        guide([0, 0], [1, 1]),
+        ...list.map((c) =>
+          lineMark({ x: c.curve.fpr, y: c.curve.tpr, ...(c.name === undefined ? {} : { key: c.name }) }),
+        ),
+      ],
+      plot,
+    )
+  const l = lines(
+    list.map((c) => ({ x: c.curve.fpr, y: c.curve.tpr, ...(c.name === undefined ? {} : { name: c.name }) })),
+    { mode },
+  )
+  return cartesian([diagonal(mode, [0, 0], [1, 1], '__chance'), l], plot)
 }
 
 /**
@@ -85,7 +107,27 @@ export function precisionRecallChart(
   options: PlotOptions & { readonly prevalence?: number } = {},
 ): EChartsOption {
   const mode = modeOf(options)
-  const { prevalence, ...plot } = options
+  const { prevalence, ...rest } = options
+  const plot: PlotOptions = {
+    x: { label: 'recall', limits: [0, 1] },
+    y: { label: 'precision', limits: [0, 1.02] },
+    ...rest,
+  }
+  if (plainPlot(plot))
+    return plotChart(
+      [
+        ...(prevalence === undefined ? [] : [guide([0, prevalence], [1, prevalence])]),
+        ...named(curves).map((c) =>
+          lineMark({
+            x: c.curve.recall,
+            y: c.curve.precision,
+            step: 'start',
+            ...(c.name === undefined ? {} : { key: c.name }),
+          }),
+        ),
+      ],
+      plot,
+    )
   const l = lines(
     named(curves).map((c) => ({
       x: c.curve.recall,
@@ -96,11 +138,7 @@ export function precisionRecallChart(
     { mode },
   )
   const layers = prevalence === undefined ? [l] : [diagonal(mode, [0, prevalence], [1, prevalence], '__no-skill'), l]
-  return cartesian(layers, {
-    x: { label: 'recall', limits: [0, 1] },
-    y: { label: 'precision', limits: [0, 1.02] },
-    ...plot,
-  })
+  return cartesian(layers, plot)
 }
 
 /**
@@ -125,23 +163,29 @@ export function prGainChart(
 ): EChartsOption {
   const mode = modeOf(options)
   // The curve on the unit square: points with negative recall gain lie off to the left and are left out.
-  const l = lines(
-    named(curves).map((c) => {
-      const recallGain = numbers(c.curve.recallGain)
-      const keep = recallGain.map((r) => r >= 0)
-      return {
-        x: recallGain.filter((_, i) => keep[i]),
-        y: numbers(c.curve.precisionGain).filter((_, i) => keep[i]),
-        ...(c.name === undefined ? {} : { name: c.name }),
-      }
-    }),
-    { mode },
-  )
-  return cartesian([diagonal(mode, [0, 1], [1, 0], '__F-gain 1/2'), l], {
+  const curvesOnSquare = named(curves).map((c) => {
+    const recallGain = numbers(c.curve.recallGain)
+    const keep = recallGain.map((r) => r >= 0)
+    return {
+      x: recallGain.filter((_, i) => keep[i]),
+      y: numbers(c.curve.precisionGain).filter((_, i) => keep[i]),
+      ...(c.name === undefined ? {} : { name: c.name }),
+    }
+  })
+  const plot: PlotOptions = {
     x: { label: 'recall gain', limits: [0, 1] },
     y: { label: 'precision gain', limits: [0, 1] },
     ...options,
-  })
+  }
+  if (plainPlot(plot))
+    return plotChart(
+      [
+        guide([0, 1], [1, 0]),
+        ...curvesOnSquare.map((c) => lineMark({ x: c.x, y: c.y, ...(c.name === undefined ? {} : { key: c.name }) })),
+      ],
+      plot,
+    )
+  return cartesian([diagonal(mode, [0, 1], [1, 0], '__F-gain 1/2'), lines(curvesOnSquare, { mode })], plot)
 }
 
 /**
@@ -164,6 +208,36 @@ export function calibrationChart(
 ): EChartsOption {
   const mode = modeOf(options)
   const list = named(curves)
+  const plot: PlotOptions = {
+    x: { label: 'mean predicted probability', limits: [0, 1] },
+    y: { label: 'fraction of positives', limits: [0, 1] },
+    aspect: 'equal',
+    ...options,
+  }
+  if (plainPlot(plot))
+    return plotChart(
+      [
+        guide([0, 0], [1, 1]),
+        // Each curve's line and its points share the curve's colour; the points are sized by the bin's count.
+        ...list.flatMap((c, i) => [
+          lineMark({
+            x: c.curve.probPred,
+            y: c.curve.probTrue,
+            colour: `tab${i}`,
+            ...(c.name === undefined ? {} : { key: c.name }),
+          }),
+          pointMark({
+            x: c.curve.probPred,
+            y: c.curve.probTrue,
+            sizes: c.curve.counts,
+            colour: `tab${i}`,
+            opacity: 0.9,
+          }),
+        ]),
+      ],
+      plot,
+      { size: { kind: 'size', range: [4, 16] } },
+    )
   const l = lines(
     list.map((c) => ({ x: c.curve.probPred, y: c.curve.probTrue, ...(c.name === undefined ? {} : { name: c.name }) })),
     { mode },
@@ -177,12 +251,7 @@ export function calibrationChart(
     })),
     { mode },
   )
-  return cartesian([diagonal(mode, [0, 0], [1, 1], '__perfect'), l, p], {
-    x: { label: 'mean predicted probability', limits: [0, 1] },
-    y: { label: 'fraction of positives', limits: [0, 1] },
-    aspect: 'equal',
-    ...options,
-  })
+  return cartesian([diagonal(mode, [0, 0], [1, 1], '__perfect'), l, p], plot)
 }
 
 /** Scores at each training size: the mean over folds and optionally its spread. */
@@ -204,7 +273,8 @@ export interface ScoreSeries {
  * @example
  * ```ts
  * import { learningCurveChart } from 'omai-render/charts'
- * learningCurveChart([10, 20], { mean: [0.9, 0.85], std: [0.05, 0.03] }, { mean: [0.6, 0.7] }).legend.data // => ['train', 'validation']
+ * const o = learningCurveChart([10, 20], { mean: [0.9, 0.85], std: [0.05, 0.03] }, { mean: [0.6, 0.7] })
+ * o.legend.data.map((d) => d.name) // => ['train', 'validation']
  * ```
  */
 export function learningCurveChart(
@@ -214,6 +284,25 @@ export function learningCurveChart(
   options: PlotOptions = {},
 ): EChartsOption {
   const mode = modeOf(options)
+  const plot: PlotOptions = { x: { label: 'training size' }, y: { label: 'score' }, tooltip: 'axis', ...options }
+  if (plainPlot(plot)) {
+    const spread = (s: ScoreSeries, i: number): Mark[] => {
+      const sd = s.std
+      if (sd === undefined) return []
+      const lower = s.mean.map((m, k) => m - (sd[k] ?? 0))
+      const upper = s.mean.map((m, k) => m + (sd[k] ?? 0))
+      return [bandMark({ x: sizes, lower, upper, colour: `tab${i}` })]
+    }
+    return plotChart(
+      [
+        ...spread(train, 0),
+        ...spread(test, 1),
+        lineMark({ x: sizes, y: train.mean, key: 'train', markers: true, colour: 'tab0' }),
+        lineMark({ x: sizes, y: test.mean, key: 'validation', markers: true, colour: 'tab1' }),
+      ],
+      plot,
+    )
+  }
   const layers: Layer[] = []
   ;[train, test].forEach((s, i) => {
     if (s.std !== undefined) {
@@ -242,7 +331,7 @@ export function learningCurveChart(
       { mode },
     ),
   )
-  return cartesian(layers, { x: { label: 'training size' }, y: { label: 'score' }, tooltip: 'axis', ...options })
+  return cartesian(layers, plot)
 }
 
 /**
@@ -265,12 +354,21 @@ export function residualChart(
   options: PlotOptions = {},
 ): EChartsOption {
   const mode = modeOf(options)
-  const p = points([{ x: fitted, y: residuals, name: '__residuals', opacity: 0.7 }], { mode })
   const e = extentOf(fitted) ?? [0, 1]
+  const plot: PlotOptions = { x: { label: 'fitted' }, y: { label: 'residual' }, ...options }
+  if (plainPlot(plot))
+    return plotChart(
+      [
+        lineMark({ x: [e[0], e[1]], y: [0, 0], colour: 'muted', dash: 'dashed', width: 1 }),
+        pointMark({ x: fitted, y: residuals, opacity: 0.7 }),
+      ],
+      plot,
+    )
+  const p = points([{ x: fitted, y: residuals, name: '__residuals', opacity: 0.7 }], { mode })
   const zero = lines([{ x: [e[0], e[1]], y: [0, 0], colour: 'muted', dash: 'dashed', width: 1, name: '__zero' }], {
     mode,
   })
-  return cartesian([zero, p], { x: { label: 'fitted' }, y: { label: 'residual' }, ...options })
+  return cartesian([zero, p], plot)
 }
 
 interface IntervalApi {
@@ -384,6 +482,16 @@ export function metricBarChart(
   options: PlotOptions = {},
 ): EChartsOption {
   const values = results.map((r) => r.value.estimate.value)
+  const plot: PlotOptions = { tooltip: 'axis', ...options }
+  if (plainPlot(plot)) {
+    // The interval as it is (the layer path below draws it symmetric about the value).
+    const lower = results.map((r) => r.value.estimate.interval?.[0] ?? r.value.estimate.value)
+    const upper = results.map((r) => r.value.estimate.interval?.[1] ?? r.value.estimate.value)
+    return plotChart([barMark({ at: results.map((r) => r.name), value: values, errors: { lower, upper } })], {
+      ...plot,
+      x: { ...plot.x, scale: 'category' },
+    })
+  }
   const errors = results.map((r) => {
     const i = r.value.estimate.interval
     return i === undefined ? 0 : (i[1] - i[0]) / 2
@@ -396,6 +504,59 @@ export function metricBarChart(
         { mode: modeOf(options) },
       ),
     ],
-    { tooltip: 'axis', ...options },
+    plot,
   )
+}
+
+/**
+ * A confusion matrix: true classes down, predicted classes across, optionally normalised by row (recall per class).
+ *
+ * @param counts - The counts `[k, k]›.
+ * @param labels - The class names.
+ * @param options - Row normalisation (default false), colour mode, and plot options.
+ * @returns The ECharts option.
+ * @index function A labelled confusion matrix: `confusionMatrixChart(counts, ['cat', 'dog'])›.
+ * @example
+ * ```ts
+ * import { confusionMatrixChart } from 'omai-render/charts'
+ * confusionMatrixChart([[5, 1], [2, 7]], ['cat', 'dog']).xAxis[0].name // => 'predicted'
+ * ```
+ */
+export function confusionMatrixChart(
+  counts: TensorLike,
+  labels: readonly string[],
+  options: PlotOptions & { readonly normalise?: boolean } = {},
+): EChartsOption {
+  const g = grid2d(counts, 'confusionMatrixChart')
+  const rows = indices(g.rows).map((r) => numbers(g.values.subarray(r * g.cols, (r + 1) * g.cols)))
+  const { normalise, ...plot } = options
+  const values =
+    normalise === true
+      ? rows.map((row) => {
+          const s = row.reduce((a, b) => a + b, 0)
+          return row.map((v) => (s > 0 ? v / s : 0))
+        })
+      : rows
+  const write = normalise === true ? (v: number) => formatNumber(v, { digits: 2 }) : (v: number) => formatNumber(v)
+  const x = { label: 'predicted', ...plot.x, scale: 'category' as const }
+  const y = { label: 'true', ...plot.y, scale: 'category' as const }
+  if (!plainPlot({ ...plot, x, y }))
+    return cartesian(
+      [
+        matrix(values, {
+          rowLabels: labels,
+          colLabels: labels,
+          ramp: 'blues',
+          mode: modeOf(options),
+          ...(normalise === true ? { range: [0, 1], format: write } : {}),
+        }),
+      ],
+      { ...plot, x: { label: 'predicted', ...plot.x }, y: { label: 'true', ...plot.y } },
+    )
+  // Drawn through the figure spec: cells on two band scales of the class names, the first class at the top.
+  return plotChart([cellMark(values, { labels: write })], plot, {
+    x: { ...axisScale(x), domain: [...labels] } as PositionScale,
+    y: { ...axisScale({ ...y, inverse: true }), domain: [...labels] } as PositionScale,
+    colour: { kind: 'sequential', ramp: 'blues', ...(normalise === true ? { domain: [0, 1] } : {}) },
+  })
 }

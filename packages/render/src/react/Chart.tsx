@@ -256,6 +256,10 @@ export function Chart(props: ChartProps): ReactElement {
     if (chart === null || group === undefined) return
     chart.group = group
     loadEcharts().connect(group)
+    // ECharts connects the charts whose `group` matches: a chart whose group is removed or changed leaves the old one.
+    return () => {
+      if (!chart.isDisposed()) chart.group = ''
+    }
   }, [chart, group])
 
   // Inside an expanded FigureFrame the modal's size wins; otherwise explicit sizes, then the figure, then the frame.

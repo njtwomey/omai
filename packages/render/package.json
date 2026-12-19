@@ -20,7 +20,8 @@
     "!src/**/*.test.ts",
     "!src/**/*.test.tsx",
     "!src/**/_fake.ts",
-    "!src/**/_harness.tsx"
+    "!src/**/_harness.tsx",
+    "!src/**/_acceptance.ts"
   ],
   "exports": {
     ".": {

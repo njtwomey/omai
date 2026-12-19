@@ -10133,16 +10133,18 @@ Design rules:
 - `bars.ts`: bar charts, histograms, Pareto charts.
 - `distributions.ts`: densities from a `Distribution` or KDE, ECDFs, box and violin plots, QQ plots, PMFs, prior and
   posterior overlays.
-- `matrices.ts`: heatmaps, confusion matrices, correlation matrices, images from tensors; gridded fields smooth by
+- `matrices.ts`: heatmaps, images from tensors; gridded fields smooth by
   default (bilinear or bicubic upsampling to one image, or filled contours), blocky cells on request. `cellText(value, row, col, x, y)` gives per-cell hover text (a transparent hit area per cell, so suited to grids of a few
-  thousand cells); `image` takes `Pixels` (RGBA bytes) as well as image data.
+  thousand cells); `image` takes `Pixels` (RGBA bytes) as well as image data. `fieldImage` is the painting step of
+  `heatmap` (the image and its colour bar), for backends other than ECharts.
 - `symbols.ts`: the named marker symbols `points` accepts (`SYMBOLS`: `plane`, nose up, and `cross`; `symbolOf`); `points` also takes
   `symbolRotate` (one angle or one per point) and `labelOffset` (pixels).
-- `fields.ts`: contours, decision regions, vector fields, streamlines.
+- `fields.ts`: contours, decision regions (`regionImage`, their painting step), vector fields, streamlines.
 - `functions.ts`: function plots for the foundations (asymptotes, implicit curves, parametric and polar curves,
   tangent and secant lines, Riemann rectangles, Taylor polynomials).
-- `evaluation.ts`: ROC, precision-recall, calibration, learning curves, residual plots (from `MetricResult`s).
-- `multivariate.ts`: parallel coordinates with brushing (`parallelCoordinates`, `brushFromAxisEvent`, `brushRows`,
+- `evaluation.ts`: ROC, precision-recall, calibration, learning curves, residual plots (from `MetricResult`s), confusion
+  matrices.
+- `multivariate.ts`: correlation matrices, parallel coordinates with brushing (`parallelCoordinates`, `brushFromAxisEvent`, `brushRows`,
   `parallelLayout`), radar charts, scatter matrices with a linked selection (`scatterMatrix`, `scatterMatrixCells` for
   overlays).
 - `tuning.ts`: figures of a `Study` (through `tune`'s analysis helpers): optimisation histories, parameter importances,
@@ -10150,6 +10152,12 @@ Design rules:
 - `compose.ts`: `subplots` (a gridspec as one option: spans, shared and linked axes, zero gaps, marginals, per-panel
   legends and titles, text cells), `subplotRects`.
 - `downsample.ts`: LTTB and min-max decimation.
+- `_spec.ts` (internal): what lets a builder draw through the figure spec (`curveMark`, `plainPlot`: options the spec
+  does not express keep the layer path). The builders of `lines.ts`, `points.ts`, `bars.ts`, `distributions.ts`,
+  `evaluation.ts`, `multivariate.ts` and `tuning.ts` draw through `spec/plot.ts`; the spec imports `plot.ts`, `symbols.ts`,
+  `matrices.ts` and `fields.ts`, which therefore draw no figure through it (no cycle).
+- `_ticks.ts` (internal): the tick step ECharts would choose for a range and a length in pixels, and the ticks at its
+  multiples, shared by `plot.ts` and `spec/`.
 
 `figure/` (the figure model; headless)
 - `figure.ts`: `Figure` (default size and box aspect, padding, title, theme), defaults per medium (page, blog, slide);
@@ -10158,7 +10166,45 @@ Design rules:
   equation cells, marginal-axes helpers (`withMarginals`), bento layouts from named grid areas.
 - `aspect.ts`: box aspect versus data aspect (`equal`, numeric), and how ranges adjust to satisfy both.
 - `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding.
-- `linking.ts`: linked brushing and hover across figures, shared selections.
+- `linking.ts`: linked brushing, hover and playback across figures: shared selections, the hovered position and the
+  scale it is on, and the step linked figures show (`LinkState.step`, the playhead of figure clocks).
+
+`spec/` (the figure spec: render's own description of a figure, drawn by backends; R1, R2 and R5 of the render
+programme, design in `docs/design/figure-spec.md`)
+- `spec.ts`: `FigureSpec` as plain data: panels on a grid (row, column, spans, titles, data aspect), each naming its x,
+  y and secondary y scales; text cells; layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
+  `pointMark` coloured, sized and shaped by value, `barMark` grouped, stacked or horizontal with labels and error bars,
+  `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values or class probabilities,
+  `contourMark`, `vectorMark`, `ruleMark`, `spanMark`) with their encodings; named scales the figure owns (linear, log,
+  time, band, categorical, sequential, diverging, size, shape); the figure (size, padding, mode), its legend and where
+  it goes.
+- `derived.ts`: marks computed from data: `histogramMark` (bins from `stats.histogram`; density, cumulative, weights)
+  and `cellMark` (a matrix as labelled cells on two band scales).
+- `plot.ts`: the bridge from a chart builder's `PlotOptions` to a one-panel spec: `axisScale`, `plotSpec`, `plotChart`
+  (the builders of `charts/` that draw through the spec call it).
+- `_scales.ts`, `_read.ts` (internal): a value on a scale (time, band and log included) and the readers of mark data
+  (tensors or arrays, finite values only).
+- `_families.ts` (internal, unpublished): one figure per mark family (areas, bars, histogram, points, fields, axes,
+  layout, cells, boundaries) for the reference SVGs `family-*.svg`.
+- `resolve.ts`: `resolveFigure`, the backend-neutral step: colours from one cycle across the figure (a key keeps its
+  colour, categorical scales first), `scaleDomains` (shared scales one domain, tight fields unpadded, rules left out;
+  over several specs at once for a whole run), ticks at multiples of ECharts' step, panel rectangles (inner tick
+  labels hidden on shared scales, room for colour bars), painted fields (cached by mark), the figure-level legend.
+  `implicitScales`.
+- `echarts.ts`: `specToECharts` (grids pinned to the resolved rectangles, `outerBoundsMode: 'none'`; axes, layers,
+  colour bars and legend from the resolved figure) and `specToChartSvg`.
+- `scene.ts`: `specToScene`, the same resolved figure as an engine `Scene` (clipped marks, axes, ticks, colour bars,
+  legend), for `sceneToSvg` and the rasteriser.
+- `clock.ts`: `FigureClock` (the figure at step t, a pure function of a run and t; `end`, and for a live run `open`
+  and `advance`), `figureClock`, `sessionClock` over an engine session, `holdStill` (scales fixed over the run),
+  `clockSteps`, `seriesUpTo`.
+- `animate.ts`: a clock exported headless: `clockScenes`, `clockAnimatedSvg` (CSS keyframes, with text) and
+  `clockGif` (rasterised frames, no text in Node).
+- `links.ts`: `panelAt` (a pixel read as data on its panel) and `withLinks` (the shared pointer marked on every panel
+  on its scale).
+- `_acceptance.ts` (internal, unpublished): the acceptance figures 01 (loss with a band and a playhead), 03 (a live
+  decision boundary) and 07 (small multiples with one playhead) as clocks over toy runs; their reference SVGs, from both
+  backends, are `packages/render/fixtures/spec/` (`references.test.ts`).
 
 `layout/` (positions only; no layout dependency)
 - `graph.ts`: the shared shapes: a graph to lay out (nodes with sizes and groups, edges with optional waypoints) and a
@@ -10423,6 +10469,9 @@ Design rules:
   figure (`onDrawEnd`); `handleFill`; normalised whichever way the axes run), `Handle.tsx` (the shared bar, square, circle
   or diamond grip both draw, with `handleFillOf` and an optional focus ring) and `useFocusRing.ts` (which part of a tool
   shows its keyboard focus ring, in React state since `:focus-visible` cannot style inline SVG).
+- `spec/`: figure clocks in React: `SpecChart` (a clock drawn at the step a `LinkStore` holds, the pointer written to
+  the store and marked on every panel on its scale, a click seeking the run) and `useClockPlayback` (the controller a
+  `Player` takes, moving the store's step; a live clock advances at its end), so figures on one store play together.
 - `MathView.tsx`: `Tex`, `Equation` (live), `Derivation`, `MathProvider` (KaTeX HTML with its stylesheet, MathML for
   assistive technology; live values highlighted).
 - `controls/` (shadcn/ui components): controls generated from a `Space` (`SpaceControls`); `NumberField` (type a

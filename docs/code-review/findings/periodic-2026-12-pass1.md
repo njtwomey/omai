@@ -247,3 +247,14 @@ mode with no predictors reporting converged. They stay as recorded in docs/histo
   which is safe because function-valued settings are fixed per estimator instance.
 - Declared against emitted channels: rule R1 already checks this, and only one R1 exemption exists (learn).
 - exposition/: read the index and _check.ts only; no probe.
+
+## Added after stage 2 (2026-12-18)
+
+### F18. Laplace's gradient tolerance is tighter than its line search can meet (risk, correctness of status)
+
+`laplaceMethod` runs L-BFGS with `gradTol` 1e-10 relative to the starting gradient (`probprog/variational/methods/laplace-method.ts:99, 244`).
+After D1 moved the initial-parameter search, Laplace on the non-centred eight schools at seed 0 reaches the same mode as before
+(mean error equal to eight digits) but its line search stalls at a gradient of 3.8e-8, and the run ends `completed` instead of
+`converged` (`stallStop` in `optim/minimize/_shared.ts`). Which status a run reports then depends on the start, not on the fit.
+Fix to consider: a tolerance a line search can meet in double precision (scipy's default `gtol` is 1e-5), or a stall rule that
+calls a stall at the precision limit converged.

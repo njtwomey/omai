@@ -9,10 +9,13 @@ import { maxOf, OmaiError } from 'omai-engine/base'
 import { type HistogramOptions, histogram as histogramOf } from 'omai-engine/stats'
 import { type TensorLike, toFlat } from 'omai-engine/tensor'
 import { extentOf } from '../figure/limits.ts'
+import { plotChart } from '../spec/plot.ts'
+import { barMark, lineMark } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import type { ColourMode } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
 import { deferMode, deferModes, isModeless } from './_mode.ts'
+import { plainPlot } from './_spec.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
 
 /** A named group of bar heights, one per category. */
@@ -480,11 +483,25 @@ export function paretoChart(
   values: readonly number[],
   options: PlotOptions = {},
 ): EChartsOption {
-  return cartesian(pareto(categories, values, { mode: modeOf(options) }), {
-    y2: { limits: [0, 1], format: 'percent' },
-    tooltip: 'axis',
-    ...options,
+  const plot: PlotOptions = { y2: { limits: [0, 1], format: 'percent' }, tooltip: 'axis', ...options }
+  if (!plainPlot(plot)) return cartesian(pareto(categories, values, { mode: modeOf(options) }), plot)
+  // Drawn through the figure spec: the bars sorted by value, the cumulative share on the secondary axis.
+  const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0])
+  const sorted = order.map(([, i]) => categories[i] ?? String(i))
+  const v = order.map(([x]) => x)
+  const total = v.reduce((a, b) => a + b, 0)
+  let acc = 0
+  const share = v.map((x) => {
+    acc += x
+    return total > 0 ? acc / total : 0
   })
+  return plotChart(
+    [
+      barMark({ at: sorted, value: v }),
+      lineMark({ x: sorted, y: share, key: 'cumulative share', colour: 'tab1', markers: true, secondary: true }),
+    ],
+    { ...plot, x: { ...plot.x, scale: 'category' } },
+  )
 }
 
 /**
@@ -506,13 +523,43 @@ export function barChart(
   groups: readonly BarGroup[] | TensorLike | readonly number[],
   options: PlotOptions & Omit<BarOptions, 'mode'> = {},
 ): EChartsOption {
-  const { stacked, horizontal, labels, colourOffset, ...plot } = options
+  const { stacked, horizontal, labels, colourOffset, labelSize, ...plot } = options
+  if (labelSize === undefined && colourOffset === undefined && plainPlot(plot)) {
+    // Drawn through the figure spec: a bar mark per group, keyed by its name.
+    const list: readonly BarGroup[] =
+      Array.isArray(groups) && groups.length > 0 && typeof groups[0] === 'object' && !Array.isArray(groups[0])
+        ? (groups as readonly BarGroup[])
+        : [{ values: groups as TensorLike }]
+    const marks = list.map((g) => {
+      const v = numbers(g.values)
+      if (v.length !== categories.length) throw new OmaiError('shape', 'bars: give one value per category')
+      const errors =
+        g.intervals !== undefined
+          ? { lower: g.intervals.map((iv) => iv[0]), upper: g.intervals.map((iv) => iv[1]) }
+          : g.errors !== undefined
+            ? { lower: v.map((h, k) => h - (g.errors?.[k] ?? 0)), upper: v.map((h, k) => h + (g.errors?.[k] ?? 0)) }
+            : undefined
+      return barMark({
+        at: categories,
+        value: v,
+        ...(g.name === undefined ? {} : { key: g.name }),
+        ...(g.colour === undefined ? {} : { colour: g.colour }),
+        ...(stacked === true ? { stack: 'bars' } : {}),
+        ...(horizontal === true ? { horizontal: true } : {}),
+        ...(labels === true ? { labels: true } : {}),
+        ...(errors === undefined ? {} : { errors }),
+      })
+    })
+    const along = horizontal === true ? 'y' : 'x'
+    return plotChart(marks, { tooltip: 'axis', ...plot, [along]: { ...plot[along], scale: 'category' } })
+  }
   const l = bars(categories, groups, {
     mode: modeOf(options),
     ...(stacked === undefined ? {} : { stacked }),
     ...(horizontal === undefined ? {} : { horizontal }),
     ...(labels === undefined ? {} : { labels }),
     ...(colourOffset === undefined ? {} : { colourOffset }),
+    ...(labelSize === undefined ? {} : { labelSize }),
   })
   return cartesian([l], { tooltip: 'axis', ...plot })
 }
@@ -528,7 +575,7 @@ export function barChart(
  * @example
  * ```ts
  * import { waterfallChart } from 'omai-render/charts'
- * waterfallChart([{ name: 'a', value: 3 }, { name: 'b', value: -1 }]).series.length // => 3
+ * waterfallChart([{ name: 'a', value: 3 }, { name: 'b', value: -1 }]).legend.data.map((d) => d.name) // => ['rise', 'fall']
  * ```
  */
 export function waterfallChart(
@@ -539,27 +586,40 @@ export function waterfallChart(
   } = {},
 ): EChartsOption {
   const { start, total = 'total', ...plot } = options
-  const mode = modeOf(plot)
   const names = [...(start === undefined ? [] : [start.name]), ...steps.map((s) => s.name), total]
   let running = start?.value ?? 0
-  const base: (number | null)[] = start === undefined ? [] : [0]
-  const rise: (number | null)[] = start === undefined ? [] : [start.value]
-  const fall: (number | null)[] = start === undefined ? [] : [null]
+  const base: number[] = start === undefined ? [] : [0]
+  const rise: number[] = start === undefined ? [] : [start.value]
+  const fall: number[] = start === undefined ? [] : [Number.NaN]
   for (const s of steps) {
     const next = running + s.value
     base.push(Math.min(running, next))
-    rise.push(s.value >= 0 ? s.value : null)
-    fall.push(s.value < 0 ? -s.value : null)
+    rise.push(s.value >= 0 ? s.value : Number.NaN)
+    fall.push(s.value < 0 ? -s.value : Number.NaN)
     running = next
   }
   base.push(0)
   rise.push(running)
-  fall.push(null)
-  const series: SeriesOption[] = [
-    { type: 'bar', name: '__base', stack: 'w', data: base, itemStyle: { color: 'transparent' }, silent: true },
-    { type: 'bar', name: 'rise', stack: 'w', data: rise, itemStyle: { color: colourFor(undefined, mode, 2) } },
-    { type: 'bar', name: 'fall', stack: 'w', data: fall, itemStyle: { color: colourFor(undefined, mode, 3) } },
-  ]
-  const tops = base.map((b, i) => (b ?? 0) + (rise[i] ?? 0) + (fall[i] ?? 0))
-  return cartesian([layer(series, { y: extentOf([0, ...tops]) ?? [0, 1] }, { xCategories: names })], plot)
+  fall.push(Number.NaN)
+  if (!plainPlot(plot)) {
+    const mode = modeOf(plot)
+    const gaps = (v: readonly number[]): (number | null)[] => v.map((h) => (Number.isFinite(h) ? h : null))
+    const series: SeriesOption[] = [
+      { type: 'bar', name: '__base', stack: 'w', data: base, itemStyle: { color: 'transparent' }, silent: true },
+      { type: 'bar', name: 'rise', stack: 'w', data: gaps(rise), itemStyle: { color: colourFor(undefined, mode, 2) } },
+      { type: 'bar', name: 'fall', stack: 'w', data: gaps(fall), itemStyle: { color: colourFor(undefined, mode, 3) } },
+    ]
+    const tops = base.map(
+      (b, i) => b + (Number.isFinite(rise[i]) ? (rise[i] ?? 0) : 0) + (Number.isFinite(fall[i]) ? (fall[i] ?? 0) : 0),
+    )
+    return cartesian([layer(series, { y: extentOf([0, ...tops]) ?? [0, 1] }, { xCategories: names })], plot)
+  }
+  // Drawn through the figure spec: rises and falls float from the total before them, in one stack so they share a slot.
+  return plotChart(
+    [
+      barMark({ at: names, value: rise, base, stack: 'w', key: 'rise', colour: 'tab2' }),
+      barMark({ at: names, value: fall, base, stack: 'w', key: 'fall', colour: 'tab3' }),
+    ],
+    { ...plot, x: { ...plot.x, scale: 'category' } },
+  )
 }

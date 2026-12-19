@@ -3,6 +3,7 @@ import { cases as clusterCases } from '../../testing/observables-cluster-cases.t
 import { cases as learnCases } from '../../testing/observables-learn-cases.ts'
 import { cases as linearCases } from '../../testing/observables-linear-cases.ts'
 import { cases as mixtureCases } from '../../testing/observables-mixture-cases.ts'
+import { cases as networksCases } from '../../testing/observables-networks-cases.ts'
 import { cases as nnCases } from '../../testing/observables-nn-cases.ts'
 import { OmaiError } from '../base/index.ts'
 import { key } from '../random/index.ts'
@@ -18,13 +19,10 @@ import { recorder } from './tracer.ts'
 // a past step. With the generic codec as the default they checkpoint like any other.
 const withoutCodec: readonly (readonly [readonly ObservableCase[], readonly string[]])[] = [
   [clusterCases, ['miniBatchKMeans']],
+  [learnCases, ['puClassifier', 'labelProportionClassifier', 'entropyMinimisation', 'meanMapClassifier']],
   [
-    learnCases,
+    networksCases,
     [
-      'puClassifier',
-      'labelProportionClassifier',
-      'entropyMinimisation',
-      'meanMapClassifier',
       'metricEncoder',
       'fewShotNetwork',
       'dualEncoder',
