@@ -49,7 +49,7 @@ export function distanceCovarianceTest(x: TensorLike, y: TensorLike, options: In
   const n = a.rows
   const A = centredDistances(a)
   const B = centredDistances(b)
-  const index = Array.from({ length: n }, (_, i) => i)
+  const index = toFlat(arange(n))
   const { nResamples, ...run } = options
   const r = permutationTest([index], (perm) => distanceCorrelationOf(A, B, n, perm), {
     ...run,

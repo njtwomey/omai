@@ -17,14 +17,14 @@ Part of [stats](../stats.md).
 - function `chernoffBound`: Chernoff tail bound. `src/lib/stats/concentration.ts:145` `omai-engine/stats`
 - function `cohensD`: Cohen's d. `src/lib/stats/effect-size.ts:75` `omai-engine/stats`
 - function `computeOptimal`: Compute-optimal parameters and tokens for a FLOP budget under a loss law. `src/lib/stats/scaling-laws.ts:198` `omai-engine/stats`
-- function `corrcoef`: The correlation matrix, the covariance scaled to unit diagonal. `src/lib/stats/correlation.ts:398` `omai-engine/stats`
-- function `cov`: The covariance matrix. `src/lib/stats/correlation.ts:340` `omai-engine/stats`
+- function `corrcoef`: The correlation matrix, the covariance scaled to unit diagonal. `src/lib/stats/correlation.ts:396` `omai-engine/stats`
+- function `cov`: The covariance matrix. `src/lib/stats/correlation.ts:338` `omai-engine/stats`
 - function `cuped`: CUPED variance reduction for experiments. `src/lib/stats/experiments.ts:147` `omai-engine/stats`
 - function `dataConstrainedLoss`: Loss under repeated data: Muennighoff's effective tokens and parameters. `src/lib/stats/scaling-laws.ts:339` `omai-engine/stats`
 - function `deltaMethodRatio`: Delta-method estimate for a ratio metric. `src/lib/stats/experiments.ts:682` `omai-engine/stats`
 - function `densityFunctional`: Kernel estimate of a density functional for plug-in bandwidths. `src/lib/stats/bandwidth-plugin.ts:94` `omai-engine/stats`
 - function `describe`: Summary statistics: size, range, mean, variance, skewness and excess kurtosis. `src/lib/stats/descriptive.ts:246` `omai-engine/stats`
-- function `distanceCorrelation`: The distance correlation of Szekely. `src/lib/stats/correlation.ts:571` `omai-engine/stats`
+- function `distanceCorrelation`: The distance correlation of Szekely. `src/lib/stats/correlation.ts:569` `omai-engine/stats`
 - function `ecdf`: The empirical cumulative distribution function, with Greenwood pointwise intervals. `src/lib/stats/quantiles.ts:301` `omai-engine/stats`
 - function `effectiveTokens`: Effective number of tokens when data repeats. `src/lib/stats/scaling-laws.ts:311` `omai-engine/stats`
 - function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:54` `omai-engine/stats`
