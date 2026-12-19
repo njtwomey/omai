@@ -50,10 +50,10 @@ export function run(): Outcome<Result> {
   // one tensor per curve, axes ['fold', 'step'], padded with NaN where a fold stopped early
   const train = toArray(cv.series('train/loss').values) as number[][]
   const heldOut = toArray(cv.series('eval/loss').values) as number[][]
-  const accuracy = [...(cv.testScores.accuracy ?? [])]
+  const accuracy = [...(cv.testScores['accuracy'] ?? [])]
   const last = heldOut.map((r) => r.at(-1) ?? Number.NaN)
   const notes = [
-    `held-out accuracy by fold ${accuracy.map((a) => a.toFixed(3)).join(', ')}; mean ${(cv.mean.accuracy ?? 0).toFixed(3)}`,
+    `held-out accuracy by fold ${accuracy.map((a) => a.toFixed(3)).join(', ')}; mean ${(cv.mean['accuracy'] ?? 0).toFixed(3)}`,
     `held-out loss at the last epoch by fold ${last.map((v) => v.toFixed(3)).join(', ')}`,
   ]
   return { result: { train, heldOut, accuracy }, tapes: { run: tape.run() }, notes }
