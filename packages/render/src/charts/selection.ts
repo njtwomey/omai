@@ -156,8 +156,8 @@ export function selectionFilter(
  * @returns The update, or undefined.
  * @example
  * ```ts
- * import { colourSelection, heatmapChart } from 'omai-render/charts'
- * const option = heatmapChart([[0, 1], [2, 3]])
+ * import { cartesian, colourSelection, heatmap } from 'omai-render/charts'
+ * const option = cartesian([heatmap([[0, 1], [2, 3]])])
  * const id = option.visualMap[0].id
  * colourSelection(option, { visualMapId: id, selected: [1, 2] })?.series[0].id // => '__selectable-0'
  * colourSelection(option, { visualMapId: 'elsewhere', selected: [1, 2] }) // => undefined
