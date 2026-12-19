@@ -4684,6 +4684,10 @@ expected coverage.
   when bounded, unconstrained; optimiser, schedule, clipping and early stopping on held-out pairs), with the loss, the
   held-out loss, the gradient norm and the posterior at an observed `x` on the tape; `neuralPosteriorOf` reads a state
   as a posterior for any observation, `neuralPosterior` is the one call.
+- `sequential.ts`: truncated sequential NPE (TSNPE). `sequentialNeuralPosteriorMethod` runs one neural posterior session
+  per step (a round), each round's parameters drawn from the prior truncated to the last posterior's highest-density
+  region at the observation; the round's parameters, the share of the prior kept and the posterior at the observation
+  are on the tape. `sequentialNeuralPosteriorOf` reads a state as the posterior at that observation.
 - `calibration.ts`: `sbcOfPosterior` (the simulator and fit `sbc` and `sbcMethod` take) and `expectedCoverage`.
 
 **Benchmark models (`models/`, `omai-engine/probprog/models`).** Models with truth, written as specs where the spec layer

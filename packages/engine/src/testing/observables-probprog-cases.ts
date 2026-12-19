@@ -454,6 +454,15 @@ const wrapped: readonly ObservableCase[] = [
     { simulations: 100, width: 8, checkEvery: 2 },
     { randomSteps: true, steps: 6 },
   ),
+  methodRow(
+    'simulation',
+    'sequentialNeuralPosteriorMethod',
+    (p: ReturnType<typeof simulated>) => sbi.sequentialNeuralPosteriorMethod(p, { observed: [0.5, 0.2] }),
+    simulated(1),
+    simulated(Number.NaN),
+    { rounds: 2, simulations: 100, steps: 10, width: 8, checkEvery: 2 },
+    { steps: 3 },
+  ),
   // The record of a GAM method is the record of the method it wraps (HMC here) and the fit; its failures are that method's.
   methodRow(
     'simulation',

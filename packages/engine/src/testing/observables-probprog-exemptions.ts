@@ -58,6 +58,7 @@ export const exemptions: ObservableExemptions = {
     ['epMultiStartMethod', 0, 0, 0, 0],
     ['leaveFutureOutMethod', 3, 0, 0, 0],
     ['neuralPosteriorMethod', 3, 0, 4, 0],
+    ['sequentialNeuralPosteriorMethod', 1, 0, 3, 0],
     ['bayesianGamMethod', 1, 0, 11, 1],
     ['sbcMethod', 0, 0, 1, 0],
     ['sviMethod', 6, 0, 1, 0],
