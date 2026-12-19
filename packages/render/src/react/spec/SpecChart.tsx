@@ -71,7 +71,8 @@ export function SpecChart(props: SpecChartProps): ReactElement {
   const sought = mirror === undefined ? undefined : state.step
   useEffect(() => {
     if (mirror === undefined || sought === undefined) return
-    mirror.scrub(sought)
+    // A seek to the head or past it follows the head again.
+    mirror.scrub(sought >= mirror.head ? null : sought)
     own.set((s) => {
       const { step: _, ...rest } = s
       return rest as typeof s

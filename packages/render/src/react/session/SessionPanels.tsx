@@ -7,40 +7,47 @@
  */
 
 import { isExposition } from 'omai-engine/exposition'
-import type { Tensor } from 'omai-engine/tensor'
+import { arange, type Tensor, toFlat } from 'omai-engine/tensor'
 import type { Run } from 'omai-engine/trace'
 import { type ReactNode, useMemo } from 'react'
-import { contours } from '../../charts/fields.ts'
-import { lines } from '../../charts/lines.ts'
-import { heatmapChart } from '../../charts/matrices.ts'
-import { cartesian, type Layer } from '../../charts/plot.ts'
-import { type PointSet, points } from '../../charts/points.ts'
 import type { Figure } from '../../figure/index.ts'
 import type { LinkStore } from '../../figure/linking.ts'
-import { categoricalColour } from '../../theme/palettes.ts'
-import { parameterTrajectories, stepPositions } from '../../trace/tensors.ts'
+import type { FigureClock } from '../../spec/clock.ts'
+import { type FigureSpec, figureSpec } from '../../spec/spec.ts'
 import { type MatrixMark, matrixMarksView } from '../../views/matrix-marks.ts'
 import { saveBlob } from '../_download.ts'
-import { Chart, type ChartProps } from '../Chart.tsx'
+import { Chart, } from '../Chart.tsx'
 import { FigureFrame } from '../FigureFrame.tsx'
 import { STATE_ATTRIBUTE, settledStateOf } from '../settled.ts'
 import { useColourMode } from '../theme.tsx'
 import { ExpositionView } from '../views/ExpositionView.tsx'
-import { leaf, overlayCurves, sweepTrials } from './compare.ts'
+import { probeAt } from './_probe.ts'
+import {
+  type ChannelView,
+  curvesSeek,
+  curvesSpec,
+  type ProbedSurface,
+  seriesSeek,
+  seriesSpec,
+  sweepSeek,
+  sweepSpec,
+  tensorSpec,
+  trajectorySpec,
+} from './channels.ts'
+import { leaf } from './compare.ts'
 import { StepCursorProvider } from './cursor.tsx'
 import { FieldPanel } from './FieldPanel.tsx'
-import { type FamilyOptions, familyOption, hasFamily, intervalOption, logAxes, sweepFamily } from './families.ts'
+import type { FamilyOptions } from './families.ts'
 import type { PanelFigure } from './figures.ts'
 import { InnerPanel, type InnerSessionSpec } from './InnerPanel.tsx'
 import type { Panel } from './layout.ts'
 import { Multiples } from './Multiples.tsx'
 import { GraphPanel, ImagesPanel, PointsPanel, ScenePanel, StripPanel, TablePanel } from './RecordPanels.tsx'
 import { Note, PanelFigureProvider, RowsPanel, usePanelFigure, useProbe, useRun } from './RowsPanel.tsx'
-import { SessionFigurePanel } from './SessionFigurePanel.tsx'
+import { PlayedFigure, SessionFigurePanel } from './SessionFigurePanel.tsx'
 import { SpecialisedPanel } from './SpecialisedPanels.tsx'
-import { recordedSteps, stepMarker, useScrubClick } from './scrub.ts'
 import { TapeChannels } from './TapeView.tsx'
-import { tensorAt, trajectoryLayers } from './trajectory.ts'
+import { tensorAt } from './trajectory.ts'
 import { type LiveSession, type LiveSessions, type LiveVariant, variantsOf } from './useSession.ts'
 
 /**
@@ -219,8 +226,7 @@ function TapePanel(
     readonly head: number
   },
 ): ReactNode {
-  const { panel, variants, head, id, at, onScrub } = props
-  const t = at === null ? head : Math.min(at, head)
+  const { panel, variants, head, id } = props
   const file = (title: string): string => `${slug(id)}-${slug(title)}`
   if (panel.kind === 'curves') {
     const title = panel.title ?? panel.paths.join(', ')
@@ -231,25 +237,13 @@ function TapePanel(
         paths={panel.paths}
         title={title}
         filename={file(title)}
-        t={t}
         family={panel}
-        {...(onScrub === undefined ? {} : { onScrub })}
       />
     )
   }
   const title =
     panel.title ?? `${leaf(panel.path)} against ${panel.over === undefined ? 'the trial' : leaf(panel.over)}`
-  return (
-    <SweepView
-      variants={variants}
-      head={head}
-      panel={panel}
-      title={title}
-      filename={file(title)}
-      t={t}
-      {...(onScrub === undefined ? {} : { onScrub })}
-    />
-  )
+  return <SweepView variants={variants} head={head} panel={panel} title={title} filename={file(title)} />
 }
 
 function PanelView(
@@ -308,32 +302,23 @@ function PanelView(
       return <ProbeView {...props} panel={panel} t={t} file={file} titled={titled} />
     case 'series': {
       const title = panel.title ?? leaf(panel.path)
-      return (
-        <SeriesView
-          live={live}
-          panel={panel}
-          title={titled(title)}
-          filename={file(title)}
-          t={t}
-          {...(onScrub === undefined ? {} : { onScrub })}
-        />
-      )
+      return <SeriesView live={live} head={limit} panel={panel} title={titled(title)} filename={file(title)} />
     }
     case 'trajectory': {
       const title = panel.title ?? panel.paths.map(leaf).join(', ')
       return (
         <TrajectoryView
           live={live}
+          head={limit}
           panel={panel}
           title={titled(`${title} to step ${t}`)}
           filename={file(title)}
-          t={t}
         />
       )
     }
     case 'tensor': {
       const title = panel.title ?? leaf(panel.path)
-      return <TensorView live={live} panel={panel} title={titled(title)} filename={file(title)} t={t} />
+      return <TensorView live={live} head={limit} panel={panel} title={titled(title)} filename={file(title)} t={t} />
     }
     case 'field': {
       const title = panel.title ?? panel.path
@@ -434,25 +419,25 @@ function useRuns(variants: readonly LiveVariant<any, any>[]): readonly Run[] {
   return useMemo(() => variants.map((v) => v.live.session.run()), [first, version, variants.length])
 }
 
-// The shell the chart panels of the tape share: one chart in a fixed-size figure frame, with a caption when it has one.
-function ChartPanel(props: {
-  readonly title: string
-  readonly filename: string
-  readonly option: ChartProps['option']
-  readonly onInit?: ChartProps['onInit']
-  readonly caption?: ReactNode
-}): ReactNode {
+// The figure of a panel at a step, as a clock over the session's steps in the panel's figure and the page's mode.
+function useChannelClock(
+  head: number,
+  build: (view: ChannelView) => FigureSpec | undefined,
+  deps: readonly unknown[],
+): { readonly clock: FigureClock<FigureSpec>; readonly figure: Figure } {
   const base = usePanelFigure()
-  return (
-    <FigureFrame
-      figure={base}
-      title={props.title}
-      filename={props.filename}
-      {...(props.caption === undefined ? {} : { caption: props.caption })}
-    >
-      <Chart figure={base} option={props.option} {...(props.onInit === undefined ? {} : { onInit: props.onInit })} />
-    </FigureFrame>
+  const mode = useColourMode()
+  const figure = useMemo(() => (base.mode === mode ? base : { ...base, mode }), [base, mode])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the builder changes with its own dependencies
+  const clock = useMemo(
+    (): FigureClock<FigureSpec> => ({
+      start: 0,
+      end: () => head,
+      at: (t) => build({ t, mode, figure }) ?? figureSpec({ figure, panels: [] }),
+    }),
+    [head, mode, figure, ...deps],
   )
+  return { clock, figure }
 }
 
 function CurvesView(props: {
@@ -462,45 +447,23 @@ function CurvesView(props: {
   readonly paths: readonly string[]
   readonly title: string
   readonly filename: string
-  /** The viewed step, marked on the chart. */
-  readonly t: number
   /** The curve families the panel asks for (many runs, bands, a truth line, log axes, slopes, events). */
-  readonly family?: FamilyOptions
-  readonly onScrub?: (t: number | null) => void
+  readonly family: FamilyOptions
 }): ReactNode {
-  const base = usePanelFigure()
-  const { variants, paths, t, family } = props
-  const mode = useColourMode()
+  const { variants, paths, family } = props
   const runs = useRuns(variants)
-  const option = useMemo(() => {
-    if (family !== undefined && hasFamily(family))
-      return familyOption(
-        runs.map((run, i) => ({ label: variants[i]?.label ?? '', run })),
-        paths,
-        { ...family, t, mode, figure: base },
-      )
-    const curves = overlayCurves(
-      runs.map((run, i) => ({ label: variants[i]?.label ?? '', run })),
-      paths,
-      { mode },
-    )
-    return cartesian([curves, ...stepMarker(curves, t, mode)], {
-      mode,
-      figure: base,
-      x: { label: 'step' },
-      legend: true,
-    })
-  }, [runs, variants, paths, mode, t, family, base])
-  const steps = useMemo(
-    () => [...new Set(runs.flatMap((run) => recordedSteps(run, paths)))].sort((a, b) => a - b),
-    [runs, paths],
-  )
-  const onInit = useScrubClick(steps, props.head, props.onScrub)
-  return <ChartPanel title={props.title} filename={props.filename} option={option} onInit={onInit} />
+  const labelled = useMemo(() => runs.map((run, i) => ({ label: variants[i]?.label ?? '', run })), [runs, variants])
+  const { clock, figure } = useChannelClock(props.head, (view) => curvesSpec(labelled, paths, family, view), [
+    labelled,
+    paths,
+    family,
+  ])
+  const seek = useMemo(() => curvesSeek(labelled, paths), [labelled, paths])
+  return <PlayedFigure clock={clock} figure={figure} title={props.title} filename={props.filename} seekStep={seek} />
 }
 
 // The trials of a sweep: the metric against the knob (or the step), one point set per variant, those after the
-// viewed step faint and the viewed one ringed; a click scrubs to the nearest trial.
+// viewed step faint and the viewed one ringed; a click seeks the nearest trial.
 function SweepView(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
   readonly variants: readonly LiveVariant<any, any>[]
@@ -508,211 +471,68 @@ function SweepView(props: {
   readonly panel: Extract<Panel, { kind: 'sweep' }>
   readonly title: string
   readonly filename: string
-  readonly t: number
-  readonly onScrub?: (t: number | null) => void
 }): ReactNode {
-  const base = usePanelFigure()
-  const { variants, panel, t } = props
-  const mode = useColourMode()
+  const { variants, panel } = props
   const runs = useRuns(variants)
-  const log = logAxes(panel.log)
-  const trials = useMemo(
-    () =>
-      runs.map((run) => {
-        const all = sweepTrials(run, panel.path, panel.over)
-        if (!log.x && !log.y) return all
-        // A log axis shows only the positive.
-        const keep = all.steps.flatMap((_, k) =>
-          (!log.x || (all.x[k] ?? 0) > 0) && (!log.y || (all.y[k] ?? 0) > 0) ? [k] : [],
-        )
-        return {
-          steps: keep.map((k) => all.steps[k] ?? 0),
-          x: keep.map((k) => all.x[k] ?? 0),
-          y: keep.map((k) => all.y[k] ?? 0),
-        }
-      }),
-    [runs, panel, log.x, log.y],
-  )
-  const option = useMemo(() => {
-    if (panel.intervals !== undefined) {
-      const run = runs[0]
-      if (run === undefined) return {}
-      const lower = sweepTrials(run, panel.intervals.lower, panel.over)
-      const upper = sweepTrials(run, panel.intervals.upper, panel.over)
-      const centre = sweepTrials(run, panel.path, panel.over)
-      const truth =
-        panel.truth?.value ?? (panel.truth?.path === undefined ? undefined : sweepTrials(run, panel.truth.path).y)
-      return intervalOption(
-        {
-          steps: centre.steps,
-          centre: centre.y,
-          lower: lower.y,
-          upper: upper.y,
-          ...(truth === undefined ? {} : { truth }),
-          t,
-        },
-        { mode, figure: base, label: leaf(panel.path) },
-      )
-    }
-    const compared = trials.length > 1
-    const sets: PointSet[] = []
-    trials.forEach((trial, i) => {
-      const name = compared ? (variants[i]?.label ?? `${i}`) : leaf(panel.path)
-      const colour = categoricalColour(i)
-      const past = trial.steps.flatMap((s, k) => (s <= t ? [k] : []))
-      const future = trial.steps.flatMap((s, k) => (s > t ? [k] : []))
-      if (past.length > 0)
-        sets.push({ x: past.map((k) => trial.x[k] ?? 0), y: past.map((k) => trial.y[k] ?? 0), name, colour, size: 7 })
-      if (future.length > 0)
-        sets.push({
-          x: future.map((k) => trial.x[k] ?? 0),
-          y: future.map((k) => trial.y[k] ?? 0),
-          name: `__ahead${i}`,
-          colour,
-          size: 6,
-          opacity: 0.2,
-        })
-      const k = past.at(-1)
-      if (k !== undefined)
-        sets.push({
-          x: [trial.x[k] ?? 0],
-          y: [trial.y[k] ?? 0],
-          name: `__at${i}`,
-          colour,
-          size: 16,
-          symbol: 'emptyCircle',
-          outline: false,
-        })
-    })
-    const layer = sets.length === 0 ? lines([], { mode }) : points(sets, { mode })
-    const extra = sweepFamily(
-      { x: trials.flatMap((trial) => trial.x), y: trials.flatMap((trial) => trial.y) },
-      {
-        mode,
-        ...(panel.truth === undefined ? {} : { truth: panel.truth }),
-        ...(panel.slopes === undefined ? {} : { slopes: panel.slopes }),
-      },
-    )
-    return {
-      ...cartesian([layer, ...extra], {
-        mode,
-        figure: base,
-        x: {
-          label: panel.over === undefined ? 'trial (step)' : leaf(panel.over),
-          ...(log.x ? { scale: 'log' as const } : {}),
-        },
-        y: { label: leaf(panel.path), ...(log.y ? { scale: 'log' as const } : {}) },
-        legend: compared || extra.length > 0,
-      }),
-      animation: false,
-    }
-  }, [trials, runs, variants, panel, t, mode, log.x, log.y, base])
-  // The interval strip has a trial per row, not per x: a click there scrubs nowhere.
-  const { steps, xs } = useMemo(
-    () =>
-      panel.intervals === undefined
-        ? { steps: trials.flatMap((trial) => trial.steps), xs: trials.flatMap((trial) => trial.x) }
-        : { steps: [], xs: [] },
-    [trials, panel.intervals],
-  )
-  const onInit = useScrubClick(steps, props.head, props.onScrub, xs)
-  return <ChartPanel title={props.title} filename={props.filename} option={option} onInit={onInit} />
+  const labelled = useMemo(() => runs.map((run, i) => ({ label: variants[i]?.label ?? '', run })), [runs, variants])
+  const { clock, figure } = useChannelClock(props.head, (view) => sweepSpec(labelled, panel, view), [labelled, panel])
+  const seek = useMemo(() => sweepSeek(labelled, panel), [labelled, panel])
+  return <PlayedFigure clock={clock} figure={figure} title={props.title} filename={props.filename} seekStep={seek} />
 }
 
-// Each element of a tensor path as a curve against the step or a scalar path; a click scrubs to the nearest step.
+// Each element of a tensor path as a curve against the step or a scalar path; a click seeks the nearest step.
 function SeriesView(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
   readonly live: LiveSession<any, any>
+  readonly head: number
   readonly panel: Extract<Panel, { kind: 'series' }>
   readonly title: string
   readonly filename: string
-  readonly t: number
-  readonly onScrub?: (t: number | null) => void
 }): ReactNode {
-  const base = usePanelFigure()
-  const { live, panel, t } = props
-  const mode = useColourMode()
+  const { live, panel } = props
   const run = useRun(live)
-  const { steps, xs } = useMemo(() => stepPositions(run, panel.path, panel.x), [run, panel.path, panel.x])
-  const option = useMemo(() => {
-    const layer = parameterTrajectories(run, panel.path, {
-      mode,
-      max: panel.max ?? 32,
-      ...(panel.x === undefined ? {} : { x: panel.x }),
-      ...(panel.names === undefined ? {} : { names: panel.names }),
-    })
-    const i = steps.findIndex((s) => s >= t)
-    const xAt = xs[i < 0 ? xs.length - 1 : i] ?? t
-    return cartesian([layer, ...stepMarker(layer, xAt, mode)], {
-      mode,
-      figure: base,
-      x: { label: panel.x === undefined ? 'step' : leaf(panel.x) },
-      legend: layer.series.length <= 8,
-    })
-  }, [run, steps, xs, t, mode, panel, base])
-  const onInit = useScrubClick(steps, live.head, props.onScrub, panel.x === undefined ? undefined : xs)
-  return <ChartPanel title={props.title} filename={props.filename} option={option} onInit={onInit} />
+  const { clock, figure } = useChannelClock(props.head, (view) => seriesSpec(run, panel, view), [run, panel])
+  const seek = useMemo(() => seriesSeek(run, panel), [run, panel])
+  return <PlayedFigure clock={clock} figure={figure} title={props.title} filename={props.filename} seekStep={seek} />
 }
 
 // Two elements of tensor paths as paths in the plane up to the viewed step, over a probed surface if asked.
 function TrajectoryView(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
   readonly live: LiveSession<any, any>
+  readonly head: number
   readonly panel: Extract<Panel, { kind: 'trajectory' }>
   readonly title: string
   readonly filename: string
-  readonly t: number
 }): ReactNode {
-  const base = usePanelFigure()
-  const { live, panel, t } = props
-  const mode = useColourMode()
+  const { live, panel } = props
   const run = useRun(live)
-  const over = useProbe(live, t, panel.over?.path, panel.over?.args)
-  const [i, j] = panel.dims ?? [0, 1]
-  const option = useMemo(() => {
-    const layers: Layer[] = []
-    const surface = over.value as
-      | { readonly x?: number[]; readonly y?: number[]; readonly values?: number[][] }
-      | undefined
-    if (surface?.values !== undefined)
-      layers.push(
-        contours(surface.values, {
-          ...(surface.x === undefined ? {} : { x: surface.x }),
-          ...(surface.y === undefined ? {} : { y: surface.y }),
-          colour: 'ramp',
-          labels: false,
-          opacity: 0.6,
-          mode,
-          name: '__surface',
-        }),
-      )
-    layers.push(
-      ...trajectoryLayers(run, t, {
-        paths: panel.paths,
-        dims: [i, j],
-        mode,
-        ...(panel.trail === undefined ? {} : { trail: panel.trail }),
-        ...(panel.points === undefined ? {} : { points: panel.points }),
-        ...(panel.ellipse === undefined ? {} : { ellipse: panel.ellipse }),
-      }),
-    )
-    return { ...cartesian(layers, { mode, figure: base, legend: panel.paths.length > 1 }), animation: false }
-  }, [run, over.value, panel, t, i, j, mode, base])
-  return (
-    <ChartPanel
-      title={props.title}
-      filename={props.filename}
-      option={option}
-      {...(over.error === undefined ? {} : { caption: <Note>surface unavailable: {over.error}</Note> })}
-    />
+  const over = panel.over
+  const session = live.session
+  const { clock, figure } = useChannelClock(
+    props.head,
+    (view) => {
+      // The surface probed at the step the clock draws (a probe that fails leaves the paths alone).
+      let surface: ProbedSurface | undefined
+      if (over !== undefined)
+        try {
+          surface = probeAt(session, view.t, over.path, over.args) as ProbedSurface | undefined
+        } catch {
+          surface = undefined
+        }
+      return trajectorySpec(run, panel, view, surface)
+    },
+    [run, panel, session],
   )
+  return <PlayedFigure clock={clock} figure={figure} title={props.title} filename={props.filename} />
 }
 
-// A tensor path at the viewed step as a heatmap: a vector as one row, a matrix as is, a deeper tensor by its last axis.
-// With labels or marks (fixed, or probed at the viewed step) it is drawn as labelled cells with the marks over them.
+// A tensor path at the viewed step: as cells (a vector one row, a matrix as is, a deeper tensor by its last axis); with
+// labels or marks (fixed, or probed at the viewed step), labelled cells with the marks over them.
 function TensorView(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
   readonly live: LiveSession<any, any>
+  readonly head: number
   readonly panel: Extract<Panel, { kind: 'tensor' }>
   readonly title: string
   readonly filename: string
@@ -723,42 +543,44 @@ function TensorView(props: {
   const mode = useColourMode()
   const run = useRun(live)
   const at = useMemo(() => tensorAt(run, panel.path, t), [run, panel.path, t])
-  const probedMarks = useProbe(live, t, panel.marksPath, panel.marksArgs)
   const marked =
     panel.rowLabels !== undefined ||
     panel.colLabels !== undefined ||
     panel.marks !== undefined ||
     panel.marksPath !== undefined
+  const played = useChannelClock(props.head, (view) => tensorSpec(run, panel, view), [run, panel])
+  const probedMarks = useProbe(live, t, marked ? panel.marksPath : undefined, panel.marksArgs)
   const option = useMemo(() => {
-    if (at?.values === undefined) return undefined
+    if (!marked || at?.values === undefined) return undefined
     const width = at.shape.length >= 2 ? (at.shape[at.shape.length - 1] ?? 1) : at.values.length
-    const z: number[][] = []
-    for (let r = 0; r < at.values.length; r += width) z.push([...at.values.slice(r, r + width)])
-    if (marked) {
-      const probed = Array.isArray(probedMarks.value) ? (probedMarks.value as MatrixMark[]) : []
-      return matrixMarksView(z, {
-        mode,
-        figure: base,
-        marks: [...(panel.marks ?? []), ...probed],
-        ...(panel.rowLabels === undefined ? {} : { rowLabels: panel.rowLabels }),
-        ...(panel.colLabels === undefined ? {} : { colLabels: panel.colLabels }),
-      })
-    }
-    // Row 0 at the top, as a matrix is read.
-    return { ...heatmapChart(z.reverse(), { smooth: 'cells' }, { mode, figure: base }), animation: false }
+    const values = at.values
+    const z = toFlat(arange(Math.ceil(values.length / width))).map((r) => [...values.slice(r * width, (r + 1) * width)])
+    const probed = Array.isArray(probedMarks.value) ? (probedMarks.value as MatrixMark[]) : []
+    return matrixMarksView(z, {
+      mode,
+      figure: base,
+      marks: [...(panel.marks ?? []), ...probed],
+      ...(panel.rowLabels === undefined ? {} : { rowLabels: panel.rowLabels }),
+      ...(panel.colLabels === undefined ? {} : { colLabels: panel.colLabels }),
+    })
   }, [at, mode, marked, panel, probedMarks.value, base])
+  const title = `${props.title} at step ${at?.step ?? t}${at === undefined ? '' : ` (${at.shape.join('×')})`}`
+  if (at?.values === undefined)
+    return (
+      <FigureFrame figure={base} title={title} filename={props.filename} caption={<Note>nothing recorded yet</Note>}>
+        <div className="h-full" />
+      </FigureFrame>
+    )
+  if (!marked)
+    return <PlayedFigure clock={played.clock} figure={played.figure} title={title} filename={props.filename} />
   return (
     <FigureFrame
       figure={base}
-      title={`${props.title} at step ${at?.step ?? t}${at === undefined ? '' : ` (${at.shape.join('×')})`}`}
+      title={title}
       filename={props.filename}
-      {...(option === undefined
-        ? { caption: <Note>nothing recorded yet</Note> }
-        : probedMarks.error === undefined
-          ? {}
-          : { caption: <Note>marks unavailable: {probedMarks.error}</Note> })}
+      {...(probedMarks.error === undefined ? {} : { caption: <Note>marks unavailable: {probedMarks.error}</Note> })}
     >
-      {option === undefined ? <div className="h-full" /> : <Chart figure={base} option={option} />}
+      <Chart figure={base} option={option ?? {}} />
     </FigureFrame>
   )
 }

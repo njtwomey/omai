@@ -151,6 +151,7 @@ export type ResolvedMark =
       readonly colour: string
       readonly dash: Dash
       readonly width: number
+      readonly key?: string
     })
   | (Placed & {
       readonly kind: 'rects'
@@ -1137,6 +1138,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           colour: colourOf(m),
           dash: m.dash ?? 'dashed',
           width: m.width ?? 1,
+          ...keyed(m.key),
           ...sec(m),
         })
         break

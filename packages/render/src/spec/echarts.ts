@@ -52,9 +52,13 @@ function pixelOf(panel: ResolvedPanel, secondary: boolean): (api: ItemApi, x: nu
   const ya = secondary && panel.y2 !== undefined ? panel.y2 : panel.y
   const xb = xa.kind === 'band'
   const yb = ya.kind === 'band'
+  // The nearest category, kept inside the axis: the edge of the last band (a half past it) rounds past the axis, where
+  // ECharts has no category to measure from (on a one-category axis, everything would land on its centre).
+  const inside = (v: number, a: ResolvedPanel['x']): number =>
+    Math.min(Math.max(Math.round(v), 0), Math.max(0, (a.categories?.length ?? 1) - 1))
   return (api, x, y) => {
-    const xi = xb ? Math.round(x) : x
-    const yi = yb ? Math.round(y) : y
+    const xi = xb ? inside(x, xa) : x
+    const yi = yb ? inside(y, ya) : y
     const [cx = Number.NaN, cy = Number.NaN] = api.coord([xi, yi])
     if (!xb && !yb) return [cx, cy]
     const [sx = 0, sy = 0] = api.size([1, 1])
@@ -243,8 +247,10 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
         layer([
           {
             type: 'line',
-            name: '__rule',
+            // Named by its key, so the legend's entry toggles it (several rules of one key share the entry).
+            name: mark.key ?? '__rule',
             data: [],
+            ...(mark.key === undefined ? {} : { color: mark.colour, lineStyle: { color: mark.colour, type: mark.dash } }),
             markLine: {
               silent: true,
               symbol: 'none',

@@ -1,12 +1,15 @@
 /**
  * The generic figure panel of a session layout: the figure the page registered under the panel's name, drawn at the
  * page's step by `SpecChart` on the page's link store (or on the step cursor of the panels), so it plays, scrubs,
- * hovers, brushes and zooms with every other figure of the page.
+ * hovers, brushes and zooms with every other figure of the page; and the frame every chart panel of a layout plays its
+ * figure clock in.
  */
 
 import type { Tensor } from 'omai-engine/tensor'
 import { type ReactNode, useMemo } from 'react'
-import { mapClock } from '../../spec/clock.ts'
+import type { Figure } from '../../figure/figure.ts'
+import { type FigureClock, mapClock } from '../../spec/clock.ts'
+import type { FigureSpec } from '../../spec/spec.ts'
 import { FigureFrame } from '../FigureFrame.tsx'
 import { SpecChart } from '../spec/SpecChart.tsx'
 import { useColourMode } from '../theme.tsx'
@@ -75,8 +78,49 @@ export function SessionFigurePanel(props: {
       </FigureFrame>
     )
   return (
-    <FigureFrame figure={fig} title={props.title} filename={props.filename}>
-      <SpecChart clock={clock} label={props.title} {...(panel.seek === undefined ? {} : { seekScale: panel.seek })} />
+    <PlayedFigure
+      clock={clock}
+      figure={fig}
+      title={props.title}
+      filename={props.filename}
+      {...(panel.seek === undefined ? {} : { seekScale: panel.seek })}
+    />
+  )
+}
+
+/**
+ * A panel's figure clock played on the session's step: the figure frame (title, exports) around a `SpecChart` that
+ * draws the clock at the viewed step and seeks on a click. Every chart panel of a session layout is one: the
+ * `figure` panel and the tape panels (curves, sweeps, series, trajectories, tensors).
+ *
+ * @param props - The clock, the figure, the title and file name, a caption, and how a click seeks.
+ * @returns The panel.
+ * @index function React component: a panel's figure clock played on the session's step cursor.
+ */
+export function PlayedFigure(props: {
+  readonly clock: FigureClock<FigureSpec>
+  readonly figure: Figure
+  readonly title: string
+  readonly filename: string
+  readonly caption?: ReactNode
+  /** The scale a click reads (see `SpecChart`). */
+  readonly seekScale?: string
+  /** The step a clicked value seeks (see `SpecChart`). */
+  readonly seekStep?: (value: number) => number | undefined
+}): ReactNode {
+  return (
+    <FigureFrame
+      figure={props.figure}
+      title={props.title}
+      filename={props.filename}
+      {...(props.caption === undefined ? {} : { caption: props.caption })}
+    >
+      <SpecChart
+        clock={props.clock}
+        label={props.title}
+        {...(props.seekScale === undefined ? {} : { seekScale: props.seekScale })}
+        {...(props.seekStep === undefined ? {} : { seekStep: props.seekStep })}
+      />
     </FigureFrame>
   )
 }
