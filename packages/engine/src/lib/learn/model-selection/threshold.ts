@@ -21,6 +21,7 @@ import {
   requireVerb,
 } from '../../estimator/estimator.ts'
 import { innerFitOptions } from '../../estimator/members.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { encodeLabels, rowsOf, takeData } from '../../estimator/validation.ts'
 import {
   accuracyScore,
@@ -234,6 +235,12 @@ function nestedWith<H extends { readonly estimator: Estimator }>(
 export function fixedThresholdClassifier<E extends Estimator>(
   hyper: Partial<FixedThresholdHyper> & { readonly estimator: Estimator } & { readonly estimator: E },
 ): Holding<ThresholdEstimator<FixedThresholdHyper & Hyper>, E> {
+  checkOptions('fixed-threshold-classifier', hyper, {
+    estimator: 'any',
+    threshold: 'any',
+    posLabel: 'number',
+    responseMethod: ['auto', 'predictProba', 'decisionFunction'],
+  })
   const h: FixedThresholdHyper = {
     estimator: hyper.estimator,
     threshold: hyper.threshold ?? 'auto',
@@ -318,6 +325,14 @@ export interface TunedThresholdHyper {
 export function tunedThresholdClassifierCV<E extends Estimator>(
   hyper: Partial<TunedThresholdHyper> & { readonly estimator: Estimator } & { readonly estimator: E },
 ): Holding<ThresholdEstimator<TunedThresholdHyper & Hyper>, E> {
+  checkOptions('tuned-threshold-classifier-cv', hyper, {
+    estimator: 'any',
+    scoring: 'any',
+    responseMethod: ['auto', 'predictProba', 'decisionFunction'],
+    thresholds: 'any',
+    cv: 'any',
+    posLabel: 'number',
+  })
   const h: TunedThresholdHyper = {
     estimator: hyper.estimator,
     scoring: hyper.scoring ?? 'balanced_accuracy',

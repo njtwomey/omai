@@ -122,7 +122,7 @@ export const cases: readonly ObservableCase[] = [
       return trees.treeSampler(trees.treeSpace(lost, trees.treePrior({ maxDepth: 2 }), trees.quantileRules(points, 5)))
     }),
   }),
-  estimatorCase('classicTreeClassifier', () => trees.classicTreeClassifier('c45'), two, grow),
+  estimatorCase('classicTreeClassifier', () => trees.classicTreeClassifier({ mode: 'c45' }), two, grow),
   estimatorCase('decisionTreeClassifier', () => trees.decisionTreeClassifier({ maxDepth: 3 }), two, {
     ...grow,
     randomSteps: true,

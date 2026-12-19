@@ -116,6 +116,30 @@ export function checkOptions<H extends object>(name: string, given: H | undefine
 }
 
 /**
+ * Check that every name given is one of the names known, else throw with a message that names it (and the nearest known
+ * name, for a slip). It is the name check of {@link checkOptions} for options whose values a space checks (the
+ * configuration of a method), and keeps nothing.
+ *
+ * @param name - What takes the options, for the message.
+ * @param given - The options given.
+ * @param known - The names it takes.
+ * @throws OmaiError `value` for an unknown name.
+ * @example
+ * ```ts
+ * import { checkOptionNames } from 'omai-engine/estimator'
+ * checkOptionNames('nuts', { numDraws: 10 }, ['numDraws', 'numWarmup']) // => undefined
+ * checkOptionNames('nuts', { numDraw: 10 }, ['numDraws', 'numWarmup']) // => throws value
+ * ```
+ */
+export function checkOptionNames(
+  name: string,
+  given: Readonly<Record<string, unknown>>,
+  known: readonly string[],
+): void {
+  checkGiven(name, given, {}, known, false)
+}
+
+/**
  * Hyperparameters checked and applied the one way every estimator takes them: `given` must be an object of names and
  * values (or nothing), applied by `update` when the estimator has one, else over `base`. When the estimator's factory
  * declared its options (`checkOptions`), a name that is not one of them (nor of `base`) and a value of the wrong kind

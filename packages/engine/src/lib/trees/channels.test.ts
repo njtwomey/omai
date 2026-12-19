@@ -34,8 +34,8 @@ const leaf = { same: { apply: 'query/leaf' }, sums: [] }
 const soft = { same: { gates: 'query/gates', reach: 'query/reach' } }
 
 const ROWS: readonly ChannelRow[] = [
-  row('classicTreeClassifier', () => trees.classicTreeClassifier('c45'), two, leaf),
-  row('classicTreeClassifier', () => trees.classicTreeClassifier('chaid', { categorical: [0, 1] }), categories, {
+  row('classicTreeClassifier', () => trees.classicTreeClassifier({ mode: 'c45' }), two, leaf),
+  row('classicTreeClassifier', () => trees.classicTreeClassifier({ mode: 'chaid', categorical: [0, 1] }), categories, {
     ...leaf,
     queries: categoryQueries,
   }),
@@ -75,7 +75,7 @@ it('has a row for every indexed estimator', () => {
 describe('what lies behind a leaf', () => {
   it('gives the groups CHAID formed, as offsets into their codes', () => {
     const fitted = trees
-      .classicTreeClassifier('chaid', { categorical: [0, 1] })
+      .classicTreeClassifier({ mode: 'chaid', categorical: [0, 1] })
       .withObservables({ fit: { 'tree/merge': true } })
       .fit(categories)
     const [first] = fitted.observed['tree/merge'].values
