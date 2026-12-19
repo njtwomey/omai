@@ -61,7 +61,7 @@ Part of [vision](../vision.md).
 - function `hogFeatures`: HOG descriptors of windows. `src/lib/vision/hog-detector.ts:41` `omai-engine/vision`
 - function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:330` `omai-engine/vision`
 - function `inpaint`: Inpaint masked pixels by harmonic diffusion. `src/lib/vision/denoise.ts:583` `omai-engine/vision`
-- function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:782` `omai-engine/vision`
+- function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:784` `omai-engine/vision`
 - function `letterbox`: Fit a picture into a shape and pad the rest. `src/lib/vision/letterbox.ts:124` `omai-engine/vision`
 - function `matchAnchors`: Match anchors to targets by IoU. `src/lib/vision/boxes.ts:600` `omai-engine/vision`
 - function `matchDescriptors`: Brute-force matching. `src/lib/vision/matching.ts:252` `omai-engine/vision`
@@ -78,7 +78,7 @@ Part of [vision](../vision.md).
 - function `pyramidBlend`: Multiresolution blending. `src/lib/vision/pyramids.ts:213` `omai-engine/vision`
 - function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:140` `omai-engine/vision`
 - function `recoverPose`: Recover the relative pose from an essential matrix. `src/lib/vision/epipolar.ts:232` `omai-engine/vision`
-- function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:469` `omai-engine/vision`
+- function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:471` `omai-engine/vision`
 - function `rgbToGrey`: Grey from RGB. `src/lib/vision/colour.ts:54` `omai-engine/vision`
 - function `rgbToHsv`: HSV from RGB. `src/lib/vision/colour.ts:98` `omai-engine/vision`
 - function `rgbToLab`: CIE L*a*b* from sRGB. `src/lib/vision/colour.ts:228` `omai-engine/vision`
@@ -132,11 +132,11 @@ Part of [vision](../vision.md).
 - algorithm `inpaintAlgorithm`: Inpainting by harmonic diffusion. `src/lib/vision/denoise.ts:499` `omai-engine/vision`
 - algorithm `kltAlgorithm`: KLT point tracking. `src/lib/vision/tracking.ts:804` `omai-engine/vision`
 - algorithm `meanShiftAlgorithm`: Mean shift tracking on a probability image. `src/lib/vision/tracking.ts:375` `omai-engine/vision`
-- algorithm `meanShiftSegmentationAlgorithm`: Mean-shift segmentation. `src/lib/vision/segmentation.ts:693` `omai-engine/vision`
+- algorithm `meanShiftSegmentationAlgorithm`: Mean-shift segmentation. `src/lib/vision/segmentation.ts:695` `omai-engine/vision`
 - algorithm `minEnclosingCircleAlgorithm`: Smallest enclosing circle. `src/lib/vision/fitting.ts:276` `omai-engine/vision`
 - algorithm `mixtureBackgroundAlgorithm`: Mixture-of-Gaussians background subtraction. `src/lib/vision/background.ts:168` `omai-engine/vision`
 - algorithm `randAugmentAlgorithm`: RandAugment, one operation per step. `src/lib/vision/rand-augment.ts:307` `omai-engine/vision`
-- algorithm `regionGrowingAlgorithm`: Seeded region growing. `src/lib/vision/segmentation.ts:349` `omai-engine/vision`
+- algorithm `regionGrowingAlgorithm`: Seeded region growing. `src/lib/vision/segmentation.ts:351` `omai-engine/vision`
 - algorithm `runningAverageAlgorithm`: Running-average background subtraction. `src/lib/vision/background.ts:100` `omai-engine/vision`
 - algorithm `seamCarveAlgorithm`: Seam carving. `src/lib/vision/seams.ts:232` `omai-engine/vision`
 - algorithm `slicAlgorithm`: SLIC superpixels. `src/lib/vision/segmentation.ts:103` `omai-engine/vision`

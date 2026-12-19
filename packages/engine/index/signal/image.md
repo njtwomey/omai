@@ -16,7 +16,7 @@ Part of [signal](../signal.md).
 - function `distanceTransformEdt`: The exact Euclidean distance transform. `src/lib/signal/image/morphology.ts:580` `omai-engine/signal/image`
 - function `felzenszwalb`: Felzenszwalb and Huttenlocher's graph-based segmentation. `src/lib/signal/image/segmentation.ts:730` `omai-engine/signal/image`
 - function `gaussianFilter`: Multidimensional Gaussian filter. `src/lib/signal/image/filters.ts:127` `omai-engine/signal/image`
-- function `hornSchunck`: Horn-Schunck optical flow, run to convergence (or maxIter iterations). `src/lib/signal/image/motion.ts:424` `omai-engine/signal/image`
+- function `hornSchunck`: Horn-Schunck optical flow, run to convergence (or maxIterations iterations). `src/lib/signal/image/motion.ts:424` `omai-engine/signal/image`
 - function `houghLine`: The straight-line Hough transform. `src/lib/signal/image/features.ts:584` `omai-engine/signal/image`
 - function `label`: Connected-component labelling. `src/lib/signal/image/morphology.ts:470` `omai-engine/signal/image`
 - function `lucasKanade`: Dense Lucas-Kanade optical flow. `src/lib/signal/image/motion.ts:251` `omai-engine/signal/image`

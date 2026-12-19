@@ -3,7 +3,7 @@ omai-engine/anomaly	220	0a8fa9f7fe35
 omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	92	aa64a72abb1c
 omai-engine/causal	185	ce50633a12bb
-omai-engine/cluster	341	f9e2abaeff9e
+omai-engine/cluster	341	37bc501a3893
 omai-engine/context	12	bfe23b3a164d
 omai-engine/covariance	253	3f56efb82e8e
 omai-engine/data	283	2e3b4aac346e
@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	180	209e85ee1972
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	228	1ea59b8694c9
 omai-engine/environments	284	cb3265703fdc
-omai-engine/estimator	182	f95c6c8f4e87
+omai-engine/estimator	183	89cce61aedfa
 omai-engine/explain	452	4b6f2c128164
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	f9cf1d45abdc
@@ -41,7 +41,7 @@ omai-engine/graphics	195	e8381240a48e
 omai-engine/information	312	a55c64f7632c
 omai-engine/kernel-methods	181	e4930d177e87
 omai-engine/kernels	143	a9a0d5bdcdc7
-omai-engine/learn	1082	e836feac624e
+omai-engine/learn	1083	f85f7231c603
 omai-engine/learn/model-selection	186	5f38ddf1b1b0
 omai-engine/learn/preprocessing	219	7a57e42657fd
 omai-engine/linear	592	1f6caed9261e
@@ -51,8 +51,8 @@ omai-engine/losses	233	ba03993b5141
 omai-engine/manifold	124	2fedf07449e8
 omai-engine/message-passing	448	d31bf2ad8448
 omai-engine/metrics	360	3b6316d90f7d
-omai-engine/mixture	110	6f1f9ef2beb5
-omai-engine/networks	377	52d6215dd56a
+omai-engine/mixture	110	fa904b6e099f
+omai-engine/networks	377	d6d09179c27d
 omai-engine/nn	1232	e3feaa736fb6
 omai-engine/nn/blocks	325	ecde5b5a4a1d
 omai-engine/numerics/approximation	45	ec06b0db5b55
@@ -78,7 +78,7 @@ omai-engine/problems	58	d6f204689005
 omai-engine/probprog	617	16369acdb900
 omai-engine/probprog/ep	68	4583b6f84f42
 omai-engine/probprog/inference	216	840479f03812
-omai-engine/probprog/methods	99	5f10f6886adf
+omai-engine/probprog/methods	99	174ea377b7ca
 omai-engine/probprog/model	166	3fa8e69f6299
 omai-engine/probprog/model/dists	43	104c99efc22b
 omai-engine/probprog/models	171	465cdd8456ce
@@ -111,7 +111,7 @@ omai-engine/text	402	95bb6752b8bd
 omai-engine/text/subword	41	c420f53cffed
 omai-engine/timeseries	562	3869203b9ffd
 omai-engine/trace	310	c017e6fe7df1
-omai-engine/trees	309	1269b07fabf0
+omai-engine/trees	309	c2adc8ce3df9
 omai-engine/tune	240	387aff67fe01
 omai-engine/vision	457	7e8b9d3f741c
 omai-engine/worlds	149	072acb4a7919
@@ -134,4 +134,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27251	fb76b69df772
+total	27253	3519c8015f4e

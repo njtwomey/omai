@@ -7,17 +7,17 @@ The reinforcement-learning environments, constructables over the contracts of `r
 - structure `grid-env.ts` (file): Environments whose states stand in the cells of a world. `src/lib/environments/grid-env.ts:1` `omai-engine/environments`
 - structure `models.ts` (file): Differentiable models of control environments for planners. `src/lib/environments/models.ts:1` `omai-engine/environments`
 
-- function `controlModelEnv`: A differentiable control model as an environment. `src/lib/environments/models.ts:761` `omai-engine/environments`
+- function `controlModelEnv`: A differentiable control model as an environment. `src/lib/environments/models.ts:764` `omai-engine/environments`
 - function `findEnvironment`: Look up an environment registry entry by name. `src/lib/environments/registry.ts:521` `omai-engine/environments`
 - function `generateMaze`: Generate a maze from a key. `src/lib/environments/procedural.ts:141` `omai-engine/environments`
-- function `linearize`: Linearise a control model at a state. `src/lib/environments/models.ts:569` `omai-engine/environments`
+- function `linearize`: Linearise a control model at a state. `src/lib/environments/models.ts:572` `omai-engine/environments`
 - function `makeBitFlipping`: The bit-flipping goal-conditioned environment, the benchmark of hindsight replay. `src/lib/environments/goal-reaching.ts:306` `omai-engine/environments`
 - function `makeCliffWalking`: Cliff walking with chosen settings. `src/lib/environments/gridworlds.ts:215` `omai-engine/environments`
 - function `makeFrozenLake`: FrozenLake on a chosen map. `src/lib/environments/gridworlds.ts:138` `omai-engine/environments`
 - function `makeGridWorld`: Grid world drawn in ASCII. `src/lib/environments/gridworlds.ts:296` `omai-engine/environments`
 - function `makeMaximisationBias`: Sutton and Barto's maximisation-bias MDP with a chosen number of branches. `src/lib/environments/prediction.ts:190` `omai-engine/environments`
 - function `makeProcedural`: Procedural maze family as an environment. `src/lib/environments/procedural.ts:419` `omai-engine/environments`
-- function `rolloutModel`: Roll a control model out under actions. `src/lib/environments/models.ts:688` `omai-engine/environments`
+- function `rolloutModel`: Roll a control model out under actions. `src/lib/environments/models.ts:691` `omai-engine/environments`
 - function `shortCorridorReturn`: Expected return of a stochastic policy on the short corridor. `src/lib/environments/short-corridor.ts:91` `omai-engine/environments`
 - function `whereEnvironments`: Registry entries matching a query. `src/lib/environments/registry.ts:476` `omai-engine/environments`
 

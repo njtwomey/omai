@@ -55,12 +55,12 @@ Modifiers: keyed changes applied to generated or real data with their knobs as a
 - function `withClassImbalance`: Make classes imbalanced by subsampling, the class order deciding which classes shrink. `src/lib/data/modifiers/labels.ts:317` `omai-engine/data`
 - function `withConceptDrift`: Concept drift. `src/lib/data/modifiers/shift.ts:148` `omai-engine/data`
 - function `withCovariateShift`: Covariate shift by biased selection. `src/lib/data/modifiers/shift.ts:87` `omai-engine/data`
-- function `withFeatureDropout`: Set feature values to zero at random, as dropout, keeping the mask in the truth. `src/lib/data/modifiers/perturbations.ts:181` `omai-engine/data`
-- function `withInputJitter`: Add Gaussian noise to the input features, keeping the clean ones in the truth. `src/lib/data/modifiers/perturbations.ts:131` `omai-engine/data`
+- function `withFeatureDropout`: Set feature values to zero at random, as dropout, keeping the mask in the truth. `src/lib/data/modifiers/perturbations.ts:182` `omai-engine/data`
+- function `withInputJitter`: Add Gaussian noise to the input features, keeping the clean ones in the truth. `src/lib/data/modifiers/perturbations.ts:133` `omai-engine/data`
 - function `withJitter`: Jitter numeric features by a share of each column's spread. `src/lib/data/modifiers/augment.ts:117` `omai-engine/data`
 - function `withLabelNoise`: Corrupt class labels with known noise. `src/lib/data/modifiers/labels.ts:97` `omai-engine/data`
 - function `withLeak`: Append a feature that leaks the target. `src/lib/data/modifiers/leaks.ts:52` `omai-engine/data`
-- function `withLinearTransform`: Map the features by an invertible linear map, keeping the truth exact. `src/lib/data/modifiers/perturbations.ts:70` `omai-engine/data`
+- function `withLinearTransform`: Map the features by an invertible linear map, keeping the truth exact. `src/lib/data/modifiers/perturbations.ts:71` `omai-engine/data`
 - function `withMissing`: Remove feature values (set them to NaN) under a known missingness mechanism. `src/lib/data/modifiers/features.ts:92` `omai-engine/data`
 - function `withOutliers`: Add outliers to a dataset. `src/lib/data/modifiers/features.ts:186` `omai-engine/data`
 - function `withPointAugmentation`: Rotate, scale, shift, jitter and drop the points of a cloud. `src/lib/data/modifiers/augment.ts:262` `omai-engine/data`

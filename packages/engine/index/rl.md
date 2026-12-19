@@ -17,7 +17,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `evaluateNonStationaryPolicy`: Exact value of a step-dependent policy over its horizon. `src/lib/rl/finite-horizon.ts:111` `omai-engine/rl`
 - function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:182` `omai-engine/rl`
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
-- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:788` `omai-engine/rl`
+- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:791` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
 - function `gittinsIndex`: The Gittins index of a Beta-Bernoulli bandit arm. `src/lib/rl/gittins.ts:238` `omai-engine/rl`
 - function `gittinsIndices`: Gittins indices of many Beta-Bernoulli arms at once. `src/lib/rl/gittins.ts:365` `omai-engine/rl`
@@ -30,7 +30,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:777` `omai-engine/rl`
 - function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:608` `omai-engine/rl`
 - function `potentialShaping`: Policy-invariant potential-based reward shaping as an environment wrapper. `src/lib/rl/wrappers.ts:637` `omai-engine/rl`
-- function `predictorOf`: Wrap a fitted estimator as a predictor for fitted Q methods. `src/lib/rl/off-policy.ts:522` `omai-engine/rl`
+- function `predictorOf`: Wrap a fitted estimator as a predictor for fitted Q methods. `src/lib/rl/off-policy.ts:525` `omai-engine/rl`
 - function `rmaxMdp`: R-max optimistic model built from transition counts. `src/lib/rl/counts.ts:254` `omai-engine/rl`
 - function `samplePosteriorMdp`: One MDP drawn from the posterior of a transition count table. `src/lib/rl/counts.ts:320` `omai-engine/rl`
 - function `sequentialDoublyRobust`: Sequential doubly robust estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:244` `omai-engine/rl`
@@ -49,7 +49,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `wrappedAgent`: Wrap an agent in another and keep its typed channels. `src/lib/rl/wrapped-agent.ts:115` `omai-engine/rl`
 
 - algorithm `cemPlannerAlgorithm`: Cross-entropy method planning over action sequences. `src/lib/rl/planning.ts:779` `omai-engine/rl`
-- algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:593` `omai-engine/rl`
+- algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:596` `omai-engine/rl`
 - algorithm `gittinsAlgorithm`: Bisection for the Gittins index of a Bernoulli arm. `src/lib/rl/gittins.ts:163` `omai-engine/rl`
 - algorithm `gittinsIndicesAlgorithm`: Bisection for the Gittins indices of many Bernoulli arms at once. `src/lib/rl/gittins.ts:288` `omai-engine/rl`
 - algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:813` `omai-engine/rl`

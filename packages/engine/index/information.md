@@ -10,7 +10,7 @@ Information theory and coding: entropies and divergences of distributions, estim
 - function `arithmeticEncode`: Arithmetic coding with 32-bit integer arithmetic and pending bits. `src/lib/information/stream-coding.ts:230` `omai-engine/information`
 - function `binaryEntropy`: Binary entropy of a probability, elementwise. `src/lib/information/discrete.ts:98` `omai-engine/information`
 - function `bwt`: The Burrows-Wheeler transform. `src/lib/information/dictionary-coding.ts:374` `omai-engine/information`
-- function `channelCapacity`: Capacity of a discrete memoryless channel. `src/lib/information/channels.ts:321` `omai-engine/information`
+- function `channelCapacity`: Capacity of a discrete memoryless channel. `src/lib/information/channels.ts:323` `omai-engine/information`
 - function `conditionalEntropy`: Conditional entropy from a joint table. `src/lib/information/discrete.ts:140` `omai-engine/information`
 - function `conditionalMutualInformation`: Conditional mutual information from a joint table. `src/lib/information/discrete.ts:304` `omai-engine/information`
 - function `countTable`: Count paired discrete samples into a joint table. `src/lib/information/multivariate.ts:91` `omai-engine/information`
@@ -50,7 +50,7 @@ Information theory and coding: entropies and divergences of distributions, estim
 - function `transferEntropy`: Transfer entropy from one series to another. `src/lib/information/estimators.ts:201` `omai-engine/information`
 - function `variationOfInformation`: Variation of information between two variables or clusterings. `src/lib/information/multivariate.ts:203` `omai-engine/information`
 - function `viterbiDecode`: Maximum-likelihood decoding of a convolutional code by the traced viterbiAlgorithm. `src/lib/information/convolutional.ts:264` `omai-engine/information`
-- function `waterFilling`: Water-filling power allocation. `src/lib/information/channels.ts:473` `omai-engine/information`
+- function `waterFilling`: Water-filling power allocation. `src/lib/information/channels.ts:475` `omai-engine/information`
 
 - algorithm `agglomerativeBottleneckAlgorithm`: Agglomerative information bottleneck. `src/lib/information/bottleneck.ts:657` `omai-engine/information`
 - algorithm `arithmeticDecoderAlgorithm`: Arithmetic decoding, one symbol per step. `src/lib/information/stream-coding.ts:889` `omai-engine/information`

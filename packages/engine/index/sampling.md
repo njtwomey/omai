@@ -63,4 +63,4 @@ Hamiltonian Monte Carlo, BlackJAX and Stan style, part of `omai-engine/sampling`
 
 - algorithm `cheesAdaptationAlgorithm`: ChEES-HMC warm-up adaptation. `src/lib/sampling/hamiltonian/chees.ts:307` `omai-engine/sampling`
 - algorithm `findReasonableStepSizeAlgorithm`: Heuristic initial HMC step size. `src/lib/sampling/hamiltonian/adaptation.ts:214` `omai-engine/sampling`
-- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:584` `omai-engine/sampling`
+- algorithm `windowAdaptationAlgorithm`: Stan-style windowed warm-up. `src/lib/sampling/hamiltonian/adaptation.ts:585` `omai-engine/sampling`

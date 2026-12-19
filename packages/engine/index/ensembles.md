@@ -43,11 +43,11 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `randomForestRegressor`: Random forest regression. `src/lib/ensembles/forest.ts:557` `omai-engine/ensembles`
 - estimator `randomTreesEmbedding`: Random-tree leaf codes as a sparse feature map. `src/lib/ensembles/forest.ts:847` `omai-engine/ensembles`
 - estimator `rusBoostClassifier`: AdaBoost whose rounds each see a random under-sample. `src/lib/ensembles/balanced.ts:186` `omai-engine/ensembles`
-- estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:657` `omai-engine/ensembles`
-- estimator `stackingRegressor`: Stacked regressors with a fitted final estimator. `src/lib/ensembles/stacking.ts:685` `omai-engine/ensembles`
+- estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:672` `omai-engine/ensembles`
+- estimator `stackingRegressor`: Stacked regressors with a fitted final estimator. `src/lib/ensembles/stacking.ts:701` `omai-engine/ensembles`
 - estimator `trAdaBoostClassifier`: TrAdaBoost: boosting that moves weight between source and target rows. `src/lib/ensembles/tradaboost.ts:271` `omai-engine/ensembles`
-- estimator `votingClassifier`: Vote over several fitted classifiers. `src/lib/ensembles/stacking.ts:599` `omai-engine/ensembles`
-- estimator `votingRegressor`: Weighted mean of several regressors. `src/lib/ensembles/stacking.ts:627` `omai-engine/ensembles`
+- estimator `votingClassifier`: Vote over several fitted classifiers. `src/lib/ensembles/stacking.ts:612` `omai-engine/ensembles`
+- estimator `votingRegressor`: Weighted mean of several regressors. `src/lib/ensembles/stacking.ts:641` `omai-engine/ensembles`
 
 - algorithm `averagingAlgorithm`: Grow a bagged ensemble, one member per step. `src/lib/ensembles/averaging.ts:165` `omai-engine/ensembles`
 - algorithm `bartAlgorithm`: Bayesian additive regression trees sampled by backfitting. `src/lib/ensembles/bart.ts:443` `omai-engine/ensembles`

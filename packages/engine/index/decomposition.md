@@ -20,7 +20,7 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 - estimator `incrementalPca`: PCA fitted batch by batch. `src/lib/decomposition/pca.ts:630` `omai-engine/decomposition`
 - estimator `latentDirichletAllocation`: Latent Dirichlet allocation topic model by batch or online variational Bayes. `src/lib/decomposition/lda.ts:557` `omai-engine/decomposition`
 - estimator `miniBatchDictionaryLearning`: Online dictionary learning from minibatches with running statistics. `src/lib/decomposition/dictionary-learning-online.ts:312` `omai-engine/decomposition`
-- estimator `miniBatchNmf`: Online NMF over mini-batches with forgetting; any beta divergence. `src/lib/decomposition/minibatch-nmf.ts:572` `omai-engine/decomposition`
+- estimator `miniBatchNmf`: Online NMF over mini-batches with forgetting; any beta divergence. `src/lib/decomposition/minibatch-nmf.ts:579` `omai-engine/decomposition`
 - estimator `nmf`: Non-negative matrix factorisation by multiplicative or HALS updates. `src/lib/decomposition/nmf.ts:372` `omai-engine/decomposition`
 - estimator `ojaPca`: Streaming PCA by Oja's rule or Sanger's rule, one batch per step. `src/lib/decomposition/oja.ts:302` `omai-engine/decomposition`
 - estimator `pca`: PCA, exact or by power iteration, with whitening and inverse transform. `src/lib/decomposition/pca.ts:445` `omai-engine/decomposition`

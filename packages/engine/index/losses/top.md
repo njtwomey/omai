@@ -83,8 +83,8 @@ Part of [losses](../losses.md).
 - function `sigmoidContrastive`: SigLIP sigmoid loss over all image-text pairs. `src/lib/losses/contrastive.ts:406` `omai-engine/losses`
 - function `sigmoidContrastiveRing`: Chunked ring form of the SigLIP loss over devices. `src/lib/losses/contrastive.ts:474` `omai-engine/losses`
 - function `simpo`: Simple preference optimisation. `src/lib/losses/preference.ts:284` `omai-engine/losses`
-- function `sinkhorn`: Entropic optimal-transport loss between two weighted point clouds. `src/lib/losses/divergence.ts:339` `omai-engine/losses`
-- function `slicedWasserstein`: Sliced Wasserstein distance by random projections; returns the power, root with a flag. `src/lib/losses/divergence.ts:383` `omai-engine/losses`
+- function `sinkhorn`: Entropic optimal-transport loss between two weighted point clouds. `src/lib/losses/divergence.ts:337` `omai-engine/losses`
+- function `slicedWasserstein`: Sliced Wasserstein distance by random projections; returns the power, root with a flag. `src/lib/losses/divergence.ts:381` `omai-engine/losses`
 - function `supervisedContrastive`: Supervised contrastive loss. `src/lib/losses/contrastive.ts:312` `omai-engine/losses`
 - function `symmetricCrossEntropy`: Symmetric cross-entropy. `src/lib/losses/classification.ts:418` `omai-engine/losses`
 - function `tripletMargin`: Triplet margin loss. `src/lib/losses/contrastive.ts:188` `omai-engine/losses`

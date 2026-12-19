@@ -31,7 +31,7 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 - function `fineGrayData`: Read the data of a Fine-Gray model. `src/lib/survival/fine-gray.ts:81` `omai-engine/survival`
 - function `fineGrayPredictIncidence`: Predicted cumulative incidence from a Fine-Gray fit. `src/lib/survival/fine-gray.ts:424` `omai-engine/survival`
 - function `fineGrayProblem`: Fine-Gray weighted partial likelihood as a smooth problem. `src/lib/survival/fine-gray.ts:203` `omai-engine/survival`
-- function `hazardAndSurvival`: Interval hazards and survival of a discrete-time fit. `src/lib/survival/person-period.ts:282` `omai-engine/survival`
+- function `hazardAndSurvival`: Interval hazards and survival of a discrete-time fit. `src/lib/survival/person-period.ts:286` `omai-engine/survival`
 - function `integratedBrierScore`: The integrated Brier score. `src/lib/survival/prediction.ts:115` `omai-engine/survival`
 - function `kaplanMeier`: Kaplan-Meier survival curve for right-censored data. `src/lib/survival/kaplan-meier.ts:104` `omai-engine/survival`
 - function `logRankTest`: Log-rank test between survival curves. `src/lib/survival/log-rank.ts:101` `omai-engine/survival`

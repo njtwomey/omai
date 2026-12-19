@@ -11,8 +11,8 @@ Part of [learn](../learn.md).
 - function `crossValidate`: Cross-validate an estimator with several scorers. `src/lib/learn/model-selection/cross-validation.ts:412` `omai-engine/learn/model-selection`
 - function `kFold`: K-fold splitter; stratified, group and shuffle variants beside it. `src/lib/learn/model-selection/splitters.ts:130` `omai-engine/learn/model-selection`
 
-- estimator `fixedThresholdClassifier`: Cut a binary classifier's probabilities or scores at a fixed threshold. `src/lib/learn/model-selection/threshold.ts:234` `omai-engine/learn/model-selection`
-- estimator `tunedThresholdClassifierCV`: Choose a binary classifier's decision threshold by cross-validation to maximise a metric. `src/lib/learn/model-selection/threshold.ts:318` `omai-engine/learn/model-selection`
+- estimator `fixedThresholdClassifier`: Cut a binary classifier's probabilities or scores at a fixed threshold. `src/lib/learn/model-selection/threshold.ts:235` `omai-engine/learn/model-selection`
+- estimator `tunedThresholdClassifierCV`: Choose a binary classifier's decision threshold by cross-validation to maximise a metric. `src/lib/learn/model-selection/threshold.ts:325` `omai-engine/learn/model-selection`
 
 - algorithm `bootstrap632Algorithm`: The .632 bootstrap error estimate. `src/lib/learn/model-selection/criteria.ts:398` `omai-engine/learn/model-selection`
 - algorithm `crossValPredictAlgorithm`: Out-of-fold predictions, one fold per step. `src/lib/learn/model-selection/cross-validation.ts:580` `omai-engine/learn/model-selection`

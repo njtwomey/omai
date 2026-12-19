@@ -8,8 +8,8 @@ Part of [dists](../dists.md).
 
 - structure `distribution.ts` (file): The Distribution contract: density, CDF, quantile, moments and sampling. `src/lib/dists/distribution.ts:1` `omai-engine/dists`
 
-- function `conjugatePosterior`: Closed-form posterior of a conjugate pair. `src/lib/dists/conjugacy.ts:300` `omai-engine/dists`
-- function `conjugatePrior`: Conjugate prior family for a parameter. `src/lib/dists/conjugacy.ts:276` `omai-engine/dists`
+- function `conjugatePosterior`: Closed-form posterior of a conjugate pair. `src/lib/dists/conjugacy.ts:299` `omai-engine/dists`
+- function `conjugatePrior`: Conjugate prior family for a parameter. `src/lib/dists/conjugacy.ts:275` `omai-engine/dists`
 - function `klDivergence`: KL divergence between two distributions. `src/lib/dists/divergences.ts:280` `omai-engine/dists`
 - function `klMonteCarlo`: KL divergence estimated by sampling. `src/lib/dists/divergences.ts:253` `omai-engine/dists`
 - function `limitedMean`: Limited expectation E[min(X, b)] of a distribution: the mean under a cap. `src/lib/dists/partial-moments.ts:165` `omai-engine/dists`
