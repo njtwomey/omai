@@ -183,3 +183,19 @@ updated: they are out of date with the library, and should be set up properly an
 too, so their edits are by the owner's request. The first change is the `calibration-sbc` page, which still passes a key to
 `sbcMethod` (removed by D1) and blocks the merge of stages 2 to 6; then the pages that use the deprecated `with` on the
 estimators that stage 6 made factories. Order: a review of both apps (design and detail, as for the engine), then the updates.
+
+## Review fixes and full gate (2026-12-19)
+
+Passes 3 to 5 were each followed by a fix agent (fixes 3, 4 and 5), and fix 6 applied the end-status rule fix 3 added
+to every domain it had not reached (logic, dynamics, gp, learn and the solver stalls inside model fits). The four
+branches were joined with main and the full gate passed on the join at one worker: static, tsc of every package,
+the examples, the readme examples, the EP digest, the four CI shards and the fixture check. The fixture check found
+one fixture that changed on every regeneration (`ensembles/stacking.json`, scikit-learn's trees try features in a
+random order); the case now fixes the order. The vendored-dataset step of the fixture check fetches from the network
+and failed on a self-signed certificate on this machine; it is the only step not run. Merged into main the same day.
+
+Left open, with reasons in the fix notes: the minimisers' own `stopped` on a stall (multi-start reads it), EP's
+message-passing stall (for the EP check), `linearSvc` reporting converged on a stalled solver, and svi-cubo's open
+gap on mass-covering fits.
+
+Next: the apps (section above).
