@@ -11,6 +11,7 @@ import { image, line, type Pixels, polygon, type Scene, scene, text } from 'omai
 import { toArray } from 'omai-engine/tensor'
 import { parseColour, sampleRamp, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /**
  * The magnitude spectrogram of a signal by a Hann-windowed transform.
@@ -153,7 +154,7 @@ export function audioLayout(
  * ```
  */
 export function audioScene(clip: AudioClip, options: AudioSceneOptions = {}): Scene {
-  const { width = 440, height = 320, mode = 'light' } = options
+  const { width = 440, height = 320, mode = defaultMode } = options
   const dur = audioDuration(clip)
   const L = audioLayout(width, height)
   const x = (t: number): number => L.left + (dur > 0 ? Math.min(1, Math.max(0, t / dur)) : 0) * L.plot

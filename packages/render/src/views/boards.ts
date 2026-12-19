@@ -19,9 +19,10 @@ import { heatmap, imageSeries } from '../charts/matrices.ts'
 import { cartesian, type Layer, layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
+import { wantsLog } from '../figure/limits.ts'
 import { categoricalColour, mixColours, parseColour, relativeLuminance } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
-import { outlined, short, type ViewFrames, type ViewOptions, viewFigure, wantsLog } from './_view.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
+import { short, type ViewFrames, type ViewOptions, viewFigure } from './_view.ts'
 
 // Well-known category names and the colours they get, so every search, solver and automaton reads alike.
 function knownColour(name: string, mode: ColourMode): string | undefined {
@@ -116,7 +117,7 @@ function knownColour(name: string, mode: ColourMode): string | undefined {
  * boardColours(['frontier', 'type A'])[1] // => '#1f77b4'
  * ```
  */
-export function boardColours(categories: readonly string[], mode: ColourMode = 'light'): string[] {
+export function boardColours(categories: readonly string[], mode: ColourMode = defaultMode): string[] {
   let next = 0
   return categories.map((name) => knownColour(name, mode) ?? categoricalColour(next++))
 }
@@ -304,7 +305,7 @@ export function boardFrames(record: BoardSteps, options: BoardViewOptions = {}):
           size,
           outline: false,
         }))
-      main.push(outlined(points(sets, { mode }), mode, 1))
+      main.push(points(sets, { mode, outline: { colour: 'fg', width: 1 } }))
       const text = nodes.map((n, i) => {
         const l = labels?.[i]
         return l !== undefined && l !== '' ? l : (n.label ?? '')
@@ -449,21 +450,17 @@ export function populationFrames(record: PopulationSteps, options: PopulationVie
     if (surface !== undefined) {
       if (g?.points !== undefined)
         main.push(
-          outlined(
-            points(
-              [
-                {
-                  x: g.points.map((p) => p[0]),
-                  y: g.points.map((p) => p[1]),
-                  name: 'population',
-                  colour: 'tab1',
-                  size: 7,
-                },
-              ],
-              { mode },
-            ),
-            mode,
-            0.8,
+          points(
+            [
+              {
+                x: g.points.map((p) => p[0]),
+                y: g.points.map((p) => p[1]),
+                name: 'population',
+                colour: 'tab1',
+                size: 7,
+              },
+            ],
+            { mode, outline: { colour: 'fg', width: 0.8 } },
           ),
         )
       if (g?.mean !== undefined && g.covariance !== undefined) {
@@ -510,7 +507,7 @@ export function populationFrames(record: PopulationSteps, options: PopulationVie
           size: 14,
           symbol: 'diamond',
         })
-      if (marks.length > 0) main.push(outlined(points(marks, { mode }), mode, 1.2))
+      if (marks.length > 0) main.push(points(marks, { mode, outline: { colour: 'fg', width: 1.2 } }))
       const [a = 'x', b = 'y'] = surface.names ?? []
       mainOptions = {
         x: { label: a, limits: [surface.x[0] ?? 0, surface.x[surface.x.length - 1] ?? 1] },

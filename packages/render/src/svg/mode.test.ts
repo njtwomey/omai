@@ -19,7 +19,8 @@ describe('the colour mode of an export', () => {
   it('is noted on the option by the builders, and survives a copy', () => {
     expect(builtMode(dark)).toBe('dark')
     expect(builtMode({ ...dark, animation: false })).toBe('dark')
-    expect(builtMode(lineChart([{ y: [1, 2] }]))).toBe('light')
+    expect(builtMode(lineChart([{ y: [1, 2] }]))).toBe('dark')
+    expect(builtMode(lineChart([{ y: [1, 2] }], { mode: 'light' }))).toBe('light')
     expect(JSON.stringify(dark)).not.toContain('built-mode')
   })
 

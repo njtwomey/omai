@@ -95,3 +95,34 @@ describe('specToECharts of the stage-1 marks', () => {
     expect(kinds.has('custom')).toBe(true)
   })
 })
+
+describe('specToECharts of a line on a band scale', () => {
+  type Item = { renderItem: (p: { dataIndex: number }, api: unknown) => { shape: { points: number[][] } } }
+  const cells = (x: number[], y: number[]) =>
+    specToECharts(
+      figureSpec({
+        figure: figure({ width: 400, height: 300 }),
+        scales: { x: { kind: 'band', domain: ['a', 'b', 'c'] }, y: { kind: 'linear', domain: [0, 1] } },
+        panels: [{ id: 'cells', marks: [lineMark({ x, y })] }],
+      }),
+    ) as unknown as { series: ({ type: string } & Partial<Item>)[] }
+  // A fake axis: category c centres at 100 + 20 c, y at 200 - 100 y, a band 20 wide.
+  const api = {
+    coord: (p: number[]): number[] => [100 + 20 * (p[0] ?? 0), 200 - 100 * (p[1] ?? 0)],
+    size: (): number[] => [20, 100],
+    value: (): number => 0,
+  }
+
+  it('keeps a line through the centres an ECharts line', () => {
+    expect(cells([0, 1, 2], [0, 1, 0]).series.map((s) => s.type)).toEqual(['line'])
+  })
+
+  it('draws a line on the edges of the bands in pixels, where a line series would snap to the centres', () => {
+    const [s] = cells([-0.5, 2.5], [0.5, 0.5]).series
+    expect(s?.type).toBe('custom')
+    expect(s?.renderItem?.({ dataIndex: 0 }, api).shape.points).toEqual([
+      [90, 150],
+      [150, 150],
+    ])
+  })
+})

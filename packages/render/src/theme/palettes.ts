@@ -7,9 +7,12 @@
 
 import { OmaiError } from 'omai-engine/base'
 import { type Paint, parsePaint, type Rgba } from 'omai-engine/scene'
-import type { ColourMode } from './tokens.ts'
+import { type ColourMode, defaultMode, tokens } from './tokens.ts'
 
-/** The tab10 categorical palette (matplotlib's default cycle), the colours of the `tab0` to `tab9` tokens. */
+/**
+ * The tab10 categorical palette (matplotlib's default cycle), the colours of the `tab0` to `tab9` tokens in dark mode;
+ * light mode darkens four of them (see {@link categoricalPalette}).
+ */
 export const tab10: readonly string[] = [
   '#1f77b4',
   '#ff7f0e',
@@ -24,9 +27,33 @@ export const tab10: readonly string[] = [
 ]
 
 /**
- * The categorical colour of a series or class index: tab10, cycling after ten.
+ * The categorical colours of a colour mode, `tab0` to `tab9`: tab10 in dark mode; in light mode tab10 with orange,
+ * pink, olive and cyan darkened to reach 3:1 against white, as graphics need.
+ *
+ * @param mode - The colour mode (default {@link defaultMode}, dark).
+ * @returns The ten colours.
+ * @example
+ * ```ts
+ * import { categoricalPalette } from 'omai-render/theme'
+ * [categoricalPalette('dark')[1], categoricalPalette('light')[1]] // => ['#ff7f0e', '#e7730d']
+ * ```
+ */
+export function categoricalPalette(mode: ColourMode = defaultMode): readonly string[] {
+  return mode === 'light' ? LIGHT_CYCLE : tab10
+}
+
+const tabsOf = (mode: ColourMode): readonly string[] => {
+  const t = tokens(mode)
+  return [t.tab0, t.tab1, t.tab2, t.tab3, t.tab4, t.tab5, t.tab6, t.tab7, t.tab8, t.tab9]
+}
+const LIGHT_CYCLE = tabsOf('light')
+
+/**
+ * The categorical colour of a series or class index in a colour mode: `tab0` to `tab9` of {@link categoricalPalette},
+ * cycling after ten.
  *
  * @param index - The index (0 is `tab0`).
+ * @param mode - The colour mode (default {@link defaultMode}, dark).
  * @returns The colour.
  * @index function Colour of a series or class index (tab10).
  * @example
@@ -34,11 +61,13 @@ export const tab10: readonly string[] = [
  * import { categoricalColour } from 'omai-render/theme'
  * categoricalColour(1) // => '#ff7f0e'
  * categoricalColour(11) // => '#ff7f0e'
+ * categoricalColour(1, 'light') // => '#e7730d'
  * ```
  */
-export function categoricalColour(index: number): string {
-  const n = tab10.length
-  return tab10[((Math.trunc(index) % n) + n) % n] ?? '#1f77b4'
+export function categoricalColour(index: number, mode: ColourMode = defaultMode): string {
+  const cycle = categoricalPalette(mode)
+  const n = cycle.length
+  return cycle[((Math.trunc(index) % n) + n) % n] ?? '#1f77b4'
 }
 
 /** Names of the sequential ramps. */
@@ -71,7 +100,7 @@ const COOLWARM = ['#3b4cc0', '#7b9ff9', '#c0d4f5', '#f2cbb7', '#ee8468', '#b4042
  * sequentialRamp('blues', 'dark')[0] // => '#171717'
  * ```
  */
-export function sequentialRamp(name: SequentialName = 'viridis', mode: ColourMode = 'light'): readonly string[] {
+export function sequentialRamp(name: SequentialName = 'viridis', mode: ColourMode = defaultMode): readonly string[] {
   switch (name) {
     case 'viridis':
       return VIRIDIS

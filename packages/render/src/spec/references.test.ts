@@ -3,7 +3,7 @@ import { heatmapSpec } from '../charts/heatmap.ts'
 import { figure } from '../figure/figure.ts'
 import { sceneToSvg } from '../svg/svg.ts'
 import { decisionClock, gridClock, lossClock, multiplesClock, pairSpecs, treeClock } from './_acceptance.ts'
-import { FAMILIES } from './_families.ts'
+import { FAMILIES, families } from './_families.ts'
 import { specToChartSvg } from './echarts.ts'
 import { withLinks } from './links.ts'
 import { specToScene } from './scene.ts'
@@ -40,6 +40,14 @@ describe('reference pictures of the mark families', () => {
       const spec = make()
       await expect(specToChartSvg(spec)).toMatchFileSnapshot(`${REFERENCES}/family-${name}.echarts.svg`)
       await expect(sceneToSvg(specToScene(spec))).toMatchFileSnapshot(`${REFERENCES}/family-${name}.scene.svg`)
+    })
+})
+
+// The same families in the dark mode, the default since stage 4: the scene backend (what exports draw with).
+describe('reference pictures of the mark families in dark mode', () => {
+  for (const [name, make] of Object.entries(families('dark')))
+    it(name, async () => {
+      await expect(sceneToSvg(specToScene(make()))).toMatchFileSnapshot(`${REFERENCES}/family-${name}-dark.scene.svg`)
     })
 })
 

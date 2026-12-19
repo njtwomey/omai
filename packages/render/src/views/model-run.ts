@@ -29,9 +29,10 @@ import { type Panel, subplots } from '../charts/compose.ts'
 import { referenceLines } from '../charts/functions.ts'
 import { lines } from '../charts/lines.ts'
 import { gridSpec } from '../figure/grid.ts'
+import { wantsLog } from '../figure/limits.ts'
 import type { LayoutBox } from '../layout/graph.ts'
 import { type DiagramOptions, diagram } from '../structures/diagram.ts'
-import { type ViewOptions, viewFigure, wantsLog } from './_view.ts'
+import { type ViewOptions, viewFigure } from './_view.ts'
 
 /** Options of {@link modelRunScene}: the diagram's layout options and the mode. */
 export interface ModelRunSceneOptions extends Omit<DiagramOptions, 'overlay' | 'frames' | 'decorate'> {

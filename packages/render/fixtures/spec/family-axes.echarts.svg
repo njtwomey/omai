@@ -31,13 +31,13 @@
 <path d="M71.6 51.2L115 77L158.5 102.7L201.9 128.4L245.3 154.1L288.7 179.9L332.1 205.6L375.5 231.3L419 257L462.4 282.8" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <g clip-path="url(#zr0-c1)">
-<path d="M71.6 295.7L115 267.1L158.5 238.5L201.9 209.9L245.3 181.3L288.7 152.7L332.1 124.1L375.5 95.5L419 66.9L462.4 38.3" fill="none" pointer-events="visible" stroke="#ff7f0e" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M71.6 295.7L115 267.1L158.5 238.5L201.9 209.9L245.3 181.3L288.7 152.7L332.1 124.1L375.5 95.5L419 66.9L462.4 38.3" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <path d="M-5 -5l96.6 0l0 21l-96.6 0Z" transform="translate(448.39 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
 <path d="M0 0L14 0ZM0 3L14 3L14 7L0 7ZM0 10L14 10Z" transform="translate(448.39 9.5)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
 <text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(448.39 9.5)" fill="#525252">loss</text>
 <path d="M0 -0.5l38.6 0l0 11l-38.6 0Z" transform="translate(448.39 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
-<path d="M0 0L14 0ZM0 3L14 3L14 7L0 7ZM0 10L14 10Z" transform="translate(496.97 9.5)" fill="#ff7f0e" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<path d="M0 0L14 0ZM0 3L14 3L14 7L0 7ZM0 10L14 10Z" transform="translate(496.97 9.5)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
 <text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(496.97 9.5)" fill="#525252">rate</text>
 <path d="M0 -0.5l38 0l0 11l-38 0Z" transform="translate(496.97 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
 <defs >

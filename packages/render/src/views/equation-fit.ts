@@ -10,7 +10,7 @@ import { coefficientErrors, type EquationFit, fitResidual, type TermStatus } fro
 import { lines } from '../charts/lines.ts'
 import { cartesian } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { ariaOf, type ViewOptions, viewFigure } from './_view.ts'
 
 /** What each status of a coefficient says, in words. */
@@ -51,7 +51,7 @@ function coefficientTex(c: number): string {
  * fittedTex(r, 'light', false) // => 'y = 2\\,x - 0.5'
  * ```
  */
-export function fittedTex(record: EquationFit, mode: ColourMode = 'light', colour = true): string {
+export function fittedTex(record: EquationFit, mode: ColourMode = defaultMode, colour = true): string {
   const target = record.target ?? 'y'
   if (record.terms === undefined) return `${target} = ${record.expression ?? ''}`
   const t = tokens(mode)

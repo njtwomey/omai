@@ -10,6 +10,18 @@ import { type Paint, palettes, parsePaint, type ThemeToken } from 'omai-engine/s
 export type ColourMode = 'light' | 'dark'
 
 /**
+ * The colour mode of a figure, a theme or an export that is given none: dark, as the site opens. Light is on request
+ * (`mode: 'light'`).
+ *
+ * @example
+ * ```ts
+ * import { defaultMode } from 'omai-render/theme'
+ * defaultMode // => 'dark'
+ * ```
+ */
+export const defaultMode: ColourMode = 'dark'
+
+/**
  * The design tokens of one theme. The scene tokens (`fg`, `bg`, `surface`, `muted`, `grid`, `accent`, `tab0` to
  * `tab9`) are exactly omai-engine's `palettes`, so a scene rasterised in Node and the same scene drawn as SVG or in a
  * chart agree. The rest are for chrome and semantics: `fgSecondary` (axis names, legends), `axis` (axis lines),
@@ -62,7 +74,7 @@ const DARK: Tokens = {
 /**
  * The design tokens of a theme.
  *
- * @param mode - `light` (default) or `dark`.
+ * @param mode - `light` or `dark` (default {@link defaultMode}, dark).
  * @returns The tokens.
  * @index function Light and dark design tokens: `tokens('dark').bg`.
  * @example
@@ -72,7 +84,7 @@ const DARK: Tokens = {
  * tokens('dark').bg // => '#0a0a0a'
  * ```
  */
-export function tokens(mode: ColourMode = 'light'): Tokens {
+export function tokens(mode: ColourMode = defaultMode): Tokens {
   return mode === 'dark' ? DARK : LIGHT
 }
 
@@ -122,7 +134,7 @@ function kebab(name: string): string {
  * cssVariables('light')['--wb-accent'] // => '#171717'
  * ```
  */
-export function cssVariables(mode: ColourMode = 'light', prefix = 'wb'): Record<string, string> {
+export function cssVariables(mode: ColourMode = defaultMode, prefix = 'wb'): Record<string, string> {
   const t = tokens(mode)
   const out: Record<string, string> = {}
   for (const name of CSS_NAMES) out[`--${prefix}-${kebab(name)}`] = String(t[name])
@@ -272,7 +284,7 @@ export function tokenVariables(t: Tokens, only?: readonly TokenName[], prefix = 
  * cssText('dark', '.dark').startsWith('.dark {') // => true
  * ```
  */
-export function cssText(mode: ColourMode = 'light', selector = ':root'): string {
+export function cssText(mode: ColourMode = defaultMode, selector = ':root'): string {
   const body = Object.entries(cssVariables(mode))
     .map(([k, v]) => `  ${k}: ${v};`)
     .join('\n')
@@ -289,11 +301,12 @@ export function cssText(mode: ColourMode = 'light', selector = ':root'): string 
  * @example
  * ```ts
  * import { resolvePaint } from 'omai-render/theme'
- * resolvePaint('tab1', 'light') // => '#ff7f0e'
+ * resolvePaint('tab1', 'dark') // => '#ff7f0e'
+ * resolvePaint('tab1', 'light') // => '#e7730d'
  * resolvePaint('#123456', 'dark') // => '#123456'
  * ```
  */
-export function resolvePaint(paint: Paint, mode: ColourMode = 'light'): string {
+export function resolvePaint(paint: Paint, mode: ColourMode = defaultMode): string {
   if (paint === 'none') return 'none'
   const t = tokens(mode) as unknown as Readonly<Record<string, string>>
   return t[paint] ?? paint
@@ -329,7 +342,7 @@ export function isThemeToken(name: string): name is ThemeToken {
  */
 export function paintRgba(
   paint: Paint,
-  mode: ColourMode = 'light',
+  mode: ColourMode = defaultMode,
 ): readonly [number, number, number, number] | undefined {
   return parsePaint(paint, mode === 'dark' ? palettes.dark : palettes.light)
 }

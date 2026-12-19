@@ -13,7 +13,7 @@ import type { Range } from '../figure/aspect.ts'
 import { extentOf } from '../figure/limits.ts'
 import { formatNumber } from '../theme/format.ts'
 import { categoricalColour, colourScale, mixColours, parseColour, sequentialRamp } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { axisCoords, colourFor, type Grid2D, grid2d, gridRows, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { resample } from './_resample.ts'
@@ -61,7 +61,7 @@ export interface ContourOptions {
  */
 export function contours(z: TensorLike, options: ContourOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => contours(z, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const g = grid2d(z, 'contours')
   const x = axisCoords(options.x, g.cols)
   const y = axisCoords(options.y, g.rows)
@@ -214,7 +214,7 @@ export interface RegionImage {
  * ```
  */
 export function regionImage(probabilities: readonly TensorLike[], options: DecisionRegionOptions = {}): RegionImage {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const grids: Grid2D[] = probabilities.map((p) => grid2d(p, 'decisionRegions'))
   const first = grids[0]
   if (first === undefined) throw new OmaiError('value', 'decisionRegions: give at least one class')
@@ -228,7 +228,7 @@ export function regionImage(probabilities: readonly TensorLike[], options: Decis
   const up = grids.map((g) => resample(g, rows, cols, 'bicubic'))
   const bg = tokens(mode).bg
   const shades = Array.from({ length: K }, (_, k) => {
-    const c = options.colours?.[k] ?? categoricalColour(k)
+    const c = options.colours?.[k] ?? categoricalColour(k, mode)
     // 64 confidence steps per class, precomputed: fine enough that the fade shows no bands.
     return Array.from({ length: 65 }, (_, s) => parseColour(mixColours(bg, c, 0.25 + 0.75 * (s / 64))))
   })
@@ -280,7 +280,7 @@ export function regionImage(probabilities: readonly TensorLike[], options: Decis
  */
 export function decisionRegions(probabilities: readonly TensorLike[], options: DecisionRegionOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => decisionRegions(probabilities, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const K = probabilities.length
   const { pixels, x: xr, y: yr, xs: x, ys: y } = regionImage(probabilities, options)
   const series: SeriesOption[] = [imageSeries(pixels, xr, yr, { name: '__regions' })]
@@ -385,7 +385,7 @@ export function vectorField(
   } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => vectorField(arrows, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const mags = arrows.map((a) => a.magnitude)
   const [lo, hi] = options.range ?? extentOf(mags) ?? [0, 1]
   const scaleOf = colourScale(options.ramp === undefined ? sequentialRamp('viridis') : rampStops(options.ramp, mode), [
@@ -435,7 +435,7 @@ export function streamlines(
   options: { readonly colour?: string; readonly width?: number; readonly mode?: ColourMode } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => streamlines(paths, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const colour = colourFor(options.colour ?? 'muted', mode)
   const pts = paths.map((p) => {
     const flat = numbers(p as TensorLike)

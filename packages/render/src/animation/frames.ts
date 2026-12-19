@@ -10,7 +10,7 @@ import { type Frame, type Pixels, rasterise, type Scene, type StructureOverlay, 
 import { diagram } from '../structures/diagram.ts'
 import { svgToPixels } from '../svg/export.ts'
 import { sceneToSvg } from '../svg/svg.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { strokeScene } from './strokes.ts'
 
 /**
@@ -61,7 +61,7 @@ export interface FrameOptions {
  * ```
  */
 export async function rasteriseScene(s: Scene, options: FrameOptions = {}): Promise<Pixels> {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const width = Math.max(1, Math.round(options.width ?? s.width))
   const height = Math.max(1, Math.round((width * s.height) / Math.max(1e-9, s.width)))
   const background = options.background ?? tokens(mode).bg

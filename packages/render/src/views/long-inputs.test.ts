@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { limitsOf, spanOf, wantsLog } from './_view.ts'
+import { wantsLog } from '../figure/limits.ts'
+import { limitsOf, spanOf } from './_view.ts'
 
 // Axis decisions over a long run (a metric logged at every step of 200,000): Math.max(...values) throws RangeError there.
 describe('views at 200,000 values', () => {

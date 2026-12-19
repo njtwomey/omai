@@ -10107,9 +10107,11 @@ Design rules:
 
 `theme/`
 - `tokens.ts`: light and dark design tokens (`fg`, `bg`, `surface`, `muted`, `grid`, `accent`, semantic colours,
-  `tab0`..`tab9`), `tokens(mode)`, `cssVariables(mode)`, and a host's restyling: `TokenOverride` (`tokensWith`,
+  `tab0`..`tab9`, tab1, tab6, tab8 and tab9 darkened in light to reach 3:1), `tokens(mode)`, `cssVariables(mode)`,
+  `defaultMode` (`'dark'`, what every optional mode falls back to), and a host's restyling: `TokenOverride` (`tokensWith`,
   `resolveTokenOverride`, `tokenVariant`), `tokenVariables`, `mappedVariables` (token name to the host's CSS variable).
-- `palettes.ts`: tab10, sequential and diverging ramps, colour interpolation, colour-blind checks.
+- `palettes.ts`: tab10 and the categorical palette of a mode (`categoricalPalette`, `categoricalColour`), sequential
+  and diverging ramps, colour interpolation, colour-blind checks.
 - `echarts.ts`: `echartsTheme(mode, tokens?)` (registered light and dark themes with tab10, or a theme made from
   overridden tokens), `themeName(mode, variant?)`, `baseOption`.
 - `format.ts`: number formatting, nice ticks, log ticks, time formatting.
@@ -10173,7 +10175,9 @@ Design rules:
 - `grid.ts`: grid specifications (rows, columns, spans, ratios, gaps down to zero), shared and linked axes, text and
   equation cells, marginal-axes helpers (`withMarginals`), bento layouts from named grid areas.
 - `aspect.ts`: box aspect versus data aspect (`equal`, numeric), and how ranges adjust to satisfy both.
-- `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding.
+- `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding, with the scale choices
+  the views share (`wantsLog`: whether values want a log scale; `nearestIndex`: the nearest value, in decades on a log
+  scale).
 - `linking.ts`: linked brushing, hover and playback across figures: shared selections, the hovered position and the
   scale it is on, and the step linked figures show (`LinkState.step`, the playhead of figure clocks).
 
@@ -10224,7 +10228,9 @@ programme, design in `docs/design/figure-spec.md`)
 - `_acceptance.ts` (internal, unpublished): the acceptance figures 01 (loss with a band and a playhead), 03 (a live
   decision boundary), 04 (a tree growing beside its size), 06 (a gridworld episode beside its return), 07 (small
   multiples with one playhead) and 08 (a synchronised pair from one link state) as clocks over toy runs; their reference SVGs, from both
-  backends, are `packages/render/fixtures/spec/` (`references.test.ts`).
+  backends, are `packages/render/fixtures/spec/` (`references.test.ts`, with every mark family in dark mode too).
+  The views on the spec have theirs in `packages/render/fixtures/views/` (`views/references.test.ts`), and the site's
+  `gallery/render.test.tsx` renders every recipe headless.
 
 `layout/` (positions only; no layout dependency)
 - `graph.ts`: the shared shapes: a graph to lay out (nodes with sizes and groups, edges with optional waypoints) and a
@@ -10282,7 +10288,8 @@ programme, design in `docs/design/figure-spec.md`)
   the `TreeRecord` view in `views/`.
 
 `trace/` (figures from runs)
-- `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees).
+- `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees), `metricGroups` (metric names grouped
+  by their prefix).
 - `tensors.ts`: parameter trajectories, gradient and weight histograms over time, per-layer norm heatmaps.
 - `messages.ts`: message-passing timelines and convergence plots; frames for animating structures from `message` events.
 - `episodes.ts`: return, length and regret curves with intervals.
@@ -10338,9 +10345,10 @@ programme, design in `docs/design/figure-spec.md`)
   `NeighbourRecord`, `SearchTrials`), `margins.ts`, `anomaly.ts`, `components.ts`, `episodes.ts`, `boards.ts`
   (`BoardSteps` and `PopulationSteps` as players), `images.ts` (`ImageSteps` as a mosaic of image rows per step),
   `fields.ts` (`VectorField`: arrows or streamlines, nullclines, fixed points by class; `FIXED_POINT_LOOK`), `strips.ts`
-  (`Strip`), `marked-tables.ts` (`MarkedTable` as a scene), `structure-steps.ts` (`StructureSteps` as a scene at a step),
-  `matrix-marks.ts` (a labelled matrix with outlined cells, rows, columns and dashed boundaries, and `cellShapes`, the
-  pixel-exact outlines the strip uses too), `points-steps.ts` (`PointsSteps`: a scatter on fixed axes, a 3-D scene to
+  (`Strip`, a figure spec: `stripSpec`), `marked-tables.ts` (`MarkedTable` as a scene), `structure-steps.ts` (`StructureSteps` as a scene at a step),
+  `matrix-marks.ts` (a labelled matrix with outlined cells, rows, columns and dashed boundaries, a figure spec:
+  `matrixMarksSpec`, and `matrixMarkLines`, the marks as line marks on the cells' edges that the strip uses too),
+  `points-steps.ts` (`PointsSteps`: a scatter on fixed axes, a 3-D scene to
   orbit, a projected still; colour by a value channel, a fading trail, camera presets), `complex-plane.ts`, `simplex.ts`,
   `reachability.ts` (`Reachability` bars by cluster, `reachabilityClusters`), `scene-steps.ts`, `zoom.ts` (viewport
   maths and the raster of a grid), `landscape-slice.ts` (curve, contours, surface), `stability-region.ts`, `equation-fit.ts`
@@ -10565,7 +10573,8 @@ programme, design in `docs/design/figure-spec.md`)
   hook computes in a worker; `SessionExport.tsx` (the player's `pageExport` menu: the whole page as PNG or SVG, a recording from step
   a to b as GIF or WebM, the tape as JSON in and out; every panel drawn headless from the session, no cursor moved) over
   `export.ts` (`probeRequestsOf` a layout, `framesBetween`, `pageSvg`) and `stills.ts` (`layoutParts`: each panel of a
-  layout at a step as SVG, from the session alone; `partsPage`); `rows.ts` and `field.ts` (the rows and field panels'
+  layout at a step as SVG, from the session alone, inner sessions included; `tapeParts`: the tape panel as what it
+  holds; `partsPage`); `rows.ts` and `field.ts` (the rows and field panels'
   pictures as pure functions, shared by the panels and the export); `figures.ts` (`panelFigureClock`, `drawableSpec`)
   and `SessionFigurePanel.tsx` (`PlayedFigure`: a clock in a figure frame on the page's step);
   `useTape.ts` (`useTape(file, registry, onError?)`: a tape file as the live handle, or `undefined` with the reason
@@ -10577,7 +10586,8 @@ programme, design in `docs/design/figure-spec.md`)
   tape panels (`curves`, `sweep`, `series`, `trajectory`, `tensor`) are figure specs at a step in `channels.ts`
   (`curvesSpec`: runs overlaid or a family faint with its mean in bold, bands, a truth, reference slopes, events and the
   step marker; `sweepSpec`; `intervalStripSpec`: intervals as bars against a truth, the misses in red; `seriesSpec`,
-  `trajectorySpec`, `tensorSpec`), played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
+  `trajectorySpec`, `tensorSpec`: cells, or labelled with marks over them, fixed and probed at the step, `tensorMarked`),
+  played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
   slot (`variantsOfSlot`: one `Variant` per option of a union of a method's configuration, each with its knobs, for
   `useSessions`). The gallery's `pages/linear-classifier` is the template of a method page (a dataset picker, the
   objective's controls with validity greying, `SlotVariants` for the solvers, one player, curves overlaid and the

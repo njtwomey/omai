@@ -11,6 +11,7 @@ import { contourLines } from 'omai-engine/numerics/geometry'
 import type { Range } from '../figure/aspect.ts'
 import { extentOf } from '../figure/limits.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { colourFor } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { type Curve, lines } from './lines.ts'
@@ -37,7 +38,7 @@ function styled(curve: Curve, style: FunctionStyle): Curve {
 }
 
 function line(curves: readonly Curve[], style: FunctionStyle): Layer {
-  return lines(curves, { mode: style.mode ?? 'light', colourOffset: style.colourOffset ?? 0 })
+  return lines(curves, { mode: style.mode ?? defaultMode, colourOffset: style.colourOffset ?? 0 })
 }
 
 /** Options of {@link fn}. */
@@ -265,7 +266,7 @@ export function secantLine(
 }
 
 function withPoints(l: Layer, pts: readonly (readonly [number, number])[], style: FunctionStyle): Layer {
-  const colour = colourFor(style.colour, style.mode ?? 'light', style.colourOffset ?? 0)
+  const colour = colourFor(style.colour, style.mode ?? defaultMode, style.colourOffset ?? 0)
   const marks = {
     type: 'scatter',
     name: '__points',
@@ -334,7 +335,7 @@ export function riemann(
       ])
     }
   }
-  const colour = colourFor(options.colour, options.mode ?? 'light', options.colourOffset ?? 0)
+  const colour = colourFor(options.colour, options.mode ?? defaultMode, options.colourOffset ?? 0)
   const series = {
     type: 'custom',
     name: options.name ?? '__riemann',
@@ -423,7 +424,7 @@ export function referenceLines(
   } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => referenceLines(lines, { ...options, mode }))
-  const colour = colourFor(options.colour ?? 'muted', options.mode ?? 'light')
+  const colour = colourFor(options.colour ?? 'muted', options.mode ?? defaultMode)
   const item = (axis: 'xAxis' | 'yAxis', v: number | { readonly value: number; readonly label?: string }) => {
     const value = typeof v === 'number' ? v : v.value
     const label = typeof v === 'number' ? undefined : v.label

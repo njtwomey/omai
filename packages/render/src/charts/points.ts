@@ -11,7 +11,7 @@ import { extentOf } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
 import { type Mark, type MarkShape, type PointLabelStyle, pointMark, type TextMark, textMark } from '../spec/spec.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
@@ -83,10 +83,13 @@ function coordinates(p: PointSet): { x: number[]; y: number[] } {
 
 /**
  * Scatter points as a layer: one series per group (tab10 colours in group order), bubble sizes by area, continuous
- * colours along viridis, and labels.
+ * colours along viridis, and labels. Each marker is edged in the background colour (a set's `outline: false` drops it),
+ * or with `outline` in a colour and width of the caller's, on every marker: the foreground, say, so training rows never
+ * melt into the decision regions or clusters of their own colour beneath them, and a set of colour `none` is drawn as
+ * rings.
  *
  * @param sets - The point sets.
- * @param options - Colour mode and the tab10 offset of the first group.
+ * @param options - Colour mode, the tab10 offset of the first group, and the markers' edge.
  * @returns The layer.
  * @index function Scatter layer with group colours and bubble sizes.
  * @example
@@ -95,15 +98,26 @@ function coordinates(p: PointSet): { x: number[]; y: number[] } {
  * const l = points([{ x: [0, 1, 2], y: [1, 0, 1], groups: [0, 1, 0], groupNames: { 0: 'a', 1: 'b' } }])
  * l.series.map((s) => s.name) // => ['a', 'b']
  * l.extent // => { x: [0, 2], y: [0, 1] }
+ * const edged = points([{ x: [0], y: [0] }], { mode: 'dark', outline: { colour: 'fg', width: 1.5 } })
+ * edged.series[0]?.itemStyle // => { color: '#1f77b4', opacity: 0.9, borderColor: '#fafafa', borderWidth: 1.5 }
  * ```
  */
 export function points(
   sets: readonly PointSet[],
-  options: { readonly mode?: ColourMode; readonly colourOffset?: number } = {},
+  options: {
+    readonly mode?: ColourMode
+    readonly colourOffset?: number
+    /** The edge of every marker that keeps one: a colour token or CSS colour (default the background) and a width (0.8). */
+    readonly outline?: { readonly colour?: string; readonly width?: number }
+  } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => points(sets, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const bg = tokens(mode).bg
+  const edge = {
+    borderColor: options.outline?.colour === undefined ? bg : colourFor(options.outline.colour, mode),
+    borderWidth: options.outline?.width ?? 0.8,
+  }
   let slot = options.colourOffset ?? 0
   const allX: number[] = []
   const allY: number[] = []
@@ -177,7 +191,9 @@ export function points(
         itemStyle: {
           color: colour,
           opacity: p.opacity ?? 0.9,
-          ...(p.outline === false ? {} : { borderColor: bg, borderWidth: 0.8 }),
+          // The caller's edge goes on every marker (a ring of colour 'none' is that edge alone); a set's `outline: false`
+          // drops only the background edge.
+          ...(options.outline === undefined && p.outline === false ? {} : edge),
         },
         label: {
           color: p.labelColour === undefined ? tokens(mode).fgSecondary : colourFor(p.labelColour, mode),
@@ -229,7 +245,7 @@ export function rug(
   const v = numbers(values).filter(Number.isFinite)
   const axis = options.axis ?? 'x'
   const length = options.length ?? 8
-  const colour = colourFor(options.colour ?? 'fg', options.mode ?? 'light')
+  const colour = colourFor(options.colour ?? 'fg', options.mode ?? defaultMode)
   const series = {
     type: 'custom',
     name: options.name ?? '__rug',
@@ -439,7 +455,7 @@ export function errorBars(
   options: { readonly mode?: ColourMode; readonly name?: string; readonly colour?: string; readonly cap?: number } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => errorBars(data, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const colour = colourFor(options.colour, mode, 0)
   const xs = data.flatMap((d) => [d.x - (d.xErr ?? 0), d.x + (d.xErr ?? 0)])
   const ys = data.flatMap((d) => [d.y - (d.yErr ?? 0), d.y + (d.yErr ?? 0)])

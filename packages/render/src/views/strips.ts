@@ -1,19 +1,20 @@
 /**
  * The view of a `Strip` record: tokens along x, a row of cells beneath them for each track (probabilities, an attention
  * row, gates) coloured by value, rows of tags written under the tokens, the chosen path as a line through its cells, and
- * the marked positions outlined.
+ * the marked positions outlined. Drawn through the figure spec: a cell mark, a text mark for the tags, a line mark for
+ * the path and line marks on the cells' edges for the marks.
  */
 
-import type { EChartsOption, SeriesOption } from 'echarts'
+import type { EChartsOption } from 'echarts'
 import type { Strip } from 'omai-engine/exposition'
-import { lines } from '../charts/lines.ts'
-import { matrix } from '../charts/matrices.ts'
-import { cartesian, type Layer, layer } from '../charts/plot.ts'
+import { arange, toFlat } from 'omai-engine/tensor'
+import { cellMark } from '../spec/derived.ts'
+import { specToECharts } from '../spec/echarts.ts'
+import { axisScale, plotSpec } from '../spec/plot.ts'
+import { type FigureSpec, lineMark, type Mark, type PositionScale, rectMark, textMark } from '../spec/spec.ts'
 import { categoricalColour } from '../theme/palettes.ts'
-import { tokens } from '../theme/tokens.ts'
 import { ariaOf, short, spanOf, type ViewOptions, viewFigure } from './_view.ts'
-import { cellShapes } from './matrix-marks.ts'
-
+import { matrixMarkLines } from './matrix-marks.ts'
 /** Options of {@link stripView}. */
 export interface StripViewOptions extends ViewOptions {
   /** Write each cell's value in it (default when there are at most 400 cells). */
@@ -38,7 +39,97 @@ export function stripAspect(record: Strip): number {
 }
 
 /**
- * A strip as a figure: tokens on x, a row of cells per track, rows of tags, the chosen path and the marked positions.
+ * A strip as a figure spec: tokens on a band scale along x, a row of cells per track (blues, over the record's range or
+ * [0, 1] when the values lie in it), rows of tags written in colours that equal tags share, the chosen path through its
+ * cells and the marked positions outlined in the danger colour.
+ *
+ * @param record - The record.
+ * @param options - Annotation, mode and figure.
+ * @returns The figure spec.
+ * @example
+ * ```ts
+ * import { stripRecord } from 'omai-engine/exposition'
+ * import { stripSpec } from 'omai-render/views'
+ * const r = stripRecord({
+ *   tokens: ['the', 'cat'],
+ *   tracks: [{ name: 'noun', values: [0.1, 0.9] }, { name: 'det', values: [0.8, 0.1] }],
+ *   path: [1, 0],
+ *   marks: [1],
+ * })
+ * stripSpec(r).panels[0]?.marks.map((m) => m.kind) // => ['rects', 'line', 'line']
+ * stripSpec({ ...r, tags: [{ name: 'tag', labels: ['D', 'N'] }] }).panels[0]?.marks.map((m) => m.kind)
+ * // => ['rects', 'rects', 'text', 'line', 'line']
+ * ```
+ */
+export function stripSpec(record: Strip, options: StripViewOptions = {}): FigureSpec {
+  const fig = viewFigure(options, { aspect: stripAspect(record) })
+  const mode = fig.mode
+  const tags = record.tags ?? []
+  const names = [...record.tracks.map((k) => k.name), ...tags.map((k) => k.name)]
+  const n = record.tokens.length
+  const rows = names.length
+  const positions = toFlat(arange(n))
+  const [lo, hi] = spanOf(record.tracks.flatMap((k) => k.values))
+  const range = record.range ?? (lo >= 0 && hi <= 1 ? [0, 1] : [lo, hi])
+  // Tag rows carry no value: their cells are left empty and the tags are written in them.
+  const blank = positions.map(() => Number.NaN)
+  const z = [...record.tracks.map((k) => [...k.values]), ...tags.map(() => blank)]
+  const annotate = options.annotate ?? record.tracks.length * n <= 400
+  const marks: Mark[] = [cellMark(z, { labels: annotate ? short : false, gap: 0 })]
+  if (tags.length > 0) {
+    const labels = tags.flatMap((tag) => tag.labels)
+    // The tag rows on the surface colour, set apart from the cells.
+    marks.unshift(
+      rectMark({
+        x0: [-0.5],
+        x1: [n - 0.5],
+        y0: [record.tracks.length - 0.5],
+        y1: [rows - 0.5],
+        colour: 'surface',
+        opacity: 1,
+      }),
+    )
+    marks.push(
+      textMark({
+        x: tags.flatMap((tag) => tag.labels.map((_, i) => i)),
+        y: tags.flatMap((tag, k) => tag.labels.map(() => record.tracks.length + k)),
+        text: labels,
+        colours: labels.map((text) => categoricalColour(Math.abs(hash(text)) % 10, mode)),
+        weight: 'bold',
+        size: 11,
+      }),
+    )
+  }
+  if (record.path !== undefined)
+    marks.push(
+      lineMark({
+        x: record.path.map((_, i) => i),
+        y: [...record.path],
+        colour: 'fg',
+        width: 2,
+        opacity: 0.85,
+        markers: true,
+      }),
+    )
+  // A marked position is its column outlined, in the danger colour.
+  const outlined = matrixMarkLines(
+    (record.marks ?? []).map((col) => ({ col })),
+    rows,
+    n,
+  ).map((m) => ({ ...m, colour: 'danger', width: 2 }))
+  return plotSpec(
+    [...marks, ...outlined],
+    { mode, figure: fig, legend: false, tooltip: 'item' },
+    {
+      x: { ...axisScale({ scale: 'category' }), domain: [...record.tokens] } as PositionScale,
+      y: { ...axisScale({ scale: 'category', inverse: true }), domain: names } as PositionScale,
+      colour: { kind: 'sequential', ramp: 'blues', domain: [range[0], range[1]], bar: 'none' },
+    },
+  )
+}
+
+/**
+ * A strip as a figure: {@link stripSpec} drawn by the ECharts backend.
  *
  * @param record - The record.
  * @param options - Annotation, mode and figure.
@@ -48,87 +139,19 @@ export function stripAspect(record: Strip): number {
  * ```ts
  * import { stripRecord } from 'omai-engine/exposition'
  * import { stripView } from 'omai-render/views'
- * const r = stripRecord({
- *   tokens: ['the', 'cat'],
- *   tracks: [{ name: 'noun', values: [0.1, 0.9] }, { name: 'det', values: [0.8, 0.1] }],
- *   path: [1, 0],
- *   marks: [1],
- * })
- * stripView(r).series.length // => 4
+ * const r = stripRecord({ tokens: ['the', 'cat'], tracks: [{ name: 'noun', values: [0.1, 0.9] }], marks: [1] })
+ * stripView(r).aria.label.description // => 'Strip of 2 tokens (the cat) with 1 tracks of values: noun; positions 1 are marked'
  * ```
  */
 export function stripView(record: Strip, options: StripViewOptions = {}): EChartsOption {
-  const fig = viewFigure(options, { aspect: stripAspect(record) })
-  const mode = fig.mode
-  const t = tokens(mode)
-  const tags = record.tags ?? []
-  const names = [...record.tracks.map((k) => k.name), ...tags.map((k) => k.name)]
-  const n = record.tokens.length
-  const rows = names.length
-  const all = record.tracks.flatMap((k) => k.values)
-  const [lo, hi] = spanOf(all)
-  const range = record.range ?? (lo >= 0 && hi <= 1 ? [0, 1] : [lo, hi])
-  // Tag rows carry no value: their cells are blank and the labels are drawn over them.
-  const z = [...record.tracks.map((k) => [...k.values]), ...tags.map(() => new Array<number>(n).fill(Number.NaN))]
-  const layers: Layer[] = [
-    matrix(z, {
-      rowLabels: names,
-      colLabels: [...record.tokens],
-      ramp: 'blues',
-      range: [range[0], range[1]],
-      colourBar: false,
-      annotate: options.annotate ?? record.tracks.length * n <= 400,
-      format: short,
-      mode,
-    }),
-  ]
-  // A cell of row r (from the top) sits at category index rows - 1 - r on the y axis, which lists rows bottom-up.
-  const yOf = (r: number): number => rows - 1 - r
-  if (tags.length > 0) {
-    const labelled: SeriesOption = {
-      type: 'scatter',
-      name: '__tags',
-      symbolSize: 0,
-      silent: true,
-      data: tags.flatMap((tag, k) =>
-        tag.labels.map((text, i) => ({
-          value: [i, yOf(record.tracks.length + k)],
-          label: { show: true, formatter: text, color: categoricalColour(Math.abs(hash(text)) % 10) },
-        })),
-      ),
-      label: { show: true, position: 'inside', fontFamily: t.font, fontSize: 11, fontWeight: 600 },
-    } as SeriesOption
-    layers.push(layer([labelled]))
-  }
-  if (record.path !== undefined) {
-    const x = record.path.map((_, i) => i)
-    const y = record.path.map((k) => yOf(k))
-    layers.push(lines([{ x, y, name: '__path', colour: 'fg', width: 2, opacity: 0.85, markers: true }], { mode }))
-  }
-  if ((record.marks ?? []).length > 0)
-    layers.push(
-      cellShapes(
-        (record.marks ?? []).map((m) => ({
-          shape: 'box' as const,
-          x0: m - 0.5,
-          y0: rows - 0.5,
-          x1: m + 0.5,
-          y1: -0.5,
-          colour: 'danger',
-          width: 2,
-        })),
-        rows,
-        n,
-        mode,
-      ),
-    )
+  const marked = record.marks ?? []
   return {
-    ...cartesian(layers, { mode, figure: fig, legend: false, tooltip: false }),
+    ...specToECharts(stripSpec(record, options)),
     animation: false,
     ...ariaOf(
-      `Strip of ${n} tokens (${record.tokens.join(' ')}) with ${record.tracks.length} tracks of ${record.valueName ?? 'values'}: ${record.tracks.map((k) => k.name).join(', ')}${(record.marks ?? []).length === 0 ? '' : `; positions ${(record.marks ?? []).join(', ')} are marked`}`,
+      `Strip of ${record.tokens.length} tokens (${record.tokens.join(' ')}) with ${record.tracks.length} tracks of ${record.valueName ?? 'values'}: ${record.tracks.map((k) => k.name).join(', ')}${marked.length === 0 ? '' : `; positions ${marked.join(', ')} are marked`}`,
     ),
-  }
+  } as EChartsOption
 }
 
 // A small stable hash of a tag, so equal tags share a colour.

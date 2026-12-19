@@ -32,6 +32,7 @@ import { Popover } from '../controls/Popover.tsx'
 import { useColourMode } from '../theme.tsx'
 import { framesBetween, pageSvg, probeRequestsOf } from './export.ts'
 import type { PanelFigure } from './figures.ts'
+import type { InnerSessionSpec } from './InnerPanel.tsx'
 import type { Narrative, Panel } from './layout.ts'
 import { FIG } from './RowsPanel.tsx'
 import { layoutParts, partsPage } from './stills.ts'
@@ -53,6 +54,8 @@ export interface SessionExportProps {
   readonly y?: Tensor
   /** The figures of the layout's `figure` panels, by name (as `SessionPanels` takes them). */
   readonly figures?: Readonly<Record<string, PanelFigure>>
+  /** The inner sessions of the layout's `inner` panels, by name (as `SessionPanels` takes them). */
+  readonly inner?: Readonly<Record<string, InnerSessionSpec>>
   /** The page's title and caption, set above and under the figures. */
   readonly title?: string
   readonly caption?: string
@@ -133,6 +136,7 @@ export function SessionExport(props: SessionExportProps): ReactElement {
         ...(props.x === undefined ? {} : { x: props.x }),
         ...(props.y === undefined ? {} : { y: props.y }),
         ...(props.figures === undefined ? {} : { figures: props.figures }),
+        ...(props.inner === undefined ? {} : { inner: props.inner }),
       },
       step,
     )

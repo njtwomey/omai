@@ -80,7 +80,7 @@ describe('posteriorPairsView', () => {
       JSON.stringify(
         series(posteriorPairsView(record, { methods: ['vi'], mode: 'light' })).find((s) => s.name === 'vi'),
       ),
-    ).toContain('#ff7f0e')
+    ).toContain('#e7730d')
     expect(() => posteriorPairsView(record, { methods: ['nope'] })).toThrow(OmaiError)
     expect(() => posteriorPairsView(record, { coordinates: ['a'] })).toThrow(expect.objectContaining({ code: 'value' }))
   })

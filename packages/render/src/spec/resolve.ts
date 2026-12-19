@@ -546,7 +546,7 @@ interface Palette {
 
 function paletteOf(scales: Readonly<Record<string, ScaleSpec>>, mode: ColourMode): Palette {
   let next = 0
-  const take = (): string => categoricalColour(next++)
+  const take = (): string => categoricalColour(next++, mode)
   const paint = (c: string): string => resolvePaint(c as Paint, mode)
   // Categorical scales take their colours first, in domain order, so classes keep their colours whatever else is drawn.
   const classes = new Map<string, readonly string[]>()
@@ -796,8 +796,18 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
   for (const m of panel.marks) {
     switch (m.kind) {
       case 'line': {
-        const y = numbers(m.y)
-        const x = m.x === undefined ? indices(y.length) : pos(m, 'x', m.x)
+        const ys = numbers(m.y)
+        const xs = m.x === undefined ? indices(ys.length) : pos(m, 'x', m.x)
+        // On a log scale a line skips the points the scale cannot show (zero or below) and joins their neighbours; a
+        // value that is not a number still breaks it, as on any scale.
+        const logX = ctx.scales[scaleName(panel, 'x', m)]?.kind === 'log'
+        const logY = ctx.scales[scaleName(panel, 'y', m)]?.kind === 'log'
+        const shown = (v: number, log: boolean): boolean => !log || Number.isNaN(v) || v > 0
+        const keep = indices(xs.length).filter(
+          (i) => shown(xs[i] ?? Number.NaN, logX) && shown(ys[i] ?? Number.NaN, logY),
+        )
+        const x = keep.length === xs.length ? xs : keep.map((i) => xs[i] ?? Number.NaN)
+        const y = keep.length === xs.length ? ys : keep.map((i) => ys[i] ?? Number.NaN)
         const xy = m.step === undefined ? { x, y } : stepped(x, y, m.step)
         const colour = colourOf(m)
         const width = m.width ?? 2
@@ -1205,7 +1215,7 @@ function paintField(m: FieldMark, ctx: Context): ResolvedMark[] {
   if (painted !== undefined && painted.signature === signature) return painted.marks
   const marks: ResolvedMark[] = []
   if (m.classes !== undefined) {
-    const colours = ctx.palette.classes.get(cname) ?? m.classes.map((_, i) => categoricalColour(i))
+    const colours = ctx.palette.classes.get(cname) ?? m.classes.map((_, i) => categoricalColour(i, ctx.mode))
     const image = regionImage(m.classes, { x: [...m.x], y: [...m.y], colours, mode: ctx.mode })
     marks.push({ kind: 'image', x: image.x, y: image.y, pixels: image.pixels, opacity })
     if ((m.boundaries ?? true) && m.classes.length > 1) {
@@ -1258,7 +1268,8 @@ function everyOf(
 ): Pick<ResolvedAxis, 'every'> {
   const every = scale.ticks?.every
   if (scale.kind !== 'band' || every === undefined) return {}
-  if (every !== 'auto') return every > 1 ? { every: Math.round(every) } : {}
+  // An explicit 1 is kept: every label shown, not left to the backend to thin out.
+  if (every !== 'auto') return every >= 1 ? { every: Math.max(1, Math.round(every)) } : {}
   const size = scale.ticks?.size ?? 11
   const turned = scale.ticks?.rotate !== undefined && scale.ticks.rotate !== 0
   const need = axis === 'y' || turned ? size * 1.4 : Math.max(...labels.map((l) => textWidth(l, size)), 0) + 8
@@ -1422,10 +1433,31 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
     const need = y2Room(p) + ownBars(p).reduce((a, b) => a + barRoom(b.label, fontSize), 0)
     room.set(lastCol(p), Math.max(room.get(lastCol(p)) ?? 0, need))
   }
+  // Room left of a panel for the names of a band y axis that are wider than the padding or the gap before it, taken
+  // from every panel that starts in its column. Only the left-most panels of a scale show its names.
+  const firstCol = (p: PanelSpec): number => p.col ?? 0
+  const leftMost = new Map<string, number>()
+  for (const p of spec.panels) {
+    const n = scaleName(p, 'y')
+    leftMost.set(n, Math.min(leftMost.get(n) ?? Number.POSITIVE_INFINITY, firstCol(p)))
+  }
+  const left = new Map<number, number>()
+  for (const p of spec.panels) {
+    const n = scaleName(p, 'y')
+    const s = scales[n]
+    if (s?.kind !== 'band' || firstCol(p) !== leftMost.get(n)) continue
+    if (s.show === false || (s.ticks?.rotate ?? 0) !== 0) continue
+    const names = cats.get(n) ?? []
+    const widest = Math.max(0, ...names.map((l) => textWidth(l, s.ticks?.size ?? fontSize - 1)))
+    const need = 8 + widest + (s.label === undefined ? 0 : Math.round(fontSize * 1.6)) + 10
+    const before = firstCol(p) === 0 ? figure.padding.left : grid.wspace
+    left.set(firstCol(p), Math.max(left.get(firstCol(p)) ?? 0, need - before))
+  }
   const rects = new Map<string, Rect>()
   for (const p of spec.panels) {
     const c = cells[p.id] ?? inner
-    rects.set(p.id, { ...c, width: Math.max(0, c.width - (room.get(lastCol(p)) ?? 0)) })
+    const l = Math.max(0, left.get(firstCol(p)) ?? 0)
+    rects.set(p.id, { ...c, x: c.x + l, width: Math.max(0, c.width - l - (room.get(lastCol(p)) ?? 0)) })
   }
   // The data aspect: a domain widened about its centre (datalim), or the panel shrunk and centred (box).
   for (const p of spec.panels) {

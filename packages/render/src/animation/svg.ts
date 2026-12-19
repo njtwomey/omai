@@ -6,7 +6,7 @@
 import { OmaiError } from 'omai-engine/base'
 import { isTimeline, type Scene, type Timeline } from 'omai-engine/scene'
 import { escapeXml, sceneToSvg } from '../svg/svg.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { sceneCanvas, timelineScenes } from './frames.ts'
 
 /** Options of {@link animatedSvg}. */
@@ -46,7 +46,7 @@ export function animatedSvg(input: Timeline | readonly Scene[], options: Animate
   if (scenes.length === 0) throw new OmaiError('value', 'animatedSvg: there are no frames')
   // Every frame on one canvas, at its own scale: a scene larger than the first is neither cropped nor shrunk.
   const canvas = sceneCanvas(scenes)
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const fps = options.fps ?? (isTimeline(input) ? input.fps : 10)
   const n = scenes.length
   const period = n / fps

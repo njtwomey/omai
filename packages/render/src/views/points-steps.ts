@@ -24,6 +24,7 @@ import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { categoricalColour, colourScale, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { ariaOf, short, spanOf, type ViewOptions, viewFigure } from './_view.ts'
 
 /** How the points are coloured and faded: the options of the 2-D figure and the 3-D scene. */
@@ -282,7 +283,7 @@ export function pointsStepsScene3d(
   const how = colouring(at, options)
   const colours =
     how === 'values' && at.values !== undefined
-      ? valueColours(record, at.values, options.mode ?? 'light', 24)
+      ? valueColours(record, at.values, options.mode ?? defaultMode, 24)
       : undefined
   const opacity = trailOpacity(at.born, options.fade)
   const trail = options.fade !== undefined && options.fade > 0

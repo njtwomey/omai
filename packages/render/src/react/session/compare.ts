@@ -10,6 +10,7 @@ import { type Curve, lines } from '../../charts/lines.ts'
 import type { Layer } from '../../charts/plot.ts'
 import { categoricalColour } from '../../theme/palettes.ts'
 import type { ColourMode } from '../../theme/tokens.ts'
+import { defaultMode } from '../../theme/tokens.ts'
 import { metricCurves } from '../../trace/metrics.ts'
 
 /** The last segment of a path (`model/loss` is `loss`). */
@@ -35,7 +36,7 @@ export function overlayCurves(
   paths: readonly string[],
   options: { readonly mode?: ColourMode } = {},
 ): Layer {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const [only] = runs
   if (only !== undefined && runs.length === 1) return metricCurves(only.run, paths, { mode })
   const curves: Curve[] = runs.flatMap((r, i) =>
@@ -45,7 +46,7 @@ export function overlayCurves(
         x: s.steps,
         y: s.values,
         name: paths.length === 1 ? r.label : `${r.label} · ${leaf(path)}`,
-        colour: categoricalColour(i),
+        colour: categoricalColour(i, mode),
         dash: DASHES[(paths.length === 1 ? i : j) % DASHES.length] ?? 'solid',
       }
     }),

@@ -10,6 +10,7 @@ import { lines } from '../charts/lines.ts'
 import { heatmap, type RampSpec } from '../charts/matrices.ts'
 import type { Layer } from '../charts/plot.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /**
  * The recorded steps of a tensor channel and each step's position along x: the step itself, or with `x` a metric
@@ -135,7 +136,7 @@ export function parameterTrajectories(
     readonly mode?: ColourMode
   } = {},
 ): Layer {
-  return lines(parameterCurves(run, name, options), { mode: options.mode ?? 'light' })
+  return lines(parameterCurves(run, name, options), { mode: options.mode ?? defaultMode })
 }
 
 /**
@@ -199,7 +200,7 @@ export function histogramsOverTime(
     ramp: options.ramp ?? 'blues',
     smooth: 'bilinear',
     label: 'share',
-    mode: options.mode ?? 'light',
+    mode: options.mode ?? defaultMode,
   })
 }
 
@@ -235,7 +236,7 @@ export function normHeatmap(
       return log ? Math.log10(norm) : norm
     }),
   )
-  return heatmapRows(z, names, steps, options.mode ?? 'light', log ? 'log10 norm' : 'norm')
+  return heatmapRows(z, names, steps, options.mode ?? defaultMode, log ? 'log10 norm' : 'norm')
 }
 
 function heatmapRows(z: number[][], names: readonly string[], steps: number[], mode: ColourMode, label: string): Layer {
