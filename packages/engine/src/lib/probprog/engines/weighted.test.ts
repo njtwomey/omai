@@ -165,13 +165,15 @@ describe('approximate Bayesian computation', () => {
     expect(none.events.at(-1)).toMatchObject({ type: 'end', status: 'failed', reason: 'no simulation within epsilon' })
   })
 
-  it('ends stopped at the first generation that hits its simulation cap, with the population before it', () => {
+  it('ends completed at the first generation that hits its simulation cap, with the population before it', () => {
     const alg = abcSmcAlgorithm(simulated, undefined, { numParticles: 100, maxSimulations: 110 })
     const run = runAlgorithm(alg, { key: key(6), maxSteps: 8 })
-    expect([run.status, run.steps, run.state.capped]).toEqual(['stopped', 1, true])
+    expect([run.status, run.steps, run.state.capped]).toEqual(['completed', 1, true])
     // The tolerance of the population that is kept: the prior's, which accepted everything.
     expect(run.state.epsilon).toBe(Number.POSITIVE_INFINITY)
     expect(alg.reason?.(run.state, run.steps, run.status)).toMatch(/cap of 110 simulations with \d+ of 100 particles/)
-    expect(abcSmc(simulated, undefined, { key: key(6), numParticles: 100, maxSimulations: 110 }).status).toBe('stopped')
+    expect(abcSmc(simulated, undefined, { key: key(6), numParticles: 100, maxSimulations: 110 }).status).toBe(
+      'completed',
+    )
   })
 })
