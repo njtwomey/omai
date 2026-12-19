@@ -345,7 +345,8 @@ export function deepEnsembleAlgorithm(
       const memberKey = ctx.key
       const sample =
         options.bootstrap === true ? takeData(data, toFlat(bootstrapIndices(foldIn(memberKey, 1), rows))) : data
-      const fitted = estimator.fit(sample, innerFitOptions(fitOptions, memberKey, options.parent))
+      // Each member's fit nests under this step's run, so a traced caller sees it.
+      const fitted = estimator.fit(sample, innerFitOptions(fitOptions, memberKey, ctx.run))
       const members = [...s.members, serialiseFitted(fitted)]
       let spread = 0
       if (evaluation !== undefined && members.length > 1) {

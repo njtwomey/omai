@@ -771,7 +771,7 @@
     "reliefAlgorithm": "8fa0dc23511ec694",
     "lassoStabilityAlgorithm": "51f5a06374b9eab4",
     "crossConformalAlgorithm": "663d615133823d9e",
-    "deepEnsembleAlgorithm": "78d2b4bbaaf8cb7d",
+    "deepEnsembleAlgorithm": "a6e5b4aa3951d5d5",
     "degreesOfFreedomAlgorithm": "6d33c223606e6f0d",
     "rademacherAlgorithm": "519196550eb1f2a1",
     "mcDropoutAlgorithm": "528556b9c9ddc5fe",

@@ -10869,6 +10869,10 @@ implicit, optuna).
 - `packages/engine/src/testing/algorithm-channels.ts` (not published): `describeAlgorithmChannels` and `algorithmRow`,
   the checks of a plain algorithm with a channel table (writes its names and no others, reads each back with its type,
   records nothing when nothing is chosen, leaves a caller's tape as it was).
+- `packages/engine/src/testing/composite-members.ts` (not published): `describeCompositeMembers`, the checks of a
+  composite (cross-validation, search, pipeline, ensemble, calibration) with its members' observables: under a traced
+  caller each member run carries what its model switched on with `withObservables`, run and end only without it, and
+  nothing with `members: 'off'`; `composite-members.test.ts` holds the composites as cases.
 - `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
   marked places of a snippet, for tests of what an editor lists.
 - `packages/engine/src/testing/signs.ts` (not published): `signFixedColumns`, each column flipped so its largest entry is
