@@ -23,6 +23,7 @@ import { structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
   asTensor,
+  full,
   item,
   matmul,
   max,
@@ -489,7 +490,7 @@ export function familyGraph(
       if (n === 2) add(0, 1)
       if (n > 2) {
         const prufer = Array.from(randint(key, [n - 2], 0, n).data)
-        const degree = new Array<number>(n).fill(1)
+        const degree = toFlat(full([n], 1))
         for (const v of prufer) degree[v] = (degree[v] ?? 1) + 1
         for (const v of prufer) {
           const leaf = degree.indexOf(1)

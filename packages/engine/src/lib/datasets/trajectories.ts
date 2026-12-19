@@ -9,7 +9,7 @@ import { type DatasetGenerator, type TrajectoryData, trajectories } from '../dat
 import { categorical, dirichlet, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { policyEvaluation as rlPolicyEvaluation, tabularMdp } from '../rl/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { type TensorLike, toMatrix } from '../tensor/index.ts'
+import { full, type TensorLike, toFlat, toMatrix, zeros } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
 
 const logistic = (z: number): number => 1 / (1 + Math.exp(-z))
@@ -166,7 +166,7 @@ export function policyEvaluation(
 
 /** Optimal action values by value iteration to a tolerance of 1e-12. */
 function optimalQ(mdp: TabularMdp): number[][] {
-  let v = new Array<number>(mdp.states).fill(0)
+  let v = toFlat(zeros([mdp.states]))
   let q: number[][] = []
   for (let it = 0; it < 100_000; it++) {
     q = Array.from({ length: mdp.states }, (_, s) =>
@@ -222,7 +222,7 @@ function makeMdp(k: Key, layout: MdpLayout, states: number, actions: number, gam
   const rewards = Array.from({ length: states }, (_, s) =>
     Array.from({ length: actions }, (_, a) => raw[s * actions + a] ?? 0),
   )
-  return { states, actions, transitions, rewards, start: new Array<number>(states).fill(1 / states), gamma }
+  return { states, actions, transitions, rewards, start: toFlat(full([states], 1 / states)), gamma }
 }
 
 /**

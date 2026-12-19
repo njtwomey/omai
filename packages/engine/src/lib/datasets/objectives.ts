@@ -18,6 +18,7 @@ import {
   cos,
   div,
   exp,
+  full,
   item,
   linspace,
   logspace,
@@ -40,6 +41,7 @@ import {
   toFlat,
   transpose,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { stamp, vector } from './_util.ts'
 
@@ -116,7 +118,7 @@ export function rosenbrock(dim = 2): TestFunction {
     const tail = sliceAxis(x, last, 1, dim)
     return sumLast(add(mul(square(sub(tail, square(head))), 100), square(sub(1, head))))
   }
-  return testFunction('rosenbrock', dim, f, [new Array<number>(dim).fill(1)], 0, box(dim, -2, 2))
+  return testFunction('rosenbrock', dim, f, [toFlat(full([dim], 1))], 0, box(dim, -2, 2))
 }
 
 /**
@@ -189,7 +191,7 @@ export function beale(): TestFunction {
  */
 export function rastrigin(dim = 2): TestFunction {
   const f = (x: Value): Value => add(sumLast(sub(square(x), mul(cos(mul(x, 2 * Math.PI)), 10))), 10 * dim)
-  return testFunction('rastrigin', dim, f, [new Array<number>(dim).fill(0)], 0, box(dim, -5.12, 5.12))
+  return testFunction('rastrigin', dim, f, [toFlat(zeros([dim]))], 0, box(dim, -5.12, 5.12))
 }
 
 /**
@@ -211,7 +213,7 @@ export function ackley(dim = 2): TestFunction {
     const r = sqrt(add(mean(square(x), last), 1e-300))
     return add(sub(mul(exp(mul(r, -0.2)), -20), exp(mean(cos(mul(x, 2 * Math.PI)), last))), 20 + Math.E)
   }
-  return testFunction('ackley', dim, f, [new Array<number>(dim).fill(0)], 0, box(dim, -32.768, 32.768))
+  return testFunction('ackley', dim, f, [toFlat(zeros([dim]))], 0, box(dim, -32.768, 32.768))
 }
 
 /**
@@ -379,7 +381,7 @@ export function quadraticBowl(options: QuadraticOptions = {}): TestFunction & { 
     const q = qr(normal(options.key, [d, d])).q
     a = matmul(mul(q, tensor(eig)), transpose(q)) as Tensor
   }
-  const centre = options.center ?? new Array<number>(d).fill(0)
+  const centre = options.center ?? toFlat(zeros([d]))
   const c = tensor(centre as number[])
   const f = (x: Value): Value => {
     const r = sub(x, c)
