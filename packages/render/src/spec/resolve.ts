@@ -1433,10 +1433,31 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
     const need = y2Room(p) + ownBars(p).reduce((a, b) => a + barRoom(b.label, fontSize), 0)
     room.set(lastCol(p), Math.max(room.get(lastCol(p)) ?? 0, need))
   }
+  // Room left of a panel for the names of a band y axis that are wider than the padding or the gap before it, taken
+  // from every panel that starts in its column. Only the left-most panels of a scale show its names.
+  const firstCol = (p: PanelSpec): number => p.col ?? 0
+  const leftMost = new Map<string, number>()
+  for (const p of spec.panels) {
+    const n = scaleName(p, 'y')
+    leftMost.set(n, Math.min(leftMost.get(n) ?? Number.POSITIVE_INFINITY, firstCol(p)))
+  }
+  const left = new Map<number, number>()
+  for (const p of spec.panels) {
+    const n = scaleName(p, 'y')
+    const s = scales[n]
+    if (s?.kind !== 'band' || firstCol(p) !== leftMost.get(n)) continue
+    if (s.show === false || (s.ticks?.rotate ?? 0) !== 0) continue
+    const names = cats.get(n) ?? []
+    const widest = Math.max(0, ...names.map((l) => textWidth(l, s.ticks?.size ?? fontSize - 1)))
+    const need = 8 + widest + (s.label === undefined ? 0 : Math.round(fontSize * 1.6)) + 10
+    const before = firstCol(p) === 0 ? figure.padding.left : grid.wspace
+    left.set(firstCol(p), Math.max(left.get(firstCol(p)) ?? 0, need - before))
+  }
   const rects = new Map<string, Rect>()
   for (const p of spec.panels) {
     const c = cells[p.id] ?? inner
-    rects.set(p.id, { ...c, width: Math.max(0, c.width - (room.get(lastCol(p)) ?? 0)) })
+    const l = Math.max(0, left.get(firstCol(p)) ?? 0)
+    rects.set(p.id, { ...c, x: c.x + l, width: Math.max(0, c.width - l - (room.get(lastCol(p)) ?? 0)) })
   }
   // The data aspect: a domain widened about its centre (datalim), or the panel shrunk and centred (box).
   for (const p of spec.panels) {

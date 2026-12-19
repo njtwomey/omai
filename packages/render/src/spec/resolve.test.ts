@@ -420,3 +420,23 @@ describe('a line on a log scale', () => {
     ])
   })
 })
+
+describe('room for the names of a band y axis', () => {
+  const spec = (names: readonly string[]): FigureSpec =>
+    figureSpec({
+      figure: fig,
+      scales: { y: { kind: 'band', domain: names } },
+      panels: [{ id: 'p', marks: [pointMark({ x: names.map((_, i) => i), y: names })] }],
+    })
+
+  it('moves the panel right when the names are wider than the padding, so they stay on the figure', () => {
+    const short = resolveFigure(spec(['a', 'b']))
+    const long = resolveFigure(spec(['Aberdeen (n = 24)', 'Bristol (n = 35)']))
+    const s = short.panels[0]?.rect
+    const l = long.panels[0]?.rect
+    expect(s?.x).toBe(fig.padding.left)
+    expect(l?.x ?? 0).toBeGreaterThan(fig.padding.left + 40)
+    // The right edge stays where it was.
+    expect((l?.x ?? 0) + (l?.width ?? 0)).toBe((s?.x ?? 0) + (s?.width ?? 0))
+  })
+})
