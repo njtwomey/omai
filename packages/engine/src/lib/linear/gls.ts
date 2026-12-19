@@ -17,6 +17,7 @@ import { dgemv, dpotrf, weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
+import { arange, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -312,7 +313,7 @@ function yuleWalker(x: ArrayLike<number>, order: number): number[] {
   let mean = 0
   for (let i = 0; i < n; i++) mean += (x[i] ?? 0) / n
   const c = Array.from(x, (v) => v - mean)
-  const r = new Array<number>(order + 1).fill(0)
+  const r = toFlat(zeros([order + 1]))
   r[0] = c.reduce((a, v) => a + v * v, 0) / n
   for (let k = 1; k <= order; k++) {
     let s = 0
@@ -377,7 +378,7 @@ export function glsarAlgorithm(
   const { n } = design.x
   const { a, p } = withIntercept(design, fitIntercept)
   if (n - order <= p) throw new OmaiError('value', 'glsar: needs more observations than coefficients and the order')
-  const start = options.rho === undefined ? new Array<number>(order).fill(0) : [...options.rho]
+  const start = options.rho === undefined ? toFlat(zeros([order])) : [...options.rho]
   if (start.length !== order)
     throw new OmaiError('shape', `glsar: ${start.length} starting coefficients for order ${order}`)
   return {
@@ -413,7 +414,7 @@ export function glsarAlgorithm(
       },
       tensors: {
         rho: { role: 'param', value: s.rho, shape: [order] },
-        parameters: { role: 'param', value: s.coef.length === p ? s.coef : new Array<number>(p).fill(0), shape: [p] },
+        parameters: { role: 'param', value: s.coef.length === p ? s.coef : toFlat(zeros([p])), shape: [p] },
       },
     }),
   }
@@ -552,7 +553,7 @@ function heteroProblemOf(
   const design = designOf(data, 'heteroscedasticRegressor')
   const { n, d } = design.x
   const { a, p } = withIntercept(design, h.fitIntercept)
-  const cols = h.varianceFeatures === 'all' ? Array.from({ length: d }, (_, j) => j) : [...h.varianceFeatures]
+  const cols = h.varianceFeatures === 'all' ? toFlat(arange(d)) : [...h.varianceFeatures]
   for (const j of cols)
     if (!Number.isInteger(j) || j < 0 || j >= d)
       throw new OmaiError('value', `heteroscedasticRegressor: variance feature ${j} is not a column`)
@@ -627,8 +628,8 @@ function fglsAlgorithm(problem: HeteroProblem, tol: number): Algorithm<FglsState
       },
     }),
     init: () => ({
-      beta: new Array<number>(p).fill(0),
-      gamma: new Array<number>(q).fill(0),
+      beta: toFlat(zeros([p])),
+      gamma: toFlat(zeros([q])),
       iteration: 0,
       change: Number.POSITIVE_INFINITY,
     }),
@@ -723,7 +724,7 @@ function heteroSmoothProblem(problem: HeteroProblem): SmoothProblem {
   const ols = leastSquares(a, y, n, p)
   const fitted = dgemv(a, n, p, ols.beta)
   const s2 = Math.max(Array.from(y).reduce((acc, v, i) => acc + (v - (fitted[i] ?? 0)) ** 2, 0) / n, 1e-12)
-  const x0 = new Array<number>(p + q).fill(0)
+  const x0 = toFlat(zeros([p + q]))
   for (let j = 0; j < p; j++) x0[j] = ols.beta[j] ?? 0
   x0[p + q - 1] = Math.log(s2)
   return {

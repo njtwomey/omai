@@ -21,6 +21,7 @@ import { categorical, foldIn, type Key, normal, permutation, uniform } from '../
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
   add,
+  arange,
   asTensor,
   cast,
   concat,
@@ -29,6 +30,7 @@ import {
   eye,
   floor,
   fromStorage,
+  full,
   greater,
   item,
   log,
@@ -967,7 +969,7 @@ export function gaussianQuantileLabels(
     for (let j = 0; j < d; j++) s += ((flat[i * d + j] ?? 0) - (mean?.[j] ?? 0)) ** 2
     return s
   })
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => (dist[a] ?? 0) - (dist[b] ?? 0) || a - b)
+  const order = toFlat(arange(n)).sort((a, b) => (dist[a] ?? 0) - (dist[b] ?? 0) || a - b)
   const step = Math.floor(n / nClasses)
   const out = new Array<number>(n).fill(nClasses - 1)
   for (const [rank, i] of order.entries()) out[i] = Math.min(nClasses - 1, Math.floor(rank / Math.max(1, step)))
@@ -1156,9 +1158,7 @@ export function gaussianClasses(key: Key, options: GaussianClassesOptions): Gene
     throw new OmaiError('value', 'gaussianClasses: a prevalence needs exactly two classes')
   const raw =
     options.classWeights ??
-    (options.prevalence === undefined
-      ? Array.from({ length: k }, () => 1)
-      : [1 - options.prevalence, options.prevalence])
+    (options.prevalence === undefined ? toFlat(full([k], 1)) : [1 - options.prevalence, options.prevalence])
   if (raw.length !== k) throw new OmaiError('value', `gaussianClasses: ${raw.length} class weights for ${k} classes`)
   const totalWeight = raw.reduce((a, b) => a + b, 0)
   const weights = raw.map((w) => w / totalWeight)

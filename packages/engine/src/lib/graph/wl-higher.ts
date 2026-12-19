@@ -9,6 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import {
   add,
   any,
+  arange,
   asTensor,
   bincount,
   cast,
@@ -26,6 +27,7 @@ import {
   swapaxes,
   type Tensor,
   toArray,
+  toFlat,
   where,
 } from '../tensor/index.ts'
 import {
@@ -299,7 +301,7 @@ export function subgraphBag(g: Graph, options: SubgraphBagOptions = {}): Subgrap
   const radius = options.radius ?? 1
   if (!(Number.isInteger(radius) && radius >= 0))
     throw new OmaiError('value', 'subgraphBag: radius must be a non-negative integer')
-  const nodes = Array.from({ length: g.n }, (_, v) => v)
+  const nodes = toFlat(arange(g.n))
   const marked = (of: readonly number[], centre: number): Tensor =>
     asTensor(
       of.map((v) => (v === centre ? 1 : 0)),

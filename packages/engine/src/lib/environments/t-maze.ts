@@ -9,7 +9,7 @@ import type { Env, EnvDefinition } from '../rl/index.ts'
 import { tabularEnv } from '../rl/index.ts'
 import { circle, rect, type SceneNode, scene, text } from '../scene/index.ts'
 import { box, dict, int } from '../space/index.ts'
-import { toFlat, zeros } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 
 /** Options of {@link makeTMaze}. */
 export interface TMazeOptions {
@@ -39,9 +39,10 @@ const SEEN = { north: [1, 0, 0, 0], south: [0, 1, 0, 0], corridor: [0, 0, 1, 0],
  * tMazeActionMask([0, 0, 0, 1]) // => [1, 0, 1, 1]
  * ```
  */
-export function tMazeActionMask(observation: readonly number[]): number[] {
-  if (observation[3] === 1) return [1, 0, 1, 1]
-  return observation[2] === 1 ? [0, 1, 0, 1] : [0, 1, 0, 0]
+export function tMazeActionMask(observation: TensorLike): number[] {
+  const observationFlat = toVector(observation, 'tMazeActionMask')
+  if (observationFlat[3] === 1) return [1, 0, 1, 1]
+  return observationFlat[2] === 1 ? [0, 1, 0, 1] : [0, 1, 0, 0]
 }
 
 /**

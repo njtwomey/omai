@@ -9,7 +9,7 @@
 import { OmaiError, toRows } from '../base/index.ts'
 import { jensenShannonDivergence } from '../information/index.ts'
 import { occupancyMeasure, policyEvaluation, qFromV, type TabularMdp, type TabularPolicy } from '../rl/index.ts'
-import { full, item, oneHot, toFlat } from '../tensor/index.ts'
+import { full, item, oneHot, type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -71,15 +71,16 @@ function withRewards(mdp: TabularMdp, reward: readonly (readonly number[])[]): T
 export function mirrorDescentPolicyStep(
   mdp: TabularMdp,
   policy: TabularPolicy,
-  reward: readonly (readonly number[])[],
+  reward: TensorLike,
   eta: number,
 ): number[][] {
+  const rewardRows = toMatrix(reward, 'mirrorDescentPolicyStep')
   if (!(eta >= 0) || !Number.isFinite(eta))
     throw new OmaiError('value', `mirrorDescentPolicyStep: eta must be non-negative, got ${eta}`)
-  if (reward.length !== mdp.nStates || reward.some((r) => r.length !== mdp.nActions))
+  if (rewardRows.length !== mdp.nStates || rewardRows.some((r) => r.length !== mdp.nActions))
     throw new OmaiError('shape', `mirrorDescentPolicyStep: the reward must be ${mdp.nStates} x ${mdp.nActions}`)
   const pi = policyTable(mdp, policy)
-  const shaped = withRewards(mdp, reward)
+  const shaped = withRewards(mdp, rewardRows)
   const V = policyEvaluation(shaped, pi)
   const Q = qFromV(shaped, V)
   return pi.map((p, s) => {

@@ -7,7 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { qr, svd } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, multinomial, normal, permutation, uniform } from '../random/index.ts'
-import { fromStorage, matmul, mul, type Tensor, tensor, transpose } from '../tensor/index.ts'
+import { fromStorage, full, matmul, mul, type Tensor, tensor, toFlat, transpose } from '../tensor/index.ts'
 import { matrix } from './_util.ts'
 
 /**
@@ -231,7 +231,7 @@ export interface BiclusterTruth {
 }
 
 function groupSizes(key: Key, n: number, k: number): number[] {
-  return Array.from(multinomial(key, n, new Array<number>(k).fill(1 / k), 1).data)
+  return Array.from(multinomial(key, n, toFlat(full([k], 1 / k)), 1).data)
 }
 
 function plant(

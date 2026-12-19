@@ -230,7 +230,7 @@ export function convolve1d(
 }
 
 function origins(origin: number | readonly number[] | undefined, rank: number): number[] {
-  if (origin === undefined) return new Array<number>(rank).fill(0)
+  if (origin === undefined) return toFlat(zeros([rank]))
   if (typeof origin === 'number') return new Array<number>(rank).fill(origin)
   if (origin.length !== rank) throw new OmaiError('shape', `expected ${rank} origins`)
   return [...origin]
@@ -274,7 +274,7 @@ export function correlateNd(
   const total = wvals.length
   if (isPlain(v, w) && rank > 0 && total > 0) return correlateBlocks(ext, w, v.shape)
   let out: Value | null = null
-  const idx = new Array<number>(rank).fill(0)
+  const idx = toFlat(zeros([rank]))
   for (let flat = 0; flat < total; flat++) {
     let rem = flat
     for (let d = rank - 1; d >= 0; d--) {

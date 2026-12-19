@@ -24,6 +24,7 @@ import {
   sum,
   type Tensor,
   type TensorLike,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -610,9 +611,10 @@ export function gammaProcess(
  */
 export function gammaSubordinator(
   key: Key,
-  times: ArrayLike<number>,
+  times: TensorLike,
   params: { readonly rate: TensorLike; readonly scale?: TensorLike; readonly paths?: number } & TraceOptions,
 ): Paths {
+  const timesFlat = toVector(times, 'gammaSubordinator')
   const [rate, scale] = promoteFloat(params.rate, params.scale ?? 1) as [Value, Value]
   const paths = positiveInteger(params.paths ?? 1, 'paths', 'gammaSubordinator')
   return simulatePaths(
@@ -620,7 +622,7 @@ export function gammaSubordinator(
     {
       name: 'gamma-subordinator',
       config: { paths },
-      times: Float64Array.from(times),
+      times: Float64Array.from(timesFlat),
       x0: fromStorage(new Float64Array(paths), [paths], 'float64'),
       step: (x, c) => add(x, mul(gammaLaw(mul(rate, c.dt), 1).rsample(c.key, [paths]), scale)),
     },

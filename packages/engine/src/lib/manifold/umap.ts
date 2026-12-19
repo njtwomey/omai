@@ -26,6 +26,7 @@ import {
   tensor,
   toArray,
   toFlat,
+  toMatrix,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -168,19 +169,16 @@ export interface UmapState {
  * fuzzyCrossEntropy([[0, 1], [1, 0]], [[0], [0.01]], 1.9, 0.8) < 0.01 // => true
  * ```
  */
-export function fuzzyCrossEntropy(
-  weights: readonly (readonly number[])[],
-  y: readonly (readonly number[])[],
-  a: number,
-  b: number,
-): number {
+export function fuzzyCrossEntropy(weights: TensorLike, y: TensorLike, a: number, b: number): number {
+  const yRows = toMatrix(y, 'fuzzyCrossEntropy')
+  const weightsRows = toMatrix(weights, 'fuzzyCrossEntropy')
   let ce = 0
   const eps = 1e-12
-  for (let i = 0; i < y.length; i++)
-    for (let j = i + 1; j < y.length; j++) {
-      const d2 = (y[i] ?? []).reduce((s, v, q) => s + (v - (y[j]?.[q] ?? 0)) ** 2, 0)
+  for (let i = 0; i < yRows.length; i++)
+    for (let j = i + 1; j < yRows.length; j++) {
+      const d2 = (yRows[i] ?? []).reduce((s, v, q) => s + (v - (yRows[j]?.[q] ?? 0)) ** 2, 0)
       const q = 1 / (1 + a * d2 ** b)
-      const p = weights[i]?.[j] ?? 0
+      const p = weightsRows[i]?.[j] ?? 0
       ce -= p * Math.log(Math.max(q, eps)) + (1 - p) * Math.log(Math.max(1 - q, eps))
     }
   return ce
@@ -226,18 +224,21 @@ export interface UmapOptions {
  * different (all-pairs) objective than the one this samples.
  */
 export function umapAlgorithm(
-  weights: readonly (readonly number[])[],
-  init: readonly (readonly number[])[],
+  weights: TensorLike,
+  init: TensorLike,
   options: UmapOptions,
 ): Algorithm<UmapState, keyof UmapChannels> {
-  const n = init.length
-  const k = init[0]?.length ?? 0
+  const initRows = toMatrix(init, 'umapAlgorithm')
+  const weightsRows = toMatrix(weights, 'umapAlgorithm')
+  const n = initRows.length
+  const k = initRows[0]?.length ?? 0
   const { a, b, nEpochs } = options
   const rate = options.negativeSampleRate ?? 5
   const alpha0 = options.learningRate ?? 1
   const all: [number, number, number][] = []
   for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) if (i !== j && (weights[i]?.[j] ?? 0) > 0) all.push([i, j, weights[i]?.[j] ?? 0])
+    for (let j = 0; j < n; j++)
+      if (i !== j && (weightsRows[i]?.[j] ?? 0) > 0) all.push([i, j, weightsRows[i]?.[j] ?? 0])
   const wmax = Math.max(maxOf(all.map((e) => e[2])), 0)
   const edges = all.filter((e) => e[2] >= wmax / nEpochs)
   const perSample = edges.map((e) => nEpochs / (nEpochs * (e[2] / wmax)))
@@ -246,7 +247,7 @@ export function umapAlgorithm(
     config: { nEpochs, a, b, negativeSampleRate: rate },
     schema: channelSchema(umapChannels),
     init: () => ({
-      y: init.map((r) => [...r]),
+      y: initRows.map((r) => [...r]),
       nextSample: [...perSample],
       nextNegative: perSample.map((v) => v / rate),
     }),
@@ -291,7 +292,7 @@ export function umapAlgorithm(
     reason: (_s, _t, status) =>
       status === 'diverged' ? 'the embedding left the finite numbers' : `all ${nEpochs} epochs done`,
     observe: (s): ObservationOf<UmapChannels> => ({
-      metrics: { crossEntropy: fuzzyCrossEntropy(weights, s.y, a, b) },
+      metrics: { crossEntropy: fuzzyCrossEntropy(weightsRows, s.y, a, b) },
       tensors: { embedding: { role: 'state', value: s.y.flat(), shape: [n, k] } },
     }),
   }

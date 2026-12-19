@@ -11,7 +11,7 @@ import { rocAucScore } from '../metrics/curves.ts'
 import { labelValues, sortLabels } from '../metrics/labels.ts'
 import type { MetricInput } from '../metrics/metric.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 
 /** Each group's count and share of the rows, with the population's shares when given. */
 export interface Representation {
@@ -234,40 +234,37 @@ function binned(column: readonly number[], bins: number): number[] {
  * r.auc // => [1, 0.5]
  * ```
  */
-export function proxyScores(
-  x: readonly (readonly number[])[],
-  groups: MetricInput,
-  options: ProxyOptions = {},
-): ProxyScores {
+export function proxyScores(x: TensorLike, groups: MetricInput, options: ProxyOptions = {}): ProxyScores {
+  const xRows = toMatrix(x, 'proxyScores')
   const g = labelValues(groups).map(String)
-  if (x.length !== g.length) throw new OmaiError('shape', 'proxyScores: inputs differ in length')
+  if (xRows.length !== g.length) throw new OmaiError('shape', 'proxyScores: inputs differ in length')
   const names = sortLabels(labelValues(groups)).map(String)
   if (names.length < 2) throw new OmaiError('value', 'proxyScores: needs at least two groups')
   const counts = names.map((n) => g.filter((v) => v === n).length)
   let target = names[counts.indexOf(minOf(counts))] ?? ''
   if (options.target !== undefined) target = String(options.target)
   const y = g.map((v) => (v === target ? 1 : 0))
-  const d = x[0]?.length ?? 0
+  const d = xRows[0]?.length ?? 0
   const features = options.featureNames ?? Array.from({ length: d }, (_, j) => `x${j}`)
   const auc: number[] = []
   const dependence: number[] = []
   for (let j = 0; j < d; j++) {
-    const col = x.map((row) => row[j] ?? 0)
+    const col = xRows.map((row) => row[j] ?? 0)
     const a = rocAucScore(y, col).estimate.value
     auc.push(Math.max(a, 1 - a))
     dependence.push(normalizedMutualInfoScore(g, binned(col, options.bins ?? 10)).estimate.value)
   }
   const folds = options.folds ?? 5
   let combinedAuc: number | undefined
-  if (folds >= 2 && x.length >= 2 * folds) {
+  if (folds >= 2 && xRows.length >= 2 * folds) {
     // Standardise, then fit least squares of the indicator on each training fold and score the held-out fold.
-    const mean = Array.from({ length: d }, (_, j) => x.reduce((s, r) => s + (r[j] ?? 0), 0) / x.length)
+    const mean = Array.from({ length: d }, (_, j) => xRows.reduce((s, r) => s + (r[j] ?? 0), 0) / xRows.length)
     const sd = Array.from({ length: d }, (_, j) => {
-      const v = x.reduce((s, r) => s + ((r[j] ?? 0) - (mean[j] ?? 0)) ** 2, 0) / x.length
+      const v = xRows.reduce((s, r) => s + ((r[j] ?? 0) - (mean[j] ?? 0)) ** 2, 0) / xRows.length
       return v > 0 ? Math.sqrt(v) : 1
     })
-    const z = x.map((r) => [1, ...r.map((v, j) => (v - (mean[j] ?? 0)) / (sd[j] ?? 1))])
-    const scores = new Array<number>(x.length).fill(0)
+    const z = xRows.map((r) => [1, ...r.map((v, j) => (v - (mean[j] ?? 0)) / (sd[j] ?? 1))])
+    const scores = new Array<number>(xRows.length).fill(0)
     for (let f = 0; f < folds; f++) {
       const train = z.flatMap((_, i) => (i % folds === f ? [] : [i]))
       const beta = toFlat(
@@ -276,7 +273,8 @@ export function proxyScores(
           train.map((i) => [y[i] ?? 0]),
         ) as never,
       ) as number[]
-      for (let i = f; i < x.length; i += folds) scores[i] = (z[i] ?? []).reduce((s, v, j) => s + v * (beta[j] ?? 0), 0)
+      for (let i = f; i < xRows.length; i += folds)
+        scores[i] = (z[i] ?? []).reduce((s, v, j) => s + v * (beta[j] ?? 0), 0)
     }
     combinedAuc = rocAucScore(y, scores).estimate.value
   }

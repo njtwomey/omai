@@ -26,7 +26,18 @@ import {
 } from '../estimator/validation.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
-import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  arange,
+  div,
+  fromStorage,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -336,18 +347,19 @@ export interface PartialDependenceResult {
 export function partialDependence(
   fitted: Fitted,
   x: TensorLike,
-  features: readonly number[],
+  features: TensorLike,
   options: PartialDependenceOptions = {},
 ): PartialDependenceResult {
+  const featuresFlat = toVector(features, 'partialDependence')
   const m = matrixView(x, 'partialDependence', { allowNaN: true })
-  if (features.length === 0) throw new OmaiError('value', 'partialDependence: no features')
-  for (const f of features) {
+  if (featuresFlat.length === 0) throw new OmaiError('value', 'partialDependence: no features')
+  for (const f of featuresFlat) {
     if (!(Number.isInteger(f) && f >= 0 && f < m.d))
       throw new OmaiError('value', `partialDependence: feature ${f} out of range`)
   }
   const resolution = options.gridResolution ?? 100
   const [pLo, pHi] = options.percentiles ?? [0.05, 0.95]
-  const values = features.map((f, a) => {
+  const values = featuresFlat.map((f, a) => {
     const given = options.values?.[a]
     if (given !== undefined) return [...given]
     const col = columnOf(m, f)
@@ -368,15 +380,15 @@ export function partialDependence(
   const individual: number[][][] = []
   for (let g = 0; g < gridSize; g++) {
     let r = g
-    const point = new Array<number>(features.length)
-    for (let a = features.length - 1; a >= 0; a--) {
+    const point = new Array<number>(featuresFlat.length)
+    for (let a = featuresFlat.length - 1; a >= 0; a--) {
       const len = values[a]?.length ?? 1
       point[a] = values[a]?.[r % len] ?? 0
       r = Math.floor(r / len)
     }
     const evalX = Float64Array.from(m.data)
     for (let i = 0; i < m.n; i++)
-      features.forEach((f, a) => {
+      featuresFlat.forEach((f, a) => {
         evalX[i * m.d + f] = point[a] ?? 0
       })
     const out = response(fromStorage(evalX, [m.n, m.d], 'float64'))
@@ -467,7 +479,7 @@ export function accumulatedLocalEffects(
     return b
   }
   const bins = Array.from(col, binOf)
-  const counts = new Array<number>(nb).fill(0)
+  const counts = toFlat(zeros([nb]))
   for (const b of bins) counts[b] = (counts[b] ?? 0) + 1
   const response = responseFn(fitted, options.response ?? 'auto')
   const at = (side: 0 | 1): { readonly values: Float64Array; readonly k: number } => {
@@ -565,7 +577,7 @@ export function hStatistic(
     }
     return den === 0 ? 0 : num / den
   }
-  const others = Array.from({ length: m.d }, (_, c) => c).filter((c) => c !== j)
+  const others = toFlat(arange(m.d)).filter((c) => c !== j)
   const pdRest = pdAtRows(response, m, others)
   const f = response(fromView(m))
   const fm = meanOf(Array.from({ length: m.n }, (_, i) => f.values[i * f.k] ?? 0))
@@ -617,7 +629,7 @@ export function functionalAnova(
 ): { readonly constant: number; readonly components: readonly AnovaComponent[]; readonly residualShare: number } {
   const m = matrixView(x, 'functionalAnova')
   const response = responseFn(fitted, options.response ?? 'auto')
-  const feats = options.features ?? Array.from({ length: m.d }, (_, j) => j)
+  const feats = options.features ?? toFlat(arange(m.d))
   const f = response(fromView(m))
   const fv = Array.from({ length: m.n }, (_, i) => f.values[i * f.k] ?? 0)
   const constant = meanOf(fv)
@@ -658,8 +670,9 @@ export function functionalAnova(
  * centredIce([[1, 2, 4], [5, 6, 8]]) // => [[0, 1, 3], [0, 1, 3]]
  * ```
  */
-export function centredIce(individual: readonly (readonly number[])[], at = 0): number[][] {
-  return individual.map((curve) => {
+export function centredIce(individual: TensorLike, at = 0): number[][] {
+  const individualRows = toMatrix(individual, 'centredIce')
+  return individualRows.map((curve) => {
     if (!(Number.isInteger(at) && at >= 0 && at < curve.length))
       throw new OmaiError('value', `centredIce: grid index ${at} out of range`)
     const c = curve[at] ?? 0
@@ -681,16 +694,18 @@ export function centredIce(individual: readonly (readonly number[])[], at = 0): 
  * iceDerivative([0, 1, 2], [[0, 1, 4]]) // => [[1, 2, 3]]
  * ```
  */
-export function iceDerivative(grid: readonly number[], individual: readonly (readonly number[])[]): number[][] {
-  const g = grid.length
+export function iceDerivative(grid: TensorLike, individual: TensorLike): number[][] {
+  const individualRows = toMatrix(individual, 'iceDerivative')
+  const gridFlat = toVector(grid, 'iceDerivative')
+  const g = gridFlat.length
   if (g < 2) throw new OmaiError('value', 'iceDerivative: needs at least two grid points')
-  return individual.map((curve) => {
+  return individualRows.map((curve) => {
     if (curve.length !== g) throw new OmaiError('shape', 'iceDerivative: a curve does not match the grid')
     return curve.map((_, i) => {
-      if (i === 0) return ((curve[1] ?? 0) - (curve[0] ?? 0)) / ((grid[1] ?? 0) - (grid[0] ?? 0))
-      if (i === g - 1) return ((curve[i] ?? 0) - (curve[i - 1] ?? 0)) / ((grid[i] ?? 0) - (grid[i - 1] ?? 0))
-      const h1 = (grid[i] ?? 0) - (grid[i - 1] ?? 0)
-      const h2 = (grid[i + 1] ?? 0) - (grid[i] ?? 0)
+      if (i === 0) return ((curve[1] ?? 0) - (curve[0] ?? 0)) / ((gridFlat[1] ?? 0) - (gridFlat[0] ?? 0))
+      if (i === g - 1) return ((curve[i] ?? 0) - (curve[i - 1] ?? 0)) / ((gridFlat[i] ?? 0) - (gridFlat[i - 1] ?? 0))
+      const h1 = (gridFlat[i] ?? 0) - (gridFlat[i - 1] ?? 0)
+      const h2 = (gridFlat[i + 1] ?? 0) - (gridFlat[i] ?? 0)
       return (
         (h1 * h1 * (curve[i + 1] ?? 0) - h2 * h2 * (curve[i - 1] ?? 0) + (h2 * h2 - h1 * h1) * (curve[i] ?? 0)) /
         (h1 * h2 * (h1 + h2))
@@ -780,8 +795,8 @@ export function accumulatedLocalEffects2D(
   const f01 = at(0, 1)
   const f10 = at(1, 0)
   const f00 = at(0, 0)
-  const counts = Array.from({ length: K1 }, () => new Array<number>(K2).fill(0))
-  const delta = Array.from({ length: K1 }, () => new Array<number>(K2).fill(0))
+  const counts = toArray(zeros([K1, K2])) as number[][]
+  const delta = toArray(zeros([K1, K2])) as number[][]
   for (let i = 0; i < m.n; i++) {
     const p = a.bin[i] ?? 0
     const q = b.bin[i] ?? 0
@@ -813,7 +828,7 @@ export function accumulatedLocalEffects2D(
       ;(delta[p] as number[])[q] = value
     }
   // Accumulate over both axes onto the (K1 + 1) x (K2 + 1) edge grid.
-  const fJ = Array.from({ length: K1 + 1 }, () => new Array<number>(K2 + 1).fill(0))
+  const fJ = toArray(zeros([K1 + 1, K2 + 1])) as number[][]
   for (let p = 1; p <= K1; p++)
     for (let q = 1; q <= K2; q++)
       (fJ[p] as number[])[q] =

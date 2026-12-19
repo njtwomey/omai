@@ -47,8 +47,10 @@ import {
   stopGradient,
   sub,
   sum,
+  type TensorLike,
   take,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -198,12 +200,16 @@ const widths = (model: KgModel, d: number, k: number): Widths => {
  */
 export function kgScore(
   model: KgModel,
-  h: ArrayLike<number>,
-  r: ArrayLike<number>,
-  t: ArrayLike<number>,
+  h: TensorLike,
+  r: TensorLike,
+  t: TensorLike,
   norm: 1 | 2 = 1,
-  shared: ArrayLike<number> = [],
+  shared: TensorLike = [],
 ): number {
+  const sharedFlat = toVector(shared, 'kgScore')
+  const tFlat = toVector(t, 'kgScore')
+  const rFlat = toVector(r, 'kgScore')
+  const hFlat = toVector(h, 'kgScore')
   const at = (x: ArrayLike<number>, i: number): number => x[i] ?? 0
   const distance = (x: number[]): number => {
     let s = 0
@@ -212,82 +218,83 @@ export function kgScore(
   }
   if (model === 'transe') {
     const x: number[] = []
-    for (let i = 0; i < h.length; i++) x.push(at(h, i) + at(r, i) - at(t, i))
+    for (let i = 0; i < hFlat.length; i++) x.push(at(hFlat, i) + at(rFlat, i) - at(tFlat, i))
     return -distance(x)
   }
   if (model === 'distmult') {
     let s = 0
-    for (let i = 0; i < h.length; i++) s += at(h, i) * at(r, i) * at(t, i)
+    for (let i = 0; i < hFlat.length; i++) s += at(hFlat, i) * at(rFlat, i) * at(tFlat, i)
     return s
   }
   if (model === 'transh') {
-    const d = h.length
+    const d = hFlat.length
     let w2 = 1e-12
-    for (let i = 0; i < d; i++) w2 += at(r, d + i) ** 2
+    for (let i = 0; i < d; i++) w2 += at(rFlat, d + i) ** 2
     const w = Math.sqrt(w2)
     let hw = 0
     let tw = 0
     for (let i = 0; i < d; i++) {
-      hw += (at(h, i) * at(r, d + i)) / w
-      tw += (at(t, i) * at(r, d + i)) / w
+      hw += (at(hFlat, i) * at(rFlat, d + i)) / w
+      tw += (at(tFlat, i) * at(rFlat, d + i)) / w
     }
     const x: number[] = []
     for (let i = 0; i < d; i++) {
-      const wi = at(r, d + i) / w
-      x.push(at(h, i) - hw * wi + at(r, i) - (at(t, i) - tw * wi))
+      const wi = at(rFlat, d + i) / w
+      x.push(at(hFlat, i) - hw * wi + at(rFlat, i) - (at(tFlat, i) - tw * wi))
     }
     return -distance(x)
   }
   if (model === 'transr') {
-    const d = h.length
-    const k = r.length / (d + 1)
+    const d = hFlat.length
+    const k = rFlat.length / (d + 1)
     const x: number[] = []
     for (let a = 0; a < k; a++) {
-      let m = at(r, a)
-      for (let b = 0; b < d; b++) m += at(r, k + a * d + b) * (at(h, b) - at(t, b))
+      let m = at(rFlat, a)
+      for (let b = 0; b < d; b++) m += at(rFlat, k + a * d + b) * (at(hFlat, b) - at(tFlat, b))
       x.push(m)
     }
     return -distance(x)
   }
   if (model === 'rescal') {
-    const d = h.length
+    const d = hFlat.length
     let s = 0
-    for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) s += at(h, i) * at(r, i * d + j) * at(t, j)
+    for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) s += at(hFlat, i) * at(rFlat, i * d + j) * at(tFlat, j)
     return s
   }
   if (model === 'tucker') {
-    const de = h.length
-    const dr = r.length
+    const de = hFlat.length
+    const dr = rFlat.length
     let s = 0
     for (let i = 0; i < de; i++)
       for (let j = 0; j < dr; j++)
-        for (let k = 0; k < de; k++) s += at(shared, (i * dr + j) * de + k) * at(h, i) * at(r, j) * at(t, k)
+        for (let k = 0; k < de; k++)
+          s += at(sharedFlat, (i * dr + j) * de + k) * at(hFlat, i) * at(rFlat, j) * at(tFlat, k)
     return s
   }
   if (model === 'cp' || model === 'simple') {
-    const d = h.length / 2
+    const d = hFlat.length / 2
     let forward = 0
     let backward = 0
     for (let i = 0; i < d; i++) {
-      forward += at(h, i) * at(r, i) * at(t, d + i)
-      if (model === 'simple') backward += at(t, i) * at(r, d + i) * at(h, d + i)
+      forward += at(hFlat, i) * at(rFlat, i) * at(tFlat, d + i)
+      if (model === 'simple') backward += at(tFlat, i) * at(rFlat, d + i) * at(hFlat, d + i)
     }
     return model === 'cp' ? forward : (forward + backward) / 2
   }
-  const d = h.length / 2
+  const d = hFlat.length / 2
   let s = 0
   for (let i = 0; i < d; i++) {
-    const hr = at(h, i)
-    const hi = at(h, d + i)
-    const tr = at(t, i)
-    const ti = at(t, d + i)
+    const hr = at(hFlat, i)
+    const hi = at(hFlat, d + i)
+    const tr = at(tFlat, i)
+    const ti = at(tFlat, d + i)
     if (model === 'complex') {
-      const rr = at(r, i)
-      const ri = at(r, d + i)
+      const rr = at(rFlat, i)
+      const ri = at(rFlat, d + i)
       s += hr * rr * tr + hi * rr * ti + hr * ri * ti - hi * ri * tr
     } else {
-      const c = Math.cos(at(r, i))
-      const n = Math.sin(at(r, i))
+      const c = Math.cos(at(rFlat, i))
+      const n = Math.sin(at(rFlat, i))
       s -= Math.hypot(hr * c - hi * n - tr, hr * n + hi * c - ti)
     }
   }
@@ -620,14 +627,15 @@ export function kgProblem(
  */
 export function kgScoreBatch(
   problem: KgProblem,
-  x: ArrayLike<number>,
+  x: TensorLike,
   triples: readonly (readonly [number, number, number])[],
 ): Float64Array {
+  const xFlat = toVector(x, 'kgScoreBatch')
   const { entities, relations, entityWidth: we, relationWidth: wr, sharedWidth: ws } = problem
-  const flat = fromStorage(Float64Array.from(x), [x.length], 'float64')
+  const flat = fromStorage(Float64Array.from(xFlat), [xFlat.length], 'float64')
   const E = reshape(sliceAxis(flat, 0, 0, entities * we), [entities, we])
   const Rm = reshape(sliceAxis(flat, 0, entities * we, entities * we + relations * wr), [relations, wr])
-  const core = ws > 0 ? sliceAxis(flat, 0, entities * we + relations * wr, x.length) : undefined
+  const core = ws > 0 ? sliceAxis(flat, 0, entities * we + relations * wr, xFlat.length) : undefined
   const col = (c: number): Value =>
     fromStorage(
       Int32Array.from(triples, (t) => t[c] as number),
@@ -687,15 +695,16 @@ export interface KgEmbedding {
  */
 export function kgEmbedding(
   problem: KgProblem,
-  x: ArrayLike<number>,
+  x: TensorLike,
   extra: { readonly loss?: number; readonly steps?: number } = {},
 ): KgEmbedding {
+  const xFlat = toVector(x, 'kgEmbedding')
   const rows = (off: number, count: number, w: number): Float64Array[] =>
-    Array.from({ length: count }, (_, r) => Float64Array.from({ length: w }, (_, c) => x[off + r * w + c] ?? 0))
+    Array.from({ length: count }, (_, r) => Float64Array.from({ length: w }, (_, c) => xFlat[off + r * w + c] ?? 0))
   const entities = rows(0, problem.entities, problem.entityWidth)
   const relations = rows(problem.entities * problem.entityWidth, problem.relations, problem.relationWidth)
   const start = problem.entities * problem.entityWidth + problem.relations * problem.relationWidth
-  const shared = Float64Array.from({ length: problem.sharedWidth }, (_, c) => x[start + c] ?? 0)
+  const shared = Float64Array.from({ length: problem.sharedWidth }, (_, c) => xFlat[start + c] ?? 0)
   const { model } = problem
   const norm = problem.options.norm
   return {

@@ -9,15 +9,15 @@ Part of [stats](../stats.md).
 - function `duchon`: A Duchon spline basis. `src/lib/stats/smoothing/bases.ts:757` `omai-engine/stats/smoothing`
 - function `fourierBasis`: The Fourier regression basis of a periodic covariate, with its penalty. `src/lib/stats/smoothing/series-bases.ts:66` `omai-engine/stats/smoothing`
 - function `gp`: A Gaussian-process smooth basis. `src/lib/stats/smoothing/bases.ts:780` `omai-engine/stats/smoothing`
-- function `loess`: LOESS local polynomial smoother. `src/lib/stats/smoothing/smoothers.ts:183` `omai-engine/stats/smoothing`
+- function `loess`: LOESS local polynomial smoother. `src/lib/stats/smoothing/smoothers.ts:184` `omai-engine/stats/smoothing`
 - function `loessFit`: LOESS with its hat matrix, equivalent parameters and local fits. `src/lib/stats/smoothing/loess-diagnostics.ts:298` `omai-engine/stats/smoothing`
 - function `loessSpan`: The LOESS span by corrected AIC or generalised cross-validation. `src/lib/stats/smoothing/loess-diagnostics.ts:364` `omai-engine/stats/smoothing`
-- function `lowess`: Cleveland's LOWESS. `src/lib/stats/smoothing/smoothers.ts:71` `omai-engine/stats/smoothing`
+- function `lowess`: Cleveland's LOWESS. `src/lib/stats/smoothing/smoothers.ts:72` `omai-engine/stats/smoothing`
 - function `ps`: A P-spline basis. `src/lib/stats/smoothing/bases.ts:311` `omai-engine/stats/smoothing`
 - function `pspline`: P-spline fit in one call: GCV or fixed smoothing, with leverages and effective degrees of freedom. `src/lib/stats/smoothing/pspline.ts:184` `omai-engine/stats/smoothing`
 - function `psplineGcvPath`: GCV score and effective degrees of freedom of a P-spline over smoothing parameters. `src/lib/stats/smoothing/pspline.ts:146` `omai-engine/stats/smoothing`
-- function `smootherWeights`: The weight matrix of any linear smoother (equivalent kernels). `src/lib/stats/smoothing/smoothers.ts:285` `omai-engine/stats/smoothing`
-- function `smoothingSpline`: A cubic smoothing-spline smoother. `src/lib/stats/smoothing/smoothers.ts:572` `omai-engine/stats/smoothing`
-- function `splineEquivalentKernel`: Silverman's equivalent kernel and bandwidth of a smoothing spline. `src/lib/stats/smoothing/smoothers.ts:321` `omai-engine/stats/smoothing`
+- function `smootherWeights`: The weight matrix of any linear smoother (equivalent kernels). `src/lib/stats/smoothing/smoothers.ts:286` `omai-engine/stats/smoothing`
+- function `smoothingSpline`: A cubic smoothing-spline smoother. `src/lib/stats/smoothing/smoothers.ts:573` `omai-engine/stats/smoothing`
+- function `splineEquivalentKernel`: Silverman's equivalent kernel and bandwidth of a smoothing spline. `src/lib/stats/smoothing/smoothers.ts:322` `omai-engine/stats/smoothing`
 
 - algorithm `loessAlgorithm`: LOESS, one robustness pass a step. `src/lib/stats/smoothing/loess-diagnostics.ts:187` `omai-engine/stats/smoothing`

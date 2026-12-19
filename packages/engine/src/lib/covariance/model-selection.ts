@@ -15,7 +15,7 @@ import { linalg } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { empiricalCovariance, ledoitWolf, oas } from '../stats/index.ts'
-import { type TensorLike, toArray } from '../tensor/index.ts'
+import { type TensorLike, toArray, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -62,12 +62,10 @@ export interface CovarianceCandidate {
  * heldOutLogLikelihood([[0, 0]], [0, 0], [[1, 0], [0, 1]]) // => -1.8378770664093453
  * ```
  */
-export function heldOutLogLikelihood(
-  x: TensorLike,
-  location: readonly number[],
-  covariance: readonly (readonly number[])[],
-): number {
-  return gaussianLogLikelihood(x, location, covariance)
+export function heldOutLogLikelihood(x: TensorLike, location: TensorLike, covariance: TensorLike): number {
+  const covarianceRows = toMatrix(covariance, 'heldOutLogLikelihood')
+  const locationFlat = toVector(location, 'heldOutLogLikelihood')
+  return gaussianLogLikelihood(x, locationFlat, covarianceRows)
 }
 
 const fromMoments = (x: TensorLike): { location: number[]; covariance: Rows } => {

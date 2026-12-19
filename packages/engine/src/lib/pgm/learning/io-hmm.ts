@@ -13,7 +13,7 @@ import { maxOf, OmaiError } from '../../base/index.ts'
 import { analyticObjective, newtonAt, type SmoothProblem, smoothSolvers } from '../../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -244,7 +244,7 @@ export function softmaxRegressionProblem(
         return h
       },
     }),
-    x0: start === undefined ? new Array<number>(C * P).fill(0) : start.flat(),
+    x0: start === undefined ? toFlat(zeros([C * P])) : start.flat(),
   }
 }
 
@@ -480,10 +480,11 @@ export function ioHmmAlgorithm(
  */
 export function ioHmmSample(
   params: IoHmmParameters,
-  inputs: readonly (readonly number[])[],
+  inputs: TensorLike,
   key: Key,
 ): { readonly states: number[]; readonly observations: HmmObservation[] } {
-  const T = inputs.length
+  const inputsRows = toMatrix(inputs, 'ioHmmSample')
+  const T = inputsRows.length
   const u = Array.from(toFlat(uniform(foldIn(key, 0), [2 * T + 1])))
   const noise =
     params.kind === 'gaussian'
@@ -502,9 +503,9 @@ export function ioHmmSample(
   const states: number[] = []
   const observations: HmmObservation[] = []
   for (let t = 0; t < T; t++) {
-    const z = t === 0 ? draw(params.start) : draw(ioTransition(params, inputs[t] ?? [])[states[t - 1] ?? 0] ?? [])
+    const z = t === 0 ? draw(params.start) : draw(ioTransition(params, inputsRows[t] ?? [])[states[t - 1] ?? 0] ?? [])
     states.push(z)
-    const f = features(inputs[t] ?? [])
+    const f = features(inputsRows[t] ?? [])
     if (params.kind === 'categorical')
       observations.push(draw(softmax((params.emission[z] ?? []).map((w) => dotf(w, f)))))
     else {

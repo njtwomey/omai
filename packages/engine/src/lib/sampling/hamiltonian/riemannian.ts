@@ -8,7 +8,16 @@ import { hessian, jacobian } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { ddot, dgemv, eigh } from '../../numerics/linalg/index.ts'
 import { foldIn, normal } from '../../random/index.ts'
-import { fromStorage, neg, reshape, type Tensor, toFlat, type Value } from '../../tensor/index.ts'
+import {
+  fromStorage,
+  neg,
+  reshape,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  type Value,
+} from '../../tensor/index.ts'
 import { allFinite, inverse, lowerCholesky } from '../_linear.ts'
 import { acceptWith, checkStepSize } from '../_mcmc.ts'
 import type { ChainTransition, MCMCKernel, MCMCState } from '../chains.ts'
@@ -397,11 +406,12 @@ export interface RiemannianPoint {
 export function riemannianTrajectory(
   target: LogDensity,
   position: ArrayLike<number>,
-  momentum: ArrayLike<number>,
+  momentum: TensorLike,
   options: RiemannianHMCOptions,
 ): RiemannianPoint[] {
+  const momentumFlat = toVector(momentum, 'riemannianTrajectory')
   const n = target.dim
-  if (position.length !== n || momentum.length !== n) {
+  if (position.length !== n || momentumFlat.length !== n) {
     throw new OmaiError('shape', `riemannianTrajectory: position and momentum need ${n} values`)
   }
   const steps = options.numIntegrationSteps
@@ -410,7 +420,7 @@ export function riemannianTrajectory(
   }
   const { geometry, leap, energy } = riemannianDynamics(target, options)
   let g = geometry(Float64Array.from(position))
-  let p: Float64Array = Float64Array.from(momentum)
+  let p: Float64Array = Float64Array.from(momentumFlat)
   const out: RiemannianPoint[] = [{ position: g.position, momentum: p, energy: energy(g, p) }]
   for (let i = 0; i < steps; i++) {
     const next = attempt(() => leap(g, p))

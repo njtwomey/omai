@@ -23,6 +23,7 @@ import {
   sum,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { constant, float, sinc } from './_shared.ts'
@@ -72,9 +73,10 @@ export function sincInterpolate(x: TensorLike, fs: number, t: TensorLike, start 
  * alias([30, 70, 120], 100) // => [30, 30, 20]
  * ```
  */
-export function alias(f: readonly number[], fs: number): number[] {
+export function alias(f: TensorLike, fs: number): number[] {
+  const fFlat = toVector(f, 'alias')
   if (!(fs > 0)) throw new OmaiError('value', 'alias: fs must be positive')
-  return f.map((v) => Math.abs(v - fs * Math.round(v / fs)))
+  return fFlat.map((v) => Math.abs(v - fs * Math.round(v / fs)))
 }
 
 /** Options for {@link quantise}. */
@@ -249,8 +251,9 @@ export function zeroOrderHold(x: TensorLike, factor: number): Value {
  * zeroOrderHoldResponse([0, 50], 100).map((v) => Math.round(v * 1e6) / 1e6) // => [1, 0.63662]
  * ```
  */
-export function zeroOrderHoldResponse(f: readonly number[], fs: number): number[] {
-  return f.map((v) => Math.abs(sinc(v / fs)))
+export function zeroOrderHoldResponse(f: TensorLike, fs: number): number[] {
+  const fFlat = toVector(f, 'zeroOrderHoldResponse')
+  return fFlat.map((v) => Math.abs(sinc(v / fs)))
 }
 
 /**

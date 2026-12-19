@@ -6,6 +6,7 @@
  */
 
 import { argminOf, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -57,11 +58,12 @@ const parity = (x: number): number => {
  * convolutionalCode([0o7, 0o5]).states // => 4
  * ```
  */
-export function convolutionalCode(generators: readonly number[], constraintLength?: number): ConvolutionalCode {
-  if (generators.length === 0 || generators.some((g) => !Number.isInteger(g) || g < 1))
+export function convolutionalCode(generators: TensorLike, constraintLength?: number): ConvolutionalCode {
+  const generatorsFlat = toVector(generators, 'convolutionalCode')
+  if (generatorsFlat.length === 0 || generatorsFlat.some((g) => !Number.isInteger(g) || g < 1))
     throw new OmaiError('value', 'convolutionalCode: generators must be positive integers')
-  const k = constraintLength ?? maxOf(generators.map((g) => g.toString(2).length))
-  if (!Number.isInteger(k) || k < 2 || k > 16 || generators.some((g) => g >= 2 ** k))
+  const k = constraintLength ?? maxOf(generatorsFlat.map((g) => g.toString(2).length))
+  if (!Number.isInteger(k) || k < 2 || k > 16 || generatorsFlat.some((g) => g >= 2 ** k))
     throw new OmaiError('value', 'convolutionalCode: the constraint length must be in [2, 16] and fit the generators')
   const states = 2 ** (k - 1)
   const next = new Int32Array(2 * states)
@@ -70,9 +72,9 @@ export function convolutionalCode(generators: readonly number[], constraintLengt
     for (let u = 0; u < 2; u++) {
       const register = (u << (k - 1)) | s
       next[2 * s + u] = register >>> 1
-      outputs[2 * s + u] = generators.map((g) => parity(g & register))
+      outputs[2 * s + u] = generatorsFlat.map((g) => parity(g & register))
     }
-  return { generators, constraintLength: k, states, next, outputs }
+  return { generators: generatorsFlat, constraintLength: k, states, next, outputs }
 }
 
 /**
@@ -92,10 +94,11 @@ export function convolutionalCode(generators: readonly number[], constraintLengt
  */
 export function convolutionalEncode(
   code: ConvolutionalCode,
-  bits: readonly number[],
+  bits: TensorLike,
   options: { readonly terminate?: boolean } = {},
 ): number[] {
-  const input = [...bits, ...new Array<number>(options.terminate === false ? 0 : code.constraintLength - 1).fill(0)]
+  const bitsFlat = toVector(bits, 'convolutionalEncode')
+  const input = [...bitsFlat, ...new Array<number>(options.terminate === false ? 0 : code.constraintLength - 1).fill(0)]
   const out: number[] = []
   let s = 0
   for (const b of input) {
@@ -171,17 +174,18 @@ export const viterbiChannels: ChannelTable<ViterbiChannels> = {
  */
 export function viterbiAlgorithm(
   code: ConvolutionalCode,
-  received: readonly number[],
+  received: TensorLike,
   options: Pick<ViterbiOptions, 'decision'> = {},
 ): Algorithm<ViterbiState, keyof ViterbiChannels> {
+  const receivedFlat = toVector(received, 'viterbiAlgorithm')
   const n = code.generators.length
-  if (received.length % n !== 0) throw new OmaiError('shape', `viterbi: received length must be a multiple of ${n}`)
-  const stages = received.length / n
+  if (receivedFlat.length % n !== 0) throw new OmaiError('shape', `viterbi: received length must be a multiple of ${n}`)
+  const stages = receivedFlat.length / n
   const soft = options.decision === 'soft'
   const branch = (t: number, out: readonly number[]): number => {
     let m = 0
     for (let i = 0; i < n; i++) {
-      const r = received[t * n + i] ?? 0
+      const r = receivedFlat[t * n + i] ?? 0
       const c = out[i] ?? 0
       m += soft ? (r - (1 - 2 * c)) ** 2 : r === c ? 0 : 1
     }
@@ -263,12 +267,13 @@ export interface ViterbiResult {
  */
 export function viterbiDecode(
   code: ConvolutionalCode,
-  received: readonly number[],
+  received: TensorLike,
   options: ViterbiOptions & Partial<Omit<RunOptions, 'maxSteps' | 'start'>> = {},
 ): ViterbiResult {
+  const receivedFlat = toVector(received, 'viterbiDecode')
   const { decision, terminated = true, ...run } = options
-  const algorithm = viterbiAlgorithm(code, received, decision === undefined ? {} : { decision })
-  const stages = received.length / code.generators.length
+  const algorithm = viterbiAlgorithm(code, receivedFlat, decision === undefined ? {} : { decision })
+  const stages = receivedFlat.length / code.generators.length
   const { state } = runAlgorithm(algorithm, { ...run, maxSteps: stages })
   let s = terminated ? 0 : argminOf(state.metrics)
   const metric = state.metrics[s] ?? Number.POSITIVE_INFINITY

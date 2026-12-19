@@ -15,6 +15,10 @@ baseline the numbers sit against is `ep-perf.md`.
 > four times the nodes (was 4.1, 4.0 and 3.95), bit-identical: GO on the owner's rule, marginally at the current node counts. The text between
 > here and the addendum is the original study, kept as it was written.
 
+> **Beyond message passing (2026-12-19).** The rule against hand-built arrays across the whole engine, the public signatures
+> widened to tensors, and the functions kept native for speed with their timings are in the sibling note
+> [`tensor-everywhere.md`](tensor-everywhere.md).
+
 ## The criteria and what was measured against each
 
 The owner's rule: figure out whether it is worth it, and if it is, do it. The criteria are the four the owner gave; one measurement was added

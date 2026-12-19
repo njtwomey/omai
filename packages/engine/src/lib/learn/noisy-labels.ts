@@ -23,6 +23,7 @@ import { inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
+  arange,
   asTensor,
   fromStorage,
   log,
@@ -34,6 +35,8 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toMatrix,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
@@ -75,13 +78,10 @@ const oneHot = (labels: TensorLike, k: number): Tensor => {
  * toFlat(forwardCorrectedLoss([[1, 0]], [1], [[0.8, 0.2], [0.2, 0.8]])) // => [1.6094379124341003]
  * ```
  */
-export function forwardCorrectedLoss(
-  proba: TensorLike,
-  labels: TensorLike,
-  transition: readonly (readonly number[])[],
-): Value {
-  const k = transition.length
-  const t = fromStorage(Float64Array.from(transition.flatMap((r) => [...r])), [k, k], 'float64')
+export function forwardCorrectedLoss(proba: TensorLike, labels: TensorLike, transition: TensorLike): Value {
+  const transitionRows = toMatrix(transition, 'forwardCorrectedLoss')
+  const k = transitionRows.length
+  const t = fromStorage(Float64Array.from(transitionRows.flatMap((r) => [...r])), [k, k], 'float64')
   const noisy = matmul(proba, t)
   return neg(log(maximum(sum(mul(noisy, oneHot(labels, k)), -1), 1e-12)))
 }
@@ -103,13 +103,10 @@ export function forwardCorrectedLoss(
  * toFlat(backwardCorrectedLoss([[0.5, 0.5]], [0], [[1, 0], [0, 1]])) // => [0.6931471805599453]
  * ```
  */
-export function backwardCorrectedLoss(
-  proba: TensorLike,
-  labels: TensorLike,
-  transition: readonly (readonly number[])[],
-): Value {
-  const k = transition.length
-  const t = fromStorage(Float64Array.from(transition.flatMap((r) => [...r])), [k, k], 'float64')
+export function backwardCorrectedLoss(proba: TensorLike, labels: TensorLike, transition: TensorLike): Value {
+  const transitionRows = toMatrix(transition, 'backwardCorrectedLoss')
+  const k = transitionRows.length
+  const t = fromStorage(Float64Array.from(transitionRows.flatMap((r) => [...r])), [k, k], 'float64')
   const tInv = inv(t)
   const losses = neg(log(maximum(proba, 1e-12)))
   // (T^-1 l)_y = sum_j Tinv[y][j] l_j: row y of the inverse, taken for each row's noisy label.
@@ -130,12 +127,13 @@ export function backwardCorrectedLoss(
  * smallLossSelection([0.5, 2, 0.1, 0.9], 0.5) // => [2, 0]
  * ```
  */
-export function smallLossSelection(losses: ArrayLike<number>, keep: number): number[] {
+export function smallLossSelection(losses: TensorLike, keep: number): number[] {
+  const lossesFlat = toVector(losses, 'smallLossSelection')
   if (!(keep > 0 && keep <= 1)) throw new OmaiError('value', `smallLossSelection: keep must be in (0, 1], got ${keep}`)
-  const n = losses.length
+  const n = lossesFlat.length
   const count = Math.max(1, Math.ceil(keep * n - 1e-12))
-  return Array.from({ length: n }, (_, i) => i)
-    .sort((a, b) => (losses[a] ?? 0) - (losses[b] ?? 0) || a - b)
+  return toFlat(arange(n))
+    .sort((a, b) => (lossesFlat[a] ?? 0) - (lossesFlat[b] ?? 0) || a - b)
     .slice(0, count)
 }
 
@@ -211,7 +209,7 @@ export function coTeachingAlgorithm(
   const m = matrixView(data.x, who)
   const y = Float64Array.from(toFlat(asTensor(requireTargets(data, who))))
   if (y.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} rows but ${y.length} labels`)
-  const all = Array.from({ length: m.n }, (_, i) => i)
+  const all = toFlat(arange(m.n))
   const fitOn = (rows: readonly number[], key: Key): Json =>
     hyper.estimator.fit(
       {

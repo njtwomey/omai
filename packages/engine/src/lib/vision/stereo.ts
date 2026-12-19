@@ -9,7 +9,7 @@
 // TODO: OpenCV's StereoBM pre-filtering and texture thresholds, and SGBM's Birchfield-Tomasi sampling-insensitive cost.
 
 import { OmaiError } from '../base/index.ts'
-import type { Tensor, TensorLike } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, toMatrix } from '../tensor/index.ts'
 import { greyOf, imageTensor } from './_image.ts'
 import { type WindowSums, windowSums, windowSumsBound } from './_window-sums.ts'
 
@@ -498,9 +498,10 @@ export function disparityToDepth(disparity: TensorLike, focal: number, baseline:
  * reprojectImageTo3D([[2]], Q).shape // => [1, 1, 3]
  * ```
  */
-export function reprojectImageTo3D(disparity: TensorLike, Q: readonly (readonly number[])[]): Tensor {
+export function reprojectImageTo3D(disparity: TensorLike, Q: TensorLike): Tensor {
+  const QRows = toMatrix(Q, 'reprojectImageTo3D')
   const d = greyOf(disparity, 'reprojectImageTo3D')
-  const q = (i: number, j: number): number => Q[i]?.[j] ?? 0
+  const q = (i: number, j: number): number => QRows[i]?.[j] ?? 0
   const out = new Float64Array(d.h * d.w * 3)
   for (let y = 0; y < d.h; y++)
     for (let x = 0; x < d.w; x++) {

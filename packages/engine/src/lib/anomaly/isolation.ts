@@ -23,7 +23,7 @@ import {
 import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, normal, subsample, uniformStream } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -226,7 +226,8 @@ export function pathLength(tree: IsolationTree, point: readonly number[]): numbe
  * isolationPath(t, [10]).at(-1)?.leaf // => true
  * ```
  */
-export function isolationPath(tree: IsolationTree, point: readonly number[]): IsolationPathStep[] {
+export function isolationPath(tree: IsolationTree, point: TensorLike): IsolationPathStep[] {
+  const pointFlat = toVector(point, 'isolationPath')
   const steps: IsolationPathStep[] = []
   let node = 0
   let depth = 0
@@ -247,7 +248,8 @@ export function isolationPath(tree: IsolationTree, point: readonly number[]): Is
       })
       break
     }
-    const v = n.normal === null ? (point[n.feature] ?? 0) : n.normal.reduce((s, w, j) => s + w * (point[j] ?? 0), 0)
+    const v =
+      n.normal === null ? (pointFlat[n.feature] ?? 0) : n.normal.reduce((s, w, j) => s + w * (pointFlat[j] ?? 0), 0)
     const goLeft = v < n.threshold
     steps.push({
       node,

@@ -17,7 +17,7 @@ import { logNdtr, ndtr, normalLogPdf, normalPdf } from '../numerics/special/inde
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { primalOf, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -107,11 +107,12 @@ export function tobitProblemOf(
  */
 export function tobitObjective(
   problem: TobitProblem,
-  theta: ArrayLike<number>,
+  theta: TensorLike,
 ): { readonly value: number; readonly gradient: Float64Array; readonly hessian: Float64Array } {
+  const thetaFlat = toVector(theta, 'tobitObjective')
   const { n, p, a, y, w, censoring, lower, upper } = problem
   const m = p + 1
-  const gamma = theta[p] ?? 0
+  const gamma = thetaFlat[p] ?? 0
   const gradient = new Float64Array(m)
   const hessian = new Float64Array(m * m)
   if (!(gamma > 0)) return { value: Number.POSITIVE_INFINITY, gradient, hessian }
@@ -120,7 +121,7 @@ export function tobitObjective(
   const u = new Float64Array(n)
   for (let i = 0; i < n; i++) {
     let e = 0
-    for (let j = 0; j < p; j++) e += (a[i * p + j] ?? 0) * (theta[j] ?? 0)
+    for (let j = 0; j < p; j++) e += (a[i * p + j] ?? 0) * (thetaFlat[j] ?? 0)
     eta[i] = e
     const c = censoring[i] ?? 0
     u[i] = c === 0 ? gamma * (y[i] ?? 0) - e : c < 0 ? gamma * lower - e : e - gamma * upper
@@ -205,7 +206,7 @@ export function tobitSmoothProblem(problem: TobitProblem): SmoothProblem {
     sw += problem.w[i] ?? 0
   }
   const gamma = 1 / Math.max(Math.sqrt(rss / sw), 1e-8)
-  const x0 = new Array<number>(p + 1).fill(0)
+  const x0 = toFlat(zeros([p + 1]))
   for (let j = 0; j < d; j++) x0[j] = (ols.coef[j] ?? 0) * gamma
   if (problem.fitIntercept) x0[d] = ols.intercept * gamma
   x0[p] = gamma

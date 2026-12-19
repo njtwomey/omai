@@ -20,7 +20,7 @@ import { gcv, kFold, type Splitter, splitIndices } from '../learn/model-selectio
 import { ddot, dgemm, dgemv } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescentGramAlgorithm } from '../optim/index.ts'
 import { key as makeKey } from '../random/index.ts'
-import { fromStorage } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toVector } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { centre, type Design, designOf, interceptFor, logGrid } from './design.ts'
 import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
@@ -227,18 +227,19 @@ export function lassoPath(data: LearnData, options: Omit<EnetPathOptions, 'l1Rat
  */
 export function ridgePath(
   data: LearnData,
-  alphas: readonly number[],
+  alphas: TensorLike,
   fitIntercept = true,
 ): Explained<{ readonly alphas: readonly number[]; readonly coefs: readonly (readonly number[])[] }> {
+  const alphasFlat = toVector(alphas, 'ridgePath')
   const design = designOf(data, 'ridgePath')
   const c = centre(design, fitIntercept)
-  const coefs = svdRidge(c.x, design.x.n, design.x.d, c.y, alphas).map((v) => Array.from(v))
+  const coefs = svdRidge(c.x, design.x.n, design.x.d, c.y, alphasFlat).map((v) => Array.from(v))
   const record = regularisationPath({
-    penalties: alphas,
+    penalties: alphasFlat,
     features: featureNamesOf(data, design.x.d),
     coefficients: coefs,
   })
-  return { alphas, coefs, exposition: [record] }
+  return { alphas: alphasFlat, coefs, exposition: [record] }
 }
 
 /** Leave-one-out and generalised cross-validation of ridge over a penalty grid ({@link ridgeLoo}). */
@@ -278,11 +279,12 @@ export interface RidgeLoo {
  */
 export function ridgeLoo(
   data: LearnData,
-  alphas: readonly number[],
+  alphas: TensorLike,
   options: { readonly fitIntercept?: boolean } = {},
 ): RidgeLoo {
+  const alphasFlat = toVector(alphas, 'ridgeLoo')
   const design = designOf(data, 'ridgeLoo')
-  if (alphas.length === 0 || alphas.some((a) => !(a >= 0)))
+  if (alphasFlat.length === 0 || alphasFlat.some((a) => !(a >= 0)))
     throw new OmaiError('value', 'ridgeLoo: the penalties must be a non-empty list of non-negative numbers')
   if (design.w.some((w) => w !== 1)) throw new OmaiError('value', 'ridgeLoo: sample weights are not supported')
   const fitIntercept = options.fitIntercept ?? true
@@ -296,7 +298,7 @@ export function ridgeLoo(
     return t
   })
   const rcond = Math.max(n, d) * 2.220446049250313e-16 * (s[0] ?? 0)
-  const rows = alphas.map((alpha) => {
+  const rows = alphasFlat.map((alpha) => {
     const shrink = s.map((sa) => (alpha === 0 && sa <= rcond ? 0 : (sa * sa) / (sa * sa + alpha)))
     let rss = 0
     let loo = 0
@@ -318,12 +320,12 @@ export function ridgeLoo(
   const loo = rows.map((r) => r.loo)
   const scores = rows.map((r) => r.gcv)
   return {
-    alphas,
+    alphas: alphasFlat,
     loo,
     gcv: scores,
     df: rows.map((r) => r.df),
-    bestLoo: alphas[argminOf(loo)] ?? 0,
-    bestGcv: alphas[argminOf(scores)] ?? 0,
+    bestLoo: alphasFlat[argminOf(loo)] ?? 0,
+    bestGcv: alphasFlat[argminOf(scores)] ?? 0,
   }
 }
 
@@ -406,11 +408,12 @@ export function cvPath(data: LearnData, options: CvPathOptions = {}): CvPath {
  */
 export function curveOf(
   parameter: string,
-  values: readonly number[],
+  values: TensorLike,
   scores: readonly (readonly number[])[],
   higherIsBetter: boolean,
   names: { readonly scoreName?: string; readonly penalty?: boolean } = {},
 ): CrossValidationCurve {
+  const valuesFlat = toVector(values, 'curveOf')
   const means = scores.map((s) => s.reduce((a, b) => a + b, 0) / Math.max(s.length, 1))
   const ses = scores.map((s, i) => {
     const m = means[i] ?? 0
@@ -424,23 +427,23 @@ export function curveOf(
   const bestMean = means[bestIndex] ?? 0
   const target = higherIsBetter ? bestMean - (ses[bestIndex] ?? 0) : bestMean + (ses[bestIndex] ?? 0)
   let one = bestIndex
-  let largest = values[bestIndex] ?? 0
+  let largest = valuesFlat[bestIndex] ?? 0
   for (const [i, m] of means.entries()) {
     const ok = higherIsBetter ? m >= target : m <= target
-    if (ok && (values[i] ?? 0) > largest) {
-      largest = values[i] ?? 0
+    if (ok && (valuesFlat[i] ?? 0) > largest) {
+      largest = valuesFlat[i] ?? 0
       one = i
     }
   }
   return crossValidationCurve({
     parameter,
-    values,
+    values: valuesFlat,
     meanScores: means,
     standardErrors: ses,
     foldScores: scores,
     higherIsBetter,
-    best: values[bestIndex] ?? 0,
-    oneStandardError: values[one] ?? 0,
+    best: valuesFlat[bestIndex] ?? 0,
+    oneStandardError: valuesFlat[one] ?? 0,
     ...names,
   })
 }

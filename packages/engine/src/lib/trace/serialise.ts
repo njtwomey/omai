@@ -8,7 +8,7 @@
  */
 
 import { decodeNumber, type Encodable, encodeNumber, fromJson, type Json, OmaiError, toJson } from '../base/index.ts'
-import { isTensor, type TensorJson, tensorFromJson } from '../tensor/index.ts'
+import { isTensor, type TensorJson, type TensorLike, tensorFromJson, toVector } from '../tensor/index.ts'
 
 function isPlain(x: unknown): x is Readonly<Record<string, unknown>> {
   if (typeof x !== 'object' || x === null) return false
@@ -308,8 +308,9 @@ export function numberFromJson(j: Json | undefined): number {
  * numbersToJson([1, Infinity]) // => [1, 'inf']
  * ```
  */
-export function numbersToJson(xs: ArrayLike<number>): Json {
-  return Array.from(xs, numberToJson)
+export function numbersToJson(xs: TensorLike): Json {
+  const xsFlat = toVector(xs, 'numbersToJson')
+  return Array.from(xsFlat, numberToJson)
 }
 
 /**

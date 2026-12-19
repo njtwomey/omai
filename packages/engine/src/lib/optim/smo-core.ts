@@ -6,7 +6,7 @@
  * for the second-order selection, one row; the numbers it computes are those of the dense formulation.
  */
 import { OmaiError } from '../base/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { arange, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, toleranceStop } from '../trace/index.ts'
 import { finiteVectorFrom, matrixFrom, vectorFrom } from './_programming.ts'
 import { denseMatrix, type SmoMatrix } from './_smo-matrix.ts'
@@ -242,7 +242,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
     init: () => {
       const alpha = source.alpha0 === undefined ? new Float64Array(n) : vectorFrom(source.alpha0)
       const grad = fullGradient(alpha)
-      const active = Array.from({ length: n }, (_, i) => i)
+      const active = toFlat(arange(n))
       const bias = recordBias ? biasOf(alpha, grad, active) : undefined
       return {
         alpha,
@@ -348,7 +348,7 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
   const n = p.length
   const eps = options.tol ?? 1e-3
   const QD = Q.diag
-  const all = Array.from({ length: n }, (_, i) => i)
+  const all = toFlat(arange(n))
   const scratch = [new Float64Array(n), new Float64Array(n), new Float64Array(n)] as const
   const upper = (a: Float64Array, i: number): boolean => (a[i] ?? 0) >= C
   const lower = (a: Float64Array, i: number): boolean => (a[i] ?? 0) <= 0

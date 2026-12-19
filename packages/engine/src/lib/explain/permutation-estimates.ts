@@ -4,6 +4,7 @@
  * Sampling Shapley values, SAGE and data Shapley all add one vector of marginal contributions per step.
  */
 
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { type Contract, defineContract, type StepContext, scalar, tensor } from '../trace/index.ts'
 
 /** The paths the permutation-sampling estimators log, by step (one random order per step). */
@@ -63,10 +64,11 @@ export function shapleyStart(players: number): ShapleyState {
  * shapleyEstimates(shapleyAccumulate(shapleyAccumulate(shapleyStart(1), [1]), [3])).values // => [2]
  * ```
  */
-export function shapleyAccumulate(state: ShapleyState, marginal: ArrayLike<number>): ShapleyState {
+export function shapleyAccumulate(state: ShapleyState, marginal: TensorLike): ShapleyState {
+  const marginalFlat = toVector(marginal, 'shapleyAccumulate')
   return {
-    sum: Float64Array.from(state.sum, (v, j) => v + (marginal[j] ?? 0)),
-    sumSq: Float64Array.from(state.sumSq, (v, j) => v + (marginal[j] ?? 0) ** 2),
+    sum: Float64Array.from(state.sum, (v, j) => v + (marginalFlat[j] ?? 0)),
+    sumSq: Float64Array.from(state.sumSq, (v, j) => v + (marginalFlat[j] ?? 0) ** 2),
     count: state.count + 1,
   }
 }
@@ -99,10 +101,11 @@ export function shapleyEstimates(state: ShapleyState): {
 export function logShapley(
   ctx: Pick<StepContext<ShapleyPath>, 'log' | 'wants'>,
   state: ShapleyState,
-  marginal: ArrayLike<number>,
+  marginal: TensorLike,
 ): void {
+  const marginalFlat = toVector(marginal, 'logShapley')
   ctx.log('shapley/permutation', state.count)
-  if (ctx.wants('shapley/marginal')) ctx.log('shapley/marginal', Float64Array.from(marginal))
+  if (ctx.wants('shapley/marginal')) ctx.log('shapley/marginal', Float64Array.from(marginalFlat))
   if (ctx.wants('shapley/phi') || ctx.wants('shapley/stderr')) {
     const { values, standardErrors } = shapleyEstimates(state)
     ctx.log('shapley/phi', Float64Array.from(values))

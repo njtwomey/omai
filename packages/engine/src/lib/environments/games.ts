@@ -18,6 +18,7 @@ import { permutation } from '../random/index.ts'
 import type { AecEnv } from '../rl/index.ts'
 import { rect, type Scene, type SceneNode, scene, text } from '../scene/index.ts'
 import { bool, type DictSpace, dict, int, tuple } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   boardPlanes,
   drawBoard,
@@ -161,13 +162,14 @@ const C4_COLS = 7
  * connectFourLine(board, 38) // => [35, 36, 37, 38]
  * ```
  */
-export function connectFourLine(board: readonly number[], cell: number): number[] | undefined {
-  const piece = board[cell] ?? 0
+export function connectFourLine(board: TensorLike, cell: number): number[] | undefined {
+  const boardFlat = toVector(board, 'connectFourLine')
+  const piece = boardFlat[cell] ?? 0
   if (piece === 0) return undefined
   const r0 = Math.floor(cell / C4_COLS)
   const c0 = cell % C4_COLS
   const at = (r: number, c: number): number =>
-    r >= 0 && r < C4_ROWS && c >= 0 && c < C4_COLS ? (board[r * C4_COLS + c] ?? 0) : 0
+    r >= 0 && r < C4_ROWS && c >= 0 && c < C4_COLS ? (boardFlat[r * C4_COLS + c] ?? 0) : 0
   for (const [dr, dc] of [
     [0, 1],
     [1, 0],
@@ -421,10 +423,11 @@ export function kuhnPokerState(cards: readonly [number, number]): KuhnPokerState
  * kuhnPayoff([0, 2], [1, 1]) // => [-2, 2]
  * ```
  */
-export function kuhnPayoff(cards: readonly [number, number], history: readonly number[]): [number, number] {
-  if (!kuhnOver(cards, history))
-    throw new OmaiError('value', `kuhnPayoff: ${history.join(',')} is not a terminal history`)
-  const r = KUHN.returns(kuhnRulesState(cards, history))
+export function kuhnPayoff(cards: readonly [number, number], history: TensorLike): [number, number] {
+  const historyFlat = toVector(history, 'kuhnPayoff')
+  if (!kuhnOver(cards, historyFlat))
+    throw new OmaiError('value', `kuhnPayoff: ${historyFlat.join(',')} is not a terminal history`)
+  const r = KUHN.returns(kuhnRulesState(cards, historyFlat))
   return [r[0] ?? 0, r[1] ?? 0]
 }
 

@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -139,10 +139,11 @@ export const nearestCorrelationChannels: ChannelTable<NearestCorrelationChannels
  * ```
  */
 export function nearestCorrelationAlgorithm(
-  a: readonly (readonly number[])[],
+  a: TensorLike,
   options: NearestCorrelationOptions = {},
 ): Algorithm<NearestCorrelationState, keyof NearestCorrelationChannels> {
-  const input = symmetrise(a)
+  const aRows = toMatrix(a, 'nearestCorrelationAlgorithm')
+  const input = symmetrise(aRows)
   const p = input.length
   const threshold = options.threshold ?? 0
   const tol = options.tol ?? 1e-13

@@ -24,12 +24,12 @@ Part of [pgm](../pgm.md).
 - algorithm `forwardBackwardAlgorithm`: Forward-backward on a chain, one position per step. `src/lib/pgm/inference/chain.ts:847` `omai-engine/pgm`
 - algorithm `gaussianBpAlgorithm`: Gaussian belief propagation. `src/lib/pgm/inference/gaussian-bp.ts:192` `omai-engine/pgm`
 - algorithm `gaussianEpAlgorithm`: Expectation propagation for latent Gaussian models. `src/lib/pgm/inference/ep.ts:459` `omai-engine/pgm`
-- algorithm `gibbsSamplingAlgorithm`: Gibbs sampling on a discrete factor graph. `src/lib/pgm/inference/sampling.ts:505` `omai-engine/pgm`
+- algorithm `gibbsSamplingAlgorithm`: Gibbs sampling on a discrete factor graph. `src/lib/pgm/inference/sampling.ts:508` `omai-engine/pgm`
 - algorithm `iteratedConditionalModes`: Iterated conditional modes MAP inference. `src/lib/pgm/inference/map.ts:361` `omai-engine/pgm`
-- algorithm `likelihoodWeightingAlgorithm`: Likelihood weighting in a Bayesian network. `src/lib/pgm/inference/sampling.ts:229` `omai-engine/pgm`
+- algorithm `likelihoodWeightingAlgorithm`: Likelihood weighting in a Bayesian network. `src/lib/pgm/inference/sampling.ts:230` `omai-engine/pgm`
 - algorithm `meanFieldAlgorithm`: Naive mean-field inference. `src/lib/pgm/inference/variational.ts:279` `omai-engine/pgm`
 - algorithm `mplpAlgorithm`: MAP by LP relaxation (MPLP). `src/lib/pgm/inference/map.ts:144` `omai-engine/pgm`
-- algorithm `pottsSamplerAlgorithm`: Sample a Potts or Ising model. `src/lib/pgm/inference/cluster-updates.ts:302` `omai-engine/pgm`
-- algorithm `rejectionSampleAlgorithm`: Rejection sampling in a Bayesian network. `src/lib/pgm/inference/sampling.ts:150` `omai-engine/pgm`
+- algorithm `pottsSamplerAlgorithm`: Sample a Potts or Ising model. `src/lib/pgm/inference/cluster-updates.ts:303` `omai-engine/pgm`
+- algorithm `rejectionSampleAlgorithm`: Rejection sampling in a Bayesian network. `src/lib/pgm/inference/sampling.ts:151` `omai-engine/pgm`
 - algorithm `treeReweightedAlgorithm`: Tree-reweighted belief propagation. `src/lib/pgm/inference/variational.ts:623` `omai-engine/pgm`
 - algorithm `variationalMessagePassingAlgorithm`: Variational message passing. `src/lib/pgm/inference/variational.ts:304` `omai-engine/pgm`

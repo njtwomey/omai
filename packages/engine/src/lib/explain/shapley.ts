@@ -14,7 +14,18 @@ import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapleyValue } from '../games/index.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import {
+  arange,
+  asTensor,
+  fromStorage,
+  type Tensor,
+  type TensorLike,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -590,12 +601,13 @@ export function owenValues(value: CoalitionValue, hierarchy: FeatureHierarchy): 
  * explain.hierarchyFromLinkage([[0, 1, 0.1, 2], [2, 3, 0.5, 3]], 3) // => [2, [0, 1]]
  * ```
  */
-export function hierarchyFromLinkage(linkage: readonly (readonly number[])[], n: number): FeatureHierarchy {
+export function hierarchyFromLinkage(linkage: TensorLike, n: number): FeatureHierarchy {
+  const linkageRows = toMatrix(linkage, 'hierarchyFromLinkage')
   if (n === 1) return 0
-  if (linkage.length !== n - 1) throw new OmaiError('shape', `hierarchyFromLinkage: ${n - 1} merges expected`)
+  if (linkageRows.length !== n - 1) throw new OmaiError('shape', `hierarchyFromLinkage: ${n - 1} merges expected`)
   const node = (id: number): FeatureHierarchy => {
     if (id < n) return id
-    const row = linkage[id - n]
+    const row = linkageRows[id - n]
     if (row === undefined) throw new OmaiError('value', `hierarchyFromLinkage: no cluster ${id}`)
     return [node(row[0] ?? 0), node(row[1] ?? 0)]
   }
@@ -742,21 +754,22 @@ export interface LinearShapOptions {
  * ```
  */
 export function linearShap(
-  coef: readonly number[],
+  coef: TensorLike,
   intercept: number,
   x: TensorLike,
   background: TensorLike,
   options: LinearShapOptions = {},
 ): ShapExplanation {
-  const xs = matrixView(x, 'linearShap', { nFeatures: coef.length })
-  const bg = matrixView(background, 'linearShap', { nFeatures: coef.length })
+  const coefFlat = toVector(coef, 'linearShap')
+  const xs = matrixView(x, 'linearShap', { nFeatures: coefFlat.length })
+  const bg = matrixView(background, 'linearShap', { nFeatures: coefFlat.length })
   const { mu, sigma } = meanAndCovariance(bg)
   const d = xs.d
-  const baseValue = intercept + coef.reduce((s, w, j) => s + w * (mu[j] ?? 0), 0)
+  const baseValue = intercept + coefFlat.reduce((s, w, j) => s + w * (mu[j] ?? 0), 0)
   if ((options.perturbation ?? 'interventional') === 'interventional') {
     return {
       values: Array.from({ length: xs.n }, (_, r) =>
-        coef.map((w, j) => w * ((xs.data[r * d + j] ?? 0) - (mu[j] ?? 0))),
+        coefFlat.map((w, j) => w * ((xs.data[r * d + j] ?? 0) - (mu[j] ?? 0))),
       ),
       baseValue,
     }
@@ -765,7 +778,7 @@ export function linearShap(
     const row = Array.from(xs.data.subarray(r * d, (r + 1) * d))
     const v: CoalitionValue = (s) => {
       const m = gaussianConditionalMean(row, s, mu, sigma)
-      return intercept + coef.reduce((acc, w, j) => acc + w * (m[j] ?? 0), 0)
+      return intercept + coefFlat.reduce((acc, w, j) => acc + w * (m[j] ?? 0), 0)
     }
     return shapleyValues(v, d)
   })
@@ -780,7 +793,7 @@ function gaussianConditionalMean(
   sigma: readonly (readonly number[])[],
 ): number[] {
   const d = row.length
-  const inS = Array.from({ length: d }, (_, j) => j).filter((j) => s[j] === true)
+  const inS = toFlat(arange(d)).filter((j) => s[j] === true)
   const out = mu.map((v, j) => (s[j] === true ? (row[j] ?? 0) : v))
   if (inS.length === 0 || inS.length === d) return out
   const ss = inS.map((a) => inS.map((b) => sigma[a]?.[b] ?? 0))
@@ -976,7 +989,7 @@ function sageRun(
       return -l
     }
     return {
-      exact: { values: shapleyValues(game, d), standardErrors: new Array<number>(d).fill(0), lossEmpty, lossFull },
+      exact: { values: shapleyValues(game, d), standardErrors: toFlat(zeros([d])), lossEmpty, lossFull },
     }
   }
   const nPerm = options.nPermutations ?? 256

@@ -5,7 +5,7 @@
  */
 
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
-import { toVector } from '../tensor/index.ts'
+import { arange, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -237,7 +237,7 @@ export function qpActiveSetAlgorithm(
         x = Float64Array.from(lp.x.data)
       }
       const gx = matVec(G, x)
-      const candidates = Array.from({ length: mi }, (_, i) => i).filter(
+      const candidates = toFlat(arange(mi)).filter(
         (i) => Math.abs((gx[i] ?? 0) - (h[i] ?? 0)) <= 1e-9 * (1 + Math.abs(h[i] ?? 0)),
       )
       const basis = eqBasis.map((q) => Float64Array.from(q))

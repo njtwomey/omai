@@ -13,7 +13,20 @@ import { resolveKey } from '../context/index.ts'
 import { analyticObjective, type SmoothProblem } from '../optim/index.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { add, div, fromStorage, mul, reshape, sliceAxis, stack, sub, type Tensor, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  div,
+  fromStorage,
+  mul,
+  reshape,
+  sliceAxis,
+  stack,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -72,16 +85,18 @@ const causalOf = (p: Prepared): CausalData => ({
  * ```
  */
 export function ipwWeights(
-  treatment: ArrayLike<number>,
-  scores: ArrayLike<number>,
+  treatment: TensorLike,
+  scores: TensorLike,
   options: { readonly estimand?: AverageEstimand; readonly stabilised?: boolean } = {},
 ): Float64Array {
+  const scoresFlat = toVector(scores, 'ipwWeights')
+  const treatmentFlat = toVector(treatment, 'ipwWeights')
   const estimand = options.estimand ?? 'ate'
-  const n = treatment.length
-  const pbar = mean(treatment)
+  const n = treatmentFlat.length
+  const pbar = mean(treatmentFlat)
   return Float64Array.from({ length: n }, (_, i) => {
-    const e = scores[i] ?? 0.5
-    const treated = treatment[i] === 1
+    const e = scoresFlat[i] ?? 0.5
+    const treated = treatmentFlat[i] === 1
     let w: number
     if (estimand === 'ate') w = treated ? 1 / e : 1 / (1 - e)
     else if (estimand === 'att') w = treated ? 1 : e / (1 - e)

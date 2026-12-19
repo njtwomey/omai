@@ -32,6 +32,7 @@ import { foldIn, type Key, permutation } from '../../random/index.ts'
 import {
   asTensor,
   div,
+  full,
   item,
   logSoftmax,
   mul,
@@ -107,7 +108,7 @@ export function padTagging(
   const labelled = sequences.every((s) => s.tags !== undefined)
   return {
     tokens: sequences.map((s) => pad(s.tokens, padId)),
-    mask: sequences.map((s) => pad(new Array<number>(s.tokens.length).fill(1), 0)),
+    mask: sequences.map((s) => pad(toFlat(full([s.tokens.length], 1)), 0)),
     ...(labelled ? { tags: sequences.map((s) => pad(s.tags ?? [], 0)) } : {}),
   }
 }

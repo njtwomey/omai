@@ -6,12 +6,12 @@ Audio analysis and processing, librosa style, available as `omai-engine/signal/a
 
 Part of [signal](../signal.md).
 
-- function `beatTrack`: Beat tracking by dynamic programming. `src/lib/signal/audio/rhythm.ts:308` `omai-engine/signal/audio`
+- function `beatTrack`: Beat tracking by dynamic programming. `src/lib/signal/audio/rhythm.ts:312` `omai-engine/signal/audio`
 - function `chromaStft`: The chromagram. `src/lib/signal/audio/features.ts:460` `omai-engine/signal/audio`
 - function `melFilterBank`: The mel filter bank. `src/lib/signal/audio/filterbanks.ts:65` `omai-engine/signal/audio`
 - function `melSpectrogram`: The mel spectrogram: the power spectrogram projected on the mel filter bank. `src/lib/signal/audio/features.ts:133` `omai-engine/signal/audio`
 - function `mfcc`: Mel-frequency cepstral coefficients. `src/lib/signal/audio/features.ts:253` `omai-engine/signal/audio`
-- function `onsetDetect`: Onset detection. `src/lib/signal/audio/rhythm.ts:155` `omai-engine/signal/audio`
+- function `onsetDetect`: Onset detection. `src/lib/signal/audio/rhythm.ts:156` `omai-engine/signal/audio`
 - function `pyin`: Probabilistic YIN. `src/lib/signal/audio/pitch.ts:282` `omai-engine/signal/audio`
 - function `spectralSubtraction`: Power spectral subtraction. `src/lib/signal/audio/enhancement.ts:88` `omai-engine/signal/audio`
 - function `spectrogram`: Magnitude spectrogram of a signal. `src/lib/signal/audio/features.ts:86` `omai-engine/signal/audio`

@@ -42,6 +42,7 @@ import {
   expm1,
   flip,
   fromStorage,
+  full,
   greater,
   item,
   log,
@@ -60,7 +61,9 @@ import {
   type Tensor,
   type TensorLike,
   takeAlongAxis,
+  toArray,
   toFlat,
+  toVector,
   type Value,
   where,
   zeros,
@@ -227,15 +230,17 @@ function adjacentLogLikelihood(
  */
 export function ordinalLogLikelihood(
   problem: OrdinalProblem,
-  coef: ArrayLike<number>,
-  thresholds: ArrayLike<number>,
+  coef: TensorLike,
+  thresholds: TensorLike,
   link: OrdinalLink = 'logit',
   mode: OrdinalMode = 'cumulative',
 ): OrdinalLikelihood {
-  if (mode === 'adjacent') return adjacentLogLikelihood(problem, coef, thresholds, link)
+  const thresholdsFlat = toVector(thresholds, 'ordinalLogLikelihood')
+  const coefFlat = toVector(coef, 'ordinalLogLikelihood')
+  if (mode === 'adjacent') return adjacentLogLikelihood(problem, coefFlat, thresholdsFlat, link)
   const { x, codes, w, nClasses: K } = problem
   const F = LINKS[link]
-  const eta = dgemv(x.data, x.n, x.d, coef)
+  const eta = dgemv(x.data, x.n, x.d, coefFlat)
   const gradCoef = new Float64Array(x.d)
   const gradThresholds = new Float64Array(K - 1)
   let ll = 0
@@ -245,7 +250,7 @@ export function ordinalLogLikelihood(
     const wi = w[i] ?? 0
     if (wi === 0) continue
     dA.fill(0)
-    const a = (k: number): number => (thresholds[k] ?? 0) - (eta[i] ?? 0)
+    const a = (k: number): number => (thresholdsFlat[k] ?? 0) - (eta[i] ?? 0)
     if (mode === 'cumulative') {
       const hasUpper = y < K - 1
       const hasLower = y > 0
@@ -394,7 +399,7 @@ function startOf(problem: OrdinalProblem, link: OrdinalLink, mode: OrdinalMode):
     mode !== 'cumulative'
       ? theta
       : theta.map((t, k) => (k === 0 ? t : Math.log(Math.max(t - (theta[k - 1] ?? 0), 1e-3))))
-  return [...new Array<number>(problem.x.d).fill(0), ...delta]
+  return [...toFlat(zeros([problem.x.d])), ...delta]
 }
 
 /** Read an ordinal problem from learn data (class labels are ordered by their value). */
@@ -627,8 +632,8 @@ function covarianceAt(
     }
   }
   const { factor, info: status } = dpotrf(info, m)
-  if (status !== 0) return Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
-  const cov = Array.from({ length: m }, () => new Array<number>(m).fill(0))
+  if (status !== 0) return toArray(full([m, m], Number.NaN)) as number[][]
+  const cov = toArray(zeros([m, m])) as number[][]
   for (let c = 0; c < m; c++) {
     const e = new Float64Array(m)
     e[c] = 1

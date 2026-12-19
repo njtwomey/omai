@@ -12,7 +12,22 @@ import { OmaiError } from '../../base/index.ts'
 import { polynomialFeatures, standardScaler } from '../../learn/preprocessing/index.ts'
 import { accuracyScore, logLoss } from '../../metrics/index.ts'
 import { ndtr } from '../../numerics/special/index.ts'
-import { add, arange, concat, div, mul, ones, reshape, tensor, toArray, toFlat, zeros } from '../../tensor/index.ts'
+import {
+  add,
+  arange,
+  concat,
+  div,
+  mul,
+  ones,
+  reshape,
+  type TensorLike,
+  tensor,
+  toArray,
+  toFlat,
+  toMatrix,
+  toVector,
+  zeros,
+} from '../../tensor/index.ts'
 import * as d from '../model/dists/index.ts'
 import { type DataInput, defineModel, type ModelDefinition, ops } from '../model/index.ts'
 
@@ -58,21 +73,22 @@ export interface PolynomialFeatureMap {
  * ```
  */
 export function polynomialFeatureMap(
-  points: readonly (readonly number[])[],
+  points: TensorLike,
   degree: number,
   options: { readonly scaling?: 'standardise' | 'none' } = {},
 ): PolynomialFeatureMap {
+  const pointsRows = toMatrix(points, 'polynomialFeatureMap')
   if (!(Number.isInteger(degree) && degree >= 1))
     throw new OmaiError('value', 'polynomialFeatureMap: degree is a whole number from 1')
-  if (points.length === 0) throw new OmaiError('value', 'polynomialFeatureMap: no points to fit on')
+  if (pointsRows.length === 0) throw new OmaiError('value', 'polynomialFeatureMap: no points to fit on')
   const standardise = options.scaling !== 'none'
   const identity = { transform: <T>(x: T): T => x }
-  const inputs = standardise ? standardScaler().fit({ x: points as number[][] }) : identity
+  const inputs = standardise ? standardScaler().fit({ x: pointsRows as number[][] }) : identity
   const monomials = polynomialFeatures({ degree, includeBias: false }).fit({
-    x: inputs.transform(points as number[][]),
+    x: inputs.transform(pointsRows as number[][]),
   })
   const columns = standardise
-    ? standardScaler().fit({ x: monomials.transform(inputs.transform(points as number[][])) })
+    ? standardScaler().fit({ x: monomials.transform(inputs.transform(pointsRows as number[][])) })
     : identity
   const names = ['1', ...monomials.featureNamesOut()]
   const unscaled = (rows: readonly (readonly number[])[]): number[][] => {
@@ -132,8 +148,9 @@ export function probitClassifier(priorScale = 2): ModelDefinition {
  * probitData([[1, 2], [1, 3]], [1, 0]) // => { X: [[1, 2], [1, 3]], y: [1, 0] }
  * ```
  */
-export function probitData(design: readonly (readonly number[])[], labels: readonly number[]): DataInput {
-  return { X: design.map((r) => [...r]), y: [...labels] }
+export function probitData(design: TensorLike, labels: readonly number[]): DataInput {
+  const designRows = toMatrix(design, 'probitData')
+  return { X: designRows.map((r) => [...r]), y: [...labels] }
 }
 
 /**
@@ -152,21 +169,19 @@ export function probitData(design: readonly (readonly number[])[], labels: reado
  * probitPredictive([[0, 0], [0, 0]], [[1, 5]])[0] // => 0.5
  * ```
  */
-export function probitPredictive(
-  draws: readonly (readonly number[])[],
-  design: readonly (readonly number[])[],
-): number[] {
+export function probitPredictive(draws: readonly (readonly number[])[], design: TensorLike): number[] {
+  const designRows = toMatrix(design, 'probitPredictive')
   if (draws.length === 0) throw new OmaiError('value', 'probitPredictive: no draws')
   const p = draws[0]?.length ?? 0
   // the running mean of the predictive probabilities, accumulated in place over the draws
-  const out = toFlat(zeros([design.length]))
-  for (const row of design)
+  const out = toFlat(zeros([designRows.length]))
+  for (const row of designRows)
     if (row.length !== p)
       throw new OmaiError('shape', `probitPredictive: a design row has ${row.length} columns, the draws ${p}`)
   for (const w of draws) {
     if (w.length !== p) throw new OmaiError('shape', 'probitPredictive: draws of different widths')
-    const eta = toFlat(zeros([design.length]))
-    for (const [i, row] of design.entries()) {
+    const eta = toFlat(zeros([designRows.length]))
+    for (const [i, row] of designRows.entries()) {
       let s = 0
       for (let j = 0; j < p; j++) s += (row[j] ?? 0) * (w[j] ?? 0)
       eta[i] = s
@@ -198,12 +213,13 @@ export interface HeldOutScores {
  * heldOutScores([0.9, 0.2], [1, 0]).accuracy // => 1
  * ```
  */
-export function heldOutScores(probabilities: readonly number[], labels: readonly number[]): HeldOutScores {
+export function heldOutScores(probabilities: TensorLike, labels: readonly number[]): HeldOutScores {
+  const probabilitiesFlat = toVector(probabilities, 'heldOutScores')
   const accuracy = accuracyScore(
     labels as number[],
-    probabilities.map((p) => (p >= 0.5 ? 1 : 0)),
+    probabilitiesFlat.map((p) => (p >= 0.5 ? 1 : 0)),
   ).estimate.value
-  const loss = logLoss(labels as number[], probabilities as number[], { labels: [0, 1] }).estimate.value
+  const loss = logLoss(labels as number[], probabilitiesFlat as number[], { labels: [0, 1] }).estimate.value
   return { accuracy, logPredictive: -loss }
 }
 

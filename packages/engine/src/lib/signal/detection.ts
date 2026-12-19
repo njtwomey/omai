@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { chi2, noncentralChi2, normal } from '../dists/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import { primalOf, type Tensor, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
 import { constant, samples } from './_shared.ts'
 
 // Detection of signals in noise: the energy (radiometer) and matched-filter detectors with thresholds for a
@@ -209,9 +209,10 @@ export function cfar(
  * rocKnownSignal([0.5], 0).map((v) => Math.round(v * 1e12) / 1e12) // => [0.5]
  * ```
  */
-export function rocKnownSignal(pfa: readonly number[], d2: number): number[] {
+export function rocKnownSignal(pfa: TensorLike, d2: number): number[] {
+  const pfaFlat = toVector(pfa, 'rocKnownSignal')
   const z = normal(0, 1)
-  return pfa.map((p) => scalar(z.sf(scalar(z.isf(p)) - Math.sqrt(d2))))
+  return pfaFlat.map((p) => scalar(z.sf(scalar(z.isf(p)) - Math.sqrt(d2))))
 }
 
 /**
@@ -229,8 +230,9 @@ export function rocKnownSignal(pfa: readonly number[], d2: number): number[] {
  * rocEnergyDetector([0.01], 10, 3)[0] > 0.9 // => true
  * ```
  */
-export function rocEnergyDetector(pfa: readonly number[], n: number, snr: number): number[] {
+export function rocEnergyDetector(pfa: TensorLike, n: number, snr: number): number[] {
+  const pfaFlat = toVector(pfa, 'rocEnergyDetector')
   const h0 = chi2(n)
   const h1 = noncentralChi2(n, n * snr)
-  return pfa.map((p) => scalar(h1.sf(scalar(h0.isf(p)))))
+  return pfaFlat.map((p) => scalar(h1.sf(scalar(h0.isf(p)))))
 }

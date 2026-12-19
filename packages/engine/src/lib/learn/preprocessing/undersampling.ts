@@ -23,7 +23,7 @@ import type { Estimator } from '../../estimator/estimator.ts'
 import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
 import { choice as drawChoice, foldIn } from '../../random/index.ts'
-import { fromStorage, tensor, toFlat } from '../../tensor/index.ts'
+import { arange, fromStorage, tensor, toFlat } from '../../tensor/index.ts'
 import { type CvOption, crossValPredict } from '../model-selection/cross-validation.ts'
 import { stratifiedKFold } from '../model-selection/splitters.ts'
 import { naiveBayes } from '../naive-bayes.ts'
@@ -156,7 +156,7 @@ function editedNearestNeighboursWith(options: EdgeEditingOptions): ObservableRes
       const c = classesOf(data, 'editedNearestNeighbours')
       const counts = c.members.map((m) => m.length)
       const clean = cleanedLabels(counts, c.classes, options.samplingStrategy ?? 'auto')
-      const all = Array.from({ length: c.m.n }, (_, i) => i)
+      const all = toFlat(arange(c.m.n))
       return assemble(c, editPass(c, all, clean, options.nNeighbors ?? 3, options.kindSel ?? 'all'), [], [])
     },
   })
@@ -209,7 +209,7 @@ function repeatedEditedNearestNeighboursWith(
       const c = classesOf(data, 'repeatedEditedNearestNeighbours')
       const counts = c.members.map((m) => m.length)
       const minority = minorityOf(counts)
-      let rows = Array.from({ length: c.m.n }, (_, i) => i)
+      let rows = toFlat(arange(c.m.n))
       for (let pass = 0; pass < (options.maxIterations ?? 100); pass++) {
         const now = countsAmong(c, rows)
         const clean = cleanedLabels(now, c.classes, options.samplingStrategy ?? 'auto')
@@ -261,7 +261,7 @@ function allKnnWith(options: AllKnnOptions): ObservableResampler<EditingPassChan
       const c = classesOf(data, 'allKnn')
       const counts = c.members.map((m) => m.length)
       const minority = minorityOf(counts)
-      let rows = Array.from({ length: c.m.n }, (_, i) => i)
+      let rows = toFlat(arange(c.m.n))
       for (let k = 1; k <= (options.nNeighbors ?? 3); k++) {
         const clean = cleanedLabels(countsAmong(c, rows), c.classes, options.samplingStrategy ?? 'auto')
         rows = editPass(c, rows, clean, k, options.kindSel ?? 'all')
@@ -480,7 +480,7 @@ function neighbourhoodCleaningRuleWith(
       const minorityIndex = minorityOf(counts)
       const minority = c.members[minorityIndex] ?? []
       const clean = cleanedLabels(counts, c.classes, options.samplingStrategy ?? 'auto')
-      const all = Array.from({ length: c.m.n }, (_, i) => i)
+      const all = toFlat(arange(c.m.n))
       const edited = new Set(editPass(c, all, clean, k, 'mode'))
       const remove = new Set(all.filter((i) => !edited.has(i)))
       report.at(0)('cleaning/edited', () => tensor([...remove], { dtype: 'int32' }))

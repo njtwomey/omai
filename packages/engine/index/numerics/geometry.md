@@ -9,7 +9,7 @@ Part of [numerics](../numerics.md).
 - function `cdist`: Pairwise distances between two sets of points, scipy metrics. `src/lib/numerics/geometry/distances.ts:283` `omai-engine/numerics/geometry`
 - function `circularHarmonicBasis`: Circular-harmonic steerable filter basis on a centred pixel grid. `src/lib/numerics/geometry/steerable.ts:68` `omai-engine/numerics/geometry`
 - function `clebschGordan`: Real Clebsch-Gordan coupling tensor, the rotation-invariant array of three degrees. `src/lib/numerics/geometry/spherical.ts:218` `omai-engine/numerics/geometry`
-- function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:184` `omai-engine/numerics/geometry`
+- function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:192` `omai-engine/numerics/geometry`
 - function `directSum`: Direct sum of steerable field types. `src/lib/numerics/geometry/steerable-kernels.ts:170` `omai-engine/numerics/geometry`
 - function `e2KernelBasis`: Steerable kernel basis between two field types for a plane group. `src/lib/numerics/geometry/steerable-kernels.ts:276` `omai-engine/numerics/geometry`
 - function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:247` `omai-engine/numerics/geometry`

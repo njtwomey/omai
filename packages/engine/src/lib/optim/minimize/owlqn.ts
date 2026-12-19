@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
   type ChannelTable,
@@ -98,16 +99,14 @@ export interface OwlqnState extends VectorState {
  * Array.from(pseudoGradient([1, 0, 0, 0], [0.5, 0.5, -2, 2], 1)) // => [1.5, 0, -1, 1]
  * ```
  */
-export function pseudoGradient(
-  x: ArrayLike<number>,
-  g: ArrayLike<number>,
-  c: number | ArrayLike<number>,
-): Float64Array {
-  const out = new Float64Array(x.length)
-  for (let i = 0; i < x.length; i++) {
+export function pseudoGradient(x: TensorLike, g: TensorLike, c: number | ArrayLike<number>): Float64Array {
+  const gFlat = toVector(g, 'pseudoGradient')
+  const xFlat = toVector(x, 'pseudoGradient')
+  const out = new Float64Array(xFlat.length)
+  for (let i = 0; i < xFlat.length; i++) {
     const ci = typeof c === 'number' ? c : (c[i] ?? 0)
-    const xi = x[i] ?? 0
-    const gi = g[i] ?? 0
+    const xi = xFlat[i] ?? 0
+    const gi = gFlat[i] ?? 0
     if (xi > 0) out[i] = gi + ci
     else if (xi < 0) out[i] = gi - ci
     else if (gi + ci < 0) out[i] = gi + ci

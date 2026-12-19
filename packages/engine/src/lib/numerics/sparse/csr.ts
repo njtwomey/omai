@@ -9,6 +9,7 @@ import { OmaiError } from '../../base/index.ts'
 import {
   add,
   allocate,
+  arange,
   arg,
   batchRows,
   bincount,
@@ -33,6 +34,7 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toVector,
   type Value,
 } from '../../tensor/index.ts'
 import { dgemv } from '../linalg/blas.ts'
@@ -136,19 +138,20 @@ export function csr(
  */
 export function fromCoo(
   rows: ArrayLike<number>,
-  cols: ArrayLike<number>,
+  cols: TensorLike,
   values: TensorLike,
   shape: readonly [number, number],
 ): CsrMatrix {
+  const colsFlat = toVector(cols, 'fromCoo')
   const [v] = promoteFloat(values) as [Value]
-  const order = Array.from({ length: rows.length }, (_, i) => i).sort(
-    (a, b) => (rows[a] ?? 0) - (rows[b] ?? 0) || (cols[a] ?? 0) - (cols[b] ?? 0),
+  const order = toFlat(arange(rows.length)).sort(
+    (a, b) => (rows[a] ?? 0) - (rows[b] ?? 0) || (colsFlat[a] ?? 0) - (colsFlat[b] ?? 0),
   )
   const segment = new Int32Array(order.length)
   const keys: [number, number][] = []
   order.forEach((k, i) => {
     const r = rows[k] ?? 0
-    const c = cols[k] ?? 0
+    const c = colsFlat[k] ?? 0
     if (r < 0 || r >= shape[0] || c < 0 || c >= shape[1])
       throw new OmaiError('value', 'fromCoo: an index is out of range')
     const prev = keys[keys.length - 1]

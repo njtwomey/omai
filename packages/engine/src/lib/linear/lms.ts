@@ -14,7 +14,7 @@ import { checkOptions } from '../estimator/options.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
-import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
@@ -170,7 +170,7 @@ export function lmsAlgorithm(
   if (!(starts >= 1) || !(batch >= 1)) throw new OmaiError('value', 'lmsAlgorithm: starts and batch must be at least 1')
   const better = (a: LmsCandidate | undefined, b: LmsCandidate): LmsCandidate =>
     a === undefined || b.objective < a.objective ? b : a
-  const allRows = Array.from({ length: n }, (_, i) => i)
+  const allRows = toFlat(arange(n))
   const advance = (s: LmsState): LmsState => {
     const stop = Math.min(starts, s.tried + batch)
     let best = s.best

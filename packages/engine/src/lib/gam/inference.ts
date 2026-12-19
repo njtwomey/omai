@@ -11,7 +11,7 @@ import { OmaiError } from '../base/index.ts'
 import { dgemm, dgemv, dgeqrf, dpotrf, dpotrs, dsyev } from '../numerics/linalg/index.ts'
 import { betainc, gammaincc, ndtr, ndtri } from '../numerics/special/index.ts'
 import { type Key, normal } from '../random/index.ts'
-import { fromStorage, item, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, item, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { hessianSolve, type PenalisedSolution, posteriorCovariance } from './penalised.ts'
 import { type GamProblem, type GamState, gamSolution } from './pirls.ts'
 import { evaluateDesign } from './terms.ts'
@@ -138,9 +138,10 @@ function fSf(x: number, d1: number, d2: number): number {
  * Math.abs(weightedChiSquareSf(3.841458820694124, [1]) - 0.05) < 1e-9 // => true
  * ```
  */
-export function weightedChiSquareSf(x: number, weights: readonly number[]): number {
-  if (weights.length === 0) return x > 0 ? 0 : 1
-  const c = [0, 1, 2, 3].map((k) => weights.reduce((a, w) => a + w ** k, 0))
+export function weightedChiSquareSf(x: number, weights: TensorLike): number {
+  const weightsFlat = toVector(weights, 'weightedChiSquareSf')
+  if (weightsFlat.length === 0) return x > 0 ? 0 : 1
+  const c = [0, 1, 2, 3].map((k) => weightsFlat.reduce((a, w) => a + w ** k, 0))
   const [, c1, c2, c3] = c as [number, number, number, number]
   const mean = c1
   const sd = Math.sqrt(2 * c2)

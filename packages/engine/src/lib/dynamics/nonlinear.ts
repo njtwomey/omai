@@ -21,6 +21,7 @@ import {
   sub,
   type Tensor,
   type TensorLike,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
@@ -282,13 +283,14 @@ export function lyapunovSpectrum(
  * delayEmbedding([1, 2, 3, 4], 2, 2) // => [[1, 3], [2, 4]]
  * ```
  */
-export function delayEmbedding(series: readonly number[], dimension: number, lag = 1): number[][] {
+export function delayEmbedding(series: TensorLike, dimension: number, lag = 1): number[][] {
+  const seriesFlat = toVector(series, 'delayEmbedding')
   const minLen = (dimension - 1) * lag + 1
-  if (series.length < minLen) {
+  if (seriesFlat.length < minLen) {
     throw new OmaiError('value', `delayEmbedding: need at least ${minLen} points for dimension ${dimension}`)
   }
-  return Array.from({ length: series.length - minLen + 1 }, (_, i) =>
-    Array.from({ length: dimension }, (_, j) => series[i + j * lag] ?? 0),
+  return Array.from({ length: seriesFlat.length - minLen + 1 }, (_, i) =>
+    Array.from({ length: dimension }, (_, j) => seriesFlat[i + j * lag] ?? 0),
   )
 }
 
@@ -337,19 +339,20 @@ function sampleStd(x: readonly number[]): number {
  * ```
  */
 export function correlationDimension(
-  series: readonly number[],
+  series: TensorLike,
   dimension: number,
   options: { readonly lag?: number; readonly radii?: readonly number[] } = {},
 ): { readonly dimension: number; readonly logR: number[]; readonly logC: number[] } {
+  const seriesFlat = toVector(series, 'correlationDimension')
   let radii = options.radii
   if (radii === undefined) {
-    const sd = sampleStd(series)
+    const sd = sampleStd(seriesFlat)
     const lo = 0.1 * sd
     const hi = 0.5 * sd
     const maxI = Math.floor(Math.log(hi / lo) / Math.log(1.03))
     radii = Array.from({ length: maxI + 1 }, (_, i) => lo * 1.03 ** i)
   }
-  const orbit = delayEmbedding(series, dimension, options.lag ?? 1)
+  const orbit = delayEmbedding(seriesFlat, dimension, options.lag ?? 1)
   const n = orbit.length
   // A histogram of the pair distances over the radii in ascending order (the radii as given may be in any order): the
   // pairs with d <= r are then a running sum of the bins, and the n(n-1)/2 distances are never stored or sorted.
@@ -413,7 +416,7 @@ export function correlationDimension(
  * ```
  */
 export function largestLyapunovExponent(
-  series: readonly number[],
+  series: TensorLike,
   options: {
     readonly dimension?: number
     readonly lag?: number
@@ -423,16 +426,17 @@ export function largestLyapunovExponent(
     readonly fitOffset?: number
   } = {},
 ): { readonly exponent: number; readonly divergence: number[] } {
+  const seriesFlat = toVector(series, 'largestLyapunovExponent')
   const dimension = options.dimension ?? 10
   const trajectoryLen = options.trajectoryLen ?? 20
   let minTsep = options.minTsep
   let lag = options.lag
   if (minTsep === undefined || lag === undefined) {
-    const est = rosensteinDefaults(series, dimension, trajectoryLen)
+    const est = rosensteinDefaults(seriesFlat, dimension, trajectoryLen)
     minTsep = minTsep ?? est.minTsep
     lag = lag ?? est.lag
   }
-  const orbit = delayEmbedding(series, dimension, lag)
+  const orbit = delayEmbedding(seriesFlat, dimension, lag)
   const m = orbit.length
   const ntraj = m - trajectoryLen + 1
   if (ntraj <= 0 || ntraj < 2 * minTsep + 2) {

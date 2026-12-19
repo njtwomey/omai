@@ -17,11 +17,11 @@ Part of [signal](../signal.md).
 - function `emd`: Empirical mode decomposition. `src/lib/signal/decompositions.ts:427` `omai-engine/signal`
 - function `envelope`: The amplitude envelope |x + i H[x]| of a real signal. `src/lib/signal/fourier.ts:295` `omai-engine/signal`
 - function `esprit`: The ESPRIT frequency estimator. `src/lib/signal/parametric.ts:341` `omai-engine/signal`
-- function `findPeaks`: Peaks of a signal with prominence and width filters. `src/lib/signal/peaks.ts:213` `omai-engine/signal`
+- function `findPeaks`: Peaks of a signal with prominence and width filters. `src/lib/signal/peaks.ts:215` `omai-engine/signal`
 - function `fitFourierMultiplier`: Least-squares Fourier multiplier from input and output functions on a periodic grid. `src/lib/signal/fourier-multiplier.ts:75` `omai-engine/signal`
 - function `hilbert`: The analytic signal x + i H[x]. `src/lib/signal/fourier.ts:246` `omai-engine/signal`
 - function `istft`: The inverse short-time Fourier transform by weighted overlap-add. `src/lib/signal/time-frequency.ts:230` `omai-engine/signal`
-- function `lombScargle`: The Lomb-Scargle periodogram of unevenly sampled data. `src/lib/signal/lomb-scargle.ts:165` `omai-engine/signal`
+- function `lombScargle`: The Lomb-Scargle periodogram of unevenly sampled data. `src/lib/signal/lomb-scargle.ts:166` `omai-engine/signal`
 - function `lttb`: Largest-triangle-three-buckets line decimation to a number of points `src/lib/signal/line-decimation.ts:275` `omai-engine/signal`
 - function `matchedFilter`: The matched filter. `src/lib/signal/estimation.ts:212` `omai-engine/signal`
 - function `minMaxDecimate`: Min-max line decimation: the extremes of every bucket `src/lib/signal/line-decimation.ts:309` `omai-engine/signal`

@@ -229,12 +229,14 @@ export function perOutputMetric<O extends MetricOptions>(
  * weightedMean([1, 3], [3, 1]) // => 1.5
  * ```
  */
-export function weightedMean(values: ArrayLike<number>, weight: ArrayLike<number>): number {
+export function weightedMean(values: TensorLike, weight: TensorLike): number {
+  const weightFlat = toVector(weight, 'weightedMean')
+  const valuesFlat = toVector(values, 'weightedMean')
   let s = 0
   let w = 0
-  for (let i = 0; i < values.length; i++) {
-    s += (values[i] ?? 0) * (weight[i] ?? 0)
-    w += weight[i] ?? 0
+  for (let i = 0; i < valuesFlat.length; i++) {
+    s += (valuesFlat[i] ?? 0) * (weightFlat[i] ?? 0)
+    w += weightFlat[i] ?? 0
   }
   return s / w
 }

@@ -12,7 +12,7 @@ import { type MatrixView, matrixView, targetVector } from '../estimator/index.ts
 import { leastSquaresSolve, matrixTensor, vectorTensor } from '../linear/index.ts'
 import { cholesky, choSolve, ddot } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
-import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -126,11 +126,12 @@ function checkParameters(p: MoeParameters, d: number, who: string): void {
  * moeGate([[0], [10]], [[1, 0], [0, 0]])[0] // => [0.7310585786300049, 0.2689414213699951]
  * ```
  */
-export function moeGate(x: TensorLike, gate: readonly (readonly number[])[]): number[][] {
+export function moeGate(x: TensorLike, gate: TensorLike): number[][] {
+  const gateRows = toMatrix(gate, 'moeGate')
   const m = matrixView(x, 'moeGate')
-  if (gate.length < 1 || gate.some((w) => w.length !== m.d + 1))
+  if (gateRows.length < 1 || gateRows.some((w) => w.length !== m.d + 1))
     throw new OmaiError('shape', `moeGate: expected gate weights of length ${m.d + 1} (intercept and ${m.d} features)`)
-  return gateLogProbs(augmentedOf(m), m.n, gate).map((row) => row.map(Math.exp))
+  return gateLogProbs(augmentedOf(m), m.n, gateRows).map((row) => row.map(Math.exp))
 }
 
 /**
@@ -146,11 +147,12 @@ export function moeGate(x: TensorLike, gate: readonly (readonly number[])[]): nu
  * moeExpertMeans([[2]], [[1, 1], [0, -1]]) // => [[3, -2]]
  * ```
  */
-export function moeExpertMeans(x: TensorLike, experts: readonly (readonly number[])[]): number[][] {
+export function moeExpertMeans(x: TensorLike, experts: TensorLike): number[][] {
+  const expertsRows = toMatrix(experts, 'moeExpertMeans')
   const m = matrixView(x, 'moeExpertMeans')
-  if (experts.length < 1 || experts.some((w) => w.length !== m.d + 1))
+  if (expertsRows.length < 1 || expertsRows.some((w) => w.length !== m.d + 1))
     throw new OmaiError('shape', `moeExpertMeans: expected ${m.d + 1} coefficients per expert`)
-  return expertMeansOf(augmentedOf(m), m.n, experts)
+  return expertMeansOf(augmentedOf(m), m.n, expertsRows)
 }
 
 /**

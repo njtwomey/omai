@@ -31,7 +31,9 @@ import {
   squeeze,
   sub,
   sum,
+  type TensorLike,
   take,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -85,11 +87,13 @@ export interface RasteriseSplatOptions {
  */
 export function rasterise(
   projected: ProjectedGaussians,
-  xs: ArrayLike<number>,
-  ys: ArrayLike<number>,
+  xs: TensorLike,
+  ys: TensorLike,
   options: RasteriseSplatOptions = {},
 ): Splatted {
-  const count = xs.length
+  const ysFlat = toVector(ys, 'rasterise')
+  const xsFlat = toVector(xs, 'rasterise')
+  const count = xsFlat.length
   const background = options.background ?? [0, 0, 0]
   const m = projected.index.length
   const backdrop = (n: number): Splatted => ({
@@ -122,12 +126,12 @@ export function rasterise(
     const to = Math.min(count, from + size)
     const p = to - from
     const px = fromStorage(
-      Float64Array.from({ length: p }, (_, i) => xs[from + i] as number),
+      Float64Array.from({ length: p }, (_, i) => xsFlat[from + i] as number),
       [p, 1],
       'float64',
     )
     const py = fromStorage(
-      Float64Array.from({ length: p }, (_, i) => ys[from + i] as number),
+      Float64Array.from({ length: p }, (_, i) => ysFlat[from + i] as number),
       [p, 1],
       'float64',
     )

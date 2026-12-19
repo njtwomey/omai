@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 function integer(x: number, name: string): number {
   if (!Number.isSafeInteger(x)) throw new OmaiError('value', `${name}: expected a safe integer, got ${x}`)
@@ -304,12 +305,13 @@ export interface MillerRabinRound {
  */
 export function millerRabin(
   n: number,
-  bases: readonly number[] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37],
+  bases: TensorLike = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37],
 ): { readonly prime: boolean; readonly rounds: MillerRabinRound[] } {
+  const basesFlat = toVector(bases, 'millerRabin')
   integer(n, 'millerRabin')
   if (n < 2) return { prime: false, rounds: [] }
   if (n % 2 === 0) return { prime: n === 2, rounds: [] }
-  for (const p of bases) {
+  for (const p of basesFlat) {
     if (n === p) return { prime: true, rounds: [] }
     if (n % p === 0) return { prime: false, rounds: [] }
   }
@@ -321,7 +323,7 @@ export function millerRabin(
     s++
   }
   const rounds: MillerRabinRound[] = []
-  for (const a of bases) {
+  for (const a of basesFlat) {
     const A = BigInt(a) % N
     if (A === 0n) continue
     let x = powBig(A, d, N)
@@ -530,15 +532,18 @@ export function divisors(n: number): number[] {
  * ```
  */
 export function chineseRemainder(
-  residues: readonly number[],
-  moduli: readonly number[],
+  residues: TensorLike,
+  moduli: TensorLike,
 ): { readonly x: number; readonly modulus: number } | null {
-  if (residues.length !== moduli.length) throw new OmaiError('value', 'chineseRemainder: one residue per modulus')
+  const moduliFlat = toVector(moduli, 'chineseRemainder')
+  const residuesFlat = toVector(residues, 'chineseRemainder')
+  if (residuesFlat.length !== moduliFlat.length)
+    throw new OmaiError('value', 'chineseRemainder: one residue per modulus')
   let x = 0n
   let m = 1n
-  for (let i = 0; i < moduli.length; i++) {
-    const mi = BigInt(positive(moduli[i] ?? 0, 'chineseRemainder'))
-    const ri = BigInt(modulo(residues[i] ?? 0, Number(mi)))
+  for (let i = 0; i < moduliFlat.length; i++) {
+    const mi = BigInt(positive(moduliFlat[i] ?? 0, 'chineseRemainder'))
+    const ri = BigInt(modulo(residuesFlat[i] ?? 0, Number(mi)))
     // Solve x + m t = ri (mod mi): m t = ri - x (mod mi).
     const g = BigInt(gcd(Number(m % mi), Number(mi)))
     const diff = (((ri - x) % mi) + mi) % mi
@@ -612,10 +617,11 @@ export function continuedFractionExpansion(x: number, q?: number, terms = 20): n
  * convergents([3, 7, 15, 1]) // => [[3, 1], [22, 7], [333, 106], [355, 113]]
  * ```
  */
-export function convergents(partialQuotients: readonly number[]): [number, number][] {
+export function convergents(partialQuotients: TensorLike): [number, number][] {
+  const partialQuotientsFlat = toVector(partialQuotients, 'convergents')
   const out: [number, number][] = []
   let [p0, q0, p1, q1] = [1, 0, 0, 1]
-  for (const a of partialQuotients) {
+  for (const a of partialQuotientsFlat) {
     const p = a * p0 + p1
     const q = a * q0 + q1
     out.push([p, q])

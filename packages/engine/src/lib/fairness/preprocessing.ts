@@ -37,7 +37,10 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
+  toMatrix,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -82,13 +85,14 @@ export interface ReweighingCell {
  */
 export function reweighingWeights(
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
 ): { readonly weights: number[]; readonly cells: ReweighingCell[] } {
-  if (labels.length !== groups.length) throw new OmaiError('shape', 'reweighingWeights: one group per label')
+  const groupsFlat = toVector(groups, 'reweighingWeights')
+  if (labels.length !== groupsFlat.length) throw new OmaiError('shape', 'reweighingWeights: one group per label')
   const n = labels.length
-  const k = Math.max(-1, maxOf(groups)) + 1
+  const k = Math.max(-1, maxOf(groupsFlat)) + 1
   const joint = Array.from({ length: k }, () => [0, 0])
-  for (const [i, g] of groups.entries()) {
+  for (const [i, g] of groupsFlat.entries()) {
     const row = joint[g] as number[]
     const y = labels[i] === 1 ? 1 : 0
     row[y] = (row[y] ?? 0) + 1
@@ -102,7 +106,7 @@ export function reweighingWeights(
       return { group: g, label: y, count, expected, weight: count === 0 ? 0 : expected / count }
     }),
   )
-  return { weights: groups.map((g, i) => cells[2 * g + (labels[i] === 1 ? 1 : 0)]?.weight ?? 1), cells }
+  return { weights: groupsFlat.map((g, i) => cells[2 * g + (labels[i] === 1 ? 1 : 0)]?.weight ?? 1), cells }
 }
 
 /** The empirical quantile (type 7, numpy's default) of sorted values. */
@@ -147,28 +151,31 @@ function midRank(sorted: readonly number[], v: number): number {
  * ```
  */
 export function repairFeatures(
-  x: ArrayLike<number>,
+  x: TensorLike,
   d: number,
-  groups: readonly number[],
+  groups: TensorLike,
   options: { readonly level?: number; readonly skip?: readonly number[] } = {},
 ): Float64Array {
+  const groupsFlat = toVector(groups, 'repairFeatures')
+  const xFlat = toVector(x, 'repairFeatures')
   const level = options.level ?? 1
   if (!(level >= 0 && level <= 1)) throw new OmaiError('value', 'repairFeatures: the level is in [0, 1]')
-  const n = groups.length
-  if (x.length !== n * d) throw new OmaiError('shape', `repairFeatures: ${x.length} values for ${n} rows of ${d}`)
-  const k = Math.max(-1, maxOf(groups)) + 1
+  const n = groupsFlat.length
+  if (xFlat.length !== n * d)
+    throw new OmaiError('shape', `repairFeatures: ${xFlat.length} values for ${n} rows of ${d}`)
+  const k = Math.max(-1, maxOf(groupsFlat)) + 1
   const members = Array.from({ length: k }, (): number[] => [])
-  for (const [i, g] of groups.entries()) members[g]?.push(i)
+  for (const [i, g] of groupsFlat.entries()) members[g]?.push(i)
   const skip = new Set(options.skip ?? [])
-  const out = Float64Array.from(x)
+  const out = Float64Array.from(xFlat)
   for (let j = 0; j < d; j++) {
     if (skip.has(j)) continue
-    const sorted = members.map((rows) => rows.map((i) => x[i * d + j] ?? 0).sort((a, b) => a - b))
+    const sorted = members.map((rows) => rows.map((i) => xFlat[i * d + j] ?? 0).sort((a, b) => a - b))
     const present = sorted.filter((s) => s.length > 0)
     for (const [g, rows] of members.entries()) {
       const own = sorted[g] ?? []
       for (const i of rows) {
-        const v = x[i * d + j] ?? 0
+        const v = xFlat[i * d + j] ?? 0
         const u = own.length <= 1 ? 0.5 : midRank(own, v) / (own.length - 1)
         const target = quantileSorted(
           present.map((s) => quantileSorted(s, u)).sort((a, b) => a - b),
@@ -214,15 +221,17 @@ export interface Massaged {
  */
 export function massageLabels(
   labels: readonly number[],
-  scores: readonly number[],
-  groups: readonly number[],
+  scores: TensorLike,
+  groups: TensorLike,
   options: { readonly privileged?: number } = {},
 ): Massaged {
-  if (labels.length !== scores.length || labels.length !== groups.length)
+  const groupsFlat = toVector(groups, 'massageLabels')
+  const scoresFlat = toVector(scores, 'massageLabels')
+  if (labels.length !== scoresFlat.length || labels.length !== groupsFlat.length)
     throw new OmaiError('shape', 'massageLabels: inputs differ in length')
   const privileged = options.privileged ?? 0
   const n = labels.length
-  const isPriv = groups.map((g) => g === privileged)
+  const isPriv = groupsFlat.map((g) => g === privileged)
   let np = 0
   let pp = 0
   let pu = 0
@@ -237,10 +246,10 @@ export function massageLabels(
   const candidates = (priv: boolean, label: number): number[] =>
     labels.flatMap((y, i) => ((isPriv[i] === true) === priv && y === label ? [i] : []))
   const promoted = candidates(false, 0)
-    .sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0))
+    .sort((a, b) => (scoresFlat[b] ?? 0) - (scoresFlat[a] ?? 0))
     .slice(0, m)
   const demoted = candidates(true, 1)
-    .sort((a, b) => (scores[a] ?? 0) - (scores[b] ?? 0))
+    .sort((a, b) => (scoresFlat[a] ?? 0) - (scoresFlat[b] ?? 0))
     .slice(0, m)
   const out = labels.map((y) => (y === 1 ? 1 : 0))
   for (const i of promoted) out[i] = 1
@@ -278,18 +287,22 @@ export interface SampleCell {
  */
 export function preferentialSample(
   labels: readonly number[],
-  scores: readonly number[],
-  groups: readonly number[],
+  scores: TensorLike,
+  groups: TensorLike,
 ): { readonly rows: number[]; readonly cells: SampleCell[] } {
-  if (labels.length !== scores.length || labels.length !== groups.length)
+  const groupsFlat = toVector(groups, 'preferentialSample')
+  const scoresFlat = toVector(scores, 'preferentialSample')
+  if (labels.length !== scoresFlat.length || labels.length !== groupsFlat.length)
     throw new OmaiError('shape', 'preferentialSample: inputs differ in length')
-  const { cells: weights } = reweighingWeights(labels, groups)
+  const { cells: weights } = reweighingWeights(labels, groupsFlat)
   const rows: number[] = []
   const cells: SampleCell[] = []
   for (const c of weights) {
-    const members = labels.flatMap((y, i) => (groups[i] === c.group && (y === 1 ? 1 : 0) === c.label ? [i] : []))
+    const members = labels.flatMap((y, i) => (groupsFlat[i] === c.group && (y === 1 ? 1 : 0) === c.label ? [i] : []))
     // Nearest the boundary first: the lowest-scored positives, the highest-scored negatives.
-    members.sort((a, b) => (c.label === 1 ? (scores[a] ?? 0) - (scores[b] ?? 0) : (scores[b] ?? 0) - (scores[a] ?? 0)))
+    members.sort((a, b) =>
+      c.label === 1 ? (scoresFlat[a] ?? 0) - (scoresFlat[b] ?? 0) : (scoresFlat[b] ?? 0) - (scoresFlat[a] ?? 0),
+    )
     const expected = Math.round(c.expected)
     cells.push({ group: c.group, label: c.label, count: members.length, expected })
     if (members.length === 0) continue
@@ -346,17 +359,18 @@ export interface LabelMapping {
  */
 export function optimisedLabelMapping(
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: LabelMappingOptions = {},
 ): LabelMapping {
-  if (labels.length !== groups.length) throw new OmaiError('shape', 'optimisedLabelMapping: one group per label')
+  const groupsFlat = toVector(groups, 'optimisedLabelMapping')
+  if (labels.length !== groupsFlat.length) throw new OmaiError('shape', 'optimisedLabelMapping: one group per label')
   const n = labels.length
-  const k = Math.max(-1, maxOf(groups)) + 1
+  const k = Math.max(-1, maxOf(groupsFlat)) + 1
   const eps = options.epsilon ?? 0.02
   const cap = options.maxFlip ?? 1
   // P(group, label).
   const joint = Array.from({ length: k }, () => [0, 0])
-  for (const [i, g] of groups.entries()) {
+  for (const [i, g] of groupsFlat.entries()) {
     const row = joint[g] as number[]
     const y = labels[i] === 1 ? 1 : 0
     row[y] = (row[y] ?? 0) + 1 / n
@@ -433,8 +447,9 @@ export interface FairRepresentation {
  * fairRepresentationMemberships(rep, [[0]])[0]?.[0] // => 1
  * ```
  */
-export function fairRepresentationMemberships(rep: FairRepresentation, x: readonly (readonly number[])[]): number[][] {
-  return x.map((row) => {
+export function fairRepresentationMemberships(rep: FairRepresentation, x: TensorLike): number[][] {
+  const xRows = toMatrix(x, 'fairRepresentationMemberships')
+  return xRows.map((row) => {
     const d = rep.prototypes.map((v) => -row.reduce((s, xj, j) => s + (xj - (v[j] ?? 0)) ** 2, 0))
     const top = maxOf(d)
     const e = d.map((v) => Math.exp(v - top))
@@ -477,26 +492,28 @@ export interface FairRepresentationProblem extends SmoothProblem {
  * ```
  */
 export function fairRepresentationProblem(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: FairRepresentationOptions = {},
 ): FairRepresentationProblem {
-  const n = x.length
-  const d = x[0]?.length ?? 0
-  if (labels.length !== n || groups.length !== n)
+  const groupsFlat = toVector(groups, 'fairRepresentationProblem')
+  const xRows = toMatrix(x, 'fairRepresentationProblem')
+  const n = xRows.length
+  const d = xRows[0]?.length ?? 0
+  if (labels.length !== n || groupsFlat.length !== n)
     throw new OmaiError('shape', 'learnFairRepresentation: one label and group per row')
   const K = options.prototypes ?? 5
   const ax = options.weights?.reconstruction ?? 0.01
   const ay = options.weights?.prediction ?? 1
   const az = options.weights?.parity ?? 50
-  const X = fromStorage(Float64Array.from(x.flat()), [n, d], 'float64')
+  const X = fromStorage(Float64Array.from(xRows.flat()), [n, d], 'float64')
   const y = fromStorage(
     Float64Array.from(labels, (v) => (v === 1 ? 1 : 0)),
     [n, 1],
     'float64',
   )
-  const z = groups.map((g) => (g === 0 ? 0 : 1))
+  const z = groupsFlat.map((g) => (g === 0 ? 0 : 1))
   const n1 = z.reduce((s: number, v) => s + v, 0)
   const n0 = n - n1
   // Each row's weight in its group's mean membership, signed: +1/n0 for the privileged group, -1/n1 for the rest.
@@ -506,7 +523,7 @@ export function fairRepresentationProblem(
     'float64',
   )
   const sqX = fromStorage(
-    Float64Array.from({ length: n }, (_, i) => (x[i] ?? []).reduce((s, v) => s + v * v, 0)),
+    Float64Array.from({ length: n }, (_, i) => (xRows[i] ?? []).reduce((s, v) => s + v * v, 0)),
     [n, 1],
     'float64',
   )
@@ -538,7 +555,7 @@ export function fairRepresentationProblem(
   const order = Array.from(toFlat(permutation(k, n))).slice(0, K)
   const p0 = new Float64Array(K * d + K)
   order.forEach((row, j) => {
-    for (let c = 0; c < d; c++) p0[j * d + c] = x[row]?.[c] ?? 0
+    for (let c = 0; c < d; c++) p0[j * d + c] = xRows[row]?.[c] ?? 0
   })
   const scalar = (v: Value): number => toFlat(v as Tensor)[0] ?? Number.NaN
   return {
@@ -618,12 +635,14 @@ export const fairRepresentationChannels: ChannelTable<FairRepresentationChannels
  * ```
  */
 export function fairRepresentationAlgorithm(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: FairRepresentationOptions = {},
 ): Algorithm<FairRepresentationState, keyof FairRepresentationChannels> {
-  const problem = fairRepresentationProblem(x, labels, groups, options)
+  const groupsFlat = toVector(groups, 'fairRepresentationAlgorithm')
+  const xRows = toMatrix(x, 'fairRepresentationAlgorithm')
+  const problem = fairRepresentationProblem(xRows, labels, groupsFlat, options)
   const solver = options.solver ?? fairRepresentationSolver
   const m = problem.prototypes * problem.features + problem.prototypes
   return slotAlgorithm<FairRepresentationState>({
@@ -687,14 +706,16 @@ export function fairRepresentationAlgorithm(
  * ```
  */
 export function learnFairRepresentation(
-  x: readonly (readonly number[])[],
+  x: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: FairRepresentationOptions & TraceTarget = {},
 ): FairRepresentation {
-  const problem = fairRepresentationProblem(x, labels, groups, options)
+  const groupsFlat = toVector(groups, 'learnFairRepresentation')
+  const xRows = toMatrix(x, 'learnFairRepresentation')
+  const problem = fairRepresentationProblem(xRows, labels, groupsFlat, options)
   const { prototypes: K, features: d } = problem
-  const r = runAlgorithm(fairRepresentationAlgorithm(x, labels, groups, options), {
+  const r = runAlgorithm(fairRepresentationAlgorithm(xRows, labels, groupsFlat, options), {
     maxSteps: options.maxIterations ?? 300,
     ...(options.key === undefined ? {} : { key: options.key }),
     ...traceTarget(options),

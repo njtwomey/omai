@@ -30,6 +30,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -80,13 +81,15 @@ export function personPeriod(
   time: TensorLike,
   event: TensorLike | undefined,
   x: TensorLike | undefined,
-  breaks: readonly number[],
+  breaks: TensorLike,
   options: { readonly censoredRow?: CensoredRow } = {},
 ): PersonPeriodRow[] {
+  const breaksFlat = toVector(breaks, 'personPeriod')
   const sample = survivalSample(time, event, 'personPeriod')
-  if (breaks.length < 2) throw new OmaiError('value', 'personPeriod: needs at least two breaks')
-  for (let k = 1; k < breaks.length; k++)
-    if (!((breaks[k] ?? 0) > (breaks[k - 1] ?? 0))) throw new OmaiError('value', 'personPeriod: breaks must increase')
+  if (breaksFlat.length < 2) throw new OmaiError('value', 'personPeriod: needs at least two breaks')
+  for (let k = 1; k < breaksFlat.length; k++)
+    if (!((breaksFlat[k] ?? 0) > (breaksFlat[k - 1] ?? 0)))
+      throw new OmaiError('value', 'personPeriod: breaks must increase')
   const censoredRow = options.censoredRow ?? 'keep'
   const features = x === undefined ? undefined : asTensor(x)
   const p = features === undefined ? 0 : features.shape.length === 1 ? 1 : (features.shape[1] ?? 0)
@@ -97,9 +100,9 @@ export function personPeriod(
   for (let i = 0; i < sample.n; i++) {
     const t = sample.time[i] ?? 0
     const row = flat.slice(i * p, (i + 1) * p)
-    for (let k = 0; k + 1 < breaks.length; k++) {
-      const lo = breaks[k] ?? 0
-      const hi = breaks[k + 1] ?? Number.POSITIVE_INFINITY
+    for (let k = 0; k + 1 < breaksFlat.length; k++) {
+      const lo = breaksFlat[k] ?? 0
+      const hi = breaksFlat[k + 1] ?? Number.POSITIVE_INFINITY
       if (t < lo) break
       const inside = t < hi
       const failed = inside && sample.event[i] === 1
@@ -285,9 +288,10 @@ export function discreteHazard(
  */
 export function hazardAndSurvival(
   fit: Pick<DiscreteHazardFit, 'link' | 'alpha' | 'beta'>,
-  x: ArrayLike<number>,
+  x: TensorLike,
 ): { hazard: number[]; survival: number[] } {
-  const linear = fit.beta.reduce((s, b, j) => s + b * (x[j] ?? 0), 0)
+  const xFlat = toVector(x, 'hazardAndSurvival')
+  const linear = fit.beta.reduce((s, b, j) => s + b * (xFlat[j] ?? 0), 0)
   const hazard = fit.alpha.map((a) => {
     const e = a + linear
     return fit.link === 'logit' ? 1 / (1 + Math.exp(-e)) : -Math.expm1(-Math.exp(e))

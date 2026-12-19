@@ -25,6 +25,7 @@ import {
   sub,
   sum,
   type TensorLike,
+  toVector,
   transpose,
   type Value,
 } from '../../tensor/index.ts'
@@ -491,16 +492,18 @@ export function julierSigmaPoints(n: number, kappa: number = 3 - n): SigmaPoints
  */
 export function unscentedTransform(
   sigmas: TensorLike,
-  wm: readonly number[],
-  wc: readonly number[],
+  wm: TensorLike,
+  wc: TensorLike,
   noise?: TensorLike,
 ): { readonly x: Value; readonly P: Value } {
+  const wcFlat = toVector(wc, 'unscentedTransform')
+  const wmFlat = toVector(wm, 'unscentedTransform')
   const S = asTensor(sigmas)
   const k = S.shape[0] ?? 0
-  const Wm = fromNumbers(wm, [1, k])
+  const Wm = fromNumbers(wmFlat, [1, k])
   const x = reshape(matmul(Wm, S), [-1])
   const Y = sub(S, reshape(x, [1, -1]))
-  const P = matmul(transpose(Y), mul(Y, fromNumbers(wc, [k, 1])))
+  const P = matmul(transpose(Y), mul(Y, fromNumbers(wcFlat, [k, 1])))
   return { x, P: noise === undefined ? P : add(P, asTensor(noise)) }
 }
 

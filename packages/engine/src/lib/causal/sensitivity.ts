@@ -11,7 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { foldIn, type Key, normal, permutation } from '../random/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { fromStorage, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { betaInc, mean, normCdf, prepare, tPpf, variance, wls } from './_dense.ts'
 import type { CausalData } from './data.ts'
 import type { MatchingResult } from './matching.ts'
@@ -126,13 +126,16 @@ export interface RosenbaumResult {
  * ```
  */
 export function rosenbaumBounds(
-  treated: ArrayLike<number>,
-  control: ArrayLike<number>,
+  treated: TensorLike,
+  control: TensorLike,
   options: { readonly gammas?: readonly number[]; readonly alpha?: number } = {},
 ): RosenbaumResult {
-  if (treated.length !== control.length) throw new OmaiError('shape', 'rosenbaumBounds: one control per treated unit')
+  const controlFlat = toVector(control, 'rosenbaumBounds')
+  const treatedFlat = toVector(treated, 'rosenbaumBounds')
+  if (treatedFlat.length !== controlFlat.length)
+    throw new OmaiError('shape', 'rosenbaumBounds: one control per treated unit')
   const alpha = options.alpha ?? 0.05
-  const diffs = Array.from(treated, (v, i) => v - (control[i] ?? 0)).filter((d) => d !== 0)
+  const diffs = Array.from(treatedFlat, (v, i) => v - (controlFlat[i] ?? 0)).filter((d) => d !== 0)
   const n = diffs.length
   if (n < 2) throw new OmaiError('value', 'rosenbaumBounds: fewer than two pairs differ')
   // Mid-ranks of the absolute differences.
@@ -189,18 +192,20 @@ export function rosenbaumBounds(
  * ```
  */
 export function rosenbaumBoundsBinary(
-  treated: ArrayLike<number>,
-  control: ArrayLike<number>,
+  treated: TensorLike,
+  control: TensorLike,
   options: { readonly gammas?: readonly number[]; readonly alpha?: number } = {},
 ): RosenbaumResult {
-  if (treated.length !== control.length)
+  const controlFlat = toVector(control, 'rosenbaumBoundsBinary')
+  const treatedFlat = toVector(treated, 'rosenbaumBoundsBinary')
+  if (treatedFlat.length !== controlFlat.length)
     throw new OmaiError('shape', 'rosenbaumBoundsBinary: one control per treated unit')
   const alpha = options.alpha ?? 0.05
   let b = 0
   let c = 0
-  for (let i = 0; i < treated.length; i++) {
-    if (treated[i] === 1 && control[i] === 0) b++
-    else if (treated[i] === 0 && control[i] === 1) c++
+  for (let i = 0; i < treatedFlat.length; i++) {
+    if (treatedFlat[i] === 1 && controlFlat[i] === 0) b++
+    else if (treatedFlat[i] === 0 && controlFlat[i] === 1) c++
   }
   const m = b + c
   if (m === 0) throw new OmaiError('value', 'rosenbaumBoundsBinary: no discordant pairs')
@@ -382,11 +387,13 @@ export interface OvbContour {
  * ovbContour({ estimate: 0.1, standardError: 0.02, df: 800 }, [0, 0.1], [0, 0.1]).estimate[0] // => [0.1, 0.1]
  * ```
  */
-export function ovbContour(reg: RegressionEffect, r2dz: readonly number[], r2yz: readonly number[]): OvbContour {
-  const cells = r2yz.map((y) => r2dz.map((d) => omittedVariableBias(reg, d, y)))
+export function ovbContour(reg: RegressionEffect, r2dz: TensorLike, r2yz: TensorLike): OvbContour {
+  const r2yzFlat = toVector(r2yz, 'ovbContour')
+  const r2dzFlat = toVector(r2dz, 'ovbContour')
+  const cells = r2yzFlat.map((y) => r2dzFlat.map((d) => omittedVariableBias(reg, d, y)))
   return {
-    r2dz,
-    r2yz,
+    r2dz: r2dzFlat,
+    r2yz: r2yzFlat,
     estimate: cells.map((row) => row.map((c) => c.adjustedEstimate)),
     tStatistic: cells.map((row) => row.map((c) => c.adjustedT)),
   }

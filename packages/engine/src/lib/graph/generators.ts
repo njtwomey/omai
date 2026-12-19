@@ -9,7 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import type { DistanceMetric } from '../numerics/geometry/index.ts'
 import { kNeighboursGraph } from '../numerics/spatial/index.ts'
 import { foldIn, type Key, permutation, subsample, uniform, uniformStream } from '../random/index.ts'
-import { concreteOrThrow, promoteFloat, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { concreteOrThrow, promoteFloat, type Tensor, type TensorLike, toFlat, toMatrix } from '../tensor/index.ts'
 import { type EdgeInput, type Graph, graph } from './graph.ts'
 
 function count(n: number, name: string): number {
@@ -601,19 +601,20 @@ export function barabasiAlbertGraph(key: Key, n: number, m: number): Graph {
 export function stochasticBlockModel(
   key: Key,
   sizes: readonly number[],
-  probs: readonly (readonly number[])[],
+  probs: TensorLike,
   options: { readonly directed?: boolean; readonly selfloops?: boolean; readonly method?: 'exact' | 'skip' } = {},
 ): Graph {
+  const probsRows = toMatrix(probs, 'stochasticBlockModel')
   const directed = options.directed ?? false
   const selfloops = options.selfloops ?? false
   const k = sizes.length
-  if (probs.length !== k || probs.some((r) => r.length !== k)) {
+  if (probsRows.length !== k || probsRows.some((r) => r.length !== k)) {
     throw new OmaiError('value', 'stochasticBlockModel: probs must be a square matrix with one row per block')
   }
   for (let r = 0; r < k; r++) {
     for (let s = 0; s < k; s++) {
-      probability(probs[r]?.[s] ?? 0, 'stochasticBlockModel')
-      if (!directed && probs[r]?.[s] !== probs[s]?.[r]) {
+      probability(probsRows[r]?.[s] ?? 0, 'stochasticBlockModel')
+      if (!directed && probsRows[r]?.[s] !== probsRows[s]?.[r]) {
         throw new OmaiError('value', 'stochasticBlockModel: probs must be symmetric for an undirected graph')
       }
     }
@@ -630,7 +631,7 @@ export function stochasticBlockModel(
       for (let s = 0; s < k; s++) {
         const lo = directed ? (starts[s] ?? 0) : Math.max(starts[s] ?? 0, i)
         const hi = (starts[s] ?? 0) + (sizes[s] ?? 0)
-        for (const at of successes(next, probs[block[i] ?? 0]?.[s] ?? 0, hi - lo)) {
+        for (const at of successes(next, probsRows[block[i] ?? 0]?.[s] ?? 0, hi - lo)) {
           if (lo + at !== i || selfloops) edges.push([i, lo + at])
         }
       }
@@ -642,7 +643,7 @@ export function stochasticBlockModel(
   const edges: [number, number][] = []
   let t = 0
   for (let i = 0; i < n; i++) {
-    const row = probs[block[i] ?? 0] ?? []
+    const row = probsRows[block[i] ?? 0] ?? []
     for (let j = directed ? 0 : i; j < n; j++) {
       if ((i !== j || selfloops) && (u[t++] ?? 1) < (row[block[j] ?? 0] ?? 0)) edges.push([i, j])
     }

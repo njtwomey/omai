@@ -28,6 +28,7 @@ import {
   sum,
   type TensorLike,
   tensor,
+  toVector,
   transpose,
   treeLeaves,
   type Value,
@@ -203,17 +204,18 @@ export function mcpPenalty(
  */
 export function groupLasso(
   weights: TensorLike,
-  groups: readonly number[],
+  groups: TensorLike,
   options: { readonly strength?: number; readonly l1Ratio?: number } = {},
 ): Value {
+  const groupsFlat = toVector(groups, 'groupLasso')
   const [w] = promoteFloat(weights) as [Value]
-  if (w.shape.reduce((a, b) => a * b, 1) !== groups.length)
+  if (w.shape.reduce((a, b) => a * b, 1) !== groupsFlat.length)
     throw new OmaiError('shape', 'groupLasso: one group id per coefficient')
   let g = 0
-  for (const id of groups) g = Math.max(g, id + 1)
+  for (const id of groupsFlat) g = Math.max(g, id + 1)
   const sizes = Array.from({ length: g }, () => 0)
-  for (const id of groups) sizes[id] = (sizes[id] ?? 0) + 1
-  const squares = segmentSum(square(w), tensor(groups, { dtype: 'int32' }), g)
+  for (const id of groupsFlat) sizes[id] = (sizes[id] ?? 0) + 1
+  const squares = segmentSum(square(w), tensor(groupsFlat, { dtype: 'int32' }), g)
   // sqrt at zero has an infinite derivative; empty groups contribute zero with a zero gradient.
   const zero = equal(squares, 0)
   const norms = where(zero, 0, sqrt(where(zero, 1, squares)))

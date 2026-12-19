@@ -17,6 +17,7 @@ import {
   sub,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../../tensor/index.ts'
 import { constant, vector } from '../_shared.ts'
@@ -84,11 +85,12 @@ export interface CwtResult {
  */
 export function cwt(
   x: TensorLike,
-  scales: readonly number[],
+  scales: TensorLike,
   name: string,
   samplingPeriod = 1,
   method: ConvolutionMethod = 'auto',
 ): CwtResult {
+  const scalesFlat = toVector(scales, 'cwt')
   const data = vector(x, 'cwt')
   const n = data.shape[0] ?? 0
   const precision = 12
@@ -111,7 +113,7 @@ export function cwt(
   const width = (grid[grid.length - 1] ?? 0) - (grid[0] ?? 0)
   const rows: Value[] = []
   const irows: Value[] = []
-  for (const a of scales) {
+  for (const a of scalesFlat) {
     if (!(a > 0)) throw new OmaiError('value', 'cwt: scales must be positive')
     const count = Math.ceil(a * width + 1)
     const j: number[] = []
@@ -134,7 +136,10 @@ export function cwt(
   }
   const fc = centralFrequency(name, precision)
   return {
-    coefficients: { re: reshape(stack(rows), [scales.length, n]), im: reshape(stack(irows), [scales.length, n]) },
-    frequencies: scales.map((a) => fc / a / samplingPeriod),
+    coefficients: {
+      re: reshape(stack(rows), [scalesFlat.length, n]),
+      im: reshape(stack(irows), [scalesFlat.length, n]),
+    },
+    frequencies: scalesFlat.map((a) => fc / a / samplingPeriod),
   }
 }

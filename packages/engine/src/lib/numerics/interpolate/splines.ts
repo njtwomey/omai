@@ -12,6 +12,7 @@ import {
   cumsum,
   div,
   fromStorage,
+  full,
   isTraced,
   matmul,
   mul,
@@ -44,7 +45,7 @@ function knots(x: TensorLike, name: string): number[] {
 /** Broadcast a per-interval vector `[m]` against values `[m, ...]`. */
 function column(v: readonly number[], rank: number): Tensor {
   const t = fromStorage(Float64Array.from(v), [v.length], 'float64')
-  return rank <= 1 ? t : (reshape(t, [v.length, ...new Array<number>(rank - 1).fill(1)]) as Tensor)
+  return rank <= 1 ? t : (reshape(t, [v.length, ...toFlat(full([rank - 1], 1))]) as Tensor)
 }
 
 /**

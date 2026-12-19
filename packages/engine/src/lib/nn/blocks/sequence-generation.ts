@@ -7,7 +7,7 @@
  */
 
 import type { Json } from '../../base/index.ts'
-import { asTensor, isValue, type Value } from '../../tensor/index.ts'
+import { asTensor, isValue, type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
   type ChannelTable,
@@ -121,10 +121,11 @@ export const generationChannels: ChannelTable<GenerationChannels> = {
 export function generationAlgorithm(
   model: SequenceModel,
   params: Params | undefined,
-  prompt: readonly number[],
+  prompt: TensorLike,
   options: GenerateOptions = {},
 ): Algorithm<DecodeState, keyof GenerationChannels> {
-  const base = decodingAlgorithm(sequenceLanguageModel(model, params ?? model.params), prompt, options)
+  const promptFlat = toVector(prompt, 'generationAlgorithm')
+  const base = decodingAlgorithm(sequenceLanguageModel(model, params ?? model.params), promptFlat, options)
   return {
     ...base,
     serialise: (s) => stateToJson(s) as Json,

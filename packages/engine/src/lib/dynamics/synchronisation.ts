@@ -24,6 +24,7 @@ import {
   type Tensor,
   type TensorLike,
   tensor,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -131,14 +132,15 @@ export interface OrderParameter {
  * orderParameter([0, Math.PI]).r < 1e-15 // => true
  * ```
  */
-export function orderParameter(theta: ArrayLike<number>): OrderParameter {
+export function orderParameter(theta: TensorLike): OrderParameter {
+  const thetaFlat = toVector(theta, 'orderParameter')
   let c = 0
   let s = 0
-  for (let j = 0; j < theta.length; j++) {
-    c += Math.cos(theta[j] ?? 0)
-    s += Math.sin(theta[j] ?? 0)
+  for (let j = 0; j < thetaFlat.length; j++) {
+    c += Math.cos(thetaFlat[j] ?? 0)
+    s += Math.sin(thetaFlat[j] ?? 0)
   }
-  return { r: Math.hypot(c, s) / theta.length, psi: Math.atan2(s, c) }
+  return { r: Math.hypot(c, s) / thetaFlat.length, psi: Math.atan2(s, c) }
 }
 
 /** The distribution of natural frequencies, centred at 0. */

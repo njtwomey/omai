@@ -9,7 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix, toVector } from '../tensor/index.ts'
 
 const euclidean = (a: readonly number[], b: readonly number[]): number =>
   Math.sqrt(a.reduce((s, v, j) => s + (v - (b[j] ?? 0)) ** 2, 0))
@@ -36,23 +36,25 @@ export type RowMetric = (a: readonly number[], b: readonly number[]) => number
  * ```
  */
 export function consistency(
-  x: readonly (readonly number[])[],
-  decisions: readonly number[],
+  x: TensorLike,
+  decisions: TensorLike,
   options: { readonly k?: number; readonly metric?: RowMetric } = {},
 ): number {
-  const n = x.length
-  if (decisions.length !== n) throw new OmaiError('shape', 'consistency: one decision per row')
+  const decisionsFlat = toVector(decisions, 'consistency')
+  const xRows = toMatrix(x, 'consistency')
+  const n = xRows.length
+  if (decisionsFlat.length !== n) throw new OmaiError('shape', 'consistency: one decision per row')
   const k = Math.min(n, options.k ?? 5)
   const metric = options.metric ?? euclidean
   let total = 0
   for (let i = 0; i < n; i++) {
-    const row = x[i] ?? []
+    const row = xRows[i] ?? []
     const near = Array.from({ length: n }, (_, j) => j)
-      .map((j) => [metric(row, x[j] ?? []), j] as const)
+      .map((j) => [metric(row, xRows[j] ?? []), j] as const)
       .sort((a, b) => a[0] - b[0] || a[1] - b[1])
       .slice(0, k)
-    const mean = near.reduce((s, [, j]) => s + (decisions[j] ?? 0), 0) / k
-    total += Math.abs((decisions[i] ?? 0) - mean)
+    const mean = near.reduce((s, [, j]) => s + (decisionsFlat[j] ?? 0), 0) / k
+    total += Math.abs((decisionsFlat[i] ?? 0) - mean)
   }
   return 1 - total / n
 }
@@ -99,12 +101,14 @@ export interface LipschitzFairness {
  * ```
  */
 export function lipschitzFairness(
-  x: readonly (readonly number[])[],
-  outputs: readonly number[],
+  x: TensorLike,
+  outputs: TensorLike,
   options: LipschitzOptions = {},
 ): LipschitzFairness {
-  const n = x.length
-  if (outputs.length !== n) throw new OmaiError('shape', 'lipschitzFairness: one output per row')
+  const outputsFlat = toVector(outputs, 'lipschitzFairness')
+  const xRows = toMatrix(x, 'lipschitzFairness')
+  const n = xRows.length
+  if (outputsFlat.length !== n) throw new OmaiError('shape', 'lipschitzFairness: one output per row')
   const L = options.constant ?? 1
   const metric = options.metric ?? euclidean
   const pairs: [number, number][] = []
@@ -121,8 +125,8 @@ export function lipschitzFairness(
       pairs.push([i, j0 >= i ? j0 + 1 : j0])
     }
   }
-  const distances = pairs.map(([i, j]) => metric(x[i] ?? [], x[j] ?? []))
-  const gaps = pairs.map(([i, j]) => Math.abs((outputs[i] ?? 0) - (outputs[j] ?? 0)))
+  const distances = pairs.map(([i, j]) => metric(xRows[i] ?? [], xRows[j] ?? []))
+  const gaps = pairs.map(([i, j]) => Math.abs((outputsFlat[i] ?? 0) - (outputsFlat[j] ?? 0)))
   let violations = 0
   let worst = 0
   for (const [p, d] of distances.entries()) {
@@ -160,12 +164,14 @@ export function lipschitzFairness(
  * ```
  */
 export function fairnessThroughAwareness(
-  x: readonly (readonly number[])[],
-  scores: readonly number[],
+  x: TensorLike,
+  scores: TensorLike,
   options: { readonly constant?: number; readonly metric?: RowMetric } = {},
 ): number[] {
-  const n = x.length
-  if (scores.length !== n) throw new OmaiError('shape', 'fairnessThroughAwareness: one score per row')
+  const scoresFlat = toVector(scores, 'fairnessThroughAwareness')
+  const xRows = toMatrix(x, 'fairnessThroughAwareness')
+  const n = xRows.length
+  if (scoresFlat.length !== n) throw new OmaiError('shape', 'fairnessThroughAwareness: one score per row')
   if (n > 400) throw new OmaiError('value', 'fairnessThroughAwareness: at most 400 rows (the programme is quadratic)')
   const L = options.constant ?? 1
   const metric = options.metric ?? euclidean
@@ -173,7 +179,7 @@ export function fairnessThroughAwareness(
   const bUb: number[] = []
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
-      const d = L * metric(x[i] ?? [], x[j] ?? [])
+      const d = L * metric(xRows[i] ?? [], xRows[j] ?? [])
       if (d >= 1) continue
       const row = new Array<number>(n).fill(0)
       row[i] = 1
@@ -185,7 +191,7 @@ export function fairnessThroughAwareness(
       bUb.push(d, d)
     }
   const r = linprog({
-    c: scores.map((s) => -(2 * s - 1)),
+    c: scoresFlat.map((s) => -(2 * s - 1)),
     ...(aUb.length === 0 ? {} : { aUb, bUb }),
     bounds: [0, 1],
   })

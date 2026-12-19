@@ -9,7 +9,21 @@ import { logit } from '../numerics/special/index.ts'
 import { foldIn, type Key, laplace, normal, permutation, uniform } from '../random/index.ts'
 import { structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { add, cos, mul, sigmoid, sin, sliceAxis, square, sub, type Tensor, tanh, type Value } from '../tensor/index.ts'
+import {
+  add,
+  cos,
+  mul,
+  sigmoid,
+  sin,
+  sliceAxis,
+  square,
+  sub,
+  type Tensor,
+  tanh,
+  toArray,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import { column, matrix, stamp, vector } from './_util.ts'
 
 /** Noise draws for structural equations: Gaussian, uniform or Laplace with unit variance. */
@@ -23,7 +37,7 @@ function noise(k: Key, n: number, kind: string): Float64Array {
 function totalEffects(b: readonly (readonly number[])[], order: readonly number[]): number[][] {
   const p = b.length
   // T[i][j] = sum over directed paths j -> ... -> i of the product of weights; accumulate in causal order.
-  const t = Array.from({ length: p }, () => new Array<number>(p).fill(0))
+  const t = toArray(zeros([p, p])) as number[][]
   for (const i of order) {
     for (let j = 0; j < p; j++) {
       const direct = b[i]?.[j] ?? 0

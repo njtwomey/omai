@@ -24,7 +24,7 @@ import {
   sym,
   toText,
 } from '../../symbolic/index.ts'
-import { asTensor, type TensorLike, toFlat, type Value } from '../../tensor/index.ts'
+import { asTensor, type TensorLike, toFlat, toVector, type Value } from '../../tensor/index.ts'
 import type { KAN, KanState } from './kan.ts'
 
 /** One function of the table: its values, how it is written as an expression, and how complicated it is. */
@@ -267,12 +267,10 @@ function fitOne(
  * rankSymbolic(xs, xs.map((x) => 2 * x * x - 1))[0]?.name // => 'x^2'
  * ```
  */
-export function rankSymbolic(
-  xs: ArrayLike<number>,
-  ys: ArrayLike<number>,
-  options: SymbolicOptions = {},
-): SymbolicFit[] {
-  if (xs.length !== ys.length || xs.length < 3)
+export function rankSymbolic(xs: TensorLike, ys: TensorLike, options: SymbolicOptions = {}): SymbolicFit[] {
+  const ysFlat = toVector(ys, 'rankSymbolic')
+  const xsFlat = toVector(xs, 'rankSymbolic')
+  if (xsFlat.length !== ysFlat.length || xsFlat.length < 3)
     throw new OmaiError('shape', 'rankSymbolic: need matching xs and ys, at least 3')
   const price = options.complexityPenalty ?? 1e-3
   const names = options.library ?? Object.keys(symbolicFunctions)
@@ -280,7 +278,7 @@ export function rankSymbolic(
   for (const name of names) {
     const f = symbolicFunctions[name]
     if (f === undefined) throw new OmaiError('value', `rankSymbolic: unknown function ${name}`)
-    const fit = fitOne(xs, ys, f)
+    const fit = fitOne(xsFlat, ysFlat, f)
     if (fit !== undefined) fits.push({ ...fit, score: fit.r2 - price * f.complexity })
   }
   return fits.sort((p, q) => q.score - p.score)

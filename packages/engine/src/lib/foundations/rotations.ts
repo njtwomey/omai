@@ -33,6 +33,7 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toVector,
   type Value,
   where,
   zerosLike,
@@ -459,8 +460,9 @@ export function quatFromAxisAngle(axis: TensorLike, angle: TensorLike): Value {
  * quatToAxisAngle([0, Math.SQRT1_2, 0, Math.SQRT1_2]).angle // => 1.5707963267948966
  * ```
  */
-export function quatToAxisAngle(q: readonly number[]): { readonly axis: number[]; readonly angle: number } {
-  const rv = rotationFromQuat(q).asRotvec()
+export function quatToAxisAngle(q: TensorLike): { readonly axis: number[]; readonly angle: number } {
+  const qFlat = toVector(q, 'quatToAxisAngle')
+  const rv = rotationFromQuat(qFlat).asRotvec()
   const angle = Math.hypot(...rv)
   return { axis: angle === 0 ? [1, 0, 0] : rv.map((v) => v / angle), angle }
 }

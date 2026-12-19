@@ -17,7 +17,7 @@ import {
 import { coefficientsAt, larsPath } from '../linear/index.ts'
 import { sparseEncode } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toMatrix } from '../tensor/index.ts'
 import { codingChain } from './_chains.ts'
 import { tr } from './_linear.ts'
 import { CODING_PREDICT, type CodingPredictChannels, type DirectTransformer } from './channels.ts'
@@ -219,16 +219,17 @@ export function coderOptions(h: {
  * toArray(synthesise([[2, 0, 0, 3]], [[1, 0], [0, 1]], true)) // => [[2, -3]]
  * ```
  */
-export function synthesise(code: TensorLike, dictionary: readonly (readonly number[])[], split = false): Tensor {
-  const k = dictionary.length
-  const d = dictionary[0]?.length ?? 0
+export function synthesise(code: TensorLike, dictionary: TensorLike, split = false): Tensor {
+  const dictionaryRows = toMatrix(dictionary, 'synthesise')
+  const k = dictionaryRows.length
+  const d = dictionaryRows[0]?.length ?? 0
   const m = matrixView(code, 'synthesise', { nFeatures: split ? 2 * k : k })
   const out = new Float64Array(m.n * d)
   for (let i = 0; i < m.n; i++)
     for (let j = 0; j < k; j++) {
       const c = split ? (m.data[i * 2 * k + j] ?? 0) - (m.data[i * 2 * k + k + j] ?? 0) : (m.data[i * k + j] ?? 0)
       if (c === 0) continue
-      for (let q = 0; q < d; q++) out[i * d + q] = (out[i * d + q] ?? 0) + c * (dictionary[j]?.[q] ?? 0)
+      for (let q = 0; q < d; q++) out[i * d + q] = (out[i * d + q] ?? 0) + c * (dictionaryRows[j]?.[q] ?? 0)
     }
   return fromStorage(out, [m.n, d], 'float64')
 }

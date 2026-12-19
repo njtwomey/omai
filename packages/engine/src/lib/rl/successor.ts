@@ -24,9 +24,12 @@ import {
   stack,
   sub,
   type Tensor,
+  type TensorLike,
   tensor,
   toArray,
   toFlat,
+  toMatrix,
+  toVector,
 } from '../tensor/index.ts'
 import type { TabularMdp, TabularPolicy } from './mdp.ts'
 
@@ -134,13 +137,14 @@ export function successorFeatures(
   mdp: TabularMdp,
   policy: TabularPolicy,
   gamma: number,
-  phi: readonly (readonly number[])[],
+  phi: TensorLike,
   options: SuccessorOptions = {},
 ): number[][] {
-  if (phi.length !== mdp.nStates)
-    throw new OmaiError('shape', `successorFeatures: phi has ${phi.length} rows for ${mdp.nStates} states`)
+  const phiRows = toMatrix(phi, 'successorFeatures')
+  if (phiRows.length !== mdp.nStates)
+    throw new OmaiError('shape', `successorFeatures: phi has ${phiRows.length} rows for ${mdp.nStates} states`)
   const A = resolvent(mdp, policy, gamma, options.terminal ?? 'ignore', 'successorFeatures')
-  return toArray(solve(A, tensor(phi))) as number[][]
+  return toArray(solve(A, tensor(phiRows))) as number[][]
 }
 
 /**
@@ -171,12 +175,15 @@ export function actionSuccessorFeatures(
   mdp: TabularMdp,
   policy: TabularPolicy,
   gamma: number,
-  phi: readonly (readonly number[])[],
+  phi: TensorLike,
   options: SuccessorOptions = {},
 ): number[][][] {
-  const psi = successorFeatures(mdp, policy, gamma, phi, options)
+  const phiRows = toMatrix(phi, 'actionSuccessorFeatures')
+  const psi = successorFeatures(mdp, policy, gamma, phiRows, options)
   const next = einsum('sat,td->sad', flow(mdp, options.terminal ?? 'ignore'), tensor(psi))
-  return toArray(add(reshape(tensor(phi), [mdp.nStates, 1, phi[0]?.length ?? 0]), mul(gamma, next))) as number[][][]
+  return toArray(
+    add(reshape(tensor(phiRows), [mdp.nStates, 1, phiRows[0]?.length ?? 0]), mul(gamma, next)),
+  ) as number[][][]
 }
 
 /**
@@ -198,16 +205,20 @@ export function actionSuccessorFeatures(
  * gpi([[[[1], [0]]], [[[0], [3]]]], [1]) // => [1]
  * ```
  */
-export function gpi(psis: readonly (readonly (readonly (readonly number[])[])[])[], w: readonly number[]): number[] {
+export function gpi(psis: readonly (readonly (readonly (readonly number[])[])[])[], w: TensorLike): number[] {
+  const wFlat = toVector(w, 'gpi')
   if (psis.length === 0) throw new OmaiError('shape', 'gpi: give at least one policy')
   const tables = psis.map((p) => tensor(p))
   const first = tables[0] as Tensor
-  if (first.shape.length !== 3 || first.shape[2] !== w.length)
-    throw new OmaiError('shape', `gpi: tables must be [states][actions][${w.length}], got [${first.shape.join('][')}]`)
+  if (first.shape.length !== 3 || first.shape[2] !== wFlat.length)
+    throw new OmaiError(
+      'shape',
+      `gpi: tables must be [states][actions][${wFlat.length}], got [${first.shape.join('][')}]`,
+    )
   const [nS, nA] = first.shape as [number, number, number]
   const values = tables.map((t) => {
     if (t.shape.join() !== first.shape.join()) throw new OmaiError('shape', 'gpi: the tables differ in shape')
-    return reshape(matmul(reshape(t, [nS * nA, w.length]), tensor(w)), [nS, nA])
+    return reshape(matmul(reshape(t, [nS * nA, wFlat.length]), tensor(wFlat)), [nS, nA])
   })
   // The best value over the policies, then the first best action: the policy of generalised policy improvement.
   return toFlat(argmax(max(stack(values, 0), 0), 1))

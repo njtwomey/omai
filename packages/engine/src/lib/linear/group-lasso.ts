@@ -20,7 +20,7 @@ import { checkOptions } from '../estimator/options.ts'
 import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { arange, primalOf, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -83,11 +83,13 @@ export interface GroupStructure {
  */
 export function groupStructure(
   d: number,
-  groups?: readonly number[],
-  groupWeights?: readonly number[],
+  groups?: TensorLike,
+  groupWeights?: TensorLike,
   scaleByGroupSize = true,
 ): GroupStructure {
-  const raw = groups === undefined ? Array.from({ length: d }, (_, j) => j) : [...groups]
+  const groupWeightsFlat = groupWeights === undefined ? undefined : toVector(groupWeights, 'groupStructure')
+  const groupsFlat = groups === undefined ? undefined : toVector(groups, 'groupStructure')
+  const raw = groupsFlat === undefined ? toFlat(arange(d)) : [...groupsFlat]
   if (raw.length !== d)
     throw new OmaiError('shape', `groupStructure: ${raw.length} group labels for ${d} features`, { d, got: raw.length })
   const labels = [...new Set(raw)].sort((a, b) => a - b)
@@ -97,10 +99,10 @@ export function groupStructure(
   positions.forEach((g, j) => {
     members[g]?.push(j)
   })
-  if (groupWeights !== undefined && groupWeights.length !== labels.length)
-    throw new OmaiError('shape', `groupStructure: ${groupWeights.length} weights for ${labels.length} groups`)
+  if (groupWeightsFlat !== undefined && groupWeightsFlat.length !== labels.length)
+    throw new OmaiError('shape', `groupStructure: ${groupWeightsFlat.length} weights for ${labels.length} groups`)
   const weights = members.map((m, g) => {
-    const w = groupWeights === undefined ? (scaleByGroupSize ? Math.sqrt(m.length) : 1) : (groupWeights[g] ?? 1)
+    const w = groupWeightsFlat === undefined ? (scaleByGroupSize ? Math.sqrt(m.length) : 1) : (groupWeightsFlat[g] ?? 1)
     if (!(w >= 0)) throw new OmaiError('value', 'groupStructure: group weights must be non-negative')
     return w
   })
@@ -288,18 +290,7 @@ function groupLassoSetup(design: Design, options: GroupLassoOptions): GroupLasso
   const lipschitzAll =
     solver === 'fista'
       ? Math.max(
-          maxEigenvalue(
-            gram === undefined
-              ? subGram(
-                  x,
-                  n,
-                  d,
-                  Array.from({ length: d }, (_, j) => j),
-                  scale,
-                )
-              : gram.gram,
-            d,
-          ) + ridge,
+          maxEigenvalue(gram === undefined ? subGram(x, n, d, toFlat(arange(d)), scale) : gram.gram, d) + ridge,
           EPS,
         )
       : 1
@@ -400,7 +391,7 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       sweeps,
     }
   }
-  const first = options.start === undefined ? new Array<number>(d).fill(0) : [...toVector(options.start, 'groupLasso')]
+  const first = options.start === undefined ? toFlat(zeros([d])) : [...toVector(options.start, 'groupLasso')]
   if (first.length !== d) throw new OmaiError('shape', `groupLasso: the start needs ${d} coefficients`)
   return {
     name: `group-lasso-${solver}`,
@@ -891,7 +882,7 @@ export function multiTaskLassoAlgorithm(
     }
     return { objective: rss / (2 * scale) + penalty + penaltyOf(l2, ridge) / 2, kkt, active }
   }
-  const zero = new Array<number>(d * k).fill(0)
+  const zero = toFlat(zeros([d * k]))
   return {
     name: 'multi-task-lasso',
     config: { alpha, l1Ratio, tol, tasks: k },

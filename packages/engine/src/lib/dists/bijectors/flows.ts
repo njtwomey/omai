@@ -49,6 +49,7 @@ import {
   takeAlongAxis,
   tanh,
   toFlat,
+  toVector,
   transpose,
   tril,
   triu,
@@ -389,8 +390,9 @@ export interface MadeParameters {
  * madeParameters(3, [8], key(0)).weights.map((w) => w.shape) // => [[3, 8], [8, 6]]
  * ```
  */
-export function madeParameters(inputDim: number, hiddenSizes: readonly number[], k: Key): MadeParameters {
-  const widths = [inputDim, ...hiddenSizes, 2 * inputDim]
+export function madeParameters(inputDim: number, hiddenSizes: TensorLike, k: Key): MadeParameters {
+  const hiddenSizesFlat = toVector(hiddenSizes, 'madeParameters')
+  const widths = [inputDim, ...hiddenSizesFlat, 2 * inputDim]
   const weights: Value[] = []
   const biases: Value[] = []
   for (let l = 0; l + 1 < widths.length; l++) {

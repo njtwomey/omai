@@ -18,6 +18,7 @@
 
 import { argmaxOf, logSumExpOf, OmaiError } from '../../base/index.ts'
 import { entitySpans } from '../../metrics/index.ts'
+import { full, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import type { ItemAttributes } from '../../text/index.ts'
 import type { StructuredOracle } from './oracle.ts'
 
@@ -376,11 +377,12 @@ function expectation(sc: Scores): Expectation {
  * semiMarkovMarginals(model, new Float64Array(3), [{}, {}]).segments.map((s) => [s.start, s.end, Math.round(s.probability * 100) / 100]) // => [[0, 1, 0.5], [0, 2, 0.5], [1, 2, 0.5]]
  * ```
  */
-export function semiMarkovMarginals(model: SemiMarkovCrf, w: ArrayLike<number>, x: SegmentInput): SemiMarkovMarginals {
+export function semiMarkovMarginals(model: SemiMarkovCrf, w: TensorLike, x: SegmentInput): SemiMarkovMarginals {
+  const wFlat = toVector(w, 'semiMarkovMarginals')
   const layout = semiMarkovLayout(model)
   const K = model.labels.length
-  const e = expectation(scoresOf(model, layout, w, itemsOf(model, x)))
-  const labels = x.map(() => new Array<number>(K).fill(0))
+  const e = expectation(scoresOf(model, layout, wFlat, itemsOf(model, x)))
+  const labels = x.map(() => toFlat(zeros([K])))
   for (const { s, e: end, k, p } of e.segments)
     for (let i = s; i < end; i++) (labels[i] as number[])[k] = ((labels[i] as number[])[k] ?? 0) + p
   return {
@@ -420,9 +422,10 @@ function scoreOf(sc: Scores, y: Segmentation): number {
  * semiMarkovScore(model, w, [{ f: 1 }, { f: 2 }], [{ label: 0, start: 0, end: 2 }]) // => 3
  * ```
  */
-export function semiMarkovScore(model: SemiMarkovCrf, w: ArrayLike<number>, x: SegmentInput, y: Segmentation): number {
+export function semiMarkovScore(model: SemiMarkovCrf, w: TensorLike, x: SegmentInput, y: Segmentation): number {
+  const wFlat = toVector(w, 'semiMarkovScore')
   checkSegmentation(model, x.length, y, 'semiMarkovScore')
-  return scoreOf(scoresOf(model, semiMarkovLayout(model), w, itemsOf(model, x)), y)
+  return scoreOf(scoresOf(model, semiMarkovLayout(model), wFlat, itemsOf(model, x)), y)
 }
 
 /**
@@ -544,15 +547,16 @@ export function semiMarkovExpectedFeatureCounts(
  */
 export function semiMarkovDecode(
   model: SemiMarkovCrf,
-  w: ArrayLike<number>,
+  w: TensorLike,
   x: SegmentInput,
 ): { readonly y: Segmentation; readonly score: number } {
-  return bestSegmentation(scoresOf(model, semiMarkovLayout(model), w, itemsOf(model, x)))
+  const wFlat = toVector(w, 'semiMarkovDecode')
+  return bestSegmentation(scoresOf(model, semiMarkovLayout(model), wFlat, itemsOf(model, x)))
 }
 
 /** The label of every item under a segmentation. */
 function tokenLabels(y: Segmentation, n: number): number[] {
-  const out = new Array<number>(n).fill(-1)
+  const out = toFlat(full([n], -1))
   for (const s of y) for (let i = s.start; i < s.end; i++) out[i] = s.label
   return out
 }

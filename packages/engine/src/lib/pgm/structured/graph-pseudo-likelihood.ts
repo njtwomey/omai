@@ -8,7 +8,7 @@
 
 import { OmaiError, softmaxOf } from '../../base/index.ts'
 import { analyticObjective, type SmoothProblem } from '../../optim/index.ts'
-import type { Value } from '../../tensor/index.ts'
+import { type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import { checkGraphInput, graphLabelIndices, type Visit, visitClique, visitEdge, visitNode } from './_graph-features.ts'
 import type { GraphCrf, GraphInput, GraphLabelling } from './graph-crf.ts'
 import { addStructuredPenalty } from './objective.ts'
@@ -114,11 +114,12 @@ function negativeLogPseudoLikelihood(
 export function graphPseudoLikelihood(
   model: GraphCrf,
   data: readonly StructuredExample<GraphInput, GraphLabelling>[],
-  w: ArrayLike<number> = model.weights,
+  w: TensorLike = model.weights,
   penalty: StructuredPenalty = {},
 ): { readonly value: number; readonly gradient: Float64Array } {
-  const r = negativeLogPseudoLikelihood(model, data, w)
-  r.value = addStructuredPenalty(w, r.value, r.gradient, penalty)
+  const wFlat = toVector(w, 'graphPseudoLikelihood')
+  const r = negativeLogPseudoLikelihood(model, data, wFlat)
+  r.value = addStructuredPenalty(wFlat, r.value, r.gradient, penalty)
   return r
 }
 

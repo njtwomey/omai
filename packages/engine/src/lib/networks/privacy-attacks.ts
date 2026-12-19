@@ -30,6 +30,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   treeFlatten,
   type Value,
 } from '../tensor/index.ts'
@@ -105,12 +106,13 @@ export interface MembershipReport {
  */
 export function membershipReport(
   members: readonly number[],
-  nonMembers: readonly number[],
+  nonMembers: TensorLike,
   options: { readonly fprLevel?: number } = {},
 ): MembershipReport {
+  const nonMembersFlat = toVector(nonMembers, 'membershipReport')
   const fprLevel = options.fprLevel ?? 0.01
-  const y = [...members.map(() => 1), ...nonMembers.map(() => 0)]
-  const s = [...members, ...nonMembers]
+  const y = [...members.map(() => 1), ...nonMembersFlat.map(() => 0)]
+  const s = [...members, ...nonMembersFlat]
   const auc = rocAucScore(y, s).estimate.value
   const c = rocCurve(y, s, { dropIntermediate: false })
   let accuracy = 0
@@ -149,13 +151,15 @@ export function membershipReport(
  * ```
  */
 export function lossThresholdAttack(
-  memberLosses: readonly number[],
-  nonMemberLosses: readonly number[],
+  memberLosses: TensorLike,
+  nonMemberLosses: TensorLike,
   options: { readonly fprLevel?: number } = {},
 ): MembershipReport {
+  const nonMemberLossesFlat = toVector(nonMemberLosses, 'lossThresholdAttack')
+  const memberLossesFlat = toVector(memberLosses, 'lossThresholdAttack')
   return membershipReport(
-    memberLosses.map((l) => -l),
-    nonMemberLosses.map((l) => -l),
+    memberLossesFlat.map((l) => -l),
+    nonMemberLossesFlat.map((l) => -l),
     options,
   )
 }
@@ -431,15 +435,16 @@ export function attributeInference(
   x: TensorLike,
   y: TensorLike,
   column: number,
-  candidates: readonly number[],
+  candidates: TensorLike,
   options: { readonly prior?: readonly number[]; readonly truth?: readonly number[] } = {},
 ): AttributeInferenceResult {
+  const candidatesFlat = toVector(candidates, 'attributeInference')
   const xs = asTensor(x) as Tensor
   const labels = toFlat(asTensor(y))
   const n = xs.shape[0] ?? 0
   const d = xs.shape[1] ?? 0
-  const prior = options.prior ?? candidates.map(() => 1 / candidates.length)
-  const logLik = candidates.map((v) => {
+  const prior = options.prior ?? candidatesFlat.map(() => 1 / candidatesFlat.length)
+  const logLik = candidatesFlat.map((v) => {
     const data = Float64Array.from(xs.data)
     for (let i = 0; i < n; i++) data[i * d + column] = v
     const lp = toFlat(primalOf(logSoftmax(model(fromStorage(data, [n, d], 'float64')), -1)))
@@ -449,14 +454,14 @@ export function attributeInference(
   const predicted = Array.from({ length: n }, (_, i) => {
     let best = 0
     let bestScore = Number.NEGATIVE_INFINITY
-    candidates.forEach((_, k) => {
+    candidatesFlat.forEach((_, k) => {
       const score = (logLik[k]?.[i] as number) + Math.log(prior[k] as number)
       if (score > bestScore) {
         best = k
         bestScore = score
       }
     })
-    return candidates[best] as number
+    return candidatesFlat[best] as number
   })
   const truth = options.truth
   const accuracy = truth === undefined ? Number.NaN : predicted.filter((p, i) => p === truth[i]).length / Math.max(1, n)
@@ -531,7 +536,7 @@ export const modelInversionChannels: ChannelTable<ModelInversionChannels> = {
 export function modelInversionAlgorithm(
   model: LogitsFunction,
   targetClass: number,
-  inputShape: readonly number[],
+  inputShape: TensorLike,
   options: {
     readonly steps: number
     readonly learningRate?: number
@@ -539,9 +544,10 @@ export function modelInversionAlgorithm(
     readonly range?: readonly [number, number]
   },
 ): Algorithm<InversionState, keyof ModelInversionChannels> {
+  const inputShapeFlat = toVector(inputShape, 'modelInversionAlgorithm')
   const lr = options.learningRate ?? 0.1
   const confidenceOf = (x: Value): number => {
-    const lp = toFlat(primalOf(logSoftmax(model(reshape(x, [1, ...inputShape])), -1)))
+    const lp = toFlat(primalOf(logSoftmax(model(reshape(x, [1, ...inputShapeFlat])), -1)))
     return Math.exp(lp[targetClass] as number)
   }
   return {
@@ -552,12 +558,12 @@ export function modelInversionAlgorithm(
     ),
     config: { targetClass, steps: options.steps, learningRate: lr, l2: options.l2 ?? 0 },
     init: () => {
-      const x = fromStorage(new Float64Array(inputShape.reduce((a, b) => a * b, 1)), [...inputShape], 'float64')
+      const x = fromStorage(new Float64Array(inputShapeFlat.reduce((a, b) => a * b, 1)), [...inputShapeFlat], 'float64')
       return { x, step: 0, confidence: confidenceOf(x) }
     },
     step: (s, ctx) => {
       const objective = (v: Value): Value => {
-        const lp = logSoftmax(model(reshape(v, [1, ...inputShape])), -1)
+        const lp = logSoftmax(model(reshape(v, [1, ...inputShapeFlat])), -1)
         const own = sum(mul(lp, oneAt(lp.shape[lp.shape.length - 1] ?? 0, targetClass)))
         return sub(own, mul(sum(mul(v, v)), (options.l2 ?? 0) / 2))
       }

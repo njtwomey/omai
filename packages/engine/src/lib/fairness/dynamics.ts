@@ -9,6 +9,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type GroupDisparity, groupDisparities, tableRates } from '../exposition/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /** A lending model on a grid of scores: each score's probability of repaying, and what each outcome is worth. */
 export interface ImpactModel {
@@ -315,11 +316,13 @@ export interface LabelShiftSweep {
  */
 export function labelShiftSweep(
   labels: readonly number[],
-  decisions: readonly number[],
-  groups: readonly number[],
+  decisions: TensorLike,
+  groups: TensorLike,
   options: { readonly group: number; readonly baseRates: readonly number[]; readonly reference?: number },
 ): LabelShiftSweep {
-  const rows = groups.flatMap((g, i) => (g === options.group ? [i] : []))
+  const groupsFlat = toVector(groups, 'labelShiftSweep')
+  const decisionsFlat = toVector(decisions, 'labelShiftSweep')
+  const rows = groupsFlat.flatMap((g, i) => (g === options.group ? [i] : []))
   const pos = rows.filter((i) => labels[i] === 1).length
   const old = pos / Math.max(1, rows.length)
   if (!(old > 0 && old < 1)) throw new OmaiError('value', 'labelShiftSweep: the group needs both classes')
@@ -328,9 +331,9 @@ export function labelShiftSweep(
     disparities: options.baseRates.map((b) =>
       shiftedDisparities(
         labels,
-        decisions,
-        groups,
-        labels.map((y, i) => (groups[i] !== options.group ? 1 : y === 1 ? b / old : (1 - b) / (1 - old))),
+        decisionsFlat,
+        groupsFlat,
+        labels.map((y, i) => (groupsFlat[i] !== options.group ? 1 : y === 1 ? b / old : (1 - b) / (1 - old))),
         options.reference ?? 0,
       ),
     ),

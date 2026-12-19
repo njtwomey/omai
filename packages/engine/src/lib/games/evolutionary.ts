@@ -7,7 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { projectSimplex } from '../optim/index.ts'
 import { dict, type OptionTable, optionTable } from '../space/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -116,10 +116,11 @@ function squareMatrix(a: TensorLike, what: string): number[][] {
  * replicatorField([[0, -1, 1], [1, 0, -1], [-1, 1, 0]], [0.5, 0.5, 0]) // => [-0.25, 0.25, 0]
  * ```
  */
-export function replicatorField(a: TensorLike, x: readonly number[], mutation?: TensorLike): number[] {
+export function replicatorField(a: TensorLike, x: TensorLike, mutation?: TensorLike): number[] {
+  const xFlat = toVector(x, 'replicatorField')
   const m = squareMatrix(a, 'replicatorField')
   const q = mutation === undefined ? undefined : squareMatrix(mutation, 'replicatorField')
-  return fieldOf(m, q)(x)
+  return fieldOf(m, q)(xFlat)
 }
 
 /** The fitness of each strategy and the mean fitness (one entry per population) at a state. */

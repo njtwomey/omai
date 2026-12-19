@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import { greyOf, type PointsLike, pointsOf } from './_image.ts'
 
 /** Spatial (m), central (mu) and normalised central (nu) moments, OpenCV's cv::Moments. */
@@ -235,7 +235,7 @@ export function huMoments(m: Moments): number[] {
   const n4 = 4 * m.nu11
   const s = m.nu20 + m.nu02
   const d = m.nu20 - m.nu02
-  const hu = new Array<number>(7).fill(0)
+  const hu = toFlat(zeros([7]))
   hu[0] = s
   hu[1] = d * d + n4 * m.nu11
   hu[3] = q0 + q1

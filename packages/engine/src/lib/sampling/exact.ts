@@ -8,7 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import type { Distribution } from '../dists/index.ts'
 import { type AliasTable, aliasSample, type Key, uniform, uniformStream } from '../random/index.ts'
-import { fromStorage, type Tensor, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 
 /** Options shared by the exact samplers: whether to return a record of each step (for teaching). */
 export interface StepRecordOptions {
@@ -171,12 +171,13 @@ export interface DiscreteInverseStep {
 export function discreteInverseTransform(
   key: Key,
   n: number,
-  probabilities: readonly number[],
+  probabilities: TensorLike,
   options: StepRecordOptions = {},
 ): Recorded<DiscreteInverseStep> {
+  const probabilitiesFlat = toVector(probabilities, 'discreteInverseTransform')
   checkN(n, 'discreteInverseTransform')
-  const total = probabilities.reduce((a, b) => a + b, 0)
-  if (!probabilities.every((p) => p >= 0) || !(total > 0)) {
+  const total = probabilitiesFlat.reduce((a, b) => a + b, 0)
+  if (!probabilitiesFlat.every((p) => p >= 0) || !(total > 0)) {
     throw new OmaiError('value', 'discreteInverseTransform: weights must be non-negative with a positive sum')
   }
   const u = uniform(key, [n]).data
@@ -184,8 +185,8 @@ export function discreteInverseTransform(
   const out = u.map((v) => {
     let c = 0
     let i = 0
-    for (; i < probabilities.length - 1; i++) {
-      c += (probabilities[i] ?? 0) / total
+    for (; i < probabilitiesFlat.length - 1; i++) {
+      c += (probabilitiesFlat[i] ?? 0) / total
       if (v < c) break
     }
     if (options.steps === true) steps.push({ u: v, comparisons: i + 1, index: i })
@@ -333,16 +334,17 @@ export interface AliasStep {
 export function aliasMethod(
   key: Key,
   n: number,
-  weights: readonly number[],
+  weights: TensorLike,
   options: StepRecordOptions = {},
 ): Recorded<AliasStep> & { readonly table: AliasTable } {
+  const weightsFlat = toVector(weights, 'aliasMethod')
   checkN(n, 'aliasMethod')
-  const k = weights.length
-  const total = weights.reduce((a, b) => a + b, 0)
-  if (k === 0 || !weights.every((w) => w >= 0) || !(total > 0)) {
+  const k = weightsFlat.length
+  const total = weightsFlat.reduce((a, b) => a + b, 0)
+  if (k === 0 || !weightsFlat.every((w) => w >= 0) || !(total > 0)) {
     throw new OmaiError('value', 'aliasMethod: weights must be non-negative with a positive sum')
   }
-  const scaled = weights.map((w) => (w * k) / total)
+  const scaled = weightsFlat.map((w) => (w * k) / total)
   const probability = new Float64Array(k)
   const alias = new Int32Array(k)
   const small: number[] = []

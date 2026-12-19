@@ -53,7 +53,9 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toVector,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { steps as querySteps, type Run, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { smoothFit } from './_shared.ts'
@@ -104,10 +106,12 @@ function binaryTargets(y: TensorLike, n: number, who: string): Float64Array {
  * poolAdjacentViolators([1, 3, 2, 4]) // => [1, 2.5, 2.5, 4]
  * ```
  */
-export function poolAdjacentViolators(y: ArrayLike<number>, weights?: ArrayLike<number>): number[] {
-  const n = y.length
+export function poolAdjacentViolators(y: TensorLike, weights?: TensorLike): number[] {
+  const weightsFlat = weights === undefined ? undefined : toVector(weights, 'poolAdjacentViolators')
+  const yFlat = toVector(y, 'poolAdjacentViolators')
+  const n = yFlat.length
   if (n === 0) return []
-  const alg = pavaAlgorithm(y, weights === undefined ? {} : { weights })
+  const alg = pavaAlgorithm(yFlat, weightsFlat === undefined ? {} : { weights: weightsFlat })
   return pavaFitted(runAlgorithm(alg, { maxSteps: 2 * n + 1 }).state, n)
 }
 
@@ -1096,12 +1100,13 @@ export interface PitHistogram {
  * pitHistogram([0.05, 0.15, 0.55, 0.95], 2).counts // => [2, 2]
  * ```
  */
-export function pitHistogram(pit: ArrayLike<number>, bins = 10): PitHistogram {
+export function pitHistogram(pit: TensorLike, bins = 10): PitHistogram {
+  const pitFlat = toVector(pit, 'pitHistogram')
   if (!Number.isInteger(bins) || bins < 1) throw new OmaiError('value', 'pitHistogram: bins must be a positive integer')
-  const n = pit.length
+  const n = pitFlat.length
   if (n === 0) throw new OmaiError('value', 'pitHistogram: no PIT values')
-  const counts = new Array<number>(bins).fill(0)
-  for (const u of Array.from(pit)) {
+  const counts = toFlat(zeros([bins]))
+  for (const u of Array.from(pitFlat)) {
     if (!(u >= 0 && u <= 1)) throw new OmaiError('value', 'pitHistogram: PIT values must lie in [0, 1]')
     const b = Math.min(bins - 1, Math.floor(u * bins))
     counts[b] = (counts[b] ?? 0) + 1
@@ -1142,10 +1147,11 @@ export interface QuantileCalibrator {
  * c.recalibrate([0.45]) // => [0.5]
  * ```
  */
-export function quantileCalibration(pit: ArrayLike<number>): QuantileCalibrator {
-  const n = pit.length
+export function quantileCalibration(pit: TensorLike): QuantileCalibrator {
+  const pitFlat = toVector(pit, 'quantileCalibration')
+  const n = pitFlat.length
   if (n === 0) throw new OmaiError('value', 'quantileCalibration: no PIT values')
-  const sorted = Array.from(pit).sort((a, b) => a - b)
+  const sorted = Array.from(pitFlat).sort((a, b) => a - b)
   if ((sorted[0] ?? 0) < 0 || (sorted[n - 1] ?? 0) > 1)
     throw new OmaiError('value', 'quantileCalibration: PIT values must lie in [0, 1]')
   // Distinct knots with the largest rank at each (the empirical distribution function), anchored at (0, 0) and (1, 1).
@@ -1187,12 +1193,14 @@ export function quantileCalibration(pit: ArrayLike<number>): QuantileCalibrator 
  * ```
  */
 export function quantileCalibrationCurve(
-  pit: ArrayLike<number>,
-  levels: ArrayLike<number> = Array.from({ length: 19 }, (_, i) => (i + 1) / 20),
+  pit: TensorLike,
+  levels: TensorLike = Array.from({ length: 19 }, (_, i) => (i + 1) / 20),
 ): { readonly nominal: number[]; readonly observed: number[] } {
-  const u = Array.from(pit)
+  const levelsFlat = toVector(levels, 'quantileCalibrationCurve')
+  const pitFlat = toVector(pit, 'quantileCalibrationCurve')
+  const u = Array.from(pitFlat)
   if (u.length === 0) throw new OmaiError('value', 'quantileCalibrationCurve: no PIT values')
-  const nominal = Array.from(levels)
+  const nominal = Array.from(levelsFlat)
   return { nominal, observed: nominal.map((p) => u.filter((v) => v <= p).length / u.length) }
 }
 
@@ -1217,9 +1225,10 @@ export function quantileCalibrationCurve(
 export function recalibratedQuantiles(
   predictive: Distribution,
   calibrator: QuantileCalibrator,
-  levels: ArrayLike<number>,
+  levels: TensorLike,
 ): number[][] {
-  const inner = calibrator.inverse(levels)
+  const levelsFlat = toVector(levels, 'recalibratedQuantiles')
+  const inner = calibrator.inverse(levelsFlat)
   const columns = inner.map((p) => toFlat(predictive.ppf(p)))
   const n = columns[0]?.length ?? 0
   return Array.from({ length: n }, (_, i) => columns.map((c) => c[i] ?? Number.NaN))

@@ -10,7 +10,7 @@
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { lgamma } from '../numerics/special/index.ts'
-import { fromStorage, item, toFlat } from '../tensor/index.ts'
+import { fromStorage, item, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -342,20 +342,22 @@ function row(complexity: number, modelBits: number, dataBits: number, bic?: numb
  * rows.map((r) => r.complexity) // => [0, 1, 2, 3]
  * ```
  */
-export function polynomialMdl(x: ArrayLike<number>, y: ArrayLike<number>, maxDegree: number): MdlRow[] {
-  const n = x.length
-  if (y.length !== n) throw new OmaiError('shape', 'polynomialMdl: x and y differ in length')
+export function polynomialMdl(x: TensorLike, y: TensorLike, maxDegree: number): MdlRow[] {
+  const yFlat = toVector(y, 'polynomialMdl')
+  const xFlat = toVector(x, 'polynomialMdl')
+  const n = xFlat.length
+  if (yFlat.length !== n) throw new OmaiError('shape', 'polynomialMdl: x and y differ in length')
   if (!(Number.isInteger(maxDegree) && maxDegree >= 0 && maxDegree <= n - 2))
     throw new OmaiError('value', `polynomialMdl: maxDegree must be an integer in [0, ${n - 2}]`)
-  const lo = minOf(Array.from(x))
-  const hi = maxOf(Array.from(x))
+  const lo = minOf(Array.from(xFlat))
+  const hi = maxOf(Array.from(xFlat))
   if (!(hi > lo)) throw new OmaiError('value', 'polynomialMdl: x is constant')
-  const u = Array.from(x, (v) => (2 * (v - lo)) / (hi - lo) - 1)
-  const my = Array.from(y).reduce((a, b) => a + b, 0) / n
+  const u = Array.from(xFlat, (v) => (2 * (v - lo)) / (hi - lo) - 1)
+  const my = Array.from(yFlat).reduce((a, b) => a + b, 0) / n
   const floor =
     1e-12 *
     Math.max(
-      Array.from(y).reduce((a, b) => a + (b - my) ** 2, 0),
+      Array.from(yFlat).reduce((a, b) => a + (b - my) ** 2, 0),
       1e-300,
     )
   const out: MdlRow[] = []
@@ -364,14 +366,14 @@ export function polynomialMdl(x: ArrayLike<number>, y: ArrayLike<number>, maxDeg
     const beta = toFlat(
       lstsq(
         fromStorage(Float64Array.from(design.flat()), [n, d + 1], 'float64'),
-        fromStorage(Float64Array.from(y), [n], 'float64'),
+        fromStorage(Float64Array.from(yFlat), [n], 'float64'),
       ),
     )
     let rss = 0
     for (let i = 0; i < n; i++) {
       let fit = 0
       for (let j = 0; j <= d; j++) fit += (beta[j] ?? 0) * (u[i] as number) ** j
-      rss += ((y[i] ?? 0) - fit) ** 2
+      rss += ((yFlat[i] ?? 0) - fit) ** 2
     }
     const k = d + 2
     const data = gaussianDataBits(Math.max(rss, floor), n)
@@ -400,11 +402,12 @@ export function polynomialMdl(x: ArrayLike<number>, y: ArrayLike<number>, maxDeg
  * rows.map((r) => r.complexity) // => [1, 2, 3]
  * ```
  */
-export function histogramMdl(data: ArrayLike<number>, maxBins: number, precision?: number): MdlRow[] {
-  const n = data.length
+export function histogramMdl(data: TensorLike, maxBins: number, precision?: number): MdlRow[] {
+  const dataFlat = toVector(data, 'histogramMdl')
+  const n = dataFlat.length
   if (n < 2) throw new OmaiError('value', 'histogramMdl: need at least two observations')
-  const lo = minOf(Array.from(data))
-  const hi = maxOf(Array.from(data))
+  const lo = minOf(Array.from(dataFlat))
+  const hi = maxOf(Array.from(dataFlat))
   if (!(hi > lo)) throw new OmaiError('value', 'histogramMdl: the data are constant')
   if (!(Number.isInteger(maxBins) && maxBins >= 1))
     throw new OmaiError('value', 'histogramMdl: maxBins must be a positive integer')
@@ -413,7 +416,7 @@ export function histogramMdl(data: ArrayLike<number>, maxBins: number, precision
   const out: MdlRow[] = []
   for (let k = 1; k <= maxBins; k++) {
     const counts = new Array<number>(k).fill(0)
-    for (const v of Array.from(data)) {
+    for (const v of Array.from(dataFlat)) {
       const b = Math.min(k - 1, Math.floor(((v - lo) / (hi - lo)) * k))
       counts[b] = (counts[b] ?? 0) + 1
     }

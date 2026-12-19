@@ -21,6 +21,7 @@ import {
   asTensor,
   div,
   fromStorage,
+  full,
   item,
   log,
   max,
@@ -38,7 +39,9 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -264,7 +267,7 @@ export function wachterAlgorithm(
 ): Algorithm<WachterState, CounterfactualPath> {
   const x0 = rowOf(x, 'wachterCounterfactual')
   const d = x0.length
-  const scales = settings.scales ?? new Array<number>(d).fill(1)
+  const scales = settings.scales ?? toFlat(full([d], 1))
   if (scales.length !== d) throw new OmaiError('shape', 'wachterCounterfactual: one scale per feature')
   const fixed = new Set(settings.immutable ?? [])
   const tol = settings.tolerance ?? 0.05
@@ -536,7 +539,7 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
   const d = x0.length
   const k = options.count ?? 4
   if (!(Number.isInteger(k) && k >= 1)) throw new OmaiError('value', 'diverseCounterfactuals: count must be >= 1')
-  const scales = fromStorage(Float64Array.from(options.scales ?? new Array<number>(d).fill(1)), [1, d], 'float64')
+  const scales = fromStorage(Float64Array.from(options.scales ?? toFlat(full([d], 1))), [1, d], 'float64')
   const xt = fromStorage(
     Float64Array.from({ length: k * d }, (_, i) => x0[i % d] ?? 0),
     [k, d],
@@ -816,7 +819,7 @@ function faceRun(
   const x0 = rowOf(x, 'faceCounterfactual')
   const m = matrixView(data, 'faceCounterfactual', { nFeatures: x0.length })
   const d = m.d
-  const scales = options.scales ?? new Array<number>(d).fill(1)
+  const scales = options.scales ?? toFlat(full([d], 1))
   const pts = [
     Array.from(x0),
     ...Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * d, (i + 1) * d))),
@@ -1018,22 +1021,23 @@ export interface Recourse {
  * ```
  */
 export function linearRecourse(
-  weights: readonly number[],
+  weights: TensorLike,
   intercept: number,
   x: TensorLike,
   options: RecourseOptions = {},
 ): Recourse {
+  const weightsFlat = toVector(weights, 'linearRecourse')
   const x0 = rowOf(x, 'linearRecourse')
   const d = x0.length
-  if (weights.length !== d) throw new OmaiError('shape', 'linearRecourse: one weight per feature')
-  const costs = options.costs ?? new Array<number>(d).fill(1)
+  if (weightsFlat.length !== d) throw new OmaiError('shape', 'linearRecourse: one weight per feature')
+  const costs = options.costs ?? toFlat(full([d], 1))
   if (costs.some((c) => !(c > 0))) throw new OmaiError('value', 'linearRecourse: costs must be positive')
   const fixed = new Set(options.immutable ?? [])
-  const score = weights.reduce((s, w, j) => s + w * (x0[j] ?? 0), intercept)
+  const score = weightsFlat.reduce((s, w, j) => s + w * (x0[j] ?? 0), intercept)
   let need = (options.margin ?? 0) - score
-  const action = new Array<number>(d).fill(0)
+  const action = toFlat(zeros([d]))
   if (need <= 0) return { action, cost: 0, feasible: true }
-  const order = weights
+  const order = weightsFlat
     .map((w, j) => ({ j, w, eff: Math.abs(w) / (costs[j] ?? 1) }))
     .filter((e) => e.w !== 0 && !fixed.has(e.j))
     .sort((a, b) => b.eff - a.eff || a.j - b.j)
@@ -1237,7 +1241,7 @@ function growingSpheresRun(
 } {
   const x0 = rowOf(x, 'growingSpheres')
   const d = x0.length
-  const scales = options.scales ?? new Array<number>(d).fill(1)
+  const scales = options.scales ?? toFlat(full([d], 1))
   const ns = options.nSamples ?? 200
   const key = resolveKey(options, 'growingSpheres')
   const constraints = options.constraints ?? {}
@@ -1553,8 +1557,8 @@ function elasticSearchAlgorithm(
     round,
     iteration: 0,
     c,
-    delta: new Array<number>(d).fill(0),
-    y: new Array<number>(d).fill(0),
+    delta: toFlat(zeros([d])),
+    y: toFlat(zeros([d])),
     tk: 1,
     found: false,
     best: s?.best ?? null,

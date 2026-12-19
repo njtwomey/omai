@@ -11,7 +11,7 @@ import { OmaiError } from '../base/index.ts'
 import { matrixView } from '../estimator/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { lassoCoordinateDescent, linprog } from '../optim/index.ts'
-import { asTensor, item, type TensorLike, toArray } from '../tensor/index.ts'
+import { asTensor, item, type TensorLike, toArray, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -257,15 +257,13 @@ export const climeChannels: ChannelTable<ClimeChannels> = {
  * climeAlgorithm([[1, 0.5], [0.5, 1]], { lambda: 0.1 }).name // => 'clime'
  * ```
  */
-export function climeAlgorithm(
-  s: readonly (readonly number[])[],
-  options: ClimeOptions = {},
-): Algorithm<ClimeState, keyof ClimeChannels> {
-  const p = s.length
+export function climeAlgorithm(s: TensorLike, options: ClimeOptions = {}): Algorithm<ClimeState, keyof ClimeChannels> {
+  const sRows = toMatrix(s, 'climeAlgorithm')
+  const p = sRows.length
   const lambda = options.lambda ?? 0.1
   if (!(lambda >= 0)) throw new OmaiError('value', 'clime: lambda must be non-negative')
-  if (s.some((r) => r.length !== p)) throw new OmaiError('shape', 'clime: the covariance must be square')
-  const aUb = [...s.map((r) => [...r, ...r.map((v) => -v)]), ...s.map((r) => [...r.map((v) => -v), ...r])]
+  if (sRows.some((r) => r.length !== p)) throw new OmaiError('shape', 'clime: the covariance must be square')
+  const aUb = [...sRows.map((r) => [...r, ...r.map((v) => -v)]), ...sRows.map((r) => [...r.map((v) => -v), ...r])]
   return {
     name: 'clime',
     config: { lambda },

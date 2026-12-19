@@ -19,7 +19,7 @@ import { brentq } from '../numerics/roots/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { linprog } from '../optim/linear-programming.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
-import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, item, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -733,19 +733,20 @@ export interface MarginBoundOptions {
  * ```
  */
 export function marginBound(
-  margins: ArrayLike<number>,
+  margins: TensorLike,
   norm: number,
   radius: number,
   delta: number,
   options: MarginBoundOptions = {},
 ): { readonly bound: number; readonly fraction: number; readonly complexity: number } {
+  const marginsFlat = toVector(margins, 'marginBound')
   const gamma = options.gamma ?? 1
   finite('marginBound', 'gamma', gamma, 0, true)
   unit('marginBound', delta)
-  const n = margins.length
+  const n = marginsFlat.length
   if (n === 0) throw new OmaiError('value', 'marginBound: needs at least one margin')
   let below = 0
-  for (let i = 0; i < n; i++) if ((margins[i] ?? 0) < gamma) below++
+  for (let i = 0; i < n; i++) if ((marginsFlat[i] ?? 0) < gamma) below++
   const fraction = below / n
   const complexity = (2 * norm * radius) / (gamma * Math.sqrt(n)) + 3 * Math.sqrt(Math.log(2 / delta) / (2 * n))
   return { bound: Math.min(1, fraction + complexity), fraction, complexity }
@@ -935,20 +936,22 @@ export function klInverseLower(q: number, c: number): number {
  * ```
  */
 export function gaussianKl(
-  meanQ: ArrayLike<number>,
+  meanQ: TensorLike,
   sdQ: number | ArrayLike<number>,
-  meanP: ArrayLike<number>,
+  meanP: TensorLike,
   sdP: number | ArrayLike<number>,
 ): number {
-  const d = meanQ.length
-  if (meanP.length !== d) throw new OmaiError('shape', 'gaussianKl: means differ in length')
+  const meanPFlat = toVector(meanP, 'gaussianKl')
+  const meanQFlat = toVector(meanQ, 'gaussianKl')
+  const d = meanQFlat.length
+  if (meanPFlat.length !== d) throw new OmaiError('shape', 'gaussianKl: means differ in length')
   const at = (s: number | ArrayLike<number>, j: number): number => (typeof s === 'number' ? s : (s[j] ?? 0))
   let kl = 0
   for (let j = 0; j < d; j++) {
     const sq = at(sdQ, j)
     const sp = at(sdP, j)
     if (!(sq > 0 && sp > 0)) throw new OmaiError('value', 'gaussianKl: standard deviations must be positive')
-    kl += Math.log(sp / sq) + (sq * sq + ((meanQ[j] ?? 0) - (meanP[j] ?? 0)) ** 2) / (2 * sp * sp) - 0.5
+    kl += Math.log(sp / sq) + (sq * sq + ((meanQFlat[j] ?? 0) - (meanPFlat[j] ?? 0)) ** 2) / (2 * sp * sp) - 0.5
   }
   return kl
 }
@@ -970,9 +973,12 @@ export function gaussianKl(
  * gaussianGibbsRisk([1], 1, [[1]], [1]) // => 0.1587
  * ```
  */
-export function gaussianGibbsRisk(mean: ArrayLike<number>, sd: number, x: TensorLike, y: ArrayLike<number>): number {
+export function gaussianGibbsRisk(mean: TensorLike, sd: number, x: TensorLike, y: TensorLike): number {
+  const yFlat = toVector(y, 'gaussianGibbsRisk')
+  const meanFlat = toVector(mean, 'gaussianGibbsRisk')
   const m = matrixOf('gaussianGibbsRisk', x)
-  if (m.rows !== y.length || m.cols !== mean.length) throw new OmaiError('shape', 'gaussianGibbsRisk: shapes disagree')
+  if (m.rows !== yFlat.length || m.cols !== meanFlat.length)
+    throw new OmaiError('shape', 'gaussianGibbsRisk: shapes disagree')
   finite('gaussianGibbsRisk', 'sd', sd, 0, true)
   let total = 0
   for (let i = 0; i < m.rows; i++) {
@@ -980,10 +986,10 @@ export function gaussianGibbsRisk(mean: ArrayLike<number>, sd: number, x: Tensor
     let norm2 = 0
     for (let j = 0; j < m.cols; j++) {
       const v = m.data[i * m.cols + j] ?? 0
-      dot += v * (mean[j] ?? 0)
+      dot += v * (meanFlat[j] ?? 0)
       norm2 += v * v
     }
-    total += item(ndtr((-(y[i] ?? 0) * dot) / (sd * Math.sqrt(norm2))))
+    total += item(ndtr((-(yFlat[i] ?? 0) * dot) / (sd * Math.sqrt(norm2))))
   }
   return total / m.rows
 }
@@ -1229,11 +1235,12 @@ export interface BiasVarianceZeroOne {
  */
 export function biasVarianceZeroOne(
   predictions: TensorLike,
-  optimal: ArrayLike<number>,
+  optimal: TensorLike,
   noise: number | ArrayLike<number> = 0,
 ): BiasVarianceZeroOne {
+  const optimalFlat = toVector(optimal, 'biasVarianceZeroOne')
   const p = matrixOf('biasVarianceZeroOne', predictions)
-  if (p.cols !== optimal.length)
+  if (p.cols !== optimalFlat.length)
     throw new OmaiError('shape', 'biasVarianceZeroOne: predictions and optimal labels disagree in length')
   let bias = 0
   let variance = 0
@@ -1256,7 +1263,7 @@ export function biasVarianceZeroOne(
         main = label
       }
     }
-    const ystar = optimal[j] ?? 0
+    const ystar = optimalFlat[j] ?? 0
     const b = main === ystar ? 0 : 1
     const v = 1 - best / p.rows
     const n = typeof noise === 'number' ? noise : (noise[j] ?? 0)
@@ -1564,9 +1571,10 @@ export function ridgeDegreesOfFreedom(x: TensorLike, lambda: number, singular = 
  * lassoDegreesOfFreedom([0, 1.5, 0, -2]) // => 2
  * ```
  */
-export function lassoDegreesOfFreedom(coefficients: ArrayLike<number>, intercept = false): number {
+export function lassoDegreesOfFreedom(coefficients: TensorLike, intercept = false): number {
+  const coefficientsFlat = toVector(coefficients, 'lassoDegreesOfFreedom')
   let nz = intercept ? 1 : 0
-  for (let j = 0; j < coefficients.length; j++) if ((coefficients[j] ?? 0) !== 0) nz++
+  for (let j = 0; j < coefficientsFlat.length; j++) if ((coefficientsFlat[j] ?? 0) !== 0) nz++
   return nz
 }
 

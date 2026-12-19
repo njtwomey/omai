@@ -6,18 +6,18 @@ Digital filter design and application, scipy.signal style, part of `omai-engine/
 
 Part of [signal](../signal.md).
 
-- function `butter`: Butterworth IIR filter design. `src/lib/signal/filters/iir.ts:185` `omai-engine/signal`
-- function `filtfilt`: Zero-phase forward-backward filtering. `src/lib/signal/filters/apply.ts:442` `omai-engine/signal`
+- function `butter`: Butterworth IIR filter design. `src/lib/signal/filters/iir.ts:186` `omai-engine/signal`
+- function `filtfilt`: Zero-phase forward-backward filtering. `src/lib/signal/filters/apply.ts:443` `omai-engine/signal`
 - function `firwin`: A linear-phase FIR filter by the window method. `src/lib/signal/filters/fir.ts:107` `omai-engine/signal`
 - function `firwin2`: A linear-phase FIR filter by frequency sampling. `src/lib/signal/filters/fir.ts:182` `omai-engine/signal`
 - function `frequencyResponse`: The frequency response of any filter. `src/lib/signal/filters/response.ts:217` `omai-engine/signal`
 - function `freqzZpk`: The frequency response of a digital filter given by zeros. `src/lib/signal/filters/response.ts:90` `omai-engine/signal`
 - function `groupDelay`: Group delay of a digital filter. `src/lib/signal/filters/response.ts:136` `omai-engine/signal`
 - function `iirdesign`: Design the minimum-order IIR filter meeting a specification. `src/lib/signal/filters/order.ts:242` `omai-engine/signal`
-- function `iirfilter`: Design an IIR filter of any family and band. `src/lib/signal/filters/iir.ts:106` `omai-engine/signal`
-- function `lfilter`: Filter a signal with a rational transfer function. `src/lib/signal/filters/apply.ts:147` `omai-engine/signal`
-- function `medfilt`: A median filter. `src/lib/signal/filters/apply.ts:604` `omai-engine/signal`
-- function `remez`: The equiripple minimax FIR filter by the Parks-McClellan algorithm. `src/lib/signal/filters/fir.ts:267` `omai-engine/signal`
-- function `savgolFilter`: The Savitzky-Golay smoothing filter. `src/lib/signal/filters/apply.ts:736` `omai-engine/signal`
-- function `sosfilt`: Apply a filter in second-order sections; lfilter takes a transfer function. `src/lib/signal/filters/apply.ts:273` `omai-engine/signal`
-- function `sosfiltfilt`: Zero-phase forward-backward filtering with second-order sections (scipy.signal.sosfiltfilt). `src/lib/signal/filters/apply.ts:474` `omai-engine/signal`
+- function `iirfilter`: Design an IIR filter of any family and band. `src/lib/signal/filters/iir.ts:107` `omai-engine/signal`
+- function `lfilter`: Filter a signal with a rational transfer function. `src/lib/signal/filters/apply.ts:148` `omai-engine/signal`
+- function `medfilt`: A median filter. `src/lib/signal/filters/apply.ts:605` `omai-engine/signal`
+- function `remez`: The equiripple minimax FIR filter by the Parks-McClellan algorithm. `src/lib/signal/filters/fir.ts:265` `omai-engine/signal`
+- function `savgolFilter`: The Savitzky-Golay smoothing filter. `src/lib/signal/filters/apply.ts:737` `omai-engine/signal`
+- function `sosfilt`: Apply a filter in second-order sections; lfilter takes a transfer function. `src/lib/signal/filters/apply.ts:274` `omai-engine/signal`
+- function `sosfiltfilt`: Zero-phase forward-backward filtering with second-order sections (scipy.signal.sosfiltfilt). `src/lib/signal/filters/apply.ts:475` `omai-engine/signal`

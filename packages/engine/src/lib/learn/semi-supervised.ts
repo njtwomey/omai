@@ -219,10 +219,10 @@ const markedLabels = (labels: readonly number[], marker: number): number[] =>
 
 // After `readPartial` an unlabelled row's target is NaN, whatever marked it.
 const labelledRows = (labels: ArrayLike<number>): number[] =>
-  Array.from({ length: labels.length }, (_, i) => i).filter((i) => !Number.isNaN(labels[i] ?? Number.NaN))
+  toFlat(arange(labels.length)).filter((i) => !Number.isNaN(labels[i] ?? Number.NaN))
 
 const unlabelledRows = (labels: ArrayLike<number>): number[] =>
-  Array.from({ length: labels.length }, (_, i) => i).filter((i) => Number.isNaN(labels[i] ?? Number.NaN))
+  toFlat(arange(labels.length)).filter((i) => Number.isNaN(labels[i] ?? Number.NaN))
 
 /** The rows of the data, with the targets replaced by labels (indexed by the global row). */
 function relabelled(data: LearnData, rows: readonly number[], labels: ArrayLike<number>): LearnData {
@@ -668,7 +668,7 @@ export type CoTrainingParams = CoTrainingState & {
 function viewsOf(d: number, a: readonly number[] | null, b: readonly number[] | null): [number[], number[]] {
   if (a !== null && b !== null) return [[...a], [...b]]
   const mid = Math.max(1, Math.ceil(d / 2))
-  const cols = Array.from({ length: d }, (_, j) => j)
+  const cols = toFlat(arange(d))
   return [cols.slice(0, mid), cols.slice(mid).length === 0 ? cols.slice(0, mid) : cols.slice(mid)]
 }
 
@@ -2056,7 +2056,7 @@ export function laplacianRlsAlgorithm(
     name: 'laplacian-rls',
     config: { gammaA: h.gammaA, gammaI: h.gammaI, nNeighbors: h.nNeighbors, rows: n, labelled: nl },
     schema: channelSchema(laplacianRlsChannels),
-    init: () => ({ alpha: new Array<number>(n * outputs).fill(0), solved: false }),
+    init: () => ({ alpha: toFlat(zeros([n * outputs])), solved: false }),
     step: () => {
       const sol = Float64Array.from(
         toFlat(asTensor(solve(fromView({ n, d: n, data: a }), rowsTensor(target, [n, outputs])))),

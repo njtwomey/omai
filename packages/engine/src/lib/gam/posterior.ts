@@ -25,7 +25,7 @@ import {
   samplerChannels,
   target as tensorTarget,
 } from '../sampling/index.ts'
-import { fromStorage, matmul, mul, sub, sum, type Value } from '../tensor/index.ts'
+import { fromStorage, matmul, mul, sub, sum, type TensorLike, toVector, type Value } from '../tensor/index.ts'
 import { type Algorithm, type ChannelTable, stateFromJson, stateToJson } from '../trace/index.ts'
 import type { ExtendedModel } from './extended.ts'
 import { assemblePenalty } from './penalised.ts'
@@ -81,15 +81,13 @@ export function gamPosteriorTarget(problem: GamProblem, state: GamState): LogDen
  * extendedPosteriorTarget(m, [], [2]).dim // => 2
  * ```
  */
-export function extendedPosteriorTarget(
-  model: ExtendedModel,
-  logLambda: readonly number[],
-  aux: readonly number[],
-): LogDensity {
+export function extendedPosteriorTarget(model: ExtendedModel, logLambda: TensorLike, aux: TensorLike): LogDensity {
+  const auxFlat = toVector(aux, 'extendedPosteriorTarget')
+  const logLambdaFlat = toVector(logLambda, 'extendedPosteriorTarget')
   const p = model.likelihood.p
-  const S = assemblePenalty(model.structure, logLambda)
+  const S = assemblePenalty(model.structure, logLambdaFlat)
   const penalised = (b: Float64Array): { value: number; grad: Float64Array } => {
-    const ev = model.likelihood.evaluate(b, aux)
+    const ev = model.likelihood.evaluate(b, auxFlat)
     const sb = dgemv(S, p, p, b)
     let q = 0
     for (let i = 0; i < p; i++) q += (b[i] ?? 0) * (sb[i] ?? 0)
@@ -183,7 +181,7 @@ export interface PosteriorDraws {
  */
 export function samplePosterior(
   target: LogDensity,
-  start: ArrayLike<number>,
+  start: TensorLike,
   options: PosteriorKernelOptions & {
     readonly key: Key
     readonly numDraws: number
@@ -191,8 +189,9 @@ export function samplePosterior(
     readonly thin?: number
   },
 ): PosteriorDraws {
+  const startFlat = toVector(start, 'samplePosterior')
   const kernel = posteriorKernel(target, options)
-  const result = sampleChain(kernel, start, {
+  const result = sampleChain(kernel, startFlat, {
     key: options.key,
     numDraws: options.numDraws,
     numWarmup: options.numWarmup ?? 100,
@@ -248,10 +247,11 @@ export const posteriorChannels: ChannelTable<PosteriorChannels> = withoutTrees
  */
 export function posteriorSampler(
   target: LogDensity,
-  start: ArrayLike<number>,
+  start: TensorLike,
   options: PosteriorKernelOptions,
 ): Algorithm<ReturnType<ReturnType<typeof samplerAlgorithm>['init']>, keyof PosteriorChannels> {
-  const algorithm = samplerAlgorithm(posteriorKernel(target, options), start)
+  const startFlat = toVector(start, 'posteriorSampler')
+  const algorithm = samplerAlgorithm(posteriorKernel(target, options), startFlat)
   const { treeDepth: _none, ...metrics } = algorithm.schema?.metrics ?? {}
   return {
     ...algorithm,

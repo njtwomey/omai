@@ -110,7 +110,7 @@ export function winsorize(x: TensorLike, limits: readonly [number, number]): Ten
   const [lo, hi] = limits
   if (!(lo >= 0 && hi >= 0 && lo + hi < 1))
     throw new OmaiError('value', 'winsorize: limits must be non-negative and sum below 1')
-  const order = Array.from({ length: n }, (_, i) => i).sort((p, q) => (a[p] ?? 0) - (a[q] ?? 0) || p - q)
+  const order = toFlat(arange(n)).sort((p, q) => (a[p] ?? 0) - (a[q] ?? 0) || p - q)
   const lowIdx = Math.trunc(lo * n)
   const upIdx = n - Math.trunc(hi * n)
   const out = Float64Array.from(a)
