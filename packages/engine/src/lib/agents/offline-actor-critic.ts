@@ -8,6 +8,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { expectile, mse } from '../losses/index.ts'
 import { incrementalUpdate, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
@@ -52,6 +53,7 @@ import {
   squashToBox,
 } from './_offline.ts'
 import {
+  learnerOptionsOf,
   type ObservableOfflineLearner,
   type ObservableOfflineResult,
   type OfflineNetOptions,
@@ -170,6 +172,17 @@ export function iqlLearner<O, A>(
   env: Spaces,
   options: IqlOptions = {},
 ): ObservableOfflineLearner<IqlState, O, A, IqlActChannels> {
+  checkOptions('iqlLearner', options, {
+    gamma: 'number',
+    expectile: 'number',
+    temperature: 'number',
+    maxWeight: 'number',
+    targetTau: 'number',
+    hidden: 'any',
+    learningRate: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+  })
   const sp = offlineSpaces(env)
   const hidden = options.hidden ?? [64, 64]
   const key = resolveKey(options, 'iqlLearner')
@@ -315,7 +328,7 @@ export function iql<O, A>(
   dataset: TransitionDataset<O, A>,
   options: IqlOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): ObservableOfflineResult<IqlState, O, A, IqlActChannels> {
-  return trainOffline(iqlLearner<O, A>(env, options), dataset, options)
+  return trainOffline(iqlLearner<O, A>(env, learnerOptionsOf(options)), dataset, options)
 }
 
 // ------------------------------------------------------------------------------------------------------ TD3+BC
@@ -378,6 +391,19 @@ export function td3bcLearner<O>(
   env: Spaces,
   options: Td3BcOptions = {},
 ): ObservableOfflineLearner<Td3BcState, O, readonly number[], Td3BcActChannels> {
+  checkOptions('td3bcLearner', options, {
+    gamma: 'number',
+    tau: 'number',
+    policyNoise: 'number',
+    noiseClip: 'number',
+    policyFrequency: 'number',
+    alpha: 'number',
+    normalize: 'boolean',
+    hidden: 'any',
+    learningRate: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+  })
   const sp = offlineSpaces(env)
   if (sp.discrete) throw new OmaiError('value', 'td3bc: needs a box action space')
   const hidden = options.hidden ?? [64, 64]
@@ -555,5 +581,5 @@ export function td3bc<O>(
   dataset: TransitionDataset<O, readonly number[]>,
   options: Td3BcOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): ObservableOfflineResult<Td3BcState, O, readonly number[], Td3BcActChannels> {
-  return trainOffline(td3bcLearner<O>(env, options), dataset, options)
+  return trainOffline(td3bcLearner<O>(env, learnerOptionsOf(options)), dataset, options)
 }

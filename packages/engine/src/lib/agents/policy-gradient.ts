@@ -10,6 +10,7 @@
 import { grad, jvp, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, meanOf, OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { GRU, LSTM, type Params } from '../nn/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
@@ -77,7 +78,6 @@ import {
   rowMinibatches,
   standardize,
 } from './_on-policy.ts'
-
 import {
   initialState,
   METRICS,
@@ -93,6 +93,7 @@ import {
   valueLossOf,
   withClip,
 } from './_on-policy-agent.ts'
+import { checkRanges } from './_options.ts'
 
 export type {
   ActionDistribution,
@@ -327,7 +328,51 @@ export function reinforce<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: ReinforceOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PolicyGradientLearnChannels, PolicyActChannels> {
+  checkOptions('reinforce', options, {
+    baseline: ['none', 'average', 'value'],
+    baselineRate: 'number',
+    rewardToGo: 'boolean',
+    normalizeReturns: 'boolean',
+    episodesPerUpdate: 'number',
+    valueLearningRate: 'number',
+    valueSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   const net = actorCritic(env, options, 'reinforce')
+  checkRanges('reinforce', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const baseline = options.baseline ?? 'value'
   const rate = options.baselineRate ?? 0.1
@@ -471,7 +516,49 @@ export function a2c<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: A2cOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PolicyGradientLearnChannels, PolicyActChannels> {
+  checkOptions('a2c', options, {
+    nSteps: 'number',
+    advantages: ['nstep', 'gae'],
+    gaeLambda: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   const net = actorCritic(env, options, 'a2c')
+  checkRanges('a2c', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const nSteps = options.nSteps ?? 5
   const lambda = options.advantages === 'gae' ? (options.gaeLambda ?? 0.95) : 1
@@ -650,7 +737,54 @@ export function trpo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: TrpoOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, TrpoLearnChannels, PolicyActChannels> {
+  checkOptions('trpo', options, {
+    nSteps: 'number',
+    gaeLambda: 'number',
+    batchSize: 'number',
+    criticUpdates: 'number',
+    lineSearchShrink: 'number',
+    lineSearchSteps: 'number',
+    normalizeAdvantage: 'boolean',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+    maxKl: 'number',
+    damping: 'number',
+    cgIterations: 'number',
+  })
   const net = actorCritic(env, options, 'trpo')
+  checkRanges('trpo', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
   const nSteps = options.nSteps ?? 512
@@ -807,6 +941,56 @@ export function ppo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: PpoOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, PolicyActChannels> {
+  checkOptions('ppo', options, {
+    nSteps: 'number',
+    batchSize: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   return ppoAgent<A, Record<never, never>>(env, options, 'ppo')
 }
 
@@ -849,6 +1033,56 @@ export function maskablePpo<A extends PolicyAction = number>(
   env: Spaces,
   options: MaskablePpoOptions,
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, MaskablePpoActChannels> {
+  checkOptions('maskablePpo', options, {
+    actionMask: 'any',
+    nSteps: 'number',
+    batchSize: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+  })
   const size = observationSize(env.observationSpace)
   const actions = actionCount(env.actionSpace, 'maskablePpo')
   return ppoAgent<A, { readonly 'act/mask': TensorSteps }>(env, options, 'maskablePpo', {
@@ -885,6 +1119,7 @@ function ppoRule<S extends PolicyGradientState>(
   name: string,
   read: (s: S, options: PpoReadOptions) => PpoRollout,
 ) {
+  checkRanges('ppoRule', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
   const nSteps = options.nSteps ?? 256
@@ -1169,6 +1404,57 @@ export function recurrentPpo<A extends PolicyAction = number>(
   env: Spaces,
   options: RecurrentPpoOptions = {},
 ): ObservableAgent<RecurrentPpoState, readonly number[], A, PpoLearnChannels, RecurrentPpoActChannels> {
+  checkOptions('recurrentPpo', options, {
+    cell: ['lstm', 'gru'],
+    hiddenSize: 'number',
+    squash: 'boolean',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    batchSize: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+    nSteps: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    entCoef: 'number',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+  })
   const mode = options.cell ?? 'lstm'
   const width = options.hiddenSize ?? 64
   if (!(Number.isInteger(width) && width >= 1)) {

@@ -8,6 +8,7 @@
 
 import { type Json, meanOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { binaryCrossEntropyWithLogits } from '../losses/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
 import { adam, type ParamTree } from '../optim/index.ts'
@@ -431,8 +432,70 @@ export function gail<A extends PolicyAction = PolicyAction>(
   demonstrations: readonly Demonstration<A>[],
   options: GailOptions = {},
 ): ObservableAgent<GailState, readonly number[], A, GailLearnChannels, PolicyActChannels> {
+  checkOptions('gail', options, {
+    discriminatorHidden: 'any',
+    discriminatorLearningRate: 'number',
+    discriminatorSteps: 'number',
+    rewardType: ['gail', 'airl'],
+    nSteps: 'number',
+    batchSize: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   if (demonstrations.length === 0) throw new OmaiError('value', 'gail: needs demonstrations')
-  const inner = ppo<A>(env, options)
+  // The policy is a PPO over the options PPO takes; the discriminator's are GAIL's own.
+  const {
+    discriminatorHidden: _discriminatorHidden,
+    discriminatorLearningRate: _discriminatorLearningRate,
+    discriminatorSteps: _discriminatorSteps,
+    rewardType: _rewardType,
+    ...ppoOptions
+  } = options
+  const inner = ppo<A>(env, ppoOptions)
   const nSteps = options.nSteps ?? 256
   const d = observationSize(env.observationSpace)
   const discrete = env.actionSpace.kind === 'discrete'

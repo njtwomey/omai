@@ -7,6 +7,7 @@
 
 import { argmaxOf, type Json, meanOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { solveZeroSum } from '../games/index.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
@@ -286,6 +287,15 @@ export function independentLearners<O, A>(
       IndependentLearnChannels,
       IndependentActChannels
     > {
+  checkOptions('independentLearners', options, {
+    learner: 'any',
+    alpha: 'number',
+    gamma: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    initialValue: 'number',
+  })
   const { learner, ...tabular } = options
   if (learner === undefined) return independentTabular<O>(env, tabular)
   const agents = env.possibleAgents
@@ -400,6 +410,13 @@ export function minimaxQ(
   env: MultiAgentSpaces,
   options: MinimaxQOptions = {},
 ): ObservableAgent<MinimaxQState, PerAgent<unknown>, PerAgent<number>, MinimaxQLearnChannels, MinimaxQActChannels> {
+  checkOptions('minimaxQ', options, {
+    alpha: 'number',
+    alphaDecay: 'number',
+    alphaMin: 'number',
+    gamma: 'number',
+    explore: 'number',
+  })
   if (env.possibleAgents.length !== 2) throw new OmaiError('value', 'minimaxQ: needs exactly two agents')
   const [p0, p1] = env.possibleAgents as [string, string]
   const n: Record<string, number> = {
@@ -854,7 +871,18 @@ function fspModel<S>(env: AecEnv<S, readonly number[], number>, options: Fictiti
   const net = mlp([size, ...(options.averageHidden ?? [64]), nActions], {
     key: foldIn(resolveKey(options, 'fspModel'), 77),
   })
-  const best = dqn({ observationSpace, actionSpace }, options)
+  // The best response is a DQN over the options DQN takes; the rest are the average policy's and the schedule's.
+  const {
+    eta: _eta,
+    averageHidden: _averageHidden,
+    averageLearningRate: _averageLearningRate,
+    reservoirSize: _reservoirSize,
+    averageBatchSize: _averageBatchSize,
+    averageUpdates: _averageUpdates,
+    observe: _observe,
+    ...dqnOptions
+  } = options
+  const best = dqn({ observationSpace, actionSpace }, dqnOptions)
   return {
     best: options.observe === undefined ? best : best.withObservables(options.observe),
     averageApply: (p, x) => net.apply(p as typeof net.params, x),

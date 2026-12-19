@@ -9,6 +9,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
 import type { LearningRateSchedule, ParamTree } from '../optim/index.ts'
@@ -158,6 +159,7 @@ export function intrinsicReward<G, B, O, A>(
   module: BonusModule<B, O, A>,
   options: IntrinsicRewardOptions = {},
 ): Agent<IntrinsicState<G, B>, O, A> {
+  checkOptions('intrinsicReward', options, { scale: 'any', decay: 'number', extrinsic: 'number' })
   const scale = options.scale ?? 1
   const decay = options.decay ?? 1
   const extrinsic = options.extrinsic ?? 1

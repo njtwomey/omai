@@ -7,6 +7,7 @@
 
 import { argmaxOf, type Json, meanOf, minOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { adam, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import {
@@ -360,6 +361,26 @@ export function pets(
   env: Spaces,
   options: PetsOptions = {},
 ): ObservableAgent<PetsState, readonly number[], readonly number[], PetsLearnChannels, PetsActChannels> {
+  checkOptions('pets', options, {
+    warmup: 'number',
+    horizon: 'number',
+    population: 'number',
+    elites: 'number',
+    iterations: 'number',
+    sigma: 'number',
+    particles: 'number',
+    gamma: 'number',
+    reward: 'any',
+    terminated: 'any',
+    hidden: 'any',
+    members: 'number',
+    learningRate: 'number',
+    batchSize: 'number',
+    gradientSteps: 'number',
+    trainEvery: 'number',
+    bufferSize: 'number',
+    key: 'any',
+  })
   const warmup = options.warmup ?? 200
   const learner = ensembleLearner(env, options, warmup)
   const { low, high, size } = actionBox(env.actionSpace, 'pets')
@@ -525,6 +546,23 @@ export function mbpo<G, A extends number | readonly number[]>(
   learner: Agent<G, readonly number[], A>,
   options: MbpoOptions = {},
 ): ObservableAgent<MbpoState<G>, readonly number[], A, MbpoLearnChannels, NoAgentChannels> {
+  checkOptions('mbpo', options, {
+    warmup: 'number',
+    rolloutLength: 'number',
+    rollouts: 'number',
+    terminated: 'any',
+    reward: 'any',
+    project: 'any',
+    deterministic: 'boolean',
+    hidden: 'any',
+    members: 'number',
+    learningRate: 'number',
+    batchSize: 'number',
+    gradientSteps: 'number',
+    trainEvery: 'number',
+    bufferSize: 'number',
+    key: 'any',
+  })
   const warmup = options.warmup ?? 200
   const models = ensembleLearner(env, options, warmup)
   const length = options.rolloutLength ?? 1
@@ -674,6 +712,28 @@ export function dreamer<A extends number | readonly number[] = readonly number[]
   env: Spaces,
   options: DreamerOptions = {},
 ): ObservableAgent<DreamerState, readonly number[], A, DreamerLearnChannels, DreamerActChannels> {
+  checkOptions('dreamer', options, {
+    batchSize: 'number',
+    sequenceLength: 'number',
+    horizon: 'number',
+    gamma: 'number',
+    lambda: 'number',
+    klBalance: 'number',
+    freeNats: 'number',
+    klScale: 'number',
+    modelLearningRate: 'number',
+    actorLearningRate: 'number',
+    criticLearningRate: 'number',
+    entropy: 'number',
+    warmup: 'number',
+    trainEvery: 'number',
+    capacity: 'number',
+    key: 'any',
+    embed: 'number',
+    deter: 'number',
+    stoch: 'number',
+    hidden: 'number',
+  })
   const d = observationSize(env.observationSpace)
   const isDiscrete = env.actionSpace.kind === 'discrete'
   const enc = actionEncoding(env.actionSpace)
@@ -991,6 +1051,23 @@ export function muZero(
   env: Spaces,
   options: MuZeroOptions = {},
 ): ObservableAgent<MuZeroState, readonly number[], number, MuZeroLearnChannels, MuZeroActChannels> {
+  checkOptions('muZero', options, {
+    latent: 'number',
+    hidden: 'number',
+    unroll: 'number',
+    nStep: 'number',
+    gamma: 'number',
+    simulations: 'number',
+    c: 'number',
+    depth: 'number',
+    temperature: 'number',
+    batchSize: 'number',
+    learningRate: 'number',
+    warmup: 'number',
+    trainEvery: 'number',
+    capacity: 'number',
+    key: 'any',
+  })
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'muZero')
   const nets = muZeroNets(d, nA, options.latent ?? 16, options.hidden ?? 32, resolveKey(options, 'muZero'))

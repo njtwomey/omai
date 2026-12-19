@@ -7,6 +7,7 @@
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { type ObservableAgent, observableAgent } from '../rl/index.ts'
@@ -211,6 +212,20 @@ export function goalConditionedQ(
   GoalConditionedLearnChannels,
   GoalConditionedActChannels
 > {
+  checkOptions('goalConditionedQ', options, {
+    features: 'any',
+    nActions: 'number',
+    alpha: 'number',
+    gamma: 'number',
+    epsilon: 'any',
+    her: 'any',
+    replayPasses: 'number',
+    achieved: 'any',
+    desired: 'any',
+    withGoal: 'any',
+    reward: 'any',
+    tolerance: 'number',
+  })
   const n = options.nActions ?? (env.actionSpace.kind === 'discrete' ? env.actionSpace.n : undefined)
   if (n === undefined) throw new OmaiError('value', 'goalConditionedQ: needs a discrete action space or nActions')
   const alpha = options.alpha ?? 0.05

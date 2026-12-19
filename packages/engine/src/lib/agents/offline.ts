@@ -9,6 +9,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy, gaussianNll, mse } from '../losses/index.ts'
 import type { ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
@@ -188,6 +189,30 @@ export interface OfflineOptions {
   readonly steps?: number
   /** Minibatch size, sampled uniformly with replacement (default 64). */
   readonly batchSize?: number
+}
+
+/** What a one-call offline fit hands to its run and not to its learner: the schedule and the run's own options. */
+const RUN_KEYS: readonly string[] = [
+  'steps',
+  'batchSize',
+  'seed',
+  'tracer',
+  'policy',
+  'runId',
+  'parent',
+  'start',
+  'conclude',
+]
+
+/**
+ * The learner's part of a one-call offline fit's options: all but the schedule (`steps`, `batchSize`) and the run's
+ * options, which `trainOffline` takes (the key is both the learner's and the run's).
+ *
+ * @param options - The options of the one-call fit.
+ * @returns The options the learner takes.
+ */
+export function learnerOptionsOf<T extends object>(options: T): T {
+  return Object.fromEntries(Object.entries(options).filter(([k]) => !RUN_KEYS.includes(k))) as T
 }
 
 /** The state of {@link offlineAlgorithm}. */
@@ -452,6 +477,13 @@ export function behaviourCloningLearner<O, A>(
   env: Spaces,
   options: BehaviourCloningOptions = {},
 ): ObservableOfflineLearner<BehaviourCloningState, O, A, OfflinePolicyActChannels> {
+  checkOptions('behaviourCloningLearner', options, {
+    loss: ['gaussian', 'mse'],
+    hidden: 'any',
+    learningRate: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+  })
   const sp = offlineSpaces(env)
   const hidden = options.hidden ?? [64, 64]
   const kind = sp.discrete ? 'crossEntropy' : (options.loss ?? 'mse')
@@ -538,5 +570,5 @@ export function behaviourCloning<O, A>(
   dataset: TransitionDataset<O, A>,
   options: BehaviourCloningOptions & OfflineOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): ObservableOfflineResult<BehaviourCloningState, O, A, OfflinePolicyActChannels> {
-  return trainOffline(behaviourCloningLearner<O, A>(env, options), dataset, options)
+  return trainOffline(behaviourCloningLearner<O, A>(env, learnerOptionsOf(options)), dataset, options)
 }

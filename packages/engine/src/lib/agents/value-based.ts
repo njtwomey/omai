@@ -7,6 +7,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { huber } from '../losses/index.ts'
 import { linear } from '../nn/index.ts'
 import { type GradientTransformation, incrementalUpdate, linearSchedule, type ParamTree } from '../optim/index.ts'
@@ -60,6 +61,7 @@ import {
   type Spaces,
   vectorTensor,
 } from './_common.ts'
+import { checkRanges } from './_options.ts'
 
 // ----------------------------------------------------------------------------------------------- Q networks
 
@@ -349,9 +351,36 @@ export function dqn(
   env: Spaces,
   options: DqnOptions = {},
 ): ObservableAgent<DqnState, readonly number[], number, DqnLearnChannels, DqnActChannels> {
+  checkOptions('dqn', options, {
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    gradientSteps: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    double: 'boolean',
+    prioritized: 'any',
+    nStep: 'number',
+    huberDelta: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+    dueling: 'boolean',
+    noisy: 'boolean',
+    sigma0: 'number',
+    atoms: 'number',
+  })
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'dqn')
   const net = qNetwork(d, nA, options, resolveKey(options, 'dqn'))
+  checkRanges('dqn', options, { gamma: 'discount' })
   const gamma = options.gamma ?? 0.99
   const batchSize = options.batchSize ?? 32
   const learningStarts = options.learningStarts ?? 100

@@ -9,6 +9,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
   type Env,
@@ -209,6 +210,23 @@ export interface TwoLevelAgent<O, LC = NoAgentChannels, QC = NoAgentChannels>
  * ```
  */
 export function twoLevelAgent<O>(env: TabularEnvLike<O>, options: TwoLevelAgentOptions<O>): TwoLevelAgent<O> {
+  checkOptions('twoLevelAgent', options, {
+    subgoals: 'any',
+    horizon: 'number',
+    low: ['model', 'learnt'],
+    model: 'any',
+    gamma: 'number',
+    alpha: 'any',
+    epsilon: 'any',
+    lowAlpha: 'number',
+    lowGamma: 'number',
+    lowEpsilon: 'any',
+    relabel: ['none', 'all-goals'],
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const coding = tabularCoding(env, options, 'twoLevelAgent')
   const { nStates: nS, nActions: nA } = coding
   const goals = options.subgoals

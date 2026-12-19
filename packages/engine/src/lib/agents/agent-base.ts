@@ -18,7 +18,7 @@ import { lookup, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { environmentRegistry } from '../environments/index.ts'
 import { extendSession, type SessionWith } from '../estimator/bases/session-verbs.ts'
-import { estimatorOptions } from '../estimator/options.ts'
+import { checkOptions, estimatorOptions } from '../estimator/options.ts'
 import { type Exposition, valueGrids } from '../exposition/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
@@ -546,6 +546,20 @@ export function agentSession<G, O, A>(
   agent: Agent<G, O, A>,
   options: ReadySessionOptions,
 ): AgentSession<G, O, A, AgentPath> {
+  checkOptions('agentSession', options, {
+    episodes: 'number',
+    maxSteps: 'number',
+    evalEvery: 'number',
+    evalEpisodes: 'number',
+    grid: 'any',
+    seed: 'number',
+    key: 'any',
+    logs: 'any',
+    mode: ['live', 'eager'],
+    steps: 'number',
+    inner: 'any',
+    parent: 'any',
+  })
   const { episodes, maxSteps, evalEvery, evalEpisodes, grid, ...rest } = options
   if (episodes === undefined && maxSteps === undefined)
     throw new OmaiError('value', 'agentSession: give episodes or maxSteps')

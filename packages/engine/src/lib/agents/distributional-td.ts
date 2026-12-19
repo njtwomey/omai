@@ -9,6 +9,7 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { wasserstein1d } from '../optim/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import {
@@ -449,6 +450,17 @@ export function quantileTd<O>(
   env: TabularEnvLike<O>,
   options: QuantileTdOptions<O> = {},
 ): ObservableAgent<DistributionalTdState, O, number, QuantileTdLearnChannels, QuantileTdActChannels> {
+  checkOptions('quantileTd', options, {
+    levels: 'any',
+    alpha: 'any',
+    gamma: 'number',
+    policy: 'any',
+    behaviour: 'any',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const n = options.levels ?? 32
   const levels: readonly number[] = typeof n === 'number' ? toFlat(div(add(arange(n), 0.5), n)) : n
   if (levels.length === 0 || levels.some((t, i) => !(t > 0 && t < 1) || (i > 0 && !(t > (levels[i - 1] ?? 0)))))
@@ -533,6 +545,19 @@ export function categoricalTd<O>(
   env: TabularEnvLike<O>,
   options: CategoricalTdOptions<O> = {},
 ): ObservableAgent<DistributionalTdState, O, number, CategoricalTdLearnChannels, CategoricalTdActChannels> {
+  checkOptions('categoricalTd', options, {
+    atoms: 'number',
+    vMin: 'number',
+    vMax: 'number',
+    alpha: 'any',
+    gamma: 'number',
+    policy: 'any',
+    behaviour: 'any',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const atoms = options.atoms ?? 51
   const vMin = options.vMin ?? -10
   const vMax = options.vMax ?? 10

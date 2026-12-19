@@ -8,6 +8,7 @@
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { cholesky, choSolve, ddot, dnrm2, solveTriangular } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, gammaVariates, type Key, normal } from '../random/index.ts'
 import { gittinsIndices } from '../rl/gittins.ts'
@@ -244,6 +245,7 @@ export function epsilonGreedyBandit(
   EpsilonGreedyBanditLearnChannels,
   EpsilonGreedyBanditActChannels
 > {
+  checkOptions('epsilonGreedyBandit', options, { epsilon: 'any', alpha: 'number', initialValue: 'number' })
   const k = arms(env, 'epsilonGreedyBandit')
   const epsilon = options.epsilon ?? 0.1
   const init = options.initialValue ?? 0
@@ -327,6 +329,7 @@ export function ucb1(
   env: BanditSpaces,
   options: Ucb1Options = {},
 ): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
+  checkOptions('ucb1', options, { c: 'number' })
   const k = arms(env, 'ucb1')
   const c = options.c ?? 2
   const indices = (s: BanditState): number[] =>
@@ -393,6 +396,11 @@ export function klUcb(
   env: BanditSpaces,
   options: KlUcbOptions = {},
 ): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
+  checkOptions('klUcb', options, {
+    family: ['gaussian', 'bernoulli', 'poisson', 'exponential'],
+    c: 'number',
+    variance: 'number',
+  })
   const k = arms(env, 'klUcb')
   const family = options.family ?? 'bernoulli'
   const opts = { family, c: options.c ?? 0, variance: options.variance ?? 1 }
@@ -496,6 +504,7 @@ export function thompsonBernoulli(
   ThompsonBernoulliLearnChannels,
   ThompsonBernoulliActChannels
 > {
+  checkOptions('thompsonBernoulli', options, { prior: 'any' })
   const k = arms(env, 'thompsonBernoulli')
   const [a0, b0] = options.prior ?? [1, 1]
   const base = banditBase<ThompsonBernoulliState, unknown>(k, {
@@ -582,6 +591,7 @@ export function gittinsBernoulli(
   env: BanditSpaces,
   options: GittinsBernoulliOptions = {},
 ): ObservableAgent<ThompsonBernoulliState, unknown, number, ThompsonBernoulliLearnChannels, GittinsActChannels> {
+  checkOptions('gittinsBernoulli', options, { discount: 'number', prior: 'any' })
   const k = arms(env, 'gittinsBernoulli')
   const [a0, b0] = options.prior ?? [1, 1]
   const discount = options.discount ?? 0.95
@@ -771,6 +781,14 @@ export function thompsonGaussian(
   env: BanditSpaces,
   options: ThompsonGaussianOptions = {},
 ): ObservableAgent<BanditState, unknown, number, ThompsonGaussianLearnChannels, ThompsonGaussianActChannels> {
+  checkOptions('thompsonGaussian', options, {
+    variance: 'number',
+    priorMean: 'number',
+    priorVariance: 'number',
+    kappa0: 'number',
+    alpha0: 'number',
+    beta0: 'number',
+  })
   const k = arms(env, 'thompsonGaussian')
   const base = banditBase<BanditState, unknown>(k, {
     name: 'thompsonGaussian',
@@ -890,6 +908,7 @@ export function exp3(
   env: BanditSpaces,
   options: Exp3Options = {},
 ): ObservableAgent<Exp3State, unknown, number, Exp3LearnChannels, Exp3ActChannels> {
+  checkOptions('exp3', options, { gamma: 'number', rewardRange: 'any' })
   const k = arms(env, 'exp3')
   const gamma = options.gamma ?? 0.1
   if (!(gamma > 0 && gamma <= 1)) throw new OmaiError('value', 'exp3: gamma must be in (0, 1]')
@@ -1008,6 +1027,7 @@ export function gradientBandit(
   env: BanditSpaces,
   options: GradientBanditOptions = {},
 ): ObservableAgent<GradientBanditState, unknown, number, GradientBanditLearnChannels, GradientBanditActChannels> {
+  checkOptions('gradientBandit', options, { alpha: 'number', baseline: 'boolean', baselineAlpha: 'number' })
   const k = arms(env, 'gradientBandit')
   const alpha = options.alpha ?? 0.1
   const useBaseline = options.baseline ?? true
@@ -1221,6 +1241,12 @@ export function linUcb(
   env: BanditSpaces,
   options: LinUcbOptions = {},
 ): ObservableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinUcbActChannels> {
+  checkOptions('linUcb', options, {
+    alpha: 'number',
+    lambda: 'number',
+    model: ['shared', 'disjoint'],
+    dimension: 'number',
+  })
   const alpha = options.alpha ?? 1
   const { base, modelOf } = linearBase(env, options, 'linUcb', { alpha })
   return observableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinUcbActChannels>({
@@ -1285,6 +1311,12 @@ export function linearThompson(
   env: BanditSpaces,
   options: LinearThompsonOptions = {},
 ): ObservableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinearThompsonActChannels> {
+  checkOptions('linearThompson', options, {
+    v: 'number',
+    lambda: 'number',
+    model: ['shared', 'disjoint'],
+    dimension: 'number',
+  })
   const v = options.v ?? 1
   const { base, modelOf } = linearBase(env, options, 'linearThompson', { v })
   return observableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinearThompsonActChannels>({
@@ -1419,6 +1451,7 @@ export function banditAlgorithm<G, S, O>(
   agent: Agent<G, O, number>,
   options: BanditAlgorithmOptions = {},
 ): Algorithm<BanditAlgorithmState<G, S, O>, BanditPath> {
+  checkOptions('banditAlgorithm', options, { pulls: 'number' })
   if (!isBandit(env)) throw new OmaiError('value', `runBandit: ${env.spec.id} has no oracle or discrete arms`)
   const oracle = env.oracle
   const schema = withContract(channels({}), banditContract)
@@ -1631,6 +1664,14 @@ export function runBandit<G, S, O>(
   agent: Agent<G, O, number>,
   options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget = {},
 ): BanditRun<G> & { readonly observed?: Readonly<Record<string, unknown>> } {
+  checkOptions('runBandit', options, {
+    pulls: 'number',
+    seed: 'number',
+    key: 'any',
+    tracer: 'any',
+    policy: 'any',
+    parent: 'any',
+  })
   const pulls = options.pulls ?? env.spec.maxEpisodeSteps ?? 1000
   const { tracer, policy, parent } = options
   const algorithm = banditAlgorithm(env, agent, { pulls })

@@ -8,6 +8,7 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { mlp } from '../nn/index.ts'
 import { adamw, type ParamTree } from '../optim/index.ts'
@@ -261,6 +262,12 @@ export function valueIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
 ): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
+  checkOptions('valueIterationAgent', options, {
+    gamma: 'number',
+    toState: 'any',
+    tol: 'number',
+    maxIterations: 'number',
+  })
   return tabularPlanner('valueIteration', env, options)
 }
 
@@ -287,6 +294,12 @@ export function policyIterationAgent<S, O, A>(
   env: Env<S, O, A>,
   options: DynamicProgrammingOptions<O, S> = {},
 ): ObservableAgent<TabularPlanState, O, A, NoAgentChannels, PlannerActChannels> {
+  checkOptions('policyIterationAgent', options, {
+    gamma: 'number',
+    toState: 'any',
+    tol: 'number',
+    maxIterations: 'number',
+  })
   return tabularPlanner('policyIteration', env, options)
 }
 
@@ -341,6 +354,13 @@ export function sweepingPlannerAgent<S, O, A>(
   env: Env<S, O, A>,
   options: SweepingPlannerOptions<O, S> = {},
 ): ObservableAgent<SweepingPlanState, O, A, SweepingLearnChannels, PlannerActChannels> {
+  checkOptions('sweepingPlannerAgent', options, {
+    planner: ['valueIteration', 'policyIteration'],
+    gamma: 'number',
+    sweeps: 'number',
+    every: 'number',
+    toState: 'any',
+  })
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `sweepingPlannerAgent: ${env.spec.id} has no model`)
   const planner = options.planner ?? 'valueIteration'
@@ -440,6 +460,18 @@ export function mctsAgent<S, O, A>(
   env: Env<S, O, A>,
   options: MctsAgentOptions<S, O, A> = {},
 ): ObservableAgent<null, O, A, NoAgentChannels, SearchActChannels> {
+  checkOptions('mctsAgent', options, {
+    simulations: 'number',
+    toState: 'any',
+    actions: 'any',
+    c: 'number',
+    gamma: 'number',
+    depth: 'number',
+    rolloutPolicy: 'any',
+    value: 'any',
+    prior: 'any',
+    stateKey: 'any',
+  })
   const { toState, simulations, ...search } = options
   const state = toState ?? modelStateOf(env)
   const plan = (o: O, k: Key): MctsResult<A> =>
@@ -498,6 +530,14 @@ export function gameMctsAgent<S, O>(
   env: AecEnv<S, O, number>,
   options: GameMctsAgentOptions<S, O> = {},
 ): ObservableAgent<null, O | S, number, NoAgentChannels, GameSearchActChannels> {
+  checkOptions('gameMctsAgent', options, {
+    simulations: 'number',
+    c: 'number',
+    prior: 'any',
+    value: 'any',
+    maxTurns: 'number',
+    toState: 'any',
+  })
   const { toState, ...search } = options
   const state = (o: O | S): S => (toState === undefined ? (o as S) : toState(o as O))
   const plan = (o: O | S, k: Key): MctsResult<number> => gameMcts(env, state(o), { ...search, key: k })
@@ -664,6 +704,13 @@ export function minimaxAgent<S, O>(
   env: AecEnv<S, O, number>,
   options: MinimaxAgentOptions<S, O> = {},
 ): ObservableAgent<null, O | S, number, NoAgentChannels, MinimaxActChannels> {
+  checkOptions('minimaxAgent', options, {
+    toState: 'any',
+    depth: 'number',
+    evaluate: 'any',
+    order: 'any',
+    stateKey: 'any',
+  })
   const { toState, ...search } = options
   const state = (o: O | S): S => (toState === undefined ? (o as S) : toState(o as O))
   const root = (o: O | S): AlphaBetaResult => alphaBeta(env, state(o), search)
@@ -1144,7 +1191,8 @@ export function alphaZero<S, O>(
  *
  * @param env - The game (as trained).
  * @param params - The trained parameters (from {@link alphaZero}).
- * @param options - The training options (network shape, encoding) plus `simulations`, `c` and `toState`.
+ * @param options - The options of the network and the search as trained (shape, encoding; not `iterations`, which is
+ *   the training's alone) plus `simulations`, `c` and `toState`.
  * @returns The agent (its state is the parameters).
  * @concept alphazero
  * @index agent Game agent from trained AlphaZero networks.
@@ -1154,8 +1202,8 @@ export function alphaZero<S, O>(
  * import { nim } from 'omai-engine/environments'
  * import { key } from 'omai-engine/random'
  * const env = nim.create({ heaps: [2] })
- * const opts = { hidden: [8], iterations: 1, gamesPerIteration: 1, simulations: 4, trainSteps: 1 }
- * const agent = alphaZeroAgent(env, alphaZero(env, opts).params, { ...opts, simulations: 50 })
+ * const opts = { hidden: [8], gamesPerIteration: 1, simulations: 4, trainSteps: 1 }
+ * const agent = alphaZeroAgent(env, alphaZero(env, { ...opts, iterations: 1 }).params, { ...opts, simulations: 50 })
  * agent.greedy(agent.init(key(0)), env.reset(key(0))) // => 1
  * ```
  */
@@ -1164,6 +1212,25 @@ export function alphaZeroAgent<S, O>(
   params: ParamTree,
   options: AlphaZeroOptions<S> & { readonly toState?: (observation: O) => S } = {},
 ): ObservableAgent<ParamTree, O | S, number, NoAgentChannels, AlphaZeroActChannels> {
+  checkOptions('alphaZeroAgent', options, {
+    hidden: 'any',
+    simulations: 'number',
+    c: 'number',
+    dirichletAlpha: 'number',
+    noiseFraction: 'number',
+    temperature: 'number',
+    temperatureMoves: 'number',
+    gamesPerIteration: 'number',
+    trainSteps: 'number',
+    batchSize: 'number',
+    bufferSize: 'number',
+    learningRate: 'number',
+    weightDecay: 'number',
+    valueWeight: 'number',
+    encode: 'any',
+    key: 'any',
+    toState: 'any',
+  })
   const r = resolve(env, options)
   const toState = (o: O | S): S => (options.toState === undefined ? (o as S) : options.toState(o as O))
   /** The position an observation shows, its player to move and the network's evaluations of it. */
