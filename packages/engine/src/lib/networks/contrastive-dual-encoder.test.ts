@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OmaiError } from '../base/index.ts'
+import { generate } from '../data/index.ts'
+import { twoViews } from '../datasets/index.ts'
 import { key, normal } from '../random/index.ts'
 import { concat, cos, mul, sin, sliceAxis, type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
@@ -104,5 +106,46 @@ describe('contrastiveDualEncoder', () => {
     expect(code(() => contrastiveDualEncoderAlgorithm(views, { learningRate: -1 }))).toBe('value')
     expect(code(() => contrastiveDualEncoderAlgorithm(views, { freeze: 'c' as 'a' }))).toBe('value')
     expect(code(() => contrastiveDualEncoder({ steps: -1 }))).toBe('value')
+  })
+})
+
+describe('contrastiveDualEncoder as linear heads over frozen features', () => {
+  // Two views of six shared factors with four private ones each: 300 pairs to train on and 100 held out.
+  const knobs = { n: 400, latent: 6, viewA: 20, viewB: 16, noise: 0.5, privateA: 4, privateB: 4 }
+  const { data } = generate(twoViews, { knobs, key: key(1) })
+  const x = data.x as Tensor
+  const y = data.y as Tensor
+  const train = { x: sliceAxis(x, 0, 0, 300) as Tensor, y: sliceAxis(y, 0, 0, 300) as Tensor }
+  const test = { x: sliceAxis(x, 0, 300, 400) as Tensor, y: sliceAxis(y, 0, 300, 400) as Tensor }
+
+  it.each(['softmax', 'sigmoid'] as const)('finds the partner of pairs it never saw: %s', (loss) => {
+    const fitted = contrastiveDualEncoder({ hidden: [], dim: 16, loss, batchSize: 64, steps: 150 }).fit(train, {
+      key: key(1),
+    })
+    // Chance is 0.01.
+    expect(fitted.recall(test)).toBeGreaterThan(0.6)
+    expect(fitted.recall(test, 10)).toBeGreaterThan(0.95)
+    expect(fitted.score(test)).toBe(fitted.recall(test))
+  })
+
+  it('gives the cosines of all pairs, and takes the optimiser and activation as slots', () => {
+    const fitted = contrastiveDualEncoder({
+      hidden: [8],
+      activation: 'tanh',
+      dim: 5,
+      steps: 10,
+      optimiser: { kind: 'sgd', momentum: 0.9 },
+    }).fit(train, { key: key(2) })
+    const cosines = fitted.similarity(sliceAxis(test.x, 0, 0, 3) as Tensor, test.y)
+    expect(cosines.shape).toEqual([3, 100])
+    expect(toFlat(cosines).every((c) => Math.abs(c) <= 1 + 1e-12)).toBe(true)
+    const first = fitted.retrieve(test.x, 'a', test.y, 3)
+    expect(first.shape).toEqual([100, 3])
+    const row = toFlat(cosines).slice(0, 100)
+    expect(toFlat(first)[0]).toBe(row.indexOf(Math.max(...row)))
+  })
+
+  it('refuses a bias that is not finite', () => {
+    expect(() => contrastiveDualEncoder({ bias: Number.NaN }).fit(train)).toThrow(/bias/)
   })
 })

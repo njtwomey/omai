@@ -311,12 +311,6 @@ const ROWS: readonly ChannelRow[] = [
     },
   ),
   row(
-    'dualEncoder',
-    () => Networks.dualEncoder({ code: 3, steps: 3, batchSize: 10 }),
-    { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
-    { answers: { predicted: 'predict' }, same: { transform: 'query/code' } },
-  ),
-  row(
     'contrastiveDualEncoder',
     () => Networks.contrastiveDualEncoder({ dim: 3, steps: 3, batchSize: 10 }),
     { x, y: x.map((r) => [r[1] as number, r[0] as number]) },

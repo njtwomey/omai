@@ -5341,9 +5341,6 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
   `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
   the margin, recall, distances within and between classes, spread, codes, class vectors).
-- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
-  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
-  pairs and non-pairs, codes).
 - `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
   examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
   `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
@@ -5384,6 +5381,9 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
   temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
   space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
+  The towers' activation and the optimiser (`optimisers`) are slots; with no hidden layers the towers are linear heads
+  over frozen features (CLIP with locked encoders). Verbs `embed`, `retrieve`, `similarity`, `recall`. oracle:
+  `networks/dual_encoder` (torch).
 - `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
   between sets of weights.
 - `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,

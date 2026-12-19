@@ -973,7 +973,6 @@
     "byol": "5f7a2fa45f776b29",
     "metricEncoder": "a761f02a6f0cd111",
     "fewShotNetwork": "8b8ed591c9427249",
-    "dualEncoder": "70331ca3f47fa0a1",
     "semiSupervisedClassifier": "762245d971a3826b",
     "conditionalVariationalAutoencoder": "9d021a8df583c7b6",
     "gcnClassifier": "44adf2bdea6a02d7",

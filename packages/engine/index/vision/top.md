@@ -21,8 +21,7 @@ Part of [vision](../vision.md).
 - function `anisotropicDiffusion`: Perona-Malik anisotropic diffusion run for a number of steps. `src/lib/vision/denoise.ts:390` `omai-engine/vision`
 - function `anyResolutionGrid`: Choose the tile grid and crops for an image of any resolution. `src/lib/vision/tiling.ts:62` `omai-engine/vision`
 - function `approxPolyDP`: Simplify a curve by the Ramer-Douglas-Peucker algorithm as OpenCV runs it. `src/lib/vision/contours.ts:624` `omai-engine/vision`
-- function `augmentImage`: Apply one augmentation operation to an image. `src/lib/vision/rand-augment.ts:190` `omai-engine/vision`
-- function `augmentMovedImage`: One augmentation operation of RandAugment on an image. `src/lib/vision/random-augment.ts:296` `omai-engine/vision`
+- function `augmentImage`: Apply one augmentation operation to an image. `src/lib/vision/rand-augment.ts:222` `omai-engine/vision`
 - function `augmentedViews`: Two augmented views of every image for joint-embedding methods. `src/lib/vision/augmentations.ts:377` `omai-engine/vision`
 - function `autoContrast`: Stretch each channel to the full range. `src/lib/vision/enhance.ts:177` `omai-engine/vision`
 - function `blockMatching`: Disparity by block matching on a rectified pair. `src/lib/vision/stereo.ts:334` `omai-engine/vision`
@@ -104,15 +103,12 @@ Part of [vision](../vision.md).
 - function `withColourJitter`: Colour jitter augmentation. `src/lib/vision/augmentations.ts:167` `omai-engine/vision`
 - function `withGaussianBlur`: Random Gaussian blur augmentation. `src/lib/vision/augmentations.ts:288` `omai-engine/vision`
 - function `withImageShape`: Bring a dataset of images and their boxes to one shape. `src/lib/vision/letterbox.ts:239` `omai-engine/vision`
-- function `withMovedAffine`: Random affine augmentation that moves boxes and masks. `src/lib/vision/random-augment.ts:96` `omai-engine/vision`
-- function `withMovedRandAugment`: RandAugment policy over fourteen image operations. `src/lib/vision/random-augment.ts:413` `omai-engine/vision`
-- function `withRandAugment`: RandAugment with two knobs, moving boxes and masks. `src/lib/vision/rand-augment.ts:404` `omai-engine/vision`
+- function `withRandAugment`: RandAugment with two knobs, moving boxes and masks. `src/lib/vision/rand-augment.ts:446` `omai-engine/vision`
 - function `withRandomAffine`: Random affine augmentation that moves boxes and masks. `src/lib/vision/random-affine.ts:75` `omai-engine/vision`
 - function `withRandomGreyscale`: Random greyscale augmentation. `src/lib/vision/augmentations.ts:245` `omai-engine/vision`
 - function `withRandomResizedCrop`: Random resized crop augmentation. `src/lib/vision/augmentations.ts:83` `omai-engine/vision`
-- function `withRandomRotation`: Random rotation augmentation of images. `src/lib/vision/random-augment.ts:160` `omai-engine/vision`
 - function `withSolarize`: Random solarisation augmentation. `src/lib/vision/augmentations.ts:341` `omai-engine/vision`
-- function `withTrivialAugment`: TrivialAugment: one random image operation at random strength. `src/lib/vision/random-augment.ts:460` `omai-engine/vision`
+- function `withTrivialAugment`: TrivialAugment: one random image operation at random strength. `src/lib/vision/rand-augment.ts:486` `omai-engine/vision`
 
 - estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:274` `omai-engine/vision`
 
@@ -135,7 +131,7 @@ Part of [vision](../vision.md).
 - algorithm `meanShiftSegmentationAlgorithm`: Mean-shift segmentation. `src/lib/vision/segmentation.ts:695` `omai-engine/vision`
 - algorithm `minEnclosingCircleAlgorithm`: Smallest enclosing circle. `src/lib/vision/fitting.ts:276` `omai-engine/vision`
 - algorithm `mixtureBackgroundAlgorithm`: Mixture-of-Gaussians background subtraction. `src/lib/vision/background.ts:168` `omai-engine/vision`
-- algorithm `randAugmentAlgorithm`: RandAugment, one operation per step. `src/lib/vision/rand-augment.ts:307` `omai-engine/vision`
+- algorithm `randAugmentAlgorithm`: RandAugment, one operation per step. `src/lib/vision/rand-augment.ts:341` `omai-engine/vision`
 - algorithm `regionGrowingAlgorithm`: Seeded region growing. `src/lib/vision/segmentation.ts:351` `omai-engine/vision`
 - algorithm `runningAverageAlgorithm`: Running-average background subtraction. `src/lib/vision/background.ts:100` `omai-engine/vision`
 - algorithm `seamCarveAlgorithm`: Seam carving. `src/lib/vision/seams.ts:232` `omai-engine/vision`
@@ -144,4 +140,5 @@ Part of [vision](../vision.md).
 - algorithm `sortAlgorithm`: SORT multi-object tracking. `src/lib/vision/tracking.ts:140` `omai-engine/vision`
 - algorithm `stitchAlgorithm`: Stitch overlapping tiles, one per step. `src/lib/vision/stitching.ts:236` `omai-engine/vision`
 
-- table `augmentOperations`: The operations of RandAugment and their strengths. `src/lib/vision/rand-augment.ts:102` `omai-engine/vision`
+- table `augmentOperations`: The operations of RandAugment and their strengths. `src/lib/vision/rand-augment.ts:103` `omai-engine/vision`
+- table `trivialAugmentOperations`: The wide operation space of TrivialAugment. `src/lib/vision/rand-augment.ts:134` `omai-engine/vision`

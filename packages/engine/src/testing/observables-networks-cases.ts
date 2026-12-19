@@ -172,12 +172,6 @@ export const cases: readonly ObservableCase[] = [
     { randomSteps: true, steps: 6, skip: noStop('a fixed number of episodes: nothing is tested') },
   ),
   estimatorCase(
-    'dualEncoder',
-    () => Net.dualEncoder({ code: 3, steps: 6, batchSize: 8 }),
-    { x: xReg, y: yMulti },
-    { randomSteps: true, steps: 6, skip: noStop('a fixed number of steps: nothing is tested') },
-  ),
-  estimatorCase(
     'semiSupervisedClassifier',
     () => Net.semiSupervisedClassifier({ hidden: [4], steps: 6, batchSize: 8 }),
     // Four labelled rows of each class, the rest without.

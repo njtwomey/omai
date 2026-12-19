@@ -21,8 +21,7 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `byol`: BYOL and SimSiam: an encoder learnt without labels and without negatives. `src/lib/networks/self-supervised.ts:738` `omai-engine/networks`
 - estimator `conditionalVariationalAutoencoder`: Conditional variational autoencoder: samples that follow a class or values. `src/lib/networks/conditional-vae.ts:448` `omai-engine/networks`
 - estimator `continualClassifier`: Continual learning: forgetting, rehearsal and elastic weight consolidation. `src/lib/networks/continual.ts:505` `omai-engine/networks`
-- estimator `contrastiveDualEncoder`: Two-tower contrastive encoder (CLIP, SigLIP) with frozen or pretrained towers. `src/lib/networks/contrastive-dual-encoder.ts:476` `omai-engine/networks`
-- estimator `dualEncoder`: Dual encoder over frozen towers: CLIP or SigLIP projection heads. `src/lib/networks/dual-encoder.ts:305` `omai-engine/networks`
+- estimator `contrastiveDualEncoder`: Two-tower contrastive encoder (CLIP, SigLIP) with frozen or pretrained towers. `src/lib/networks/contrastive-dual-encoder.ts:515` `omai-engine/networks`
 - estimator `echoStateNetwork`: Echo state network with a ridge readout, teacher forced or free running. `src/lib/networks/reservoir.ts:138` `omai-engine/networks`
 - estimator `federatedClassifier`: Federated averaging and FedProx classifier on simulated clients. `src/lib/networks/federated.ts:377` `omai-engine/networks`
 - estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:380` `omai-engine/networks`
@@ -47,7 +46,7 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `vectorQuantisedAutoencoder`: Vector-quantised autoencoder (VQ-VAE) on the trainer base. `src/lib/networks/vae.ts:513` `omai-engine/networks`
 
 - algorithm `continualAlgorithm`: Learn tasks in turn: plain, rehearsal or elastic weight consolidation. `src/lib/networks/continual.ts:239` `omai-engine/networks`
-- algorithm `contrastiveDualEncoderAlgorithm`: Train two towers contrastively on paired views, recording retrieval, alignment and the modality gap. `src/lib/networks/contrastive-dual-encoder.ts:283` `omai-engine/networks`
+- algorithm `contrastiveDualEncoderAlgorithm`: Train two towers contrastively on paired views, recording retrieval, alignment and the modality gap. `src/lib/networks/contrastive-dual-encoder.ts:313` `omai-engine/networks`
 - algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/networks/domain-adaptation.ts:233` `omai-engine/networks`
 - algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/networks/dp-sgd.ts:490` `omai-engine/networks`
 - algorithm `federatedAveragingAlgorithm`: Federated averaging and FedProx, one round a step. `src/lib/networks/federated.ts:199` `omai-engine/networks`
@@ -55,7 +54,6 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/networks/privacy-attacks.ts:531` `omai-engine/networks`
 - algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/networks/physics-informed-network.ts:369` `omai-engine/networks`
 
-- table `dualLosses`: Dual encoder losses: CLIP softmax and SigLIP sigmoid. `src/lib/networks/dual-encoder.ts:100` `omai-engine/networks`
 - table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:120` `omai-engine/networks`
 - table `graphLayers`: Message-passing layers of a graph network as one slot. `src/lib/networks/graph-classification.ts:129` `omai-engine/networks`
 - table `graphPoolings`: Graph poolings: sum, mean, max, attention, top-k and DiffPool. `src/lib/networks/graph-classification.ts:275` `omai-engine/networks`
