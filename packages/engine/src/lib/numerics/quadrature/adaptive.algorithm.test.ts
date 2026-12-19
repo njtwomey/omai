@@ -128,4 +128,16 @@ describe('quadAlgorithm', () => {
     expect(r.status).toBe('completed')
     expect(() => quadAlgorithm((x) => x, 1, 0)).toThrow()
   })
+
+  it('ends completed, with the reason, when the worst subinterval cannot be split any further', () => {
+    // A singularity at 1/3 that no midpoint lands on: bisecting reaches the roundoff floor before any tolerance.
+    const rec = recorder()
+    const singular = quadAlgorithm((x) => pow(abs(sub(x, 1 / 3)), -0.5), 0, 1, { epsabs: 0, epsrel: 0, limit: 10000 })
+    const r = runAlgorithm(singular, { maxSteps: 100000, tracer: rec })
+    expect(r.state.stalled).toBe(true)
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      reason: 'the worst subinterval cannot be split any further',
+    })
+  })
 })
