@@ -214,7 +214,7 @@ describe('Dawid-Skene', () => {
         )
         const rec = recorder()
         runAlgorithm(
-          dawidSkeneAlgorithm(d.votes, { mode, classes: null, smoothing: 0, maxIter: 30, tol: 0, mSteps: 3 }),
+          dawidSkeneAlgorithm(d.votes, { mode, classes: null, smoothing: 0, maxIterations: 30, tol: 0, mSteps: 3 }),
           {
             maxSteps: 30,
             tracer: rec,
@@ -280,7 +280,7 @@ describe('the agreement label model', () => {
     const votes = d.votes.map((v) => [...v, v[0] ?? ABSTAIN])
     const rec = recorder()
     runAlgorithm(
-      labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIter: 100, tol: 1e-14 }),
+      labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIterations: 100, tol: 1e-14 }),
       {
         maxSteps: 100,
         tracer: rec,

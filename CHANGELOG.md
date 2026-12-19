@@ -331,6 +331,13 @@ Behaviour changes from the code review of December 2026 (pass 2, `learn`):
   `omai-engine/estimator`: `innerFitOptions`, `fittedEnd`, `membersEnd`. `Algorithm.init` is given the run being
   recorded as a third argument. The observability check has a new part, `R4.converged`: a run that counts and declares
   no stop quantity must not end `converged` without a reason.
+- omai-engine (breaking): one name for an iteration budget in `learn`, `maxIterations` (optim's convention). Before:
+  `labelSpreading({ maxIter })`, `labelPropagation`, `selfTraining`, `entropyMinimisation`, `puClassifier`,
+  `labelProportionClassifier`, `meanMapClassifier`, `labelModel`, `dawidSkene`, `multipleInstanceSvm`,
+  `neighbourhoodComponentsAnalysis`, `largeMarginNearestNeighbour`, `iterativeImputer`, the click models,
+  `pairwiseCoupling` and `repeatedEditedNearestNeighbours` took `maxIter`, and `s3vm` `maxSteps`. After: `maxIterations`.
+  `randomizedSearchCV`'s `nIter` (a number of candidates) keeps its name. The neighbour count is `nNeighbors`
+  everywhere.
 
 ## 0.1.17
 

@@ -19,7 +19,7 @@ learnGolden('neighbourhood components analysis against sklearn', 'learn/metric_l
     const f = neighbourhoodComponentsAnalysis({
       nComponents: num(p, 'components'),
       init: str(p, 'init') as MetricInit,
-      maxIter: 500,
+      maxIterations: 500,
       gradTol: 1e-10,
     }).fit({ x, y })
     return { value: f.params.objective }

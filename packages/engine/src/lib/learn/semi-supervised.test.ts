@@ -91,7 +91,7 @@ describe('self-training', () => {
       criterion: 'k_best',
       threshold: 0.75,
       kBest: 3,
-      maxIter: 10,
+      maxIterations: 10,
     })
     const run = traced(alg, 12)
     expect(metricSeries(run.run, 'added').values.slice(1)).toEqual([3, 3, 2])
@@ -199,7 +199,7 @@ describe('label propagation and spreading', () => {
   it('converges to the harmonic solution: the closed form of the unlabelled block', () => {
     // Three points on a line, the ends labelled: with weights w01 and w12 the middle gets w01/(w01+w12) of class 0.
     const x = [[0], [1], [3]]
-    const f = labelPropagation({ gamma: 0.5, tol: 1e-14, maxIter: 10000 }).fit({ x, y: [0, -1, 1] })
+    const f = labelPropagation({ gamma: 0.5, tol: 1e-14, maxIterations: 10000 }).fit({ x, y: [0, -1, 1] })
     const w01 = Math.exp(-0.5)
     const w12 = Math.exp(-0.5 * 4)
     // The middle row's fixed point is (w01 F0 + w12 F2) / (w01 + w12): the kernel's diagonal term cancels.
@@ -209,10 +209,17 @@ describe('label propagation and spreading', () => {
   })
 
   it('spreading holds the labels softly and its change falls', () => {
-    const f = labelSpreading({ gamma: 8, alpha: 0.8, maxIter: 100 }).fit(chain)
+    const f = labelSpreading({ gamma: 8, alpha: 0.8, maxIterations: 100 }).fit(chain)
     expect(f.transduction).toEqual(gold)
     const run = traced(
-      labelSpreadingAlgorithm(chain, { kernel: 'rbf', gamma: 8, nNeighbors: 7, alpha: 0.8, maxIter: 100, tol: 1e-3 }),
+      labelSpreadingAlgorithm(chain, {
+        kernel: 'rbf',
+        gamma: 8,
+        nNeighbors: 7,
+        alpha: 0.8,
+        maxIterations: 100,
+        tol: 1e-3,
+      }),
       100,
     )
     const changes = metricSeries(run.run, 'change').values
@@ -236,11 +243,12 @@ describe('label propagation and spreading', () => {
 
   it('stops by tolerance (converged) or by the iteration cap (completed)', () => {
     const base = { kernel: 'rbf', gamma: 1, nNeighbors: 7, alpha: 0.2, tol: 1e-3 } as const
-    expect(runAlgorithm(labelPropagationAlgorithm(chain, { ...base, maxIter: 1000 }), { maxSteps: 1000 }).status).toBe(
-      'converged',
-    )
     expect(
-      runAlgorithm(labelPropagationAlgorithm(chain, { ...base, maxIter: 2, tol: 1e-12 }), { maxSteps: 1000 }).status,
+      runAlgorithm(labelPropagationAlgorithm(chain, { ...base, maxIterations: 1000 }), { maxSteps: 1000 }).status,
+    ).toBe('converged')
+    expect(
+      runAlgorithm(labelPropagationAlgorithm(chain, { ...base, maxIterations: 2, tol: 1e-12 }), { maxSteps: 1000 })
+        .status,
     ).toBe('completed')
   })
 })
@@ -350,13 +358,13 @@ describe('label propagation and spreading on a given graph', () => {
   const y = Array.from({ length: 24 }, (_, i) => (i === 0 ? 0 : i === 12 ? 1 : -1))
 
   it('reaches the harmonic solution and the closed form of spreading', () => {
-    const propagated = labelPropagation({ kernel: 'precomputed', tol: 1e-12, maxIter: 5000 }).fit({ x, y })
+    const propagated = labelPropagation({ kernel: 'precomputed', tol: 1e-12, maxIterations: 5000 }).fit({ x, y })
     const exact = harmonicLabels(x, y)
     const wanted = toArray(exact.scores) as number[][]
     for (const [i, row] of propagated.labelDistributions.entries())
       for (const [c, v] of row.entries()) expect(v).toBeCloseTo(wanted[i]?.[c] as number, 8)
     expect(propagated.transduction).toEqual(exact.labels)
-    const spread = labelSpreading({ kernel: 'precomputed', alpha: 0.5, tol: 1e-12, maxIter: 5000 }).fit({ x, y })
+    const spread = labelSpreading({ kernel: 'precomputed', alpha: 0.5, tol: 1e-12, maxIterations: 5000 }).fit({ x, y })
     const closed = toArray(spreadLabels(x, y, { alpha: 0.5 }).scores) as number[][]
     for (const [i, row] of spread.labelDistributions.entries())
       for (const [c, v] of row.entries()) expect(v).toBeCloseTo(closed[i]?.[c] as number, 8)
@@ -450,7 +458,7 @@ describe('self-training rounds', () => {
   it('keep the confidence, the proposed rows and their count per class', () => {
     const alg = selfTrainingAlgorithm(
       { x, y },
-      { base: gaussianNaiveBayes(), criterion: 'k_best_per_class', threshold: 0.75, kBest: 1, maxIter: 10 },
+      { base: gaussianNaiveBayes(), criterion: 'k_best_per_class', threshold: 0.75, kBest: 1, maxIterations: 10 },
     )
     const run = runAlgorithm(alg, { maxSteps: 1 })
     expect(run.state.round).toBe(1)
@@ -470,7 +478,7 @@ describe('self-training rounds', () => {
     const criteria = ['threshold', 'k_best', 'k_best_per_class'] as const
     for (const base of [gaussianNaiveBayes(), linearModel({ family: 'binomial', alpha: 0.5 })]) {
       for (const criterion of criteria) {
-        const hyper = { base, criterion, threshold: 0.8, kBest: 5, maxIter: 6 }
+        const hyper = { base, criterion, threshold: 0.8, kBest: 5, maxIterations: 6 }
         const lean = runAlgorithm(selfTrainingAlgorithm({ x: rows, y: labels }, hyper), { maxSteps: 3, seed: 0 }).state
         const fullHyper = { ...hyper, fullConfidence: true }
         const full = runAlgorithm(selfTrainingAlgorithm({ x: rows, y: labels }, fullHyper), {
@@ -495,7 +503,7 @@ describe('self-training rounds', () => {
   it('k_best takes the most confident rows whatever their class', () => {
     const alg = selfTrainingAlgorithm(
       { x, y },
-      { base: gaussianNaiveBayes(), criterion: 'k_best', threshold: 0.75, kBest: 3, maxIter: 10 },
+      { base: gaussianNaiveBayes(), criterion: 'k_best', threshold: 0.75, kBest: 3, maxIterations: 10 },
     )
     const s = runAlgorithm(alg, { maxSteps: 1 }).state
     expect(s.proposed).toHaveLength(3)

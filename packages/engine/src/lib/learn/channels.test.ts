@@ -182,7 +182,7 @@ const exLaplacian = {
   graphGamma: 1,
   normalised: false,
 } as const
-const exGraph = { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIter: 30, tol: 1e-3 } as const
+const exGraph = { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIterations: 30, tol: 1e-3 } as const
 const N = 24
 const i = arange(N)
 const c0 = sin(i)
@@ -358,7 +358,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(() => Learn.knockoffScaleAlgorithm(covariance), knockoffScaleChannels, 30),
   algorithmRow(
-    () => Learn.ncaAlgorithm(exBlobs, { init: 'identity', maxIter: 20, gradTol: 1e-6, nComponents: 1 }, key(0)),
+    () => Learn.ncaAlgorithm(exBlobs, { init: 'identity', maxIterations: 20, gradTol: 1e-6, nComponents: 1 }, key(0)),
     ncaChannels,
     20,
   ),
@@ -366,7 +366,7 @@ describeAlgorithmChannels([
     () =>
       Learn.lmnnAlgorithm(
         exBlobs,
-        { nNeighbors: 1, mu: 0.5, init: 'identity', maxIter: 10, learningRate: 1e-3, tol: 1e-9 },
+        { nNeighbors: 1, mu: 0.5, init: 'identity', maxIterations: 10, learningRate: 1e-3, tol: 1e-9 },
         key(0),
       ),
     lmnnChannels,
@@ -443,7 +443,7 @@ describeAlgorithmChannels([
     () =>
       Learn.selfTrainingAlgorithm(
         { x: [[0], [0.2], [0.4], [5], [5.2], [5.4]], y: [0, -1, -1, 1, -1, -1] },
-        { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIter: 10 },
+        { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 },
       ),
     selfTrainingChannels,
     10,
@@ -495,7 +495,7 @@ describeAlgorithmChannels([
           unlabelledWeight: 1,
           startWeight: 0.1,
           positiveFraction: null,
-          maxSteps: 50,
+          maxIterations: 50,
         },
       ),
     s3vmChannels,
@@ -555,7 +555,7 @@ describeAlgorithmChannels([
         mode: 'one-coin',
         classes: null,
         smoothing: 0,
-        maxIter: 50,
+        maxIterations: 50,
         tol: 1e-10,
         mSteps: 5,
       }),
@@ -564,7 +564,13 @@ describeAlgorithmChannels([
   ),
   algorithmRow(
     () =>
-      Learn.labelModelAlgorithm(exVotes, { classes: null, ignore: [], classBalance: null, maxIter: 50, tol: 1e-12 }),
+      Learn.labelModelAlgorithm(exVotes, {
+        classes: null,
+        ignore: [],
+        classBalance: null,
+        maxIterations: 50,
+        tol: 1e-12,
+      }),
     labelModelChannels,
     50,
   ),
@@ -573,7 +579,7 @@ describeAlgorithmChannels([
       Learn.multipleInstanceAlgorithm(Learn.bagData([[0], [0.1], [3], [0.2]], [0, 0, 1, 1], { y: [0, 0, 1, 1] }), {
         base: gaussianNaiveBayes(),
         mode: 'instance',
-        maxIter: 10,
+        maxIterations: 10,
       }),
     multipleInstanceChannels,
     10,

@@ -283,7 +283,7 @@ export interface SelfTrainingHyper {
   /** The rows added per round under `k_best` (per class under `k_best_per_class`). */
   readonly kBest: number
   /** The most rounds (scikit-learn's `max_iter`, 10). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /**
    * Score every training row each round, so that `confidence` holds the top probability of all of them (default false:
    * only the rows still unlabelled are scored, the ones a round chooses from).
@@ -319,7 +319,7 @@ export type SelfTrainingParams = SelfTrainingState & { readonly classes: number[
 /**
  * Self-training as an algorithm (`sklearn.semi_supervised.SelfTrainingClassifier`, Yarowsky 1995): fit the base on the
  * labelled rows, predict the unlabelled ones, give the confident ones their predicted label for good and refit; one round
- * per step, the first fit at step 0. It stops when no row is added, none is left, or `maxIter` rounds are done. The rows
+ * per step, the first fit at step 0. It stops when no row is added, none is left, or `maxIterations` rounds are done. The rows
  * are chosen by a probability threshold, as the `kBest` most confident, or as the `kBest` most confident of each
  * predicted class; the state keeps the top probability of the rows the round scored (the unlabelled ones, or every row
  * with `fullConfidence`), the rows proposed in the round and their count per class. Logs `labelled` (rows with a label), `added` and `meanConfidence` of the round.
@@ -332,7 +332,7 @@ export type SelfTrainingParams = SelfTrainingState & { readonly classes: number[
  * import { gaussianNaiveBayes, selfTrainingAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [0.4], [5], [5.2], [5.4]]
- * const alg = selfTrainingAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIter: 10 })
+ * const alg = selfTrainingAlgorithm({ x, y: [0, -1, -1, 1, -1, -1] }, { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 })
  * runAlgorithm(alg, { maxSteps: 10 }).state.labels // => [0, 0, 0, 1, 1, 1]
  * ```
  */
@@ -349,7 +349,7 @@ export function selfTrainingAlgorithm(
       ? 'all-labelled'
       : round > 0 && added === 0
         ? 'no-change'
-        : round >= hyper.maxIter
+        : round >= hyper.maxIterations
           ? 'max-iter'
           : 'running'
   return {
@@ -358,7 +358,7 @@ export function selfTrainingAlgorithm(
       base: hyper.base.name,
       criterion: hyper.criterion,
       threshold: hyper.threshold,
-      maxIter: hyper.maxIter,
+      maxIterations: hyper.maxIterations,
       ...(hyper.fullConfidence === true ? { fullConfidence: true } : {}),
     },
     schema: channelSchema(selfTrainingChannels),
@@ -430,7 +430,7 @@ export function selfTrainingAlgorithm(
       }
     },
     done: (s) => (brokenFit(hyper.base, s.model, data.x) ? 'diverged' : doneOf(s.stop)),
-    reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxIter)),
+    reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxIterations)),
     observe: (s): ObservationOf<SelfTrainingChannels> => ({
       metrics: {
         labelled: labelledRows(s.labels).length,
@@ -445,7 +445,7 @@ const SELF_DEFAULTS = {
   criterion: 'threshold',
   threshold: 0.75,
   kBest: 10,
-  maxIter: 10,
+  maxIterations: 10,
 } as const satisfies Omit<SelfTrainingHyper, 'base'>
 
 /** `selfTraining` with typed observables: nothing is recorded unless switched on. */
@@ -466,7 +466,7 @@ export type SelfTrainingEstimator = ObservableEstimator<
  * training row) and `labelledIter` (the round each got it).
  *
  * @param base - The base classifier (it must offer `predictProba`).
- * @param hyper - `criterion`, `threshold`, `kBest`, `maxIter`.
+ * @param hyper - `criterion`, `threshold`, `kBest`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Semi-supervised self-training around a probabilistic classifier.
  * @example
@@ -504,10 +504,10 @@ export function selfTraining<E extends Estimator>(
         hyperSpace: (c) =>
           dict({
             threshold: real(0.5, 1, { default: c.threshold, label: 'confidence threshold' }),
-            maxIter: int(1, 50, { default: c.maxIter, label: 'rounds' }),
+            maxIterations: int(1, 50, { default: c.maxIterations, label: 'rounds' }),
           }),
         algorithm: (data, c) => selfTrainingAlgorithm(data, c),
-        maxSteps: (c) => c.maxIter + 2,
+        maxSteps: (c) => c.maxIterations + 2,
         params: (s, data) => ({
           ...s,
           classes: readPartial(data, 'selfTraining').classes,
@@ -1208,7 +1208,7 @@ export interface GraphLabelHyper {
   readonly nNeighbors: number
   /** The share of the neighbours' labels kept by spreading, in (0, 1) (ignored by propagation). */
   readonly alpha: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Stop when the labels' total change falls below this. */
   readonly tol: number
 }
@@ -1349,7 +1349,7 @@ function graphAlgorithm(
       }
       return { f: next, change: total(next, s.f), iter: s.iter + 1 }
     },
-    done: (s) => (s.change < h.tol ? 'converged' : s.iter >= h.maxIter ? 'completed' : undefined),
+    done: (s) => (s.change < h.tol ? 'converged' : s.iter >= h.maxIterations ? 'completed' : undefined),
     observe: (s): ObservationOf<GraphLabelChannels> => ({
       metrics: {
         change: s.change,
@@ -1474,7 +1474,7 @@ function graphEstimator(
           ...(variant === 'spreading' ? { alpha: real(0.01, 0.99, { default: c.alpha, label: 'alpha' }) } : {}),
         }),
       algorithm: (data, c) => graphAlgorithm(variant, data, c),
-      maxSteps: (c) => c.maxIter + 1,
+      maxSteps: (c) => c.maxIterations + 1,
       params: (s, data, c) => {
         const { m, classes } = readPartial(data, name)
         return {
@@ -1501,13 +1501,13 @@ function graphEstimator(
  * the labelled rows clamped to their label. One diffusion step per step; logs `change` and `clampedMass`.
  *
  * @param data - Features, and targets with `-1` for the unlabelled rows.
- * @param hyper - The graph (`kernel`, `gamma`, `nNeighbors`) and the stopping rule (`maxIter`, `tol`).
+ * @param hyper - The graph (`kernel`, `gamma`, `nNeighbors`) and the stopping rule (`maxIterations`, `tol`).
  * @returns The algorithm.
  * @example
  * ```ts
  * import { labelPropagationAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const alg = labelPropagationAlgorithm({ x: [[0], [1], [10], [11]], y: [0, -1, 1, -1] }, { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIter: 1000, tol: 1e-3 })
+ * const alg = labelPropagationAlgorithm({ x: [[0], [1], [10], [11]], y: [0, -1, 1, -1] }, { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIterations: 1000, tol: 1e-3 })
  * runAlgorithm(alg, { maxSteps: 1000 }).status // => 'converged'
  * ```
  */
@@ -1530,7 +1530,7 @@ export function labelPropagationAlgorithm(
  * ```ts
  * import { labelSpreadingAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
- * const alg = labelSpreadingAlgorithm({ x: [[0], [1], [10], [11]], y: [0, -1, 1, -1] }, { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIter: 30, tol: 1e-3 })
+ * const alg = labelSpreadingAlgorithm({ x: [[0], [1], [10], [11]], y: [0, -1, 1, -1] }, { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIterations: 30, tol: 1e-3 })
  * runAlgorithm(alg, { maxSteps: 30 }).status // => 'converged'
  * ```
  */
@@ -1562,7 +1562,7 @@ export type GraphLabelEstimator = ObservableEstimator<
  * to the harmonic solution of {@link harmonicLabels}, one step of averaging over neighbours at a time. Compare
  * `gcnClassifier` on the same matrix.
  *
- * @param hyper - `kernel`, `gamma`, `nNeighbors`, `maxIter`, `tol`.
+ * @param hyper - `kernel`, `gamma`, `nNeighbors`, `maxIterations`, `tol`.
  * @returns The estimator; the fitted value has `transduction` and `labelDistributions` of the training rows.
  * @index estimator Semi-supervised labelling by propagation over a neighbour graph.
  * @example
@@ -1581,7 +1581,7 @@ export type GraphLabelEstimator = ObservableEstimator<
 export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
   return graphEstimator(
     'propagation',
-    { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIter: 1000, tol: 1e-3 },
+    { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIterations: 1000, tol: 1e-3 },
     hyper,
   )
 }
@@ -1590,7 +1590,7 @@ export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLab
  * Label spreading (`sklearn.semi_supervised.LabelSpreading`): the soft-clamped, symmetrically normalised version of
  * {@link labelPropagation}, robust to a few wrong labels. The defaults are scikit-learn's (`alpha` 0.2, 30 iterations).
  *
- * @param hyper - `kernel`, `gamma`, `nNeighbors`, `alpha`, `maxIter`, `tol`.
+ * @param hyper - `kernel`, `gamma`, `nNeighbors`, `alpha`, `maxIterations`, `tol`.
  * @returns The estimator.
  * @index estimator Semi-supervised label spreading on a graph.
  * @example
@@ -1604,7 +1604,7 @@ export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLab
 export function labelSpreading(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
   return graphEstimator(
     'spreading',
-    { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIter: 30, tol: 1e-3 },
+    { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIterations: 30, tol: 1e-3 },
     hyper,
   )
 }
@@ -2105,7 +2105,7 @@ export interface S3vmHyper {
   /** The fraction of the unlabelled rows labelled positive at the start (default: the labelled share). */
   readonly positiveFraction: number | null
   /** The most label switches and weight increases. */
-  readonly maxSteps: number
+  readonly maxIterations: number
 }
 
 /** The state of {@link s3vmAlgorithm}: labels as 0/1 codes of the two classes, the weight, the model fitted for them. */
@@ -2175,7 +2175,7 @@ export const s3vmChannels: ChannelTable<S3vmChannels> = {
  * ```ts
  * import { s3vmAlgorithm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxSteps: 50 })
+ * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxIterations: 50 })
  * alg.name // => 's3vm'
  * ```
  */
@@ -2273,7 +2273,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
         ? 'diverged'
         : s.stop === 'converged'
           ? 'converged'
-          : t >= hyper.maxSteps
+          : t >= hyper.maxIterations
             ? 'completed'
             : undefined,
     reason: (_s, _t, status) =>
@@ -2282,7 +2282,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
         : status === 'converged'
           ? 'the unlabelled weight reached its end and no pair of labels was switched'
           : status === 'completed'
-            ? `maximum number of steps (${hyper.maxSteps}) reached`
+            ? `maximum number of iterations (${hyper.maxIterations}) reached`
             : undefined,
     observe: (s): ObservationOf<S3vmChannels> => ({
       metrics: {
@@ -2313,7 +2313,7 @@ export type S3vmEstimator = ObservableEstimator<
  * The fitted value is the final base model; `transduction` holds the labels the search ended with.
  *
  * @param base - A binary classifier with sample weights and a decision function, e.g. `svc` of `omai-engine/svm`.
- * @param hyper - `unlabelledWeight`, `startWeight`, `positiveFraction`, `maxSteps`.
+ * @param hyper - `unlabelledWeight`, `startWeight`, `positiveFraction`, `maxIterations`.
  * @returns The estimator.
  * @index estimator Transductive support vector machine.
  * @example
@@ -2328,7 +2328,14 @@ export function s3vm<E extends Estimator>(
   base: E,
   hyper: Partial<Omit<S3vmHyper, 'base'>> = {},
 ): Holding<S3vmEstimator, E, 'base'> {
-  const h: S3vmHyper = { base, unlabelledWeight: 1, startWeight: 0.01, positiveFraction: null, maxSteps: 200, ...hyper }
+  const h: S3vmHyper = {
+    base,
+    unlabelledWeight: 1,
+    startWeight: 0.01,
+    positiveFraction: null,
+    maxIterations: 200,
+    ...hyper,
+  }
   return holding(
     observable<
       S3vmHyper,
@@ -2351,7 +2358,7 @@ export function s3vm<E extends Estimator>(
             unlabelledWeight: real(1e-3, 10, { log: true, default: c.unlabelledWeight, label: 'unlabelled weight' }),
           }),
         algorithm: (data, c) => s3vmAlgorithm(data, c),
-        maxSteps: (c) => c.maxSteps + 1,
+        maxSteps: (c) => c.maxIterations + 1,
         params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
         verbs: (p, c, chain) => {
           const f = c.base.revive(p.model)
@@ -2398,7 +2405,7 @@ export interface EntropyMinimisationHyper {
   readonly lambda: number
   /** The L2 penalty on the weights. */
   readonly l2: number
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The fitted parameters of {@link entropyMinimisation}: a softmax-linear model and the two parts of its objective. */
@@ -2464,7 +2471,7 @@ function entropyProblem(data: LearnData, who: string) {
  *
  * With the channels on, `solver/crossEntropy` and `solver/entropy` show the two terms trade against each other.
  *
- * @param hyper - `lambda`, `l2` and `maxIter`.
+ * @param hyper - `lambda`, `l2` and `maxIterations`.
  * @returns The estimator.
  * @index estimator Semi-supervised logistic regression by entropy minimisation.
  * @example
@@ -2477,7 +2484,7 @@ function entropyProblem(data: LearnData, who: string) {
  * ```
  */
 export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {}): EntropyMinimisationEstimator {
-  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIter: 300, ...hyper }
+  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIterations: 300, ...hyper }
   const who = 'entropyMinimisation'
   return observable<
     EntropyMinimisationHyper,
@@ -2501,7 +2508,7 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
         }),
       algorithm: (data, c) => entropyAlgorithm(entropyProblem(data, who), c),
-      maxSteps: (c) => c.maxIter + 2,
+      maxSteps: (c) => c.maxIterations + 2,
       params: (s, data) => {
         const p = entropyProblem(data, who)
         const at = p.parts(reshape(asTensor(s.x), [p.d + 1, p.k]))
@@ -2541,7 +2548,7 @@ function entropyAlgorithm(
     const at = parts(w)
     return add(add(at.crossEntropy, mul(at.entropy, h.lambda)), mul(sum(mul(w, w)), h.l2 / 2))
   }
-  const base = lbfgsAlgorithm(objective, start ?? zeros([(d + 1) * k]), { maxIterations: h.maxIter })
+  const base = lbfgsAlgorithm(objective, start ?? zeros([(d + 1) * k]), { maxIterations: h.maxIterations })
   return {
     ...base,
     name: 'entropy-minimisation',
@@ -2584,7 +2591,7 @@ export interface EntropyMinimisationStage extends EntropyMinimisationParams {
  * solution is carried from the supervised fit into the unsure region instead of being picked by one start.
  *
  * @param data - The rows, -1 marking the unlabelled targets.
- * @param options - The lambdas in the order to visit them (default 0, then 0.01 doubling to about 5), `l2` and `maxIter`.
+ * @param options - The lambdas in the order to visit them (default 0, then 0.01 doubling to about 5), `l2` and `maxIterations`.
  * @returns One stage per lambda.
  * @index function Entropy minimisation along a path of rising entropy weights.
  * @example
@@ -2597,15 +2604,17 @@ export interface EntropyMinimisationStage extends EntropyMinimisationParams {
  */
 export function entropyMinimisationPath(
   data: LearnData,
-  options: { readonly lambdas?: readonly number[]; readonly l2?: number; readonly maxIter?: number } = {},
+  options: { readonly lambdas?: readonly number[]; readonly l2?: number; readonly maxIterations?: number } = {},
 ): EntropyMinimisationStage[] {
   const l2 = options.l2 ?? 0.01
-  const maxIter = options.maxIter ?? 300
+  const maxIterations = options.maxIterations ?? 300
   const lambdas = options.lambdas ?? [0, ...toFlat(mul(0.01, pow(2, arange(0, 10, 1))) as Tensor)]
   const problem = entropyProblem(data, 'entropyMinimisationPath')
   let start: Tensor | undefined
   return lambdas.map((lambda) => {
-    const run = runAlgorithm(entropyAlgorithm(problem, { lambda, l2, maxIter }, start), { maxSteps: maxIter + 2 })
+    const run = runAlgorithm(entropyAlgorithm(problem, { lambda, l2, maxIterations }, start), {
+      maxSteps: maxIterations + 2,
+    })
     start = asTensor(run.state.x) as Tensor
     const w = reshape(start, [problem.d + 1, problem.k])
     const at = problem.parts(w)

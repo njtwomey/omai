@@ -27,7 +27,7 @@ learnGolden('imputers against sklearn.impute', 'learn/preprocessing/imputation',
   iterative: ([x, z], p) => {
     const f = iterativeImputer({
       estimator: ridge({ alpha: 1 }),
-      maxIter: num(p, 'maxIter'),
+      maxIterations: num(p, 'maxIter'),
       imputationOrder: str(p, 'order') as Order,
       initialStrategy: str(p, 'initialStrategy', 'mean') as Strategy,
       minValue: num(p, 'minValue', Number.NEGATIVE_INFINITY),

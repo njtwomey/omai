@@ -109,7 +109,7 @@ describe('iterative imputation with a regressor that answers a column', () => {
       (i % 4) + 0.5 * (i % 7),
     ])
     const x = full.map((r, i) => (i % 6 === 0 ? r.map((v, j) => (j === (i / 6) % 4 ? Number.NaN : v)) : r))
-    const fitted = iterativeImputer({ maxIter: 2, estimator: reducedRankRegression({ rank: 1 }) }).fit({ x })
+    const fitted = iterativeImputer({ maxIterations: 2, estimator: reducedRankRegression({ rank: 1 }) }).fit({ x })
     const filled = rows(fitted.transform(x))
     expect(filled.flat().some(Number.isNaN)).toBe(false)
     // What was seen is kept.

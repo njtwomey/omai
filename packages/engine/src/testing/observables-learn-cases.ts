@@ -427,7 +427,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: selfLabelling },
   }),
   estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { startOnly: true, skip: { R3: selfLabelling } }),
-  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc({ kernel: 'linear', C: 10 }), { maxSteps: 20 }), semi, {
+  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc({ kernel: 'linear', C: 10 }), { maxIterations: 20 }), semi, {
     steps: 20,
   }),
   estimatorCase('labelPropagation', () => Learn.labelPropagation({ gamma: 0.5 }), semi, { steps: 40 }),
@@ -857,7 +857,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('knnImputer', () => Pre.knnImputer({ nNeighbors: 3 }), { x: xMissing }),
   estimatorCase(
     'iterativeImputer',
-    () => Pre.iterativeImputer({ maxIter: 3 }),
+    () => Pre.iterativeImputer({ maxIterations: 3 }),
     { x: xMissing },
     {
       skip: {

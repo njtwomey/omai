@@ -160,15 +160,15 @@ function loopStops(c: Classes, rows: readonly number[], minority: number, allowM
 /** Options of {@link repeatedEditedNearestNeighbours}. */
 export interface RepeatedEditingOptions extends EdgeEditingOptions {
   /** The most passes (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
  * Repeated edited nearest neighbours (Tomek 1976; imblearn RepeatedEditedNearestNeighbours): editing passes until no
  * sample is removed, a class other than the minority falls below the minority's original size, a class vanishes, or
- * `maxIter` passes are done.
+ * `maxIterations` passes are done.
  *
- * @param options - nNeighbors (3), kindSel, maxIter (100) and the sampling strategy.
+ * @param options - nNeighbors (3), kindSel, maxIterations (100) and the sampling strategy.
  * @returns The resampler.
  * @concept class-imbalance
  * @example
@@ -190,7 +190,7 @@ export function repeatedEditedNearestNeighbours(
       const counts = c.members.map((m) => m.length)
       const minority = minorityOf(counts)
       let rows = Array.from({ length: c.m.n }, (_, i) => i)
-      for (let pass = 0; pass < (options.maxIter ?? 100); pass++) {
+      for (let pass = 0; pass < (options.maxIterations ?? 100); pass++) {
         const now = countsAmong(c, rows)
         const clean = cleanedLabels(now, c.classes, options.samplingStrategy ?? 'auto')
         const next = editPass(c, rows, clean, options.nNeighbors ?? 3, options.kindSel ?? 'all')

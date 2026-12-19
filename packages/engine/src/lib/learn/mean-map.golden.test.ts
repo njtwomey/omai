@@ -8,7 +8,7 @@ learnGolden('the mean map against numpy and scikit-learn', 'learn/mean_map', {
   fit: (inputs, p) => {
     const [x, bags, proportions, queries] = inputs as [Tensor, Tensor, Tensor, Tensor]
     const data = bagData(x, toFlat(bags), { proportions: rowsOf(proportions) })
-    const fitted = meanMapClassifier({ l2: num(p, 'l2'), maxIter: 1000 }).fit(data)
+    const fitted = meanMapClassifier({ l2: num(p, 'l2'), maxIterations: 1000 }).fit(data)
     return { proba: rowsOf(fitted.predictProba(queries)) }
   },
   operator: (inputs, p) => {

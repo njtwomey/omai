@@ -253,10 +253,10 @@ const ROWS: readonly ChannelRow[] = [
   row('prototypeClassifier', () => learn.prototypeClassifier(), classes),
   row('attributeClassifier', () => learn.attributeClassifier({ attributes: ATTRIBUTES, estimator: tree }), classes),
   row('relevantComponentAnalysis', () => learn.relevantComponentAnalysis(), classes, { sums: [MAP_SUM] }),
-  row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIter: 4 }), classes, {
+  row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIterations: 4 }), classes, {
     sums: [MAP_SUM],
   }),
-  row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIter: 4 }), classes, {
+  row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIterations: 4 }), classes, {
     sums: [MAP_SUM],
   }),
   // The networks. A fit of one records its training curves with nothing switched on.
@@ -452,12 +452,12 @@ const ROWS: readonly ChannelRow[] = [
   row('selfTraining', () => learn.selfTraining(learn.gaussianNaiveBayes()), partly),
   row('coTraining', () => learn.coTraining(learn.gaussianNaiveBayes(), { growth: 2 }), partly),
   row('triTraining', () => learn.triTraining(learn.gaussianNaiveBayes()), partly),
-  row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIter: 20 }), partly),
-  row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIter: 5 }), partly),
+  row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIterations: 20 }), partly),
+  row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIterations: 5 }), partly),
   row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
   row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
-  row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxSteps: 6 }), partlyTwo),
-  row('entropyMinimisation', () => learn.entropyMinimisation({ maxIter: 5 }), partlyTwo, {
+  row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxIterations: 6 }), partlyTwo),
+  row('entropyMinimisation', () => learn.entropyMinimisation({ maxIterations: 5 }), partlyTwo, {
     // The last row of the weights is the bias of each class.
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
@@ -465,16 +465,16 @@ const ROWS: readonly ChannelRow[] = [
   // The estimators of weak labels.
   row('dawidSkene', () => learn.dawidSkene(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
   row('labelModel', () => learn.labelModel(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
-  row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIter: 20 }), positives, {
+  row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIterations: 20 }), positives, {
     sums: [scoreSum((p) => p['bias'] as number)],
   }),
   row('elkanNoto', () => learn.elkanNoto(learn.gaussianNaiveBayes()), positives),
-  row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIter: 20 }), proportioned, {
+  row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIterations: 20 }), proportioned, {
     // The last row of the weights is the bias of each class.
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
   row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
-  row('meanMapClassifier', () => learn.meanMapClassifier({ maxIter: 20 }), proportioned, {
+  row('meanMapClassifier', () => learn.meanMapClassifier({ maxIterations: 20 }), proportioned, {
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
   // A recommender answers about a user of its fit, so nothing lies behind a query of rows.
