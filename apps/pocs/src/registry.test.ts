@@ -1,6 +1,7 @@
 import { epDirections } from 'omai-engine/probprog/ep'
 import { describe, expect, it } from 'vitest'
 import { type DirNode, duplicateSlugs, findDir, pocsBelow } from './poc.ts'
+import { DIRECTION_PAGES } from './pocs/expectation-propagation/ep-coverage/direction-pages.ts'
 import { DIR_METAS, mismatched, NOT_YET_MOVED, POCS, pageOf, TREE } from './registry.ts'
 
 describe('the proofs of concept', () => {
@@ -75,7 +76,13 @@ describe('the directory tree', () => {
 describe('the wider suite of the EP coverage page', () => {
   it('every page it points at exists', () => {
     const slugs = new Set(POCS.map((p) => p.slug))
-    const missing = epDirections.flatMap((d) => d.pages.filter((s) => !slugs.has(s)).map((s) => `${d.id}: ${s}`))
+    const missing = Object.entries(DIRECTION_PAGES).flatMap(([id, pages]) =>
+      pages.filter((s) => !slugs.has(s)).map((s) => `${id}: ${s}`),
+    )
     expect(missing).toEqual([])
+  })
+  it('every direction it names is one of the engine', () => {
+    const ids = new Set(epDirections.map((d) => d.id))
+    expect(Object.keys(DIRECTION_PAGES).filter((id) => !ids.has(id))).toEqual([])
   })
 })

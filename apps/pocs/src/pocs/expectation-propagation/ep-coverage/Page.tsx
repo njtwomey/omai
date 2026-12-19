@@ -18,6 +18,7 @@ import { RunProgress } from '../../../shared/RunProgress.tsx'
 import type { RunHost } from '../../../shared/run.ts'
 import { useDeferred } from '../../../shared/useDeferred.ts'
 import { useRun } from '../../../shared/useRun.ts'
+import { DIRECTION_PAGES } from './direction-pages.ts'
 
 /** The variational coverage of every setup, a module-level function so that the deferred computation keeps its identity. */
 const variationalCoverage = (): VmpCoverage => vmpCoverage()
@@ -103,6 +104,7 @@ const DIRECTION_COLOUR: Readonly<Record<EpDirection['status'], string>> = {
 /** One direction the suite could cover: what it is, how far it is covered and what supporting it needs. */
 function Direction(props: { readonly d: EpDirection }): ReactNode {
   const { d } = props
+  const pages = DIRECTION_PAGES[d.id] ?? []
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-line p-3">
       <div className="flex flex-wrap items-baseline gap-2">
@@ -117,10 +119,10 @@ function Direction(props: { readonly d: EpDirection }): ReactNode {
         <span className="text-muted">What it takes: </span>
         {d.needs}
       </p>
-      {d.pages.length === 0 ? null : (
+      {pages.length === 0 ? null : (
         <p className="m-0 text-xs text-muted">
           Shown so far in:{' '}
-          {d.pages.map((s, i) => (
+          {pages.map((s, i) => (
             <span key={s}>
               {i === 0 ? '' : ', '}
               <Link to={`/poc/${s}`} className="underline">
