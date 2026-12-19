@@ -126,3 +126,12 @@ describe('checks of a fitted model', () => {
     expect(leaveFutureOutResult(other.state).elpd).not.toBe(leaveFutureOutResult(s.state).elpd)
   })
 })
+
+describe('the option names of leave-future-out', () => {
+  it('a slip is refused with the nearest name', () => {
+    const method = leaveFutureOutMethod({ observations: 6, minObservations: 3, refit: () => full([50, 6], -1) })
+    expect(() => session(method, { config: { horizn: 2 } as never })).toThrow(
+      "unknown option 'horizn' (did you mean 'horizon'?)",
+    )
+  })
+})

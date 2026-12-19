@@ -705,6 +705,9 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   best-first search; `ordered: true` rebuilds a heap from a stored `toArray` without sifting it, as prioritised sweeping
   does at every update).
 - `once.ts`: `once(make)`, a value computed when first asked for and then kept (the steps of a prediction).
+- `edit-distance.ts`: `levenshtein` (moved from `text`, which re-exports it), `sequenceElements`, `nearestName` and
+  `unknownOption` (the "did you mean" error of an unknown option name, shared by the estimator option checks and the
+  session's check of a method's configuration names).
 - `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
   total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
   far in the concordance index).

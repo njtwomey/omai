@@ -791,3 +791,31 @@ describe('the seed a session draws from', () => {
     expect(metricSeries(branched.run(), 'draw').values).toEqual(metricSeries(fresh.run(), 'draw').values.slice(10))
   })
 })
+
+describe('configuration names', () => {
+  it('a session refuses a name outside the space, naming the nearest one', () => {
+    expect(() => session(counter, { config: { bye: 2 } as never })).toThrow(
+      "counter: unknown option 'bye' (did you mean 'by'?)",
+    )
+    expect(() => session(counter, { mode: 'eager', steps: 3 }).fork(1, { config: { bye: 2 } as never })).toThrow(
+      "unknown option 'bye'",
+    )
+    expect(session(counter, { mode: 'eager', steps: 3, config: { by: 2 } }).state).toBe(6)
+  })
+
+  it('a method that reads names of its own opts out with freeConfig', () => {
+    const free = defineMethod<number, Record<string, number>>({
+      name: 'free',
+      config: dict({}),
+      freeConfig: true,
+      make: (c) => ({
+        name: 'free',
+        config: {},
+        init: () => c['start'] ?? 0,
+        step: (s) => s + 1,
+      }),
+      contract: {},
+    })
+    expect(session(free, { mode: 'eager', steps: 2, config: { start: 5 } }).state).toBe(7)
+  })
+})

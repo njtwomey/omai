@@ -6,6 +6,7 @@
  * table and serialises.
  */
 
+import type { EditWeights } from '../base/edit-distance.ts'
 import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
@@ -25,12 +26,8 @@ import {
 } from '../trace/index.ts'
 import { elements, type Sequence } from './_sequence.ts'
 
-/** Costs of the edit operations of the weighted Levenshtein table (rapidfuzz's `weights`). */
-export interface EditWeights {
-  readonly insertion?: number
-  readonly deletion?: number
-  readonly substitution?: number
-}
+/** Costs of the edit operations of the weighted Levenshtein table (rapidfuzz's `weights`): base's `EditWeights`. */
+export type { EditWeights } from '../base/edit-distance.ts'
 
 /** The tables {@link dpAlgorithm} can fill. */
 export type DpKind = 'levenshtein' | 'lcs' | 'edit-counts' | 'sellers'

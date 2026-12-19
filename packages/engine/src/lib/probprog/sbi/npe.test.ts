@@ -178,3 +178,11 @@ describe('neural posterior estimation', () => {
     expect(toFlat(sliceAxis(rest.state.scaling.xMean, 0, 0, 5))).toEqual(toFlat(whole.state.scaling.xMean))
   })
 })
+
+describe('the option names of neural posterior estimation', () => {
+  it('a slip is refused with the nearest name, not trained on the default', () => {
+    expect(() => session(neuralPosteriorMethod(five), { config: { simulatons: 100 } as never })).toThrow(
+      "unknown option 'simulatons' (did you mean 'simulations'?)",
+    )
+  })
+})
