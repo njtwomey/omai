@@ -19,6 +19,7 @@ import {
   asTensor,
   div,
   expandDims,
+  full,
   logsumexp,
   max,
   mean,
@@ -31,6 +32,7 @@ import {
   type TensorLike,
   take,
   tensor,
+  toArray,
   toFlat,
   transpose,
   type Value,
@@ -146,7 +148,7 @@ function prepare(emissions: TensorLike, numTags: number, options: NeuralCrfOptio
   if (K !== numTags) throw new OmaiError('shape', `${name}: expected ${numTags} tags in the last axis, got ${K}`)
   if (T === 0 || B === 0) throw new OmaiError('shape', `${name}: empty batch or sequences`)
   let mask: number[][]
-  if (options.mask === undefined) mask = Array.from({ length: B }, () => new Array<number>(T).fill(1))
+  if (options.mask === undefined) mask = toArray(full([B, T], 1)) as number[][]
   else {
     const g = grid(options.mask, `${name}: mask`)
     mask = batchFirst ? g : transposeGrid(g)

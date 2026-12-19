@@ -25,7 +25,7 @@ import {
 } from '../../optim/index.ts'
 import { foldIn, key as makeKey, permutation } from '../../random/index.ts'
 import { bool, choice, dict, real, type SpaceValue } from '../../space/index.ts'
-import { type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
+import { arange, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -253,7 +253,7 @@ const flag = (knobs: Readonly<Record<string, SpaceValue>>, name: string, fallbac
   (knobs[name] as boolean | undefined) ?? fallback
 
 const orderOf = (n: number, shuffle: boolean, ctxKey: Parameters<typeof permutation>[0]): number[] =>
-  shuffle ? Array.from(toFlat(permutation(ctxKey, n))) : Array.from({ length: n }, (_, i) => i)
+  shuffle ? Array.from(toFlat(permutation(ctxKey, n))) : toFlat(arange(n))
 
 /** The report of the weights `x`: one separation pass. */
 function reportOf(
@@ -493,7 +493,7 @@ function solveWorkingSet(
     q: Array.from(working.losses, (l) => -l),
     G: owners.map((g) => Array.from({ length: m }, (_, a) => (working.owner[a] === g ? 1 : 0))),
     h: owners.map(() => 1),
-    lb: new Array<number>(m).fill(0),
+    lb: toFlat(zeros([m])),
   })
   // the active-set method can cycle on the degenerate rows of a large working set: fall back to the interior point
   let solution =

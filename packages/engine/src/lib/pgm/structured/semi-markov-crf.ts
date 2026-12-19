@@ -18,7 +18,7 @@
 
 import { argmaxOf, logSumExpOf, OmaiError } from '../../base/index.ts'
 import { entitySpans } from '../../metrics/index.ts'
-import { type TensorLike, toVector } from '../../tensor/index.ts'
+import { full, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import type { ItemAttributes } from '../../text/index.ts'
 import type { StructuredOracle } from './oracle.ts'
 
@@ -382,7 +382,7 @@ export function semiMarkovMarginals(model: SemiMarkovCrf, w: TensorLike, x: Segm
   const layout = semiMarkovLayout(model)
   const K = model.labels.length
   const e = expectation(scoresOf(model, layout, wFlat, itemsOf(model, x)))
-  const labels = x.map(() => new Array<number>(K).fill(0))
+  const labels = x.map(() => toFlat(zeros([K])))
   for (const { s, e: end, k, p } of e.segments)
     for (let i = s; i < end; i++) (labels[i] as number[])[k] = ((labels[i] as number[])[k] ?? 0) + p
   return {
@@ -556,7 +556,7 @@ export function semiMarkovDecode(
 
 /** The label of every item under a segmentation. */
 function tokenLabels(y: Segmentation, n: number): number[] {
-  const out = new Array<number>(n).fill(-1)
+  const out = toFlat(full([n], -1))
   for (const s of y) for (let i = s.start; i < s.end; i++) out[i] = s.label
   return out
 }

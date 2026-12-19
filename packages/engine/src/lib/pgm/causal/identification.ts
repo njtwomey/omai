@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { toFlat, zeros } from '../../tensor/index.ts'
 import { type Factor, factor, factorValues } from '../factor.ts'
 import { type DagNode, type DirectedModel, descendants } from '../graphs.ts'
 import { variableElimination } from '../inference/elimination.ts'
@@ -272,7 +273,7 @@ export function backdoorAdjustment(
 ): Factor {
   const xs = stateOf(bn, x, treatment)
   const k = bayesNode(bn, y).states.length
-  const out = new Array<number>(k).fill(0)
+  const out = toFlat(zeros([k]))
   const pz = z.length === 0 ? null : variableElimination(bn, z).posterior
   const configs = pz === null ? [{}] : allConfigs(bn, z)
   for (const [i, c] of configs.entries()) {
@@ -325,7 +326,7 @@ export function frontdoorAdjustment(
 ): Factor {
   const xs = stateOf(bn, x, treatment)
   const k = bayesNode(bn, y).states.length
-  const out = new Array<number>(k).fill(0)
+  const out = toFlat(zeros([k]))
   const px = factorValues(variableElimination(bn, [x]).posterior)
   const pmGivenX = variableElimination(bn, [...m], { evidence: { [x]: xs } }).posterior
   for (const [i, c] of allConfigs(bn, m).entries()) {

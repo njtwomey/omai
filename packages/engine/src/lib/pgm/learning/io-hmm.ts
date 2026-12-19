@@ -13,7 +13,7 @@ import { maxOf, OmaiError } from '../../base/index.ts'
 import { analyticObjective, newtonAt, type SmoothProblem, smoothSolvers } from '../../optim/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
-import { type TensorLike, toFlat, toMatrix } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toMatrix, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -244,7 +244,7 @@ export function softmaxRegressionProblem(
         return h
       },
     }),
-    x0: start === undefined ? new Array<number>(C * P).fill(0) : start.flat(),
+    x0: start === undefined ? toFlat(zeros([C * P])) : start.flat(),
   }
 }
 

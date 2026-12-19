@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type TensorLike, toVector } from '../../tensor/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import type { ChainModel } from '../inference/chain.ts'
 import type { CrfInput, LabelledSequence, LinearChainCrf } from './crf.ts'
 
@@ -276,7 +276,7 @@ export function compiledChain(
   const plain = Array.from({ length: K }, (_, i) =>
     Array.from({ length: K }, (_, j) => (layout.transitionSize > 0 ? (wFlat[layout.stateSize + i * K + j] ?? 0) : 0)),
   )
-  const logInitial = new Array<number>(K).fill(0)
+  const logInitial = toFlat(zeros([K]))
   if (x.edgeStart === undefined || T < 2) return { logInitial, logTransition: plain, logEmission }
   const bigramAt = layout.stateSize + layout.transitionSize
   const logTransition = Array.from({ length: T - 1 }, (_, e) => {
