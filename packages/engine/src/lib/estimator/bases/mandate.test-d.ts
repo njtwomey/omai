@@ -71,7 +71,9 @@ describe('a model given to a wrapper', () => {
     const states: Tensor<'float64'>[] = []
     states.push(pipeline([['esn', esn]]).fit(data).namedSteps.esn.observed['solver/weights'])
     states.push(columnTransformer([['esn', esn, [0]]]).fit(data).namedTransformers.esn.observed['solver/weights'])
-    states.push(featureUnion({ transformers: [['esn', esn]] }).fit(data).namedTransformers.esn.observed['solver/weights'])
+    states.push(
+      featureUnion({ transformers: [['esn', esn]] }).fit(data).namedTransformers.esn.observed['solver/weights'],
+    )
     for (const fitted of crossValidate(esn, data, { returnEstimator: true }).estimators ?? [])
       states.push(fitted.observed['solver/weights'])
     const searched = gridSearchCV(esn, {}, data).bestEstimator

@@ -526,7 +526,11 @@ export const cases: readonly ObservableCase[] = [
     () => Learn.selectPercentile({ scoreFunc: Learn.fRegression, percentile: 50 }),
     regression,
   ),
-  estimatorCase('selectByPValue', () => Learn.selectByPValue({ control: 'fwe', scoreFunc: Learn.fRegression }), regression),
+  estimatorCase(
+    'selectByPValue',
+    () => Learn.selectByPValue({ control: 'fwe', scoreFunc: Learn.fRegression }),
+    regression,
+  ),
   estimatorCase('selectFromModel', () => Learn.selectFromModel({ estimator: ols }), regression),
   estimatorCase('rfe', () => Learn.rfe({ estimator: ols, nFeaturesToSelect: 2 }), regression, {
     skip: { R3: wrapperSearch },
