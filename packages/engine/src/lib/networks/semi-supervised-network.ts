@@ -14,7 +14,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
-import { emaUpdate, mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
+import { emaUpdate, type Params } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import {
@@ -72,6 +72,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { networkOf } from './_mlp.ts'
 import { viewMakers } from './views.ts'
 
 const WHO = 'semiSupervisedClassifier'
@@ -409,8 +410,6 @@ export type SemiSupervisedClassifier = ObservableEstimator<
   SemiSupervisedPredictChannels
 >
 
-const activations = { relu: ReLU, tanh: Tanh }
-
 /** The labelled and unlabelled rows of the data and the classes. */
 function read(data: LearnData) {
   const x = asTensor(data.x, 'float64') as Tensor
@@ -435,11 +434,6 @@ function read(data: LearnData) {
     targets: asTensor(searchsorted(classes, given), 'int32') as Tensor,
     spread: where(greaterEqual(column, 1e-12), column, 1) as Tensor,
   }
-}
-
-const networkOf = (widths: readonly number[], activation: 'relu' | 'tanh', key?: Key) => {
-  const Activation = activations[activation]
-  return mlp(widths, { activation: () => new Activation(), ...(key === undefined ? {} : { key }) })
 }
 
 /** The rise of the weight of the unlabelled term: `exp(-5 (1 - t)^2)` of the share `t` of the ramp done. */

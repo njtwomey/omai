@@ -66,7 +66,7 @@ import {
   randomIndex,
   reservoir,
   reservoirAdd,
-  reservoirSample,
+  reservoirDraws,
   sampleIndex,
   type TabularQ,
   type TabularQOptions,
@@ -1032,7 +1032,7 @@ export function fictitiousSelfPlayAlgorithm<S>(
         )
         let pl = players[a] as FspPlayer
         for (let u = 0; u < updates && pl.reservoir.size > 0; u++) {
-          const items = reservoirSample(
+          const items = reservoirDraws(
             pl.reservoir,
             foldIn(foldIn(foldIn(ctx.key, 4), i), u),
             Math.min(batch, pl.reservoir.size),

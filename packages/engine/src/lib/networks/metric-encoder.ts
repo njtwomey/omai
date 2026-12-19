@@ -24,10 +24,10 @@ import {
   tripletViolations,
 } from '../losses/index.ts'
 import { hitRate } from '../metrics/index.ts'
-import { mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
+import type { Params } from '../nn/index.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
-import { foldIn, type Key, normal } from '../random/index.ts'
+import { foldIn, normal } from '../random/index.ts'
 import {
   bool,
   choice,
@@ -79,6 +79,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { networkOf } from './_mlp.ts'
 
 const WHO = 'metricEncoder'
 
@@ -323,13 +324,6 @@ export type MetricEncoder = ObservableEstimator<
   MetricEncoderFitChannels,
   MetricEncoderPredictChannels
 >
-
-const activations = { relu: ReLU, tanh: Tanh }
-
-const networkOf = (widths: readonly number[], activation: 'relu' | 'tanh', key?: Key) => {
-  const Activation = activations[activation]
-  return mlp(widths, { activation: () => new Activation(), ...(key === undefined ? {} : { key }) })
-}
 
 const unit = (z: Value): Value => div(z, sqrt(maximum(sum(square(z), 1, true), 1e-24)))
 

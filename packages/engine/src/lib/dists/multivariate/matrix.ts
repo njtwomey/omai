@@ -48,8 +48,6 @@ import {
 } from '../distribution.ts'
 import { type CovarianceParams, scaleTrilOf } from './normal.ts'
 
-const transposeLast = (m: Value): Value => swapaxes(m, -1, -2)
-
 /**
  * The matrix a density is evaluated on: the argument where it lies in the support and the identity where it does not
  * (a matrix outside the support has no Cholesky factor, so the factor of the argument itself would throw instead of the
@@ -131,7 +129,7 @@ export function wishart(df: TensorLike, params: CovarianceParams): Distribution 
   const p = l.shape[l.shape.length - 1] ?? 0
   validateParams('wishart', { df: [sub(nu, p - 1), 'positive'] })
   const batchShape = broadcastShapes(nu.shape, l.shape.slice(0, -2))
-  const sigma = (): Value => matmul(l, transposeLast(l))
+  const sigma = (): Value => matmul(l, swapaxes(l, -1, -2))
   const logDetSigma = logDetFromTril(l)
   const halfNu = mul(nu, 0.5)
   const lift = (v: Value): Value => expandDims(expandDims(v, -1), -1)
@@ -158,7 +156,7 @@ export function wishart(df: TensorLike, params: CovarianceParams): Distribution 
     rsample: (key, shape) => {
       const a = bartlett(key, nu, p, shape, batchShape)
       const la = matmul(l, a)
-      return matmul(la, transposeLast(la))
+      return matmul(la, swapaxes(la, -1, -2))
     },
     mean: () => mul(lift(nu), sigma()),
     variance: () => {
@@ -352,7 +350,7 @@ export function lkj(dim: number, concentration: TensorLike = 1): Distribution {
     },
     rsample: (key, shape) => {
       const l = chol.rsample(key, shape)
-      return matmul(l, transposeLast(l))
+      return matmul(l, swapaxes(l, -1, -2))
     },
     mean: () => broadcastBatch(eye(dim), [...batchShape, dim, dim]),
     variance: () => mul(div(1, lift(add(mul(eta, 2), dim - 1))), offDiagonal),

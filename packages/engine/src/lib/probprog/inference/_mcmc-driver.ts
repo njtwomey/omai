@@ -114,7 +114,7 @@ export const MCMC_DECLARED: { readonly [N in keyof McmcChannels]?: SourceOverrid
 }
 
 /** The columns of one kept draw before the position: the statistics `samplerAlgorithm` reports, in this order. */
-const STATS: readonly SamplerStat[] = [
+export const STATS: readonly SamplerStat[] = [
   'logDensity',
   'acceptanceRate',
   'accepted',
@@ -243,7 +243,14 @@ export const commonMcmcKnobs = (
 const rowOf = (d: Tensor, i: number): Tensor => take(d, i, 0)
 
 /** A transition's statistics as the columns of a kept row. */
-const statsOf = (logDensity: number, info: TransitionInfo): number[] => [
+/** What {@link statsOf} reads of a transition: the fields of a sampler's transition record. */
+export type TransitionStats = Pick<
+  TransitionInfo,
+  'acceptanceRate' | 'accepted' | 'divergent' | 'treeDepth' | 'numSteps' | 'energy' | 'stepSize'
+>
+
+/** The statistics of a transition, in the columns of {@link STATS}. */
+export const statsOf = (logDensity: number, info: TransitionStats): number[] => [
   logDensity,
   info.acceptanceRate,
   info.accepted ? 1 : 0,
@@ -254,7 +261,8 @@ const statsOf = (logDensity: number, info: TransitionInfo): number[] => [
   info.stepSize ?? Number.NaN,
 ]
 
-const emptyChain = (): McmcChainState => ({
+/** A chain before its first step: nothing warmed, sampled or kept. */
+export const emptyChain = (): McmcChainState & { readonly warm: null; readonly chain: null; readonly tuned: null } => ({
   warm: null,
   chain: null,
   tuned: null,
@@ -263,7 +271,8 @@ const emptyChain = (): McmcChainState => ({
   divergences: 0,
 })
 
-const flatten = (rows: readonly Float64Array[]): Float64Array =>
+/** Rows of kept draws as one flat array. */
+export const flatten = (rows: readonly Float64Array[]): Float64Array =>
   Float64Array.from(toFlat(rows.length === 0 ? zeros([0]) : concat(rows.map((r) => asTensor(r)))))
 
 const unflatten = (flat: Float64Array, width: number): Float64Array[] =>

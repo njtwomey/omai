@@ -127,9 +127,12 @@ export function reservoirAdd<T>(r: Reservoir<T>, item: T, k: Key): Reservoir<T> 
   return { chunks, size: Math.max(r.size, slot + 1), seen, capacity: r.capacity }
 }
 
-/** Draw `n` items uniformly with replacement. */
-export function reservoirSample<T>(r: Reservoir<T>, k: Key, n: number): T[] {
-  if (r.size === 0) throw new OmaiError('value', 'reservoirSample: the reservoir is empty')
+/**
+ * Draw `n` items of the reservoir uniformly with replacement (a minibatch for the average policy). Not reservoir
+ * sampling, which is how items enter the reservoir (`reservoirAdd` here, `sketches`' `reservoir` for a stream).
+ */
+export function reservoirDraws<T>(r: Reservoir<T>, k: Key, n: number): T[] {
+  if (r.size === 0) throw new OmaiError('value', 'reservoirDraws: the reservoir is empty')
   const u = uniform(k, [n]).data
   return Array.from({ length: n }, (_, i) => {
     const slot = Math.min(r.size - 1, Math.floor((u[i] ?? 0) * r.size))

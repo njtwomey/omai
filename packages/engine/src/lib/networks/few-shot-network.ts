@@ -21,7 +21,7 @@ import {
   type PrototypeMetric,
   prototypeDistances,
 } from '../losses/index.ts'
-import { mlp, type Params, ReLU, Tanh } from '../nn/index.ts'
+import type { Params } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import {
@@ -76,6 +76,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
+import { networkOf } from './_mlp.ts'
 
 const WHO = 'fewShotNetwork'
 
@@ -312,13 +313,6 @@ export type FewShotNetwork = ObservableEstimator<
   FewShotFitChannels,
   FewShotPredictChannels
 >
-
-const activations = { relu: ReLU, tanh: Tanh }
-
-const networkOf = (widths: readonly number[], activation: 'relu' | 'tanh', key?: Key) => {
-  const Activation = activations[activation]
-  return mlp(widths, { activation: () => new Activation(), ...(key === undefined ? {} : { key }) })
-}
 
 function matrix(x: TensorLike, width?: number): Tensor {
   const rows = asTensor(x, 'float64') as Tensor

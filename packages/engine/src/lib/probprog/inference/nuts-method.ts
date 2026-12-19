@@ -21,7 +21,6 @@ import {
   type MCMCKernel,
   massMatrixInit,
   nutsKernel,
-  type SamplerStat,
   samplerAlgorithm,
   type TransitionInfo,
   type WarmupState,
@@ -76,7 +75,7 @@ import {
 } from '../density.ts'
 import { inferDiscrete, nutsEngine } from '../engines/nuts.ts'
 import { definePosterior, type Posterior } from '../posterior.ts'
-import { MCMC_DECLARED, positionColumns } from './_mcmc-driver.ts'
+import { emptyChain, flatten, MCMC_DECLARED, positionColumns, STATS, statsOf } from './_mcmc-driver.ts'
 import {
   checkOf,
   compileKnob,
@@ -172,18 +171,6 @@ const nutsChannels: ChannelTable<NutsChannels> = {
 /** The type of the NUTS method: its state, knobs, tape paths and analysis, and the channels of a run. */
 export type NutsMethod = ObservableMethod<InferenceMethod<NutsRunState, Config, NutsPath, ModelAnalysis>, NutsChannels>
 
-/** The columns of one kept draw before the position: the statistics `samplerAlgorithm` reports, in this order. */
-const STATS: readonly SamplerStat[] = [
-  'logDensity',
-  'acceptanceRate',
-  'accepted',
-  'divergent',
-  'treeDepth',
-  'numSteps',
-  'energy',
-  'stepSize',
-]
-
 /** One chain: its warm-up state while adapting, then its sampler state and tuned kernel parameters, and the draws kept. */
 export interface NutsChainState {
   /** The warm-up algorithm's state while the chain adapts. */
@@ -268,40 +255,7 @@ const settings = (config: Config): Settings => ({
 
 const rowOf = (d: Tensor, i: number): Tensor => take(d, i, 0)
 
-interface KernelTransition {
-  readonly acceptanceRate: number
-  readonly accepted: boolean
-  readonly divergent?: boolean | undefined
-  readonly treeDepth?: number | undefined
-  readonly numSteps?: number | undefined
-  readonly energy?: number | undefined
-  readonly stepSize?: number | undefined
-}
-
 /** A transition's statistics as the columns of a kept row. */
-const statsOf = (logDensity: number, info: KernelTransition): number[] => [
-  logDensity,
-  info.acceptanceRate,
-  info.accepted ? 1 : 0,
-  info.divergent === undefined ? Number.NaN : info.divergent ? 1 : 0,
-  info.treeDepth ?? Number.NaN,
-  info.numSteps ?? Number.NaN,
-  info.energy ?? Number.NaN,
-  info.stepSize ?? Number.NaN,
-]
-
-const emptyChain = (): NutsChainState => ({
-  warm: null,
-  chain: null,
-  tuned: null,
-  last: Float64Array.from(toFlat(full([STATS.length], Number.NaN))),
-  kept: [],
-  divergences: 0,
-})
-
-const flatten = (rows: readonly Float64Array[]): Float64Array =>
-  Float64Array.from(toFlat(rows.length === 0 ? zeros([0]) : concat(rows.map((r) => asTensor(r)))))
-
 const unflatten = (flat: Float64Array, width: number): Float64Array[] =>
   width === 0
     ? []
