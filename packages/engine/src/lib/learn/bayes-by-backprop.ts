@@ -51,6 +51,7 @@ import {
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
 } from '../nn/trainer/observable-trainer.ts'
+import { trainerClasses } from '../nn/trainer/rows.ts'
 import type { TrainerFitted, TrainerParams, TrainerPath } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
@@ -197,13 +198,14 @@ export type BayesByBackpropClassifierEstimator = BayesByBackpropEstimator<
 >
 
 const outputsOf = (kind: 'regressor' | 'classifier', data: LearnData): number => {
-  if (kind === 'classifier') return Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
+  if (kind === 'classifier') return classesOf(data).length
   const y = data.y === undefined ? undefined : asTensor(data.y)
   return y === undefined || y.shape.length < 2 ? 1 : (y.shape[1] ?? 1)
 }
 
 /** The class labels of a classification data set, sorted (the trainer base takes them as indices `0 .. k - 1`). */
-const classesOf = (data: LearnData): number[] => [...new Set(toFlat(asTensor(data.y ?? [0, 1])))].sort((a, b) => a - b)
+const classesOf = (data: LearnData): number[] =>
+  trainerClasses('classifier', data, 'bayes-by-backprop-classifier') ?? [0, 1]
 
 const likelihoodOf = (kind: 'regressor' | 'classifier', h: BayesByBackpropHyper): Likelihood =>
   kind === 'classifier' ? categoricalLikelihood() : gaussianLikelihood(h.noise === undefined ? {} : { noise: h.noise })

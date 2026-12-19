@@ -23,7 +23,7 @@ import {
   type ObservableTrainerEstimator,
   observableTrainer,
 } from '../nn/trainer/observable-trainer.ts'
-import { heldOutRows } from '../nn/trainer/rows.ts'
+import { heldOutRows, trainerClasses } from '../nn/trainer/rows.ts'
 import type { TrainerParticular } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as keyOf } from '../random/index.ts'
@@ -168,7 +168,8 @@ const activations = { tanh: Tanh, relu: ReLU }
 
 const rowsOf = (data: LearnData): number => asTensor(data.x).shape[0] ?? 0
 
-const classCount = (data: LearnData): number => Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
+const classCount = (data: LearnData): number =>
+  (trainerClasses('classifier', data, 'neural-ode-classifier') ?? [0, 1]).length
 
 /** The frame times, equally spaced from 0 to the horizon. */
 const frameTimes = (h: NeuralOdeHyper): readonly number[] => toFlat(linspace(0, h.horizon, Math.max(2, h.frames)))

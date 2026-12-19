@@ -17,7 +17,7 @@ import type { Exposition } from '../../exposition/index.ts'
 import { type LearningRate, schedules } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
-import { asTensor, type Tensor, toFlat, treePaths, type Value, zeros } from '../../tensor/index.ts'
+import { asTensor, type Tensor, treePaths, type Value, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type Config,
@@ -55,7 +55,7 @@ import {
   recordLayers,
 } from './_trainer.ts'
 import { type Layer, layersOf } from './layers.ts'
-import { heldOutRows, trainerRows } from './rows.ts'
+import { checkTrainerFeatures, heldOutRows, trainerClasses, trainerRows } from './rows.ts'
 import type {
   LearnStream,
   TrainerEstimator,
@@ -180,6 +180,7 @@ export function defineTrainer<H extends object, K extends string = string>(
     const { settings } = plan
     const src = p.source?.(data, h) ?? data
     // Class labels become indices into the sorted labels of the rows given to `fit` (a stream's are taken as indices).
+    if (!isStream(src)) checkTrainerFeatures(src.x, p.name)
     const labels = isStream(src) ? undefined : classesOf(data)
     let rows = trainerRows(p.kind, isStream(src) ? src.draw(plan.total * plan.batch, foldIn(key, 3)) : src, labels)
     let validation: TabularData | undefined
@@ -267,10 +268,7 @@ export function defineTrainer<H extends object, K extends string = string>(
     }
     return { model, algorithm, validation, loss, metrics, layers, probe }
   }
-  const classesOf = (data: LearnData): number[] | undefined =>
-    p.kind === 'classifier' && data.y !== undefined
-      ? [...new Set(toFlat(asTensor(data.y)))].sort((a, b) => a - b)
-      : undefined
+  const classesOf = (data: LearnData): number[] | undefined => trainerClasses(p.kind, data, p.name)
   const fittedOf = (b: Built, state: TrainState, data: LearnData): Fitted<TrainerParams> & Verbs & FittedFacts => {
     const classes = classesOf(data)
     const y = data.y === undefined ? undefined : asTensor(data.y)

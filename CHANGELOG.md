@@ -311,6 +311,14 @@ Behaviour changes from the design review of December 2026 (D6, one estimator con
   in `omai-engine/nn` (`Layer`, `layersOf`, `layerTree`, `sideBySideLayers`, `heldOutRows`, `trainerRows`). No numbers
   change.
 
+Behaviour changes from the code review of December 2026 (pass 2, `learn`):
+- omai-engine: the trainer base (`omai-engine/nn`, under `mlpClassifier`, `kanClassifier`,
+  `bayesByBackpropClassifier`, `neuralOdeClassifier`, `imageClassifier` and the other network estimators) checks
+  what it is fitted to as the classical models do (`trainerClasses`, `checkTrainerFeatures`). Before: a NaN or
+  infinite target became a class of its own, NaN in the features was trained on, and targets of one class gave a
+  two-column `predictProba`. After: each throws an `OmaiError` ("targets must be finite", "NaN at row i, column j",
+  "needs targets of at least two classes").
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

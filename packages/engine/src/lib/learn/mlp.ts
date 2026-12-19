@@ -30,22 +30,11 @@ import {
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
 } from '../nn/trainer/observable-trainer.ts'
-import { heldOutRows } from '../nn/trainer/rows.ts'
+import { heldOutRows, trainerClasses } from '../nn/trainer/rows.ts'
 import type { TrainerParticular } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
-import {
-  add,
-  asTensor,
-  mul,
-  reshape,
-  square,
-  sum,
-  type Tensor,
-  toFlat,
-  treePaths,
-  type Value,
-} from '../tensor/index.ts'
+import { add, asTensor, mul, reshape, square, sum, type Tensor, treePaths, type Value } from '../tensor/index.ts'
 import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
 
 /**
@@ -115,7 +104,7 @@ const activations = { relu: ReLU, tanh: Tanh, logistic: Sigmoid, identity: Ident
 
 const rowsOf = (data: LearnData): number => asTensor(data.x).shape[0] ?? 0
 
-const classCount = (data: LearnData): number => Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
+const classCount = (data: LearnData): number => (trainerClasses('classifier', data, 'mlp-classifier') ?? [0, 1]).length
 
 /** The regressor's outputs: one for a vector of targets, else the columns of the targets. */
 const targetCount = (data: LearnData): number => {

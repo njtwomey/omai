@@ -95,7 +95,15 @@ describe('imageClassifier', () => {
   })
 
   it('says what is wrong with rows that are not images', () => {
-    expect(() => imageClassifier().fit({ x: [[1, 2, 3]], y: [0] })).toThrow(/not a square image/)
-    expect(() => imageClassifier().fit({ x: [[[1]]] as never, y: [0] })).toThrow(/reshape/)
+    expect(() =>
+      imageClassifier().fit({
+        x: [
+          [1, 2, 3],
+          [4, 5, 6],
+        ],
+        y: [0, 1],
+      }),
+    ).toThrow(/not a square image/)
+    expect(() => imageClassifier().fit({ x: [[[1]], [[2]]] as never, y: [0, 1] })).toThrow(/reshape/)
   })
 })

@@ -20,6 +20,7 @@ import {
   type ObservableTrainerEstimator,
   observableTrainer,
 } from '../nn/trainer/observable-trainer.ts'
+import { trainerClasses } from '../nn/trainer/rows.ts'
 import type { TrainerParams } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
@@ -117,7 +118,8 @@ const imageOf = (data: LearnData, h: ImageClassifierHyper): blocks.ImageShape =>
   return { channels: 1, height: side, width: side }
 }
 
-const classCount = (data: LearnData): number => Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
+const classCount = (data: LearnData): number =>
+  (trainerClasses('classifier', data, 'image-classifier') ?? [0, 1]).length
 
 /** The network with the reshaping of rows as its first part, so every part keeps its own name. */
 const build = (image: blocks.ImageShape, h: ImageClassifierHyper, classes: number, key: Key): NamedSequential => {
