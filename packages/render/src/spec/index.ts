@@ -9,6 +9,7 @@
 export * from './animate.ts'
 export * from './clock.ts'
 export * from './echarts.ts'
+export * from './links.ts'
 export * from './resolve.ts'
 export * from './scene.ts'
 export * from './spec.ts'

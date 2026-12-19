@@ -22,7 +22,7 @@ import { extentOf, legibleRange, resolveLimits, unionRange } from '../figure/lim
 import { formatNumber, formatPower, logTicks } from '../theme/format.ts'
 import { categoricalColour } from '../theme/palettes.ts'
 import { type ColourMode, resolvePaint } from '../theme/tokens.ts'
-import type { ColourScale, FigureSpec, Mark, PanelSpec, PositionScale, ScaleSpec } from './spec.ts'
+import type { ColourScale, FieldMark, FigureSpec, Mark, PanelSpec, PositionScale, ScaleSpec } from './spec.ts'
 
 /** A resolved axis: its scale's name and kind, its domain, its ticks with their labels, and whether they show. */
 export interface ResolvedAxis {
@@ -375,6 +375,12 @@ function categorical(spec: FigureSpec, name: string): Extract<ColourScale, { kin
 
 type Bar = Omit<ResolvedColourBar, 'rect'>
 
+// Fields painted so far, by mark: what they resolved to and the colours and domain they were painted with.
+const PAINTED = new WeakMap<
+  FieldMark,
+  { readonly signature: string; readonly marks: ResolvedMark[]; readonly bar?: Bar }
+>()
+
 function resolveMarks(
   spec: FigureSpec,
   panel: PanelSpec,
@@ -441,6 +447,16 @@ function resolveMarks(
         const scaleName = m.colourScale ?? 'colour'
         const scale = spec.scales[scaleName]
         const opacity = m.opacity ?? 1
+        // A field painted before with the same colours (the same mark object, as a figure redrawn for a hover or by a
+        // clock that keeps its fields) is taken from the cache: painting is most of what resolving a field costs.
+        const signature = JSON.stringify([mode, opacity, palette.classes.get(scaleName), domains[scaleName], scale])
+        const painted = PAINTED.get(m)
+        if (painted !== undefined && painted.signature === signature) {
+          marks.push(...painted.marks)
+          if (painted.bar !== undefined) bar = painted.bar
+          break
+        }
+        const before = marks.length
         if (m.classes !== undefined) {
           const colours = palette.classes.get(scaleName) ?? m.classes.map((_, i) => categoricalColour(i))
           const image = regionImage(m.classes, { x: [...m.x], y: [...m.y], colours, mode })
@@ -468,6 +484,7 @@ function resolveMarks(
             ...(sequential?.label === undefined ? {} : { label: sequential.label }),
           }
         }
+        PAINTED.set(m, { signature, marks: marks.slice(before), ...(bar === undefined ? {} : { bar }) })
         break
       }
       case 'rule':
