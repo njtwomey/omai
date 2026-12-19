@@ -220,7 +220,7 @@ export interface BarMark extends MarkBase {
   readonly labels?: boolean
   /** Error bars on the bars: the low and high end of each. */
   readonly errors?: { readonly lower: Values; readonly upper: Values }
-  /** Fill opacity (default 0.85). */
+  /** Fill opacity (default 1). */
   readonly opacity?: number
 }
 

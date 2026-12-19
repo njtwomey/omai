@@ -5,6 +5,7 @@
 
 import { areaMark, lineMark, type Mark } from '../spec/spec.ts'
 import type { Curve } from './lines.ts'
+import type { AxisSpec, PlotOptions } from './plot.ts'
 
 // A dash pattern the spec names: the builders' explicit patterns read as dashed.
 function dashOf(dash: Curve['dash']): 'solid' | 'dashed' | 'dotted' | undefined {
@@ -36,4 +37,27 @@ export function curveMark(c: Curve): Mark {
     ...(c.opacity === undefined ? {} : { opacity: c.opacity }),
     ...(c.markers === undefined ? {} : { markers: c.markers }),
   })
+}
+
+// Whether an axis asks only for what a figure-spec scale says: no tick label font, and no skipping of category labels.
+function plainAxis(a: AxisSpec | undefined): boolean {
+  const t = a?.ticks
+  return (
+    t === undefined ||
+    (t.fontSize === undefined &&
+      t.fontFamily === undefined &&
+      t.fontWeight === undefined &&
+      (t.interval === undefined || a?.scale !== 'category'))
+  )
+}
+
+/**
+ * Whether a builder's plot options can be drawn through the figure spec: every axis asks only for what a spec scale
+ * says (the rest keeps the layer path until the spec has it).
+ *
+ * @param options - The plot options.
+ * @returns True when the spec draws them.
+ */
+export function plainPlot(options: PlotOptions): boolean {
+  return plainAxis(options.x) && plainAxis(options.y) && plainAxis(options.y2)
 }

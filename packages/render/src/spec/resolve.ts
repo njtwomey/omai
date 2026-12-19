@@ -863,7 +863,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           y0: h ? across.x0 : along.x0,
           y1: h ? across.x1 : along.x1,
           colour,
-          opacity: m.opacity ?? 0.85,
+          opacity: m.opacity ?? 1,
           gap: 0,
           ...keyed(m.key),
           ...sec(m),
