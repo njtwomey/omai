@@ -718,10 +718,12 @@ export function gamOuterAlgorithm(
     },
     done: (s) =>
       divergedIfNotFinite(s.iteration > 0 ? s.penalisedDeviance : 0) ??
-      (s.stalled === true ? 'stopped' : s.converged ? 'converged' : undefined),
+      // A stall short of the gradient test is the search's own end: completed, with the reason (the end-status rule).
+      (s.stalled === true ? 'completed' : s.converged ? 'converged' : undefined),
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'the penalised deviance is not finite'
-      if (status === 'stopped') return `no step lowers the criterion, with a largest gradient of ${s.gradNorm}`
+      if (status === 'completed' && s.stalled === true)
+        return `no step lowers the criterion, with a largest gradient of ${s.gradNorm}`
       return derivative ? 'the criterion is flat in the log smoothing parameters' : 'the simplex search returned'
     },
     observe: (s): ObservationOf<GamOuterChannels> => ({
