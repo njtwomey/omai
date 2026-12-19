@@ -357,15 +357,14 @@ export function lightRayAlgorithm(M: number, b: number, options: RayOptions = {}
       ctx.log('ray/weakField', weakFieldDeflection(b, M))
       return { ...next, fate, closest, exitAngle }
     },
-    done: (s) =>
-      divergedIfNotFinite(s.y) ??
-      (s.fate === 'travelling' ? undefined : s.fate === 'captured' ? 'stopped' : 'completed'),
-    reason: (_s, _t, status) =>
-      status === 'stopped'
-        ? `the ray was captured: it crossed the horizon at r = ${2 * M}`
-        : status === 'completed'
-          ? `the ray escaped: it returned to the start radius ${rStart}`
-          : undefined,
+    done: (s) => divergedIfNotFinite(s.y) ?? (s.fate === 'travelling' ? undefined : 'completed'),
+    // A capture and an escape are both the ray's own end (the end-status rule): completed, and the reason says which.
+    reason: (s, _t, status) =>
+      status !== 'completed' || s.fate === 'travelling'
+        ? undefined
+        : s.fate === 'captured'
+          ? `the ray was captured: it crossed the horizon at r = ${2 * M}`
+          : `the ray escaped: it returned to the start radius ${rStart}`,
     serialise: (s) => encodeState(inner, s),
     deserialise: (j) => decodeState(inner, j) as RayState,
   }

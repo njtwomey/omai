@@ -426,9 +426,11 @@ export function ilqrAlgorithm(
         history: [...s.history, cost],
       }
     },
-    done: (s) => divergedIfNotFinite(s.cost) ?? (s.converged ? 'converged' : s.mu >= muMax ? 'stopped' : undefined),
+    // The regularisation at its maximum is the method's own stall, short of its cost test (the end-status rule):
+    // completed, with the reason.
+    done: (s) => divergedIfNotFinite(s.cost) ?? (s.converged ? 'converged' : s.mu >= muMax ? 'completed' : undefined),
     reason: (s, _t, status) => {
-      if (status === 'stopped') return 'the regularisation reached its maximum'
+      if (status === 'completed' && !s.converged && s.mu >= muMax) return 'the regularisation reached its maximum'
       return status === 'converged'
         ? toleranceStop('the relative fall in cost was below the tolerance', s.change ?? 0, tol)
         : undefined

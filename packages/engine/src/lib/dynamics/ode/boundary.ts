@@ -559,7 +559,7 @@ export const systemChannels: ChannelTable<SystemChannels> = {
  * Single shooting as a stepped algorithm, one Newton iteration per step: find the initial state s with bc(s, y(b; s)) = 0,
  * integrating from a to b for the miss and differentiating through the integrator for the Jacobian. It logs the miss
  * (`shoot/miss`), the unknown initial state (`shoot/slope`) and the Newton iteration's step length and backtracks, and is
- * done (`converged`) when the miss or the step is small and `stopped` at the iteration cap. The state is a
+ * done (`converged`) when the miss or the step is small and `completed`, with the reason, at the iteration cap. The state is a
  * {@link SystemState} and serialises; read the result with {@link shootingOf}.
  *
  * @param f - The vector field dy/dt = f(t, y).

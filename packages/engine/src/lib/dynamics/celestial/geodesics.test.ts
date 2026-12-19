@@ -106,7 +106,7 @@ describe('a ray as a stepped algorithm', () => {
     const rec = recorder()
     const caught = runAlgorithm(lightRayAlgorithm(1, 5.0), { maxSteps: 60000, tracer: rec, policy: policies.teaching })
     expect(caught.state.fate).toBe('captured')
-    expect(caught.status).toBe('stopped')
+    expect(caught.status).toBe('completed')
     expect(messages(rec.run(), 'ray/captured').length).toBe(1)
     expect(Math.min(...metricSeries(rec.run(), 'ray/radius').values)).toBeLessThan(2.1)
     const near = runAlgorithm(lightRayAlgorithm(1, 5.3, { dphi: 0.001 }), { maxSteps: 120000 })

@@ -591,14 +591,9 @@ export function solveIvpAlgorithm(
         lastEvents,
       }
     },
-    done: (s) =>
-      s.status === undefined
-        ? undefined
-        : s.status === 'failed'
-          ? 'failed'
-          : s.status === 'event'
-            ? 'stopped'
-            : 'completed',
+    // A terminal event is the integration's own end, as reaching the end of the interval is (the end-status rule):
+    // both end completed, and the message says which.
+    done: (s) => (s.status === undefined ? undefined : s.status === 'failed' ? 'failed' : 'completed'),
     // The words the integrator left in its state: how it ended, or why it gave up.
     reason: (s) => (s.message === '' ? undefined : s.message),
     observe: (s) => {

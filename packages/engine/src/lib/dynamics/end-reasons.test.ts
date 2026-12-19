@@ -1,16 +1,18 @@
 /**
- * The runs of dynamics that end `completed` or `stopped` by their own rule say why (observability audit D-F03): the
- * integrator's own words for `solveIvp`, the step or sample count for the loops, the horizon for a captured ray. A run
- * that ran out of the caller's budget is still worded by the runner, and one that diverged by its default.
+ * The runs of dynamics that end `completed` by their own rule (a count, a terminal event, a capture) say why
+ * (observability audit D-F03): the integrator's own words for `solveIvp`, the step or sample count for the loops, the
+ * horizon for a captured ray. A run that ran out of the caller's budget is still worded by the runner, and one that
+ * diverged by its default.
  *
  * An end reached by the run's own count is `completed`, and `converged` is kept for a stop test that fired (D-F02).
  */
 
 import { describe, expect, it } from 'vitest'
 import { cases } from '../../testing/observables-dynamics-cases.ts'
-import { neg, tensor } from '../tensor/index.ts'
+import { add, mul, neg, sum, tensor, type Value } from '../tensor/index.ts'
 import { type EndEvent, type RunStatus, recorder, runAlgorithm, session } from '../trace/index.ts'
-import { celestial, filtering, ode } from './index.ts'
+import { celestial, control, filtering, ode } from './index.ts'
+import { continuationAlgorithm } from './nonlinear.ts'
 
 const row = (id: string): (typeof cases)[number] => {
   const found = cases.find((c) => c.id === id)
@@ -50,8 +52,8 @@ const reasons = [
   ['conservationLawAlgorithm', 'completed', 'the end time 0.05 was reached'],
   // solveIvp passes on the message its state holds (scipy's words).
   ['solveIvpAlgorithm', 'completed', 'The solver successfully reached the end of the integration interval.'],
-  ['solveIvpAlgorithm:events', 'stopped', 'A termination event occurred.'],
-  ['lightRayAlgorithm:captured', 'stopped', 'the ray was captured: it crossed the horizon at r = 2'],
+  ['solveIvpAlgorithm:events', 'completed', 'A termination event occurred.'],
+  ['lightRayAlgorithm:captured', 'completed', 'the ray was captured: it crossed the horizon at r = 2'],
 ] as const satisfies readonly (readonly [string, RunStatus, string])[]
 
 describe('a run that ends by its own rule says why', () => {
@@ -134,5 +136,33 @@ describe('a run that ends on its own count is completed, not converged', () => {
 
   it.each(['solveBvpAlgorithm', 'keplerAlgorithm', 'pontryaginAlgorithm'])('%s stops on a test: converged', (id) => {
     expect(endOf(id).status).toBe('converged')
+  })
+})
+
+describe('a run that reaches its own limit ends completed, not stopped', () => {
+  it('a branch of equilibria that leaves the parameter range asked for', () => {
+    const rec = recorder()
+    const branch = continuationAlgorithm((x, p) => add(mul(x, x), p), [-1], -1, { steps: 40, pRange: [-1.5, -0.8] })
+    runAlgorithm(branch.algorithm, { maxSteps: branch.steps, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      steps: 5,
+      reason: 'the parameter left the range asked for',
+    })
+  })
+
+  it('an iLQR whose regularisation is at its maximum', () => {
+    const model = {
+      stateSize: 1,
+      actionSize: 1,
+      dynamics: (x: Value, u: Value) => add(x, u),
+      cost: (x: Value, u: Value) => add(sum(mul(x, x), -1), sum(mul(u, u), -1)),
+    }
+    const rec = recorder()
+    runAlgorithm(control.ilqrAlgorithm(model, [1], { horizon: 5, mu: 2, muMax: 1 }), { maxSteps: 30, tracer: rec })
+    expect(rec.run().events.at(-1)).toMatchObject({
+      status: 'completed',
+      reason: 'the regularisation reached its maximum',
+    })
   })
 })

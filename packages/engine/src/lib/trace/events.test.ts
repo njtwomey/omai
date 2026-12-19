@@ -112,7 +112,7 @@ describe('events: the interfaces and the schema are one vocabulary', () => {
       'derivative was zero': 'failed',
       'sign error': 'failed',
       success: 'completed',
-      event: 'stopped',
+      event: 'completed',
       failed: 'failed',
     }
     for (const [word, status] of Object.entries(table)) expect(runStatusOf(word as OutcomeWord), word).toBe(status)

@@ -15,8 +15,8 @@
  * | `RunStatus` | meaning | older words |
  * | --- | --- | --- |
  * | `converged` | the convergence test was met, or the optimum was found | `optimal`, `converged` |
- * | `completed` | the iteration, evaluation or node budget ran out with no verdict, or the run reached its own end (an integration, a series, a step count) | `iteration limit`, `node limit`, `maximum iterations`, `success` (an ODE or PDE solve) |
- * | `stopped` | the algorithm ended itself early by a rule, not by its budget: a stall, an event, an early exit | `event` (an ODE terminal event) |
+ * | `completed` | the iteration, evaluation or node budget ran out with no verdict, or the run reached its own end (an integration, a terminal event, a series, a step count, a stall short of the test) | `iteration limit`, `node limit`, `maximum iterations`, `success` and `event` (an ODE or PDE solve, an ODE terminal event) |
+ * | `stopped` | something outside the run stopped it: a hook, a pruner, the caller | |
  * | `diverged` | the iterates left the finite numbers | |
  * | `failed` | no answer exists or the method cannot continue: infeasible, unbounded, singular, breakdown | `infeasible`, `unbounded`, `numerical difficulties`, `derivative was zero`, `sign error`, `failed` |
  */
@@ -61,14 +61,14 @@ const OUTCOME_STATUS: Readonly<Record<OutcomeWord, RunStatus>> = {
   'derivative was zero': 'failed',
   'sign error': 'failed',
   success: 'completed',
-  event: 'stopped',
+  event: 'completed',
   failed: 'failed',
 }
 
 /**
  * The {@link RunStatus} of an older outcome word: the one table that says what `optimal`, `iteration limit`,
  * `infeasible`, `maximum iterations` and the rest mean in the one vocabulary (`converged`: `optimal`, `converged`;
- * `completed`: the budget words and `success`; `stopped`: `event`; `failed`: `infeasible`, `unbounded`,
+ * `completed`: the budget words, `success` and `event`; `failed`: `infeasible`, `unbounded`,
  * `numerical difficulties`, `derivative was zero`, `sign error`, `failed`).
  *
  * @param word - The older word.
