@@ -33,6 +33,7 @@ import {
   withStandardChannels,
 } from '../../estimator/bases/observed.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
+import { WITH_VALIDATION_ROWS } from '../../estimator/members.ts'
 import { estimatorOptions } from '../../estimator/options.ts'
 import { asTensor, type Tensor, type TensorLike, treePaths } from '../../tensor/index.ts'
 import {
@@ -77,7 +78,7 @@ export interface TrainerFitChannels {
   readonly 'activation_zeros/*': NormSteps
 }
 
-const VALIDATED = 'with validation rows'
+const VALIDATED = WITH_VALIDATION_ROWS
 const BY_GRADIENT = 'for the minibatch steps of a gradient optimiser'
 
 const byName = (description: string) =>

@@ -400,7 +400,29 @@ export function defineTrainer<H extends object, K extends string = string>(
       }),
     )
   }
+  /**
+   * The same trainer watching the caller's held-out rows (`FitOptions.validation`) in place of its own validation data,
+   * or nothing when there are none. A callback that would act on those rows is refused: the score measured on them would
+   * be chosen on them too.
+   */
+  const watching = (data: LearnData, rows: LearnData | undefined): BareTrainerEstimator<H, K> | undefined => {
+    if (rows === undefined) return undefined
+    const acting = (p.settings(hyper, data).callbacks ?? []).filter((c) => c.readsValidation === true)
+    if (acting.length > 0)
+      throw new OmaiError(
+        'value',
+        `${p.name}: the validation rows are held out by the caller to watch the fit on (validateOnHeldOut), and ` +
+          `${acting.map((c) => c.name).join(', ')} would act on them, so the held-out score would be chosen on the rows ` +
+          'it is measured on. Watch them without that callback, or let it act on a split of the training rows ' +
+          '(validationFraction) without validateOnHeldOut',
+        { refused: 'validateOnHeldOut' },
+      )
+    return defineTrainer({ ...p, validation: () => rows }, hyper)
+  }
   const fit = (data: LearnData, options: FitOptions = {}): TrainerFitted => {
+    const { validation, ...rest } = options
+    const other = watching(data, validation)
+    if (other !== undefined) return other.fit(data, rest)
     const s = sessionOf(
       data,
       { ...options, logs: fitLogs(options), mode: 'eager', past: false } as IterativeSessionOptions<TrainerPath<K>>,
@@ -443,6 +465,11 @@ export function defineTrainer<H extends object, K extends string = string>(
     },
     with: (changes) => defineTrainer(p, estimatorOptions(p.name, hyper, changes)),
     method,
-    session: (data, options = {}) => sessionOf(data, options, resolveKey(options, p.name)),
+    session: (data, options = {}) => {
+      const { validation, ...rest } = options
+      const other = watching(data, validation)
+      if (other !== undefined) return other.session(data, rest)
+      return sessionOf(data, options, resolveKey(options, p.name))
+    },
   }
 }

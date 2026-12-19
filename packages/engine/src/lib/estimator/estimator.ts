@@ -83,6 +83,13 @@ export interface FitOptions {
    * keep only those). The composite's own records (its scores by fold or candidate) are kept all the same.
    */
   readonly members?: 'off'
+  /**
+   * Rows held out by the caller to watch the fit on, never trained on (a cross-validation's test fold, under
+   * `validateOnHeldOut`): a trainer reports its `eval/` channels on them in place of a split of its own
+   * (`validationFraction`), and refuses a callback that would act on them (an early stop, a plateau schedule, a best
+   * checkpoint on a validation metric). An estimator that watches no validation rows does not read them.
+   */
+  readonly validation?: LearnData
 }
 
 /**

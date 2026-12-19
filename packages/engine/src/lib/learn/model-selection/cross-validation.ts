@@ -5,7 +5,7 @@
  * chance.
  */
 
-import { meanOf, OmaiError, varianceOf } from '../../base/index.ts'
+import { isOmaiError, meanOf, OmaiError, varianceOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { withCandidate } from '../../estimator/candidate.ts'
 import {
@@ -17,7 +17,7 @@ import {
   requireVerb,
 } from '../../estimator/estimator.ts'
 import { fitRunOptions } from '../../estimator/explained.ts'
-import { innerFitOptions } from '../../estimator/members.ts'
+import { innerFitOptions, watchesValidation } from '../../estimator/members.ts'
 import { encodeLabels, rowsOf, takeData, targetVector } from '../../estimator/validation.ts'
 import { type Explained, learningCurve as learningCurveRecord } from '../../exposition/index.ts'
 import { foldIn, type Key, permutation } from '../../random/index.ts'
@@ -113,6 +113,15 @@ export interface CrossValidateOptions extends CallOptions {
   readonly groups?: ArrayLike<number>
   /** The score of a fold whose fit throws, or `'raise'` (default) to rethrow. */
   readonly errorScore?: number | 'raise'
+  /**
+   * Give each fold's held-out rows to the model as validation rows to watch, never to train on (`FitOptions.validation`),
+   * so a trainer given `withObservables({ fit: { 'eval/loss': true } })` records its curve on them (default false). For
+   * watching only: a model that would act on them (early stopping on that validation set) is refused, since the test score
+   * would then be chosen on the rows it is measured on; early stopping on a split of the training rows stays as it is
+   * without this option. A model that watches no validation rows (no fit channel is written `with validation rows`) is
+   * refused too, rather than given rows it would not read.
+   */
+  readonly validateOnHeldOut?: boolean
 }
 
 /** The result of {@link crossValidate}. */
@@ -162,10 +171,13 @@ function runFold<F extends Fitted>(
     step: (_, c) => {
       const train = takeData(data, fold.train)
       const test = takeData(data, fold.test)
+      const watched = options.validateOnHeldOut === true ? { validation: test } : {}
       let fitted: F
       try {
-        fitted = estimator.fit(train, innerFitOptions(options, foldIn(c.key, 0), c.run))
+        fitted = estimator.fit(train, { ...innerFitOptions(options, foldIn(c.key, 0), c.run), ...watched })
       } catch (e) {
+        // A refusal is the caller's to see, not a fold that failed.
+        if (isOmaiError(e) && e.details['refused'] === 'validateOnHeldOut') throw e
         if (options.errorScore === undefined || options.errorScore === 'raise') throw e
         const failed = Object.fromEntries(Object.keys(scorers).map((n) => [n, options.errorScore as number]))
         return { test: failed, ...(options.returnTrainScore === true ? { train: failed } : {}) }
@@ -284,6 +296,13 @@ function crossValidateRun<F extends Fitted>(
   data: LearnData,
   options: CrossValidateOptions,
 ): CvRun<F> {
+  if (options.validateOnHeldOut === true && !watchesValidation(estimator))
+    throw new OmaiError(
+      'value',
+      `crossValidate: validateOnHeldOut gives each fold's held-out rows to the model to watch, and ${estimator.name} ` +
+        'watches no validation rows (no channel of its fit is written with validation rows): there would be nothing to see',
+      { refused: 'validateOnHeldOut' },
+    )
   const splitter = checkCv(options.cv, estimator)
   const folds = splitIndices(
     splitter,

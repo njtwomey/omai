@@ -127,6 +127,12 @@ export interface SearchOptions extends CallOptions {
   readonly returnTrainScore?: boolean
   readonly groups?: ArrayLike<number>
   readonly errorScore?: number | 'raise'
+  /**
+   * Give each fold's held-out rows to every candidate as validation rows to watch, never to train on, as
+   * `crossValidate`'s option of the same name (default false): for watching only, refused with a model that would act
+   * on them or that watches none.
+   */
+  readonly validateOnHeldOut?: boolean
 }
 
 /** The results of a search (sklearn's `cv_results_` and best attributes). */
@@ -252,6 +258,7 @@ function evaluateRun(
         ...(options.scoring === undefined ? {} : { scoring: options.scoring }),
         ...(options.returnTrainScore === true ? { returnTrainScore: true } : {}),
         ...(options.errorScore === undefined ? {} : { errorScore: options.errorScore }),
+        ...(options.validateOnHeldOut === true ? { validateOnHeldOut: true } : {}),
       })
       const rows = [...s.rows, { test: r.testScores, ...(r.trainScores === undefined ? {} : { train: r.trainScores }) }]
       const means = rows.map((row) => meanOf(row.test[refitBy] ?? []))

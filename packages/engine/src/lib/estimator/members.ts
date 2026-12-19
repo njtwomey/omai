@@ -13,6 +13,35 @@ import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat } from '../te
 import { type Algorithm, type RunOptions, type RunStatus, subRun } from '../trace/index.ts'
 import type { Estimator, FitOptions } from './estimator.ts'
 
+/**
+ * The condition a channel that is written only on validation rows lists (`onlyWhen`): the `eval/` channels of a trainer.
+ *
+ * @example
+ * ```ts
+ * import { WITH_VALIDATION_ROWS } from 'omai-engine/estimator'
+ * WITH_VALIDATION_ROWS // => 'with validation rows'
+ * ```
+ */
+export const WITH_VALIDATION_ROWS = 'with validation rows'
+
+/**
+ * Whether an estimator watches validation rows (`FitOptions.validation`): some channel of its fit is written only on
+ * them. A trainer does; a model with nothing to watch them with, or a composite that does not hand them on, does not.
+ *
+ * @param estimator - The estimator.
+ * @returns `true` when a fit channel is listed `with validation rows`.
+ * @example
+ * ```ts
+ * import { watchesValidation } from 'omai-engine/estimator'
+ * import { mlpClassifier } from 'omai-engine/networks'
+ * import { decisionTreeClassifier } from 'omai-engine/trees'
+ * ;[watchesValidation(mlpClassifier()), watchesValidation(decisionTreeClassifier())] // => [true, false]
+ * ```
+ */
+export function watchesValidation(estimator: Pick<Estimator, 'channels'>): boolean {
+  return Object.values(estimator.channels.fit).some((c) => c.when === WITH_VALIDATION_ROWS)
+}
+
 /** How a run ended: its status, and why. */
 export interface MemberEnd {
   readonly status: RunStatus

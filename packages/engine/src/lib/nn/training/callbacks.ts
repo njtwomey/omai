@@ -189,6 +189,11 @@ export interface Callback<K extends string = string, V = unknown> {
   onEpochEnd?(ctx: TrainingHookContext<K> & { readonly meanLoss: number }): void
   /** After validation, with every validation metric (always `valLoss`). */
   onValidationEnd?(ctx: TrainingHookContext<K> & { readonly metrics: Readonly<Record<string, number>> }): void
+  /**
+   * Whether what it does to the training depends on the validation rows (an early stop, a plateau schedule or a best
+   * checkpoint that monitors a validation metric): a fit whose validation rows are held out to watch only refuses it.
+   */
+  readonly readsValidation?: boolean
   onTrainEnd?(ctx: TrainingHookContext<K> & { readonly status: 'completed' | 'stopped' }): void
 }
 
@@ -430,6 +435,7 @@ export interface EarlyStoppingOptions {
  * ```ts
  * import { earlyStopping } from 'omai-engine/nn'
  * earlyStopping({ patience: 5 }).name // => 'earlyStopping'
+ * ;[earlyStopping().readsValidation, earlyStopping({ monitor: 'loss' }).readsValidation] // => [true, false]
  * ```
  */
 export function earlyStopping(options: EarlyStoppingOptions = {}): Callback<never> & { readonly best: () => number } {
@@ -451,6 +457,7 @@ export function earlyStopping(options: EarlyStoppingOptions = {}): Callback<neve
   }
   return {
     name: 'earlyStopping',
+    readsValidation: monitor !== 'loss',
     best: () => sign * best,
     onValidationEnd: (ctx) => {
       if (monitor !== 'loss') check(ctx, ctx.metrics[monitor])
@@ -490,6 +497,7 @@ export function bestCheckpoint(
   }
   return {
     name: 'bestCheckpoint',
+    readsValidation: monitor !== 'loss',
     best: () => ({ value: sign * value, params, epoch }),
     onValidationEnd: (ctx) => {
       if (monitor !== 'loss') offer(ctx, ctx.metrics[monitor])
@@ -570,6 +578,7 @@ export function reduceLROnPlateau(
   }
   return {
     name: 'reduceLROnPlateau',
+    readsValidation: monitor !== 'loss',
     channels: { lr_scale: stepChannels.real('the factor on the learning rate after a reduction') },
     declares: () => ({ metrics: { lr_scale: { description: 'the factor on the learning rate after a reduction' } } }),
     scale: () => scale,
