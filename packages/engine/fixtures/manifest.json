@@ -2129,6 +2129,24 @@
       "cases": 23
     },
     {
+      "fixture": "learn/kernel_fisher.json",
+      "source": "oracle/cases/learn/kernel_fisher.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
+      },
+      "cases": 4
+    },
+    {
+      "fixture": "learn/laplacian_rls.json",
+      "source": "oracle/cases/learn/laplacian_rls.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
+      },
+      "cases": 9
+    },
+    {
       "fixture": "learn/mean_map.json",
       "source": "oracle/cases/learn/mean_map.py",
       "reference": {
@@ -2293,6 +2311,15 @@
         "opacus": "1.6.0"
       },
       "cases": 20
+    },
+    {
+      "fixture": "learn/prototype_classifier.json",
+      "source": "oracle/cases/learn/prototype_classifier.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 12
     },
     {
       "fixture": "learn/relevant_components.json",
@@ -3537,6 +3564,15 @@
         "torch": "2.14.1"
       },
       "cases": 12
+    },
+    {
+      "fixture": "networks/reservoir.json",
+      "source": "oracle/cases/networks/reservoir.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "nn/blocks/graph.json",
@@ -4882,6 +4918,14 @@
         "numpy": "2.5.4"
       },
       "cases": 14
+    },
+    {
+      "fixture": "recommenders/recommender_neighbours.json",
+      "source": "oracle/cases/recommenders/recommender_neighbours.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 4
     },
     {
       "fixture": "rl/evaluation.json",

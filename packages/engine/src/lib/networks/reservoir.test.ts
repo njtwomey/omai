@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { esnFit, esnPredict, reservoir } from '../nn/index.ts'
 import { key } from '../random/index.ts'
-import { arange, mul, sin, sliceAxis, toFlat } from '../tensor/index.ts'
+import { abs, arange, max, mul, sin, sliceAxis, sub, toFlat } from '../tensor/index.ts'
 import { echoStateNetwork } from './reservoir.ts'
 
 const series = sin(mul(arange(0, 61), 0.3))
@@ -10,6 +10,19 @@ const y = sliceAxis(series, 0, 1, 61)
 const res = reservoir({ units: 12, spectralRadius: 0.9 }, key(0))
 
 describe('echoStateNetwork', () => {
+  // A planted structure: the next value of a sine wave is a fixed function of the recent ones, which a reservoir holds.
+  it('forecasts a sine wave one step ahead on steps it was not fitted on', () => {
+    const longer = sin(mul(arange(0, 121), 0.3))
+    const fitted = echoStateNetwork({ reservoir: res, washout: 10 }).fit({
+      x: sliceAxis(longer, 0, 0, 80),
+      y: sliceAxis(longer, 0, 1, 81),
+    })
+    // Teacher forced over the whole series, scored on the 40 steps after the training ones.
+    const all = fitted.predict(sliceAxis(longer, 0, 0, 120))
+    const error = max(abs(sub(sliceAxis(longer, 0, 81, 121), sliceAxis(all, 0, 80, 120))))
+    expect(toFlat(error)[0]).toBeLessThan(0.01)
+  })
+
   it('reads out what esnFit and esnPredict read, and again when revived from its parameters', () => {
     const plain = esnFit(res, x, y, { washout: 5 })
     const estimator = echoStateNetwork({ reservoir: res, washout: 5 })

@@ -33,6 +33,13 @@ describe('lastLayerLaplaceEstimator', () => {
     expect(q.observed['query/epistemic'].shape).toEqual([2, 1])
   })
 
+  // A planted structure: rows far from the training inputs are where the last layer is least pinned down.
+  it('is less sure of a row far from the data than of one among it', () => {
+    const fitted = lastLayerLaplaceEstimator({ network, params: network.params, likelihood }).fit(data)
+    const [near, far] = toFlat(fitted.predictive([[1.5], [8]]).variance)
+    expect(far).toBeGreaterThan(near ?? 0)
+  })
+
   it('classifies with a categorical likelihood', () => {
     const net = mlp([2, 3, 3], { key: key(1) })
     const fitted = lastLayerLaplaceEstimator({
