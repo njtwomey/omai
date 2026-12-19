@@ -10,7 +10,7 @@
 import type { Json } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
 import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { RunOptions, RunStatus } from '../trace/index.ts'
+import { type Algorithm, type RunOptions, type RunStatus, subRun } from '../trace/index.ts'
 import type { Estimator, FitOptions } from './estimator.ts'
 
 /** How a run ended: its status, and why. */
@@ -175,4 +175,81 @@ export function brokenFit(estimator: Estimator, params: Json, x: TensorLike): bo
   const f = estimator.revive(params)
   const score = f.decisionFunction ?? f.predictProba ?? f.predict
   return score !== undefined && toFlat(asTensor(score(head) as TensorLike)).every(Number.isNaN)
+}
+
+/** The state of an algorithm after a warm start: its own, and the warm start's end state and how it ended. */
+export type WarmStarted<S, W> = S & {
+  readonly warm?: { readonly state: W; readonly end: MemberEnd }
+}
+
+/**
+ * An algorithm whose start comes from another run: the first step runs the warm start as a child run under the step
+ * (its trace nests under the outer run), and the algorithm made from its end state takes the steps after it. Before the
+ * first step the state is that of `cold`, the algorithm from its own start. The end is the algorithm's own, unless the
+ * warm start broke down (`membersFault`: it diverged or failed), which the end then says.
+ *
+ * @param cold - The algorithm from its own start: its schema, observation and state before the warm start.
+ * @param warm - The warm start (a cheaper fit, Lloyd's iterations, the conditional sum of squares).
+ * @param warmSteps - The warm start's budget of steps.
+ * @param from - The algorithm started from the warm start's end state.
+ * @returns The algorithm, one step for the warm start and one per step of the algorithm after it.
+ * @example
+ * ```ts
+ * import { warmStarted } from 'omai-engine/estimator'
+ * import { runAlgorithm, type Algorithm } from 'omai-engine/trace'
+ * const count = (from: number, to: number): Algorithm<{ n: number }> => ({
+ *   name: 'count', config: {}, init: () => ({ n: from }), step: (s) => ({ n: s.n + 1 }),
+ *   done: (s) => (s.n >= to ? 'converged' : undefined),
+ * })
+ * const run = runAlgorithm(warmStarted(count(0, 10), count(5, 8), 9, (w) => count(w.n, 10)), { seed: 0, maxSteps: 20 })
+ * run.state.warm?.state // => { n: 8 }
+ * run.steps // => 3
+ * ```
+ */
+export function warmStarted<S extends object, W>(
+  cold: Algorithm<S>,
+  warm: Algorithm<W>,
+  warmSteps: number,
+  from: (state: W) => Algorithm<S>,
+): Algorithm<WarmStarted<S, W>> {
+  // The algorithm after the warm start, made once for each warm end state (again after a state is revived).
+  const made = new WeakMap<object, Algorithm<S>>()
+  const after = (state: W): Algorithm<S> => {
+    if (typeof state !== 'object' || state === null) return from(state)
+    let algorithm = made.get(state)
+    if (algorithm === undefined) {
+      algorithm = from(state)
+      made.set(state, algorithm)
+    }
+    return algorithm
+  }
+  const fault = (s: WarmStarted<S, W>, status: RunStatus | undefined): MemberEnd | undefined =>
+    status === undefined || s.warm === undefined ? undefined : membersFault([s.warm.end, { status }], 'stage')
+  return {
+    name: cold.name,
+    config: cold.config,
+    ...(cold.schema === undefined ? {} : { schema: cold.schema }),
+    init: (k) => cold.init(k),
+    step: (s, ctx) => {
+      if (s.warm !== undefined) return { ...after(s.warm.state).step(s, { ...ctx, t: ctx.t - 1 }), warm: s.warm }
+      const run = subRun(ctx, warm, { maxSteps: warmSteps })
+      const status = run.status ?? 'completed'
+      const why = warm.reason?.(run.state, run.steps, status)
+      const reason = typeof why === 'object' ? why.reason : why
+      const end: MemberEnd = { status, ...(reason === undefined ? {} : { reason }) }
+      return { ...after(run.state).init(ctx.key), warm: { state: run.state, end } }
+    },
+    done: (s, t) => {
+      if (s.warm === undefined) return undefined
+      const status = after(s.warm.state).done?.(s, t - 1)
+      return fault(s, status)?.status ?? status
+    },
+    reason: (s, t, status) => {
+      if (s.warm === undefined) return cold.reason?.(s, t, status)
+      const own = after(s.warm.state).done?.(s, t - 1)
+      return fault(s, own)?.reason ?? after(s.warm.state).reason?.(s, t - 1, status)
+    },
+    observe: (s, t) =>
+      (s.warm === undefined ? cold.observe?.(s, t) : after(s.warm.state).observe?.(s, Math.max(0, t - 1))) ?? {},
+  }
 }

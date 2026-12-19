@@ -3,7 +3,7 @@ import { expectResumable, simulateArma } from '../../testing/series.ts'
 import { airPassengers } from '../datasets/index.ts'
 import { ljungBox } from '../stats/tests/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
+import { metricSeries, recorder, runAlgorithm, runTree } from '../trace/index.ts'
 import { expandPolynomials } from './_arima-model.ts'
 import { inverseDiagonalRoots } from './_ml.ts'
 import * as T from './index.ts'
@@ -69,6 +69,19 @@ describe('ARIMA fits', () => {
     const both = T.arimaFit(y, { order: [2, 0, 0] }, { method: 'css-mle' })
     near(css.ar[0] ?? 0, mle.ar[0] ?? 0, 0.05)
     near(both.logLikelihood, mle.logLikelihood, 1e-6)
+  })
+
+  it('starts css-mle from the conditional sum of squares in a child run of its first step', () => {
+    // P3-D5: the css start ran out of sight before the session began.
+    const rec = recorder()
+    const { algorithm } = T.arimaFitAlgorithm(y, { order: [2, 0, 0] }, { method: 'css-mle' })
+    const run = runAlgorithm(algorithm, { seed: 0, maxSteps: 201, tracer: rec })
+    const [root] = runTree(rec.run())
+    expect(root?.run.name).toBe('arima-mle')
+    expect(root?.children.map((c) => c.run.name)).toEqual(['arima-css'])
+    expect(run.state.warm?.end.status).toBe('converged')
+    const both = T.arimaFit(y, { order: [2, 0, 0] }, { method: 'css-mle' })
+    expect(both.iterations).toBe(run.steps - 1)
   })
 
   it('differences once for an integrated series and takes the drift from a linear trend', () => {

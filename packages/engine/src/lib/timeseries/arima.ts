@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type WarmStarted, warmStarted } from '../estimator/members.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { yuleWalker } from '../signal/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -217,9 +218,9 @@ function assemble(
 /** An ARIMA fit as an algorithm plus the map from its final state to the fitted model. */
 export interface ArimaProblem {
   /** A solver of `smoothSolvers` on the negative log-likelihood per observation, one iteration per step. */
-  readonly algorithm: Algorithm<LikelihoodState>
+  readonly algorithm: Algorithm<ArimaState>
   /** The fitted model for a state of the algorithm. */
-  readonly fit: (state: LikelihoodState, iterations?: number, converged?: boolean) => ArimaFit
+  readonly fit: (state: ArimaState, iterations?: number, converged?: boolean) => ArimaFit
   /**
    * The model at an unconstrained parameter vector, without its standard errors: the coefficients in the order
    * regression, AR, MA, seasonal AR, seasonal MA, the innovation variance and the one-step errors of the differenced
@@ -227,6 +228,12 @@ export interface ArimaProblem {
    */
   readonly modelAt: (u: ArrayLike<number>) => ArimaModelAt
 }
+
+/**
+ * The state of an ARIMA fit: that of the likelihood's solver, and for `css-mle` the end of the conditional sum of
+ * squares it started from.
+ */
+export type ArimaState = WarmStarted<LikelihoodState, LikelihoodState>
 
 /** An ARIMA model at a point of its fit (see `ArimaProblem.modelAt`). */
 export interface ArimaModelAt {
@@ -273,21 +280,27 @@ export function arimaFitAlgorithm(y: ArrayLike<number>, spec: ArimaSpec, options
     ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
     ...(options.key === undefined ? {} : { key: options.key }),
   }
-  let x0 = startVector(prep)
-  let first: 'mle' | 'css' = method === 'css' ? 'css' : 'mle'
-  if (method === 'css-mle') {
-    first = 'mle'
-    const css = likelihoodSlot('arima-css', {}, objectiveOf(prep, 'css'), x0, prep.z.length, slot)
-    x0 = runAlgorithm(css, { maxSteps: options.maxIterations ?? 200 }).state.u
-  }
-  const algorithm = likelihoodSlot(
-    `arima-${first}`,
-    { order: spec.order, seasonal: spec.seasonal ?? null, trend: prep.rs.trend, method },
-    objectiveOf(prep, first),
-    x0,
-    prep.z.length,
-    slot,
-  )
+  const x0 = startVector(prep)
+  const first: 'mle' | 'css' = method === 'css' ? 'css' : 'mle'
+  const from = (start: ArrayLike<number>) =>
+    likelihoodSlot(
+      `arima-${first}`,
+      { order: spec.order, seasonal: spec.seasonal ?? null, trend: prep.rs.trend, method },
+      objectiveOf(prep, first),
+      start,
+      prep.z.length,
+      slot,
+    )
+  // css-mle starts the exact likelihood where the conditional sum of squares ends: a child run in the first step.
+  const algorithm: Algorithm<ArimaState> =
+    method === 'css-mle'
+      ? warmStarted(
+          from(x0),
+          likelihoodSlot('arima-css', {}, objectiveOf(prep, 'css'), x0, prep.z.length, slot),
+          options.maxIterations ?? 200,
+          (css) => from(css.u),
+        )
+      : from(x0)
   return {
     algorithm,
     fit: (state, iterations = 0, converged = true) => assemble(prep, state.u, method, iterations, converged),
@@ -312,14 +325,16 @@ export function arimaFitAlgorithm(y: ArrayLike<number>, spec: ArimaSpec, options
  */
 export function arimaFit(y: ArrayLike<number>, spec: ArimaSpec, options: ArimaOptions = {}): ArimaFit {
   const { algorithm, fit } = arimaFitAlgorithm(y, spec, options)
+  // The warm start of css-mle takes one step of its own, beside its budget.
+  const warm = options.method === 'css-mle' ? 1 : 0
   const { state, steps, status } = runAlgorithm(algorithm, {
-    maxSteps: options.maxIterations ?? 200,
+    maxSteps: (options.maxIterations ?? 200) + warm,
     ...(options.key === undefined ? {} : { key: options.key }),
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),
   })
-  return fit(state, steps, status === 'converged')
+  return fit(state, steps - warm, status === 'converged')
 }
 
 /**

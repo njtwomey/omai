@@ -5,7 +5,7 @@ import { shapeletPatterns, shapeletSeries } from '../datasets/index.ts'
 import { key, normal } from '../random/index.ts'
 import { pearson } from '../stats/index.ts'
 import { asTensor, toFlat, type Value } from '../tensor/index.ts'
-import { iterate, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { iterate, recorder, runAlgorithm, runTree, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
   findShapelets,
   fitLearnedShapelets,
@@ -161,7 +161,11 @@ describe('learned shapelets on planted series', () => {
     )
     expect(lbfgs.state.accuracy).toBeGreaterThanOrEqual(0.95)
     expect(lbfgs.state.objective).toBeLessThan(0.3)
-    const state = runAlgorithm(alg, { maxSteps: 3, key: key(0) }).state
+    const rec = recorder()
+    const state = runAlgorithm(alg, { maxSteps: 3, key: key(0), tracer: rec }).state
+    // P3-D5: Lloyd's start is a child run of the first step, its end kept in the state.
+    expect(runTree(rec.run())[0]?.children.map((c) => c.run.name)).toEqual(['kmeans-lloyd'])
+    expect(state.warm?.state.centres.length).toBe(3)
     // the optimiser's stateless links hold undefined, which JSON stores as null: the JSON is stable, the parameters exact
     const json = stateToJson(state)
     expect(stateToJson(stateFromJson(json))).toEqual(json)

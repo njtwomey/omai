@@ -4902,8 +4902,9 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
 - `scored.ts`: a classifier's verbs from its class scores (`classifierFromScores`, `scoredAnswers`, `labelsFromScores`,
   `probaFromScores`) and the default scores (`accuracyOf`, `r2Of`), for every domain that builds a classifier from scores.
 - `members.ts`: what a composite does with the fits under it: `innerFitOptions` (a member fit nested under the parent
-  run), `fittedEnd` and `membersEnd` (the worst member status), and `brokenFit` with `BROKEN_BASE` (a base that diverges,
-  for the wrappers' tests of that status).
+  run), `fittedEnd` and `membersEnd` (the worst member status), `brokenFit` with `BROKEN_BASE` (a base that diverges,
+  for the wrappers' tests of that status), and `warmStarted` (an algorithm whose start is a child run of its first step:
+  ARIMA's css-mle, learned shapelets' Lloyd start).
 - `candidate.ts`: `candidateOf` and `withCandidate`, a search candidate as a flat record of options and back.
 - `_estimator.ts` (private): `bareEstimator`, the builder of the protocol with no channels that the bases wrap.
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
@@ -7114,7 +7115,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `decomposable.ts`: forecasting by parts, the model Prophet made popular: a piecewise linear trend whose changes of
   slope have a Laplace prior, Fourier seasons, holiday effects, additive or multiplicative
   (`decomposableForecaster`, `decomposableAlgorithm`; `decomposableSolvers` holds its alternating lasso, exact zeros,
-  beside the smooth solvers). `_decomposable.ts` holds the columns and the objective.
+  beside the smooth solvers; each inner lasso is a child run of its step, and one cut short keeps the fit from ending
+  converged). `_decomposable.ts` holds the columns and the objective.
 - series compared by dynamic time warping and by random kernels (`x` a matrix with one series a row, or a list of any
   lengths, read by `_series-list.ts`): `soft-dtw.ts` (`softDtw`, differentiable through a custom derivative;
   `softDtwAlignment`, `softDtwDivergence`), `barycentre.ts` (DTW barycentre averaging, `dtwBarycentreAlgorithm`/
@@ -7414,8 +7416,8 @@ over the shifts of a hyperplane as the line search), both also trying the best a
 temperature in units of the features' mean standard deviation), over constant leaves (class logits or means), the leaf reach
 probabilities being the gates multiplied down the tree; `softTreeProblem` is its loss as a `SmoothProblem` (log loss or half squared
 error plus a ridge on the leaves, summing over rows so the stochastic solvers draw batches), `softTreeAlgorithm` runs it over the solver
-slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule whose earlier stages give the start of
-the session), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
+slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule run in phases of the one
+algorithm, the state carrying the stage), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
 `softTreeRegressor` are the estimators, whose `predict`, `predictProba`, `gates` and `reach` take a temperature (0 is the hard tree) and
 whose `harden()` returns the oblique tree of the hard gates.
 `bayesian/` (flat in `omai-engine/trees`; design in `docs/probprog/bayesian-trees.md`) is the Bayesian tree: conjugate leaf models (`leaf.ts`: Normal-Gamma and
