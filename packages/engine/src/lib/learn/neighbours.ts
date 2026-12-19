@@ -508,6 +508,17 @@ const int32s = <S extends number[]>(values: readonly number[], shape: S): Tensor
 const float64s = <S extends number[]>(values: readonly number[], shape: S): Tensor<'float64'> =>
   fromStorage(Float64Array.from(values), shape, 'float64')
 
+/**
+ * The rows a k-neighbour fit holds, once it has read `n` of them: more neighbours than rows is an error once every row
+ * is read (scikit-learn's "Expected n_neighbors <= n_samples_fit"); while a session is still reading rows, a query uses
+ * all it has.
+ */
+function kFitted(n: number, data: LearnData, h: KNeighboursHyper, who: string): number {
+  if (n >= rowsOf(data.x) && h.nNeighbors > n)
+    throw new OmaiError('value', `${who}: nNeighbors = ${h.nNeighbors} is more than the ${n} rows fitted`)
+  return n
+}
+
 /** The `k` nearest: every query has the same number of hits, `k` or the whole memory when it is smaller. */
 function kSearch(x: number[][], h: KNeighboursHyper, who: string): Search<Neighbours> {
   const index = memoryIndex(x, h, who)
@@ -838,7 +849,7 @@ export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KN
       algorithm: (data, h): Algorithm<RowsState, never> =>
         rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      params: (s, data) => classifierParams(data, s.n, who),
+      params: (s, data, h) => classifierParams(data, kFitted(s.n, data, h, who), who),
       chain: (p, h) => classifierChain(p, h, kSearch(p.x, h, who), who),
       verbs: (p, _h, chain) => classifierVerbs(p, chain),
     },
@@ -902,7 +913,7 @@ export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNe
       algorithm: (data, h): Algorithm<RowsState, never> =>
         rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      params: (s, data) => regressorParams(data, s.n, who),
+      params: (s, data, h) => regressorParams(data, kFitted(s.n, data, h, who), who),
       chain: (p, h) => regressorChain(p, h, kSearch(p.x, h, who)),
       verbs: (p, _h, chain) => regressorVerbs(p, chain),
     },
