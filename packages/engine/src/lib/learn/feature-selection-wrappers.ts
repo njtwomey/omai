@@ -25,6 +25,7 @@ import {
   type LearnData,
   type Verbs,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type SteppedEstimator, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
 import { fromView, matrixView, takeColumns, takeData } from '../estimator/validation.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
@@ -426,6 +427,12 @@ export function rfe<E extends Estimator>(
   >,
   E
 > {
+  checkOptions('rfe', options, {
+    estimator: 'any',
+    nFeaturesToSelect: 'number',
+    step: 'number',
+    schedule: 'any',
+  })
   return holding(
     observable<
       RfeOptions,
@@ -713,6 +720,15 @@ export function rfecv<E extends Estimator>(
   >,
   E
 > {
+  checkOptions('rfecv', options, {
+    estimator: 'any',
+    step: 'number',
+    minFeaturesToSelect: 'number',
+    cv: 'any',
+    scoring: 'any',
+    groups: 'any',
+    schedule: 'any',
+  })
   return holding(
     observable<
       RfecvOptions,
@@ -822,6 +838,14 @@ export function sequentialFeatureSelector<E extends Estimator>(
   >,
   E
 > {
+  checkOptions('sequential-feature-selector', options, {
+    estimator: 'any',
+    nFeaturesToSelect: 'any',
+    tol: 'number',
+    direction: ['forward', 'backward'],
+    cv: 'any',
+    scoring: 'any',
+  })
   const plain: SequentialOptions = options
   const chosen = plain as SequentialOptions & Readonly<Record<string, unknown>>
   return holding(
@@ -1015,6 +1039,12 @@ export function stabilitySelection<E extends Estimator>(
   E,
   'estimator'
 > {
+  checkOptions('stability-selection', options, {
+    estimator: 'any',
+    nSubsamples: 'number',
+    threshold: 'number',
+    eps: 'number',
+  })
   const plain: StabilityOptions = options
   const given = plain as StabilityOptions & Readonly<Record<string, unknown>>
   return holding(

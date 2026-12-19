@@ -23,10 +23,12 @@ import { dgemm, dgemv, eigh } from '../numerics/linalg/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { ledoitWolf } from '../stats/index.ts'
 import {
+  abs,
   add,
   div,
   eye,
   fromStorage,
+  matmul,
   mul,
   primalOf,
   reshape,
@@ -133,6 +135,12 @@ export interface DiscriminantAnswers {
 export interface DiscriminantVerbs extends ScoreClassifierVerbs {
   /** Project onto the discriminant axes after centring on the overall mean. */
   readonly transform: (x: TensorLike) => Tensor
+  /**
+   * Under a pooled covariance (a linear discriminant), the size of each feature's coefficients: the sum over classes of
+   * `|coef_c - mean coef|` with the class coefficients centred by the priors (scikit-learn's `coef_`, relative to the
+   * overall mean), which is `|coef_1 - coef_0|` for two classes. Absent when each class has its own covariance.
+   */
+  readonly featureImportances?: number[]
 }
 
 interface Whitener {
@@ -441,7 +449,17 @@ function onAxes(p: DiscriminantParams, m: MatrixView): Tensor {
 function discriminantVerbs(p: DiscriminantParams): DiscriminantVerbs {
   const d = p.xbar.length
   const base = classifierFromScores(p.classes, d, (m) => discriminantScores(p, m), 'discriminantAnalysis')
-  return { ...base, transform: (x) => onAxes(p, matrixView(x, 'discriminantAnalysis', { nFeatures: d })) }
+  const transform = (x: TensorLike): Tensor => onAxes(p, matrixView(x, 'discriminantAnalysis', { nFeatures: d }))
+  if (p.coef.length === 0) return { ...base, transform }
+  return { ...base, transform, featureImportances: coefficientImportances(p.coef, p.priors) }
+}
+
+/** The sum over classes of the absolute class coefficients centred by the priors (see {@link DiscriminantVerbs}). */
+function coefficientImportances(coef: readonly (readonly number[])[], priors: readonly number[]): number[] {
+  const c = tensor(coef.map((row) => [...row]))
+  const w = div(tensor([...priors]), sum(tensor([...priors])))
+  const centred = sub(c, matmul(reshape(w, [1, priors.length]), c))
+  return toFlat(sum(abs(centred), 0) as Tensor)
 }
 
 /** A query of a fitted discriminant: the class scores, what they are made of, and the answers read from them. */
