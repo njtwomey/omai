@@ -493,8 +493,14 @@ function ebmChain(p: EbmParams, classifier: boolean): Chain<EnsembleAnswers, Ebm
 
 function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoostingOptions): EbmEstimator {
   const task = classifier ? 'classification' : 'regression'
-  const dataOf = (data: LearnData): LearnData =>
-    classifier ? { ...data, y: Array.from(encodeLabels(data.y ?? [], name).codes) } : data
+  const dataOf = (data: LearnData): LearnData => {
+    if (!classifier) return data
+    const { codes, classes } = encodeLabels(data.y ?? [], name)
+    // The glass box has one logistic score: it separates two classes, and no more (interpret's EBM fits one booster
+    // per class for more; this one does not).
+    if (classes.length !== 2) throw new OmaiError('value', `${name}: needs exactly two classes, got ${classes.length}`)
+    return { ...data, y: Array.from(codes) }
+  }
   return observable<
     ExplainableBoostingOptions,
     CyclicState,

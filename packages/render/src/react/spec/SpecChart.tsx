@@ -6,7 +6,7 @@
  */
 
 import type { ECharts as EChartsInstance } from 'echarts/core'
-import { type ReactElement, useMemo, useRef, useState } from 'react'
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react'
 import { type LinkStore, linkStore } from '../../figure/linking.ts'
 import type { FigureClock } from '../../spec/clock.ts'
 import { specToECharts } from '../../spec/echarts.ts'
@@ -24,11 +24,14 @@ export interface SpecChartProps {
   readonly clock: FigureClock<FigureSpec>
   /**
    * The store shared with the other figures: its step is drawn, its pointer, hover, selection, brush and zoom are read
-   * and written (default the enclosing session page's store, else one of its own).
+   * and written (default the enclosing session page's store; inside session panels without one, a store of its own
+   * whose step is the panels' step cursor, so a seek here moves the cursor; else one of its own).
    */
   readonly link?: LinkStore
   /** The x scale whose values are steps of the run: a click on a panel on it seeks there (default none). */
   readonly seekScale?: string
+  /** The step a click at a value of the seek scale goes to (default the value rounded; see `linkHandlers`). */
+  readonly seekStep?: (value: number) => number | undefined
   /** A drag on a panel brushes a region shared through the store (default false). */
   readonly brush?: boolean
   /** The wheel zooms the x scale under it, shared through the store; a double click resets it (default false). */
@@ -55,13 +58,26 @@ interface ZrEvent {
  * @index function React component: a figure clock drawn at a link store's step, hover, brush and zoom linked.
  */
 export function SpecChart(props: SpecChartProps): ReactElement {
-  const { clock, seekScale } = props
+  const { clock, seekScale, seekStep } = props
   const cursor = useStepCursor()
   const own = useMemo(() => linkStore(), [])
+  // Inside session panels with no store of the page's: the step is the cursor's, and a seek written to the own store is
+  // handed to the cursor (and cleared, so the cursor stays the one source of the step).
+  const mirror = props.link === undefined && cursor !== undefined && cursor.link === undefined ? cursor : undefined
   const link = props.link ?? cursor?.link ?? own
   const state = useLinkState(link)
   const t = useTokens()
-  const step = Math.min(state.step ?? clock.end(), clock.end())
+  const step = Math.max(clock.start, Math.min(mirror?.viewed ?? state.step ?? clock.end(), clock.end()))
+  const sought = mirror === undefined ? undefined : state.step
+  useEffect(() => {
+    if (mirror === undefined || sought === undefined) return
+    // A seek to the head or past it follows the head again.
+    mirror.scrub(sought >= mirror.head ? null : sought)
+    own.set((s) => {
+      const { step: _, ...rest } = s
+      return rest as typeof s
+    })
+  }, [mirror, sought, own])
   const spec = useMemo(() => clock.at(step), [clock, step])
   const resolved = useMemo(() => resolveFigure(withLinks(spec, state)), [spec, state])
   const option = useMemo(() => specToECharts(resolved, { tooltip: false }), [resolved])
@@ -73,12 +89,13 @@ export function SpecChart(props: SpecChartProps): ReactElement {
     () =>
       linkHandlers(link, () => latest.current, {
         ...(seekScale === undefined ? {} : { seekScale }),
+        ...(seekStep === undefined ? {} : { seekStep }),
         steps: { start: clock.start, end: () => clock.end() },
         brush: props.brush === true,
         zoom: props.zoom === true,
         onTooltip: (tooltip, x, y) => setTip(showTips && tooltip !== undefined ? { tooltip, x, y } : undefined),
       }),
-    [link, seekScale, clock, props.brush, props.zoom, showTips],
+    [link, seekScale, seekStep, clock, props.brush, props.zoom, showTips],
   )
   const current = useRef(handlers)
   current.current = handlers

@@ -80,11 +80,15 @@ export interface StageColumns {
   readonly targets?: readonly ArrayLike<number>[]
 }
 
-/** The `ensembleStages` record of some columns, or `undefined` when there is no stage. */
+/**
+ * The `ensembleStages` record of some columns, or `undefined` when there is no stage or a training score is not a
+ * number (a score of fewer than two rows, see {@link scoreOfSum}). A validation column with such a score is left out.
+ */
 export function stagesOf(columns: StageColumns): EnsembleStages | undefined {
-  const { train, weights = [], valid = [], bags = [], targets = [] } = columns
+  const { train, weights = [], bags = [], targets = [] } = columns
   const n = train.length
-  if (n === 0) return undefined
+  if (n === 0 || !train.every(Number.isFinite)) return undefined
+  const valid = (columns.valid ?? []).every(Number.isFinite) ? (columns.valid ?? []) : []
   return ensembleStages({
     method: columns.method,
     weights: weights.length === n ? [...weights] : train.map(() => 1),

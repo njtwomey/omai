@@ -3314,8 +3314,9 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `pde/operators.ts`: differential operators applied to functions by autodiff (gradient, divergence, Laplacian,
   time derivatives of networks): the residual machinery used by physics-informed networks.
 - `pde/problems.ts`: named equations with their conditions, exact solutions, lifts and envelopes (`poissonProblem`,
-  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`), for the solvers and for
-  `learn/physics-informed.ts`.
+  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`, `oscillatorProblem` with
+  `dampedOscillation`, the damped oscillator as a problem of one coordinate whose starting velocity is a known slope), for
+  the solvers and for `networks/physics-informed-network.ts`.
 - `pde/periodic-heat.ts`: the periodic heat equation in the Fourier basis, for operator learning: `FourierSeries` (a batch of
   periodic functions as mean, cosine and sine tensors, `fourierSeries`), `heatSeriesSolution` (the exact solution, each mode
   decayed), `evaluateSeries` (on a uniform grid by the inverse FFT, or at points), `fitPhysicsInformedMultiplier` (the
@@ -4916,8 +4917,9 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
 - `scored.ts`: a classifier's verbs from its class scores (`classifierFromScores`, `scoredAnswers`, `labelsFromScores`,
   `probaFromScores`) and the default scores (`accuracyOf`, `r2Of`), for every domain that builds a classifier from scores.
 - `members.ts`: what a composite does with the fits under it: `innerFitOptions` (a member fit nested under the parent
-  run), `fittedEnd` and `membersEnd` (the worst member status), and `brokenFit` with `BROKEN_BASE` (a base that diverges,
-  for the wrappers' tests of that status).
+  run), `fittedEnd` and `membersEnd` (the worst member status), `brokenFit` with `BROKEN_BASE` (a base that diverges,
+  for the wrappers' tests of that status), and `warmStarted` (an algorithm whose start is a child run of its first step:
+  ARIMA's css-mle, learned shapelets' Lloyd start).
 - `candidate.ts`: `candidateOf` and `withCandidate`, a search candidate as a flat record of options and back.
 - `_estimator.ts` (private): `bareEstimator`, the builder of the protocol with no channels that the bases wrap.
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
@@ -5354,9 +5356,6 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
   `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
   the margin, recall, distances within and between classes, spread, codes, class vectors).
-- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
-  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
-  pairs and non-pairs, codes).
 - `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
   examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
   `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
@@ -5368,9 +5367,6 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
   takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
   `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
-- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
-  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
-  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
 - `bayes-by-backprop.ts`: `bayesByBackpropRegressor` and `bayesByBackpropClassifier`, Bayesian neural networks
   (`nn/variational`) on the trainer base: hidden widths, activation, the forward estimator (`bayesEstimators`), prior scale,
   initial posterior scale, a known or learned noise, the KL weight and its warm-up, the optimiser and schedule as slots;
@@ -5392,11 +5388,16 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
 - `physics-informed-network.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
-  weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
+  weights, learned coefficients, the optimiser of the gradient steps a slot from `optimisers`) and the `physicsInformedNetwork`
+  estimator, on the problems of `dynamics/pde/problems.ts` (an ordinary equation is a problem of one coordinate: the damped
+  oscillator, whose starting velocity is a known slope).
 - `contrastive-dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
   `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
   temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
   space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
+  The towers' activation and the optimiser (`optimisers`) are slots; with no hidden layers the towers are linear heads
+  over frozen features (CLIP with locked encoders). Verbs `embed`, `retrieve`, `similarity`, `recall`. oracle:
+  `networks/dual_encoder` (torch).
 - `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
   between sets of weights.
 - `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,
@@ -5433,7 +5434,10 @@ one that loads `nn`.
   `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
   descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
 - `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
-  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
+  ratings, with `useValues`). The model is its objective (`svdppProblem`, the regularised squared error over the entries as a
+  `SmoothProblem`, over batches of entries for the stochastic solver) and `solver` is a slot (`svdppSolvers`, through
+  `familySolvers`): SVD++'s own SGD (`svdppAlgorithm` of `numerics/linalg/completion.ts`, one epoch per step, the default)
+  beside every solver of `smoothSolvers`, run by `slotAlgorithm` with the factors and biases as channels.
 - `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
   through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
   `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.
@@ -6976,11 +6980,9 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge), `tileWindow` (linear, hann, mean),
   `stitchAlgorithm` (a tile per step, `stitch/` channels: the tile, its corner, the weights, the picture so far) and
   `stitchTiles`.
-- `random-augment.ts`: on the warps of `_moves.ts` (private: an affine map applied to pixels, masks and boxes), the
-  second implementation of the random affine map and RandAugment (`withMovedAffine`, `withMovedRandAugment`, the one
-  operation on one image `augmentMovedImage`, torchvision's fourteen), and what exists only here: `withRandomRotation`
-  and `withTrivialAugment`. oracle: `vision/augment` (torchvision, scipy). `withRandomResizedCrop` of
-  `augmentations.ts` keeps boxes and masks through the crop by the same warps.
+- `_moves.ts` (private): an affine map applied to pixels, masks and boxes; `withRandomResizedCrop` of
+  `augmentations.ts` keeps boxes and masks through the crop by these warps. A random rotation is `withRandomAffine`
+  with `degrees` alone.
 - `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
   `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
@@ -6994,7 +6996,8 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   mask, warped together.
 - `rand-augment.ts`: RandAugment with torchvision's operations and strengths: `augmentOperations` (the table),
   `augmentImage`, `randAugmentAlgorithm` (one operation per step, channels `randAugmentChannels`) and
-  `withRandAugment`. oracle: `vision/augmentation` (torchvision).
+  `withRandAugment`; TrivialAugment is the same algorithm with one operation at a random level of the wide space
+  (`trivialAugmentOperations`, `withTrivialAugment`). oracle: `vision/augmentation` (torchvision).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect
@@ -7094,8 +7097,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `structural/variances`, the smoothed components and the one-step errors at every iterate).
 - `arima.ts`: `arimaFit(y, spec, options)` for ARIMA(p, d, q)(P, D, Q)_s with trend (`n`, `c`, `t`, `ct`) and exogenous
   regressors (regression with ARIMA errors, as statsmodels' `ARIMA`), by `mle`, `css` or `css-mle`; the fit is
-  `arimaFitAlgorithm` (BFGS on the unconstrained partial autocorrelations, so the polynomials stay stationary and
-  invertible; `logLikelihood` per iteration; the likelihood is that of the differenced series, the diffuse limit),
+  `arimaFitAlgorithm` (any solver of `smoothSolvers`, BFGS by default, on the unconstrained partial autocorrelations,
+  so the polynomials stay stationary and invertible; `logLikelihood` per iteration; the likelihood is that of the differenced series, the diffuse limit),
   `arimaResiduals`, `arimaForecast` (exact means and variances on the original scale by augmenting the state with the
   last observations that the differencing operator integrates; intervals by level). `ArimaFit` is plain data with
   standard errors from the numerical Hessian.
@@ -7106,14 +7109,15 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   (`simple`, `holt`, `damped`), `holtWintersAdditive`, `holtWintersMultiplicative`): `etsFilter` (fitted values,
   residuals, states and the concentrated log-likelihood at given parameters and initial states), `etsAlgorithm` (one
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
-  and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
+  and `etsFit` (any solver of `smoothSolvers`, BFGS by default, on logistic-bounded smoothing parameters and the
+  initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
 - `model-search.ts`: `modelSearchAlgorithm` (candidate models compared by an information criterion, one fitted a step
   as a child run; with a rule for neighbours the search is stepwise), `MODEL_SEARCH_CHANNELS`.
 - `auto.ts`: the automatic choice of a model: `arimaDifferences` (seasonal strength of an STL, then KPSS, as R's
   `auto.arima`), `autoArima` (stepwise as Hyndman and Khandakar, or a grid; AIC, AICc, BIC), `autoEts` (every
   admissible error, trend and season), their algorithms and the forecasters `autoArimaForecaster` and
-  `autoEtsForecaster`.
+  `autoEtsForecaster` (each candidate fitted by the solver of their `solver` slot).
 - `theta.ts`: the Theta method as statsmodels' `ThetaModel` (`thetaSeason` tests for a season and takes it out;
   `thetaForecaster` fits the smoothing weight with any solver of `smoothSolvers` and forecasts level, trend and season
   apart).
@@ -7127,7 +7131,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `decomposable.ts`: forecasting by parts, the model Prophet made popular: a piecewise linear trend whose changes of
   slope have a Laplace prior, Fourier seasons, holiday effects, additive or multiplicative
   (`decomposableForecaster`, `decomposableAlgorithm`; `decomposableSolvers` holds its alternating lasso, exact zeros,
-  beside the smooth solvers). `_decomposable.ts` holds the columns and the objective.
+  beside the smooth solvers; each inner lasso is a child run of its step, and one cut short keeps the fit from ending
+  converged). `_decomposable.ts` holds the columns and the objective.
 - series compared by dynamic time warping and by random kernels (`x` a matrix with one series a row, or a list of any
   lengths, read by `_series-list.ts`): `soft-dtw.ts` (`softDtw`, differentiable through a custom derivative;
   `softDtwAlignment`, `softDtwDivergence`), `barycentre.ts` (DTW barycentre averaging, `dtwBarycentreAlgorithm`/
@@ -7136,9 +7141,10 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `dtwKMeans`) and `rocket.ts` (`rocketKernels`, `rocketTransform` and the `rocket` transformer). DTW itself is
   `signal/similarity.ts`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
-  means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
-  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
-  channel `solver/logLikelihood`).
+  means and a prediction interval): `seasonalNaive` (channel `forecast/residuals`), `etsForecaster` and
+  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base, with a `solver` from
+  `smoothSolvers` (`session` steps through the fit; channels `ETS_FIT`: the smoothing parameters, level, trend, one-step
+  forecasts and errors at each iterate, and `ARIMA_FIT`: the coefficients, innovation variance and one-step errors).
 - `_forecaster.ts`: what the forecasters share (the checks of horizon and series, the normal interval).
 - `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
   at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
@@ -7189,11 +7195,11 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `volatility.ts`: GARCH(p, o, q) in the `arch` convention (`GarchSpec`; ARCH, GJR through `o`; constant or zero
   mean; Gaussian or standardised Student-t): `garchVariance` (the recursion with the `arch` backcast),
   `garchLogLikelihood`, `garchFilterAlgorithm` (the recursion one observation per step with the running likelihood),
-  `garchFitAlgorithm`/`garchFit` (BFGS on parameters mapped into the stationary region, on the series scaled to unit
-  spread; standard errors from the numerical Hessian), `garchForecast` (variance forecasts relaxing to the unconditional
-  variance) and `garchSimulate`. The fit also takes a `solver` from the slot (`garchFitSlot`, or `garchFit` with
-  `options.solver`): the likelihood is a smooth objective of the unconstrained parameters (`_ml.ts`: `likelihoodSlot`,
-  `finiteDifferenceProblem`), BFGS by default, and L-BFGS, conjugate gradient and the rest reach the same optimum.
+  `garchFitAlgorithm`/`garchFitSlot`/`garchFit` (any solver of `smoothSolvers`, BFGS by default, on parameters mapped
+  into the stationary region, on the series scaled to unit spread; standard errors from the numerical Hessian),
+  `garchForecast` (variance forecasts relaxing to the unconditional variance) and `garchSimulate`. The likelihood is a
+  smooth objective of the unconstrained parameters (`_ml.ts`: `likelihoodSlot`, `finiteDifferenceProblem`, shared by
+  ARIMA, ETS, GARCH, EGARCH/APARCH, Theta and the structural model).
 - `asymmetric-volatility.ts`: EGARCH(p, o, q) (the log variance with |z| - E|z| and signed z terms, Gaussian or
   Student-t) and APARCH(p, q) (the power delta estimated): `asymmetricVariance`, `asymmetricLogLikelihood`,
   `asymmetricFitAlgorithm`/`asymmetricFit` (over the solver slot, on the unit-spread scaling with the parameters mapped
@@ -7398,7 +7404,9 @@ following the tree, and `channels.ts` declares what the CART trees can report. `
 (ids in preorder, as scikit-learn), breadth-first or best-first under a leaf limit, with depth, samples, minimum impurity
 decrease and a per-split feature subset (`maxFeatures`, for forests); a state, even a partial one, gives a `FittedTree`
 (`treeOfState`) and a `TreeRecord` (`treeRecordOf`) with every node's candidates, the best five per feature unless
-`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. The logs that read the whole tree
+`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. `tree.ts` turns a fitted tree into
+a record too (`fittedTreeRecord`, no candidates) and tells one from other parameters (`isFittedTree`); `channels.ts` has
+the value type of a record (`TREE_RECORD_TYPE`) for the ensembles' channels that carry whole trees. The logs that read the whole tree
 (`tree/leaves`, `tree/depth`, `tree/impurity`, `eval/accuracy` or `eval/r2`) come from figures kept from step to step
 (`_running.ts`: the sums over the leaves in node order, bit for bit what a rescan of the nodes gives, and the leaves' rows held
 flat for the R squared), so a step does not rescan the nodes. `prune.ts` has
@@ -7424,8 +7432,8 @@ over the shifts of a hyperplane as the line search), both also trying the best a
 temperature in units of the features' mean standard deviation), over constant leaves (class logits or means), the leaf reach
 probabilities being the gates multiplied down the tree; `softTreeProblem` is its loss as a `SmoothProblem` (log loss or half squared
 error plus a ridge on the leaves, summing over rows so the stochastic solvers draw batches), `softTreeAlgorithm` runs it over the solver
-slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule whose earlier stages give the start of
-the session), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
+slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule run in phases of the one
+algorithm, the state carrying the stage), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
 `softTreeRegressor` are the estimators, whose `predict`, `predictProba`, `gates` and `reach` take a temperature (0 is the hard tree) and
 whose `harden()` returns the oblique tree of the hard gates.
 `bayesian/` (flat in `omai-engine/trees`; design in `docs/probprog/bayesian-trees.md`) is the Bayesian tree: conjugate leaf models (`leaf.ts`: Normal-Gamma and
@@ -7446,11 +7454,13 @@ Every ensemble is a stepped algorithm on the iterative base, one member or stage
 bagging and forests: members on bootstrap samples (or samples without replacement), the running sum of outputs, the
 out-of-bag sum and the training and out-of-bag scores after each member; logs `ensemble/member`, `ensemble/oobError`,
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
-estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
-trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding; the fitted
-params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
+estimator of the library as the member (random subspaces and pasting as modes; with tree members, `ensemble/tree` on
+request). `forest.ts` has random forests and extra trees (`ensemble/importances`, each step's tree `ensemble/tree` on
+request, probes `model/proximity` and `model/importances`; `forestFit` is the fit apart from the estimator) and the random
+trees embedding; the fitted params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
 at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
-after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest).
+after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest, a session
+over its forest, one tree a step, with the forest's channels).
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression; the classifier's members read one feature
 matrix, so tree members share one split index) with the weighted stump search
 `bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
@@ -7458,7 +7468,8 @@ methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stump
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
-`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`; the staged verbs
+`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, the stage's trees `boost/trees` on request, probe
+`model/stagedPrediction`; the staged verbs
 (`stagedDecisionFunction`, `stagedPredict`, `stagedPredictProba`) add the stages to one running sum, so they cost one pass
 over the stages (not one per stage).
 `gradientBoostingSurvival` is the same loop on targets `[time, event]` with the Cox partial likelihood or an AFT
@@ -8530,8 +8541,11 @@ zoomed by wheel, drag and pinch, with a minimap, reset and a pixel inspector; `Z
 `views/zoom.ts`), `landscape` (`landscapeSlice`), `stability` (`stabilityRegion`), `equation` (`equationFit`), `audio`
 (`audio`: a playhead locked to the step cursor, WebAudio playback), `transcript`, `samples` (`sampleGrid` with a
 filmstrip) and `inner` (a session registered by name on `SessionPanels` (`inner` prop, `InnerSessionSpec`), run for
-the viewed outer step and drawn with its own layout and cursor, or the outer one; `InnerPanel.tsx`); and the layout
-feature `multiples` (one panel spec repeated over a facet: the variants of a comparison, the paths of a curves panel or
+the viewed outer step and drawn with its own layout and cursor, or the outer one; `InnerPanel.tsx`); the generic
+`figure` panel (a figure the page registers by name in `figures`: a builder from the viewed step to a figure spec or a
+scene, or a clock of its own, played on the page's step and link store; `figures.ts`, `SessionFigurePanel.tsx`), the
+panel every new picture takes: the kinds that draw one model's record are frozen (`FROZEN_PANEL_KINDS`, no new ones);
+and the layout feature `multiples` (one panel spec repeated over a facet: the variants of a comparison, the paths of a curves panel or
 the values of a probe argument, with the vertical axis of curves shared; `Multiples.tsx`, `multiples.ts`);
 `record-panels` in `RecordPanels.tsx`, `FieldPanel.tsx`, `trajectory.ts`), `SessionPanels` that draws a layout under one
 `StepCursor` (`cursor.tsx`; curves scrub it on click, `scrub.ts`), the rows panel, and the generic `TapeView`. A page
@@ -10129,12 +10143,16 @@ Design rules:
 
 `theme/`
 - `tokens.ts`: light and dark design tokens (`fg`, `bg`, `surface`, `muted`, `grid`, `accent`, semantic colours,
-  `tab0`..`tab9`), `tokens(mode)`, `cssVariables(mode)`, and a host's restyling: `TokenOverride` (`tokensWith`,
+  `tab0`..`tab9`, tab1, tab6, tab8 and tab9 darkened in light to reach 3:1), `tokens(mode)`, `cssVariables(mode)`,
+  `defaultMode` (`'dark'`, what every optional mode falls back to), and a host's restyling: `TokenOverride` (`tokensWith`,
   `resolveTokenOverride`, `tokenVariant`), `tokenVariables`, `mappedVariables` (token name to the host's CSS variable).
-- `palettes.ts`: tab10, sequential and diverging ramps, colour interpolation, colour-blind checks.
+- `palettes.ts`: tab10 and the categorical palette of a mode (`categoricalPalette`, `categoricalColour`), sequential
+  and diverging ramps, colour interpolation, colour-blind checks.
 - `echarts.ts`: `echartsTheme(mode, tokens?)` (registered light and dark themes with tab10, or a theme made from
   overridden tokens), `themeName(mode, variant?)`, `baseOption`.
 - `format.ts`: number formatting, nice ticks, log ticks, time formatting.
+- `_built.ts` (internal): the colour mode an ECharts option was built in (`builtIn`, `builtMode`, on a symbol key), so an
+  export draws a chart in the mode its colours were resolved in.
 
 `charts/` (ECharts option builders; each returns an `EChartsOption`, built from layers)
 - `plot.ts`: `Layer` (series with their data extent, colour bar and categories; every builder returns layers so they
@@ -10158,7 +10176,10 @@ Design rules:
 - `bars.ts`: bar charts, histograms, Pareto charts.
 - `distributions.ts`: densities from a `Distribution` or KDE, ECDFs, box and violin plots, QQ plots, PMFs, prior and
   posterior overlays.
-- `matrices.ts`: heatmaps, images from tensors; gridded fields smooth by
+- `heatmap.ts`: `heatmapSpec` (a heatmap as a figure spec: the field on a sequential or diverging colour scale with its
+  bar, `cellText` as transparent rectangles with their own hover text; its bar takes a live range selection in
+  `SpecChart`) and `heatmapChart` (the spec through the ECharts backend).
+- `matrices.ts`: the layer heatmap (`heatmap`, its colour bar a visual map whose selection repaints the image), images from tensors; gridded fields smooth by
   default (bilinear or bicubic upsampling to one image, or filled contours), blocky cells on request. `cellText(value, row, col, x, y)` gives per-cell hover text (a transparent hit area per cell, so suited to grids of a few
   thousand cells); `image` takes `Pixels` (RGBA bytes) as well as image data. `fieldImage` is the painting step of
   `heatmap` (the image and its colour bar), for backends other than ECharts.
@@ -10177,9 +10198,9 @@ Design rules:
 - `compose.ts`: `subplots` (a gridspec as one option: spans, shared and linked axes, zero gaps, marginals, per-panel
   legends and titles, text cells), `subplotRects`.
 - `downsample.ts`: LTTB and min-max decimation.
-- `_spec.ts` (internal): what lets a builder draw through the figure spec (`curveMark`, `plainPlot`: options the spec
-  does not express keep the layer path). The builders of `lines.ts`, `points.ts`, `bars.ts`, `distributions.ts`,
-  `evaluation.ts`, `multivariate.ts` and `tuning.ts` draw through `spec/plot.ts`; the spec imports `plot.ts`, `symbols.ts`,
+- `_spec.ts` (internal): a curve as a spec mark (`curveMark`). The builders of `lines.ts`, `points.ts`, `bars.ts`,
+  `distributions.ts`, `evaluation.ts`, `multivariate.ts`, `tuning.ts` and `heatmap.ts` draw through `spec/plot.ts` (of
+  `points`, only `image://` symbols keep the layer path); the spec imports `plot.ts`, `symbols.ts`,
   `matrices.ts` and `fields.ts`, which therefore draw no figure through it (no cycle).
 - `_ticks.ts` (internal): the tick step ECharts would choose for a range and a length in pixels, and the ticks at its
   multiples, shared by `plot.ts` and `spec/`.
@@ -10190,7 +10211,9 @@ Design rules:
 - `grid.ts`: grid specifications (rows, columns, spans, ratios, gaps down to zero), shared and linked axes, text and
   equation cells, marginal-axes helpers (`withMarginals`), bento layouts from named grid areas.
 - `aspect.ts`: box aspect versus data aspect (`equal`, numeric), and how ranges adjust to satisfy both.
-- `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding.
+- `limits.ts`: limit policies (`auto`, `fixed`, `expand`, `follow`) and nice-range rounding, with the scale choices
+  the views share (`wantsLog`: whether values want a log scale; `nearestIndex`: the nearest value, in decades on a log
+  scale).
 - `linking.ts`: linked brushing, hover and playback across figures: shared selections, the hovered position and the
   scale it is on, and the step linked figures show (`LinkState.step`, the playhead of figure clocks).
 
@@ -10199,7 +10222,8 @@ programme, design in `docs/design/figure-spec.md`)
 - `spec.ts`: `FigureSpec` as plain data: panels on a grid (row, column, spans, titles, data aspect), each naming its x,
   y and secondary y scales; text cells; scene cells (`scenes`: any engine `Scene` beside the panels, at its own aspect);
   layers of marks (`lineMark` with steps and markers, `areaMark`, `bandMark`,
-  `pointMark` coloured, sized and shaped by value, `barMark` grouped, stacked or horizontal with labels and error bars,
+  `pointMark` coloured, sized and shaped by value, with markers of its own (`symbol`), turned (`rotate`), hollow and
+  labelled (`labels`, `label`), `barMark` grouped, stacked or horizontal with labels and error bars,
   `rectMark` with labelled cells, `errorBarMark`, `textMark`, `fieldMark` for values (smoothing modes, a selection
   dimmed) or class probabilities,
   `contourMark`, `vectorMark`, `ruleMark`, `spanMark`) with their encodings; named scales the figure owns (linear, log,
@@ -10210,14 +10234,16 @@ programme, design in `docs/design/figure-spec.md`)
 - `plot.ts`: the bridge from a chart builder's `PlotOptions` to a one-panel spec: `axisScale`, `plotSpec`, `plotChart`
   (the builders of `charts/` that draw through the spec call it).
 - `_scales.ts`, `_read.ts` (internal): a value on a scale (time, band and log included) and the readers of mark data
-  (tensors or arrays, finite values only).
+  (tensors or arrays, finite values only; a field of cells reaches half a cell past its end nodes).
+- `_symbol.ts` (internal): an SVG path as polygons (`pathPolygons`, curves flattened) fitted to a marker's size
+  (`fitPolygons`), for the scene backend's own markers.
 - `_families.ts` (internal, unpublished): one figure per mark family (areas, bars, histogram, points, fields, axes,
   layout, cells, boundaries) for the reference SVGs `family-*.svg`.
 - `resolve.ts`: `resolveFigure`, the backend-neutral step: colours from one cycle across the figure (a key keeps its
   colour, categorical scales first), `scaleDomains` (shared scales one domain, tight fields unpadded, rules left out;
   over several specs at once for a whole run), ticks at multiples of ECharts' step, panel rectangles (inner tick
-  labels hidden on shared scales, room for colour bars), painted fields (cached by mark), the figure-level legend.
-  `implicitScales`.
+  labels hidden on shared scales, room for colour bars), painted fields (cached by mark), the figure-level legend,
+  the range selected on each colour bar. `implicitScales`, `barSelection` (where a bar's selection sits, in pixels).
 - `echarts.ts`: `specToECharts` (grids pinned to the resolved rectangles, `outerBoundsMode: 'none'`; axes, layers,
   colour bars and legend from the resolved figure) and `specToChartSvg`.
 - `scene.ts`: `specToScene`, the same resolved figure as an engine `Scene` (clipped marks, axes, ticks, colour bars,
@@ -10233,11 +10259,14 @@ programme, design in `docs/design/figure-spec.md`)
   page export of a session, headless), `wrapText`.
 - `links.ts`: what a spec needs in linked figures: `panelAt`, `linkHit` (the datum or scene node under a pixel, by
   id), `tooltipAt`, `highlightScene`, `linkHandlers` (the pointer on a `LinkStore`: hover, select, seek, brush,
-  zoom) and `withLinks` (the store drawn back: pointer, zoom, brush, rings, scene highlight).
+  zoom, a range dragged along a colour bar) and `withLinks` (the store drawn back: pointer, zoom, brush, rings, scene
+  highlight, the colour range as the `selected` of the fields of its scale).
 - `_acceptance.ts` (internal, unpublished): the acceptance figures 01 (loss with a band and a playhead), 03 (a live
   decision boundary), 04 (a tree growing beside its size), 06 (a gridworld episode beside its return), 07 (small
   multiples with one playhead) and 08 (a synchronised pair from one link state) as clocks over toy runs; their reference SVGs, from both
-  backends, are `packages/render/fixtures/spec/` (`references.test.ts`).
+  backends, are `packages/render/fixtures/spec/` (`references.test.ts`, with every mark family in dark mode too).
+  The views on the spec have theirs in `packages/render/fixtures/views/` (`views/references.test.ts`), and the site's
+  `gallery/render.test.tsx` renders every recipe headless.
 
 `layout/` (positions only; no layout dependency)
 - `graph.ts`: the shared shapes: a graph to lay out (nodes with sizes and groups, edges with optional waypoints) and a
@@ -10295,7 +10324,8 @@ programme, design in `docs/design/figure-spec.md`)
   the `TreeRecord` view in `views/`.
 
 `trace/` (figures from runs)
-- `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees).
+- `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees), `metricGroups` (metric names grouped
+  by their prefix).
 - `tensors.ts`: parameter trajectories, gradient and weight histograms over time, per-layer norm heatmaps.
 - `messages.ts`: message-passing timelines and convergence plots; frames for animating structures from `message` events.
 - `episodes.ts`: return, length and regret curves with intervals.
@@ -10337,7 +10367,8 @@ programme, design in `docs/design/figure-spec.md`)
 - `paths.ts`: SVG path data (straight and smooth) and arrow heads, shared by `sceneToSvg` and `SceneView`.
 - `png.ts`: `encodePng` (dependency-free PNG: filtered rows, a small synchronous deflate in `_deflate.ts`),
   `encodePngAsync` (the platform's `CompressionStream`), `pngDataUrl`, `base64`.
-- `export.ts`: whole-figure export: `chartToSvg` (ECharts server-side rendering), `composeSvg` (charts and overlay
+- `export.ts`: whole-figure export: `chartToSvg` (ECharts server-side rendering, in the mode the option was built in,
+  a hand-written option in the site's dark theme unless asked for light, with an optional background), `composeSvg` (charts and overlay
   cells as one SVG), `svgDataUrl`, `svgToPng` (canvas), `exportSize` for slides and blogs.
 
 `views/` (headless: one builder per exposition record kind, from `lib/exposition`)
@@ -10350,9 +10381,10 @@ programme, design in `docs/design/figure-spec.md`)
   `NeighbourRecord`, `SearchTrials`), `margins.ts`, `anomaly.ts`, `components.ts`, `episodes.ts`, `boards.ts`
   (`BoardSteps` and `PopulationSteps` as players), `images.ts` (`ImageSteps` as a mosaic of image rows per step),
   `fields.ts` (`VectorField`: arrows or streamlines, nullclines, fixed points by class; `FIXED_POINT_LOOK`), `strips.ts`
-  (`Strip`), `marked-tables.ts` (`MarkedTable` as a scene), `structure-steps.ts` (`StructureSteps` as a scene at a step),
-  `matrix-marks.ts` (a labelled matrix with outlined cells, rows, columns and dashed boundaries, and `cellShapes`, the
-  pixel-exact outlines the strip uses too), `points-steps.ts` (`PointsSteps`: a scatter on fixed axes, a 3-D scene to
+  (`Strip`, a figure spec: `stripSpec`), `marked-tables.ts` (`MarkedTable` as a scene), `structure-steps.ts` (`StructureSteps` as a scene at a step),
+  `matrix-marks.ts` (a labelled matrix with outlined cells, rows, columns and dashed boundaries, a figure spec:
+  `matrixMarksSpec`, and `matrixMarkLines`, the marks as line marks on the cells' edges that the strip uses too),
+  `points-steps.ts` (`PointsSteps`: a scatter on fixed axes, a 3-D scene to
   orbit, a projected still; colour by a value channel, a fading trail, camera presets), `complex-plane.ts`, `simplex.ts`,
   `reachability.ts` (`Reachability` bars by cluster, `reachabilityClusters`), `scene-steps.ts`, `zoom.ts` (viewport
   maths and the raster of a grid), `landscape-slice.ts` (curve, contours, surface), `stability-region.ts`, `equation-fit.ts`
@@ -10575,16 +10607,23 @@ programme, design in `docs/design/figure-spec.md`)
   `preferences.ts`, `layout.ts` (the `Panel` vocabulary), `SessionPanels.tsx`, `RowsPanel.tsx`,
   `cursor.tsx`, `scrub.ts` and `TapeView.tsx`; `useSession`'s hook options take a `producer` (see `producer/`), so the same
   hook computes in a worker; `SessionExport.tsx` (the player's `pageExport` menu: the whole page as PNG or SVG, a recording from step
-  a to b as GIF or WebM, the tape as JSON in and out) over `export.ts` (`probeRequestsOf` a layout, `framesBetween`, `pageSvg`);
+  a to b as GIF or WebM, the tape as JSON in and out; every panel drawn headless from the session, no cursor moved) over
+  `export.ts` (`probeRequestsOf` a layout, `framesBetween`, `pageSvg`) and `stills.ts` (`layoutParts`: each panel of a
+  layout at a step as SVG, from the session alone, inner sessions included; `tapeParts`: the tape panel as what it
+  holds; `partsPage`); `rows.ts` and `field.ts` (the rows and field panels'
+  pictures as pure functions, shared by the panels and the export); `figures.ts` (`panelFigureClock`, `drawableSpec`)
+  and `SessionFigurePanel.tsx` (`PlayedFigure`: a clock in a figure frame on the page's step);
   `useTape.ts` (`useTape(file, registry, onError?)`: a tape file as the live handle, or `undefined` with the reason
   handed to `onError` for a file its registry cannot replay); `narrative.ts` (moments resolved against the tape,
   the page switcher that keeps the cursor, the step-through) and `NarrativeView.tsx` (page tabs, text, panels, moments). The rows panel's channels are one mechanism in `overlays.ts` (a number
   per row as colour with a colour bar or as size, a category per row or named sets as hollow marks, regions of the plane
   as boxes or ellipses, one chosen row with its neighbours, a path, a radius and a related point; each is read at the
   viewed step from a probe or a tensor path of the tape, `readChannel`, and drawn as chart layers, `channelLayers`); the
-  curve families of the `curves` and `sweep` panels are pure layer builders in `families.ts` (`curveFamily`: many runs
-  faint with their mean in bold, bands and fans, a truth line, reference slopes on log-log axes, event marks;
-  `intervalStrip`: many intervals as bars against a truth, the misses in red); and `slots.ts` is the comparison over a
+  tape panels (`curves`, `sweep`, `series`, `trajectory`, `tensor`) are figure specs at a step in `channels.ts`
+  (`curvesSpec`: runs overlaid or a family faint with its mean in bold, bands, a truth, reference slopes, events and the
+  step marker; `sweepSpec`; `intervalStripSpec`: intervals as bars against a truth, the misses in red; `seriesSpec`,
+  `trajectorySpec`, `tensorSpec`: cells, or labelled with marks over them, fixed and probed at the step, `tensorMarked`),
+  played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
   slot (`variantsOfSlot`: one `Variant` per option of a union of a method's configuration, each with its knobs, for
   `useSessions`). The gallery's `pages/linear-classifier` is the template of a method page (a dataset picker, the
   objective's controls with validity greying, `SlotVariants` for the solvers, one player, curves overlaid and the
@@ -10889,6 +10928,10 @@ library for the same computation. They do not set a higher bar than that library
   block anywhere in the engine or the pocs, `new Array`, `.fill(`, `Array.from(`, typed arrays, `.push(` and `for (` loops fail
   the check (a line ending `// hide` is not shown and is not checked). There is no allow-list and no marker comment; shown code
   is written with tensor operations. The general rule against hand-built numeric arrays is in CLAUDE.md.
+- `scripts/array-ratchet.ts` (`make lint`): the ratchet on that general rule. It counts `new Array`, `.fill(`,
+  `Array.from({ length` and typed arrays made by hand (`new`, `.from`, `.of`) in the published source of each engine domain
+  (counting rules in `scripts/banned-arrays.ts`) and fails when a domain is over its baseline in `scripts/array-ratchet.json`.
+  Counts go down, never up; `make array-ratchet` lowers the baseline after a conversion and refuses to raise it.
 - `scripts/release.ts` (`make release`): the release: the next version is the highest `v<version>` tag (here or on origin) plus 0.0.1; it
   writes it to the three package manifests and `base/version.ts`, commits "Release <version>" and makes one tag `v<version>` for all three packages;
   `ARGS="--dry-run"` previews, `ARGS="--push"` pushes the commit and the tag, and the `pack` workflow then publishes one GitHub release with the

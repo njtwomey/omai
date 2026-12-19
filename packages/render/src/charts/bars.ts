@@ -13,10 +13,10 @@ import { plotChart } from '../spec/plot.ts'
 import { barMark, lineMark } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { colourFor, modeOf, numbers } from './_data.ts'
+import { defaultMode } from '../theme/tokens.ts'
+import { colourFor, numbers } from './_data.ts'
 import { deferMode, deferModes, isModeless } from './_mode.ts'
-import { plainPlot } from './_spec.ts'
-import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
+import { type Layer, layer, type PlotOptions } from './plot.ts'
 
 /** A named group of bar heights, one per category. */
 export interface BarGroup {
@@ -100,7 +100,7 @@ export function bars(
   options: BarOptions = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => bars(categories, groups, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const list: readonly BarGroup[] =
     Array.isArray(groups) && groups.length > 0 && typeof groups[0] === 'object' && !Array.isArray(groups[0])
       ? (groups as readonly BarGroup[])
@@ -267,7 +267,7 @@ interface RectApi {
  */
 export function histogram(values: TensorLike | readonly number[], options: HistogramLayerOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => histogram(values, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const { density = false, cumulative = false } = options
   const horizontal = options.horizontal === true
   const h = histogramOf(values as TensorLike, {
@@ -369,7 +369,7 @@ export interface ColumnOptions {
  */
 export function columns(series: readonly ColumnSeries[], options: ColumnOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => columns(series, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const horizontal = options.horizontal === true
   const across: number[] = []
   const along: number[] = []
@@ -435,7 +435,7 @@ export function pareto(
   options: { readonly mode?: ColourMode } = {},
 ): Layer[] {
   if (isModeless(options)) return deferModes((mode) => pareto(categories, values, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0])
   const sorted = order.map(([, i]) => categories[i] ?? String(i))
   const v = order.map(([x]) => x)
@@ -484,7 +484,6 @@ export function paretoChart(
   options: PlotOptions = {},
 ): EChartsOption {
   const plot: PlotOptions = { y2: { limits: [0, 1], format: 'percent' }, tooltip: 'axis', ...options }
-  if (!plainPlot(plot)) return cartesian(pareto(categories, values, { mode: modeOf(options) }), plot)
   // Drawn through the figure spec: the bars sorted by value, the cumulative share on the secondary axis.
   const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0])
   const sorted = order.map(([, i]) => categories[i] ?? String(i))
@@ -524,49 +523,38 @@ export function barChart(
   options: PlotOptions & Omit<BarOptions, 'mode'> = {},
 ): EChartsOption {
   const { stacked, horizontal, labels, colourOffset, labelSize, ...plot } = options
-  if (plainPlot(plot)) {
-    // Drawn through the figure spec: a bar mark per group, keyed by its name.
-    const list: readonly BarGroup[] =
-      Array.isArray(groups) && groups.length > 0 && typeof groups[0] === 'object' && !Array.isArray(groups[0])
-        ? (groups as readonly BarGroup[])
-        : [{ values: groups as TensorLike }]
-    const marks = list.map((g, i) => {
-      const v = numbers(g.values)
-      if (v.length !== categories.length) throw new OmaiError('shape', 'bars: give one value per category')
-      const errors =
-        g.intervals !== undefined
-          ? { lower: g.intervals.map((iv) => iv[0]), upper: g.intervals.map((iv) => iv[1]) }
-          : g.errors !== undefined
-            ? { lower: v.map((h, k) => h - (g.errors?.[k] ?? 0)), upper: v.map((h, k) => h + (g.errors?.[k] ?? 0)) }
-            : undefined
-      return barMark({
-        at: categories,
-        value: v,
-        ...(g.name === undefined ? {} : { key: g.name }),
-        ...(g.colour !== undefined
-          ? { colour: g.colour }
-          : colourOffset === undefined
-            ? {}
-            : { colour: `tab${(colourOffset + i) % 10}` }),
-        ...(stacked === true ? { stack: 'bars' } : {}),
-        ...(horizontal === true ? { horizontal: true } : {}),
-        ...(labels === true ? { labels: true } : {}),
-        ...(labelSize === undefined ? {} : { labelSize }),
-        ...(errors === undefined ? {} : { errors }),
-      })
+  // Drawn through the figure spec: a bar mark per group, keyed by its name.
+  const list: readonly BarGroup[] =
+    Array.isArray(groups) && groups.length > 0 && typeof groups[0] === 'object' && !Array.isArray(groups[0])
+      ? (groups as readonly BarGroup[])
+      : [{ values: groups as TensorLike }]
+  const marks = list.map((g, i) => {
+    const v = numbers(g.values)
+    if (v.length !== categories.length) throw new OmaiError('shape', 'bars: give one value per category')
+    const errors =
+      g.intervals !== undefined
+        ? { lower: g.intervals.map((iv) => iv[0]), upper: g.intervals.map((iv) => iv[1]) }
+        : g.errors !== undefined
+          ? { lower: v.map((h, k) => h - (g.errors?.[k] ?? 0)), upper: v.map((h, k) => h + (g.errors?.[k] ?? 0)) }
+          : undefined
+    return barMark({
+      at: categories,
+      value: v,
+      ...(g.name === undefined ? {} : { key: g.name }),
+      ...(g.colour !== undefined
+        ? { colour: g.colour }
+        : colourOffset === undefined
+          ? {}
+          : { colour: `tab${(colourOffset + i) % 10}` }),
+      ...(stacked === true ? { stack: 'bars' } : {}),
+      ...(horizontal === true ? { horizontal: true } : {}),
+      ...(labels === true ? { labels: true } : {}),
+      ...(labelSize === undefined ? {} : { labelSize }),
+      ...(errors === undefined ? {} : { errors }),
     })
-    const along = horizontal === true ? 'y' : 'x'
-    return plotChart(marks, { tooltip: 'axis', ...plot, [along]: { ...plot[along], scale: 'category' } })
-  }
-  const l = bars(categories, groups, {
-    mode: modeOf(options),
-    ...(stacked === undefined ? {} : { stacked }),
-    ...(horizontal === undefined ? {} : { horizontal }),
-    ...(labels === undefined ? {} : { labels }),
-    ...(colourOffset === undefined ? {} : { colourOffset }),
-    ...(labelSize === undefined ? {} : { labelSize }),
   })
-  return cartesian([l], { tooltip: 'axis', ...plot })
+  const along = horizontal === true ? 'y' : 'x'
+  return plotChart(marks, { tooltip: 'axis', ...plot, [along]: { ...plot[along], scale: 'category' } })
 }
 
 /**
@@ -606,19 +594,6 @@ export function waterfallChart(
   base.push(0)
   rise.push(running)
   fall.push(Number.NaN)
-  if (!plainPlot(plot)) {
-    const mode = modeOf(plot)
-    const gaps = (v: readonly number[]): (number | null)[] => v.map((h) => (Number.isFinite(h) ? h : null))
-    const series: SeriesOption[] = [
-      { type: 'bar', name: '__base', stack: 'w', data: base, itemStyle: { color: 'transparent' }, silent: true },
-      { type: 'bar', name: 'rise', stack: 'w', data: gaps(rise), itemStyle: { color: colourFor(undefined, mode, 2) } },
-      { type: 'bar', name: 'fall', stack: 'w', data: gaps(fall), itemStyle: { color: colourFor(undefined, mode, 3) } },
-    ]
-    const tops = base.map(
-      (b, i) => b + (Number.isFinite(rise[i]) ? (rise[i] ?? 0) : 0) + (Number.isFinite(fall[i]) ? (fall[i] ?? 0) : 0),
-    )
-    return cartesian([layer(series, { y: extentOf([0, ...tops]) ?? [0, 1] }, { xCategories: names })], plot)
-  }
   // Drawn through the figure spec: rises and falls float from the total before them, in one stack so they share a slot.
   return plotChart(
     [

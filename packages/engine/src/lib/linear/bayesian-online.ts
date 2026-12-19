@@ -22,7 +22,7 @@ import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts
 import { r2Score } from '../metrics/index.ts'
 import { ddot, dgemv } from '../numerics/linalg/index.ts'
 import { bool, dict, real } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -204,7 +204,7 @@ function predictiveAt(
 // The lower Cholesky factor of a small symmetric positive-definite matrix.
 function choleskyOf(a: readonly (readonly number[])[]): number[][] {
   const p = a.length
-  const l = Array.from({ length: p }, () => new Array<number>(p).fill(0))
+  const l = toArray(zeros([p, p])) as number[][]
   for (let i = 0; i < p; i++)
     for (let j = 0; j <= i; j++) {
       let sum = a[i]?.[j] ?? 0

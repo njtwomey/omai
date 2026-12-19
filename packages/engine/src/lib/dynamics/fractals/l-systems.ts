@@ -8,6 +8,7 @@
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import { foldIn, key as keyOf } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -106,7 +107,8 @@ function checkSystem(name: string, system: LSystem): void {
  * fractals.rewriteOnce('F', fractals.L_SYSTEMS.koch) // => 'F+F--F+F'
  * ```
  */
-export function rewriteOnce(text: string, system: LSystem, u?: ArrayLike<number>): string {
+export function rewriteOnce(text: string, system: LSystem, u?: TensorLike): string {
+  const uFlat = u === undefined ? undefined : toVector(u, 'rewriteOnce')
   checkSystem('rewriteOnce', system)
   const out: string[] = []
   for (let i = 0; i < text.length; i++) {
@@ -115,7 +117,7 @@ export function rewriteOnce(text: string, system: LSystem, u?: ArrayLike<number>
     if (rule === undefined) out.push(ch)
     else if (typeof rule === 'string') out.push(rule)
     else {
-      let r = u?.[i] ?? 0
+      let r = uFlat?.[i] ?? 0
       let chosen = rule[rule.length - 1] as { to: string }
       for (const alt of rule) {
         if (r < alt.p) {

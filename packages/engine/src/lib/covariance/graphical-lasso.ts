@@ -21,7 +21,7 @@ import { linalg } from '../numerics/index.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
-import { asTensor, item, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { asTensor, item, type TensorLike, toArray, toFlat, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -77,20 +77,18 @@ function penaltyAt(alpha: GraphicalLassoPenalty, a: number, b: number): number {
  * graphicalLassoObjective([[1, 0], [0, 1]], [[1, 0], [0, 1]], 0.1) // => 2
  * ```
  */
-export function graphicalLassoObjective(
-  s: readonly (readonly number[])[],
-  precision: readonly (readonly number[])[],
-  alpha: GraphicalLassoPenalty,
-): number {
-  const p = s.length
+export function graphicalLassoObjective(s: TensorLike, precision: TensorLike, alpha: GraphicalLassoPenalty): number {
+  const precisionRows = toMatrix(precision, 'graphicalLassoObjective')
+  const sRows = toMatrix(s, 'graphicalLassoObjective')
+  const p = sRows.length
   let trace = 0
   let l1 = 0
   for (let a = 0; a < p; a++)
     for (let b = 0; b < p; b++) {
-      trace += (s[a]?.[b] ?? 0) * (precision[b]?.[a] ?? 0)
-      if (a !== b) l1 += penaltyOf(penaltyAt(alpha, a, b), Math.abs(precision[a]?.[b] ?? 0))
+      trace += (sRows[a]?.[b] ?? 0) * (precisionRows[b]?.[a] ?? 0)
+      if (a !== b) l1 += penaltyOf(penaltyAt(alpha, a, b), Math.abs(precisionRows[a]?.[b] ?? 0))
     }
-  return -item(linalg.slogdet(precision as number[][]).logabsdet) + trace + l1
+  return -item(linalg.slogdet(precisionRows as number[][]).logabsdet) + trace + l1
 }
 
 /** sklearn's `_dual_gap`: tr(S Theta) - p + alpha |Theta|_1 off the diagonal. */

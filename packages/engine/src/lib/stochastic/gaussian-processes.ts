@@ -35,6 +35,7 @@ import {
   sum,
   swapaxes,
   type TensorLike,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -322,8 +323,9 @@ function trapezoidWeights(t: Float64Array): Float64Array {
  * Math.abs(toArray(kl.eigenvalues)[0] - 4 / Math.PI ** 2) < 1e-4 // => true
  * ```
  */
-export function karhunenLoeve(k: CovarianceFunction, times: ArrayLike<number>, terms?: number): KarhunenLoeve {
-  const t = Float64Array.from(times)
+export function karhunenLoeve(k: CovarianceFunction, times: TensorLike, terms?: number): KarhunenLoeve {
+  const timesFlat = toVector(times, 'karhunenLoeve')
+  const t = Float64Array.from(timesFlat)
   const n = t.length
   if (n < 2) throw new OmaiError('value', 'karhunenLoeve: needs at least two grid points')
   const keep = terms === undefined ? n : positiveInteger(Math.min(terms, n), 'terms', 'karhunenLoeve')
@@ -370,9 +372,10 @@ export function karhunenLoeve(k: CovarianceFunction, times: ArrayLike<number>, t
  * toArray(brownianKarhunenLoeve([0, 1], 1).eigenvalues)[0] === 4 / Math.PI ** 2 // => true
  * ```
  */
-export function brownianKarhunenLoeve(times: ArrayLike<number>, terms: number): KarhunenLoeve {
+export function brownianKarhunenLoeve(times: TensorLike, terms: number): KarhunenLoeve {
+  const timesFlat = toVector(times, 'brownianKarhunenLoeve')
   positiveInteger(terms, 'terms', 'brownianKarhunenLoeve')
-  const t = Float64Array.from(times)
+  const t = Float64Array.from(timesFlat)
   const horizon = t[t.length - 1] ?? 1
   if (!(horizon > 0)) throw new OmaiError('value', 'brownianKarhunenLoeve: the grid must end after 0')
   const n = t.length

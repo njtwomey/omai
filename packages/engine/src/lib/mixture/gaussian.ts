@@ -32,6 +32,7 @@ import {
   take,
   toArray,
   toFlat,
+  toMatrix,
   unstack,
   type Value,
   where,
@@ -89,15 +90,16 @@ export function componentLogDensities(
  * normaliseLogDensities([[0, 0]]).resp // => [[0.5, 0.5]]
  * ```
  */
-export function normaliseLogDensities(logJoint: readonly (readonly number[])[]): {
+export function normaliseLogDensities(logJoint: TensorLike): {
   readonly resp: number[][]
   readonly logNorm: number[]
 } {
-  const logNorm = logJoint.map((row) => {
+  const logJointRows = toMatrix(logJoint, 'normaliseLogDensities')
+  const logNorm = logJointRows.map((row) => {
     const m = maxOf(row)
     return m + Math.log(row.reduce((a, v) => a + Math.exp(v - m), 0))
   })
-  return { resp: logJoint.map((row, i) => row.map((v) => Math.exp(v - (logNorm[i] ?? 0)))), logNorm }
+  return { resp: logJointRows.map((row, i) => row.map((v) => Math.exp(v - (logNorm[i] ?? 0)))), logNorm }
 }
 
 /**
@@ -131,8 +133,9 @@ export function mixturePosterior(
  * componentLabels([[0.2, 0.8], [0.9, 0.1]]) // => [1, 0]
  * ```
  */
-export function componentLabels(resp: readonly (readonly number[])[]): number[] {
-  return resp.map((r) => r.indexOf(maxOf(r)))
+export function componentLabels(resp: TensorLike): number[] {
+  const respRows = toMatrix(resp, 'componentLabels')
+  return respRows.map((r) => r.indexOf(maxOf(r)))
 }
 
 /**

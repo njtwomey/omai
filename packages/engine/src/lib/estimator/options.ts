@@ -67,6 +67,35 @@ function checkGiven(
 }
 
 /**
+ * The option table of an estimator derived from its defaults, so the table and the defaults cannot drift apart: an
+ * option with a default takes the kind of that value (a number, a boolean or a string; an array or an object takes
+ * `'any'`), and `kinds` says what a default cannot: the words of an option that takes one of a list, `'any'` for an
+ * option that takes more than one kind, and the kind of each option that has no default.
+ *
+ * @param defaults - The estimator's defaults: exactly the options it reads that have a default.
+ * @param kinds - The kinds the defaults cannot give.
+ * @returns Every option with what it takes, for {@link checkOptions}.
+ * @example
+ * ```ts
+ * import { optionTable } from 'omai-engine/estimator'
+ * const table = optionTable<{ k: number; weights: string; scale?: boolean }>(
+ *   { k: 5, weights: 'uniform' },
+ *   { weights: ['uniform', 'distance'], scale: 'boolean' },
+ * )
+ * table // => { k: 'number', weights: ['uniform', 'distance'], scale: 'boolean' }
+ * ```
+ */
+export function optionTable<H extends object>(defaults: Partial<H>, kinds: Partial<OptionSpec<H>>): OptionSpec<H> {
+  const table: Record<string, OptionKind> = {}
+  for (const [option, value] of Object.entries(defaults)) {
+    const kind = typeof value
+    table[option] = kind === 'number' || kind === 'boolean' || kind === 'string' ? kind : 'any'
+  }
+  for (const [option, kind] of Object.entries(kinds)) if (kind !== undefined) table[option] = kind as OptionKind
+  return table as OptionSpec<H>
+}
+
+/**
  * Check the options given to an estimator's factory: every name must be one of its options and every value of the kind
  * the option takes, else it throws with a message that names the option (and the nearest name, for a slip). The
  * options are kept under the estimator's name, so its `with` checks the same way.

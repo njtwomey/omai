@@ -32,6 +32,11 @@ export interface LinkState {
   readonly zoom?: Range
   /** The name of the scale the zoomed range is on (default `x`): every figure with that scale shows the range. */
   readonly zoomScale?: string
+  /**
+   * A range of values selected on a colour bar, and the name of its colour scale (`omai-render/spec`): every field
+   * coloured by that scale dims the values outside it, and the bar shows the range.
+   */
+  readonly colourRange?: { readonly scale: string; readonly range: Range }
 }
 
 /**

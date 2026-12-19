@@ -1,20 +1,12 @@
 /**
- * Maximum-likelihood fitting shared by the time-series models: a number-level log-likelihood becomes an `Objective`
- * whose derivative is the central difference (a custom vjp), so the library's traced BFGS minimises it, and the BFGS
- * algorithm gains the likelihood as a metric and a serialisable state.
+ * Maximum-likelihood fitting shared by the time-series models: a number-level negative log-likelihood per observation
+ * becomes a model of the solver slot (`likelihoodSlot`), so any solver of `smoothSolvers` minimises it, with central
+ * differences for the gradient where the model has none; and the least squares, numerical Hessian and standard errors
+ * that the fits share.
  */
-import { customVjp } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { inv, lstsq } from '../numerics/linalg/index.ts'
-import {
-  analyticObjective,
-  type BfgsState,
-  bfgsAlgorithm,
-  type Objective,
-  type SlotState,
-  type SmoothProblem,
-  slotAlgorithm,
-} from '../optim/index.ts'
+import { analyticObjective, type SlotState, type SmoothProblem, slotAlgorithm } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
@@ -25,40 +17,14 @@ import {
   full,
   isfinite,
   item,
-  mul,
-  primalOf,
   reshape,
   sqrt,
-  type Tensor,
   type TensorLike,
   toFlat,
   type Value,
-  zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import type { Algorithm } from '../trace/index.ts'
 import type { StdErrorsUnavailable } from './arima.ts'
-
-/** A scalar function of a flat parameter vector as an `Objective` differentiated by central differences. */
-export function finiteDifferenceObjective(f: (x: Float64Array) => number, name: string, eps = 1e-6): Objective {
-  const fn = customVjp({
-    name,
-    forward: (x) => fromStorage(Float64Array.of(f(Float64Array.from(toFlat(primalOf(x))))), [], 'float64'),
-    vjp: (g, [x]) => {
-      const x0 = Float64Array.from(toFlat(primalOf(x as Value)))
-      const grad = new Float64Array(x0.length)
-      for (let i = 0; i < x0.length; i++) {
-        const h = eps * Math.max(1, Math.abs(x0[i] ?? 0))
-        const up = Float64Array.from(x0)
-        const down = Float64Array.from(x0)
-        up[i] = (x0[i] ?? 0) + h
-        down[i] = (x0[i] ?? 0) - h
-        grad[i] = (f(up) - f(down)) / (2 * h)
-      }
-      return [mul(g, fromStorage(grad, [grad.length], 'float64'))]
-    },
-  })
-  return (x) => fn(x as Value)
-}
 
 /** The value a fit's objective returns where the likelihood is not finite, so that a line search backs away from it. */
 export const NO_LIKELIHOOD = 1e10
@@ -71,64 +37,6 @@ const stranded = (value: number, grad: ArrayLike<number>): boolean =>
   !(value < NO_LIKELIHOOD) && Array.from(grad).every((g) => !(Math.abs(g) > 0))
 
 const STRANDED = 'the likelihood is not finite at the parameters or around them'
-
-/** Options of {@link likelihoodAlgorithm}. */
-export interface LikelihoodOptions {
-  /** The gradient tolerance of the per-observation negative log-likelihood (default 1e-6). */
-  readonly gradTol?: number
-}
-
-/**
- * BFGS on a negative log-likelihood divided by the number of observations, as a traced algorithm that also reports the
- * log-likelihood and serialises its state.
- *
- * @param name - The algorithm's name.
- * @param config - Its JSON configuration.
- * @param negLogLikPerObs - The objective: minus the log-likelihood over `nobs`, at a flat parameter vector.
- * @param x0 - The start.
- * @param nobs - The number of observations.
- * @param options - The gradient tolerance.
- * @returns The algorithm.
- */
-export function likelihoodAlgorithm(
-  name: string,
-  config: object,
-  negLogLikPerObs: (x: Float64Array) => number,
-  x0: ArrayLike<number>,
-  nobs: number,
-  options: LikelihoodOptions = {},
-): Algorithm<BfgsState> {
-  // A model with no coefficient to search (white noise, a random walk) still has a likelihood: one coordinate that the
-  // objective does not read stands in, and its gradient of zero ends the run at the start.
-  const searched = x0.length > 0 ? negLogLikPerObs : () => negLogLikPerObs((zeros([0]) as Tensor<'float64'>).data)
-  const start = x0.length > 0 ? Array.from(x0) : [0]
-  const base = bfgsAlgorithm(finiteDifferenceObjective(searched, `${name}-nll`), start, {
-    gradTol: options.gradTol ?? 1e-6,
-  })
-  const baseSchema = base.schema
-  return {
-    ...base,
-    name,
-    config: { ...config, nobs },
-    schema: channels({
-      metrics: {
-        ...(baseSchema?.metrics ?? {}),
-        logLikelihood: { description: 'the log-likelihood at the iterate', direction: 'higher' },
-      },
-      tensors: baseSchema?.tensors ?? {},
-      messages: baseSchema?.messages ?? {},
-    }),
-    done: (s, t) => (stranded(s.value, s.grad) ? 'diverged' : base.done?.(s, t)),
-    reason: (s, t, status) => (stranded(s.value, s.grad) ? STRANDED : base.reason?.(s, t, status)),
-    observe: (s, t) => {
-      const o = base.observe?.(s, t) ?? {}
-      const logLikelihood = s.value < NO_LIKELIHOOD ? { logLikelihood: -s.value * nobs } : {}
-      return { ...o, metrics: { ...(o.metrics ?? {}), ...logLikelihood } }
-    },
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as BfgsState,
-  }
-}
 
 /** The least-squares coefficients of `y` on the given columns (empty for no columns). */
 export function leastSquares(columns: readonly ArrayLike<number>[], y: ArrayLike<number>): number[] {
@@ -243,7 +151,8 @@ export type LikelihoodState = SlotState & {
 
 /**
  * A negative log-likelihood per observation as a model of the solver slot: any solver of `smoothSolvers` minimises it,
- * logged as `objective`, `gradient` (the largest entry), `logLikelihood`, `gradNorm`, `step` and the tensor `parameters`.
+ * logged as `objective`, `gradient` (the largest entry), `logLikelihood`, `gradNorm`, `step` and the tensors `parameters` and
+ * `grad`. A stall of the line search short of the gradient test ends the run `completed` with the solver's message.
  *
  * @param name - The algorithm's name.
  * @param config - Its JSON configuration.
@@ -269,6 +178,11 @@ export function likelihoodSlot(
 ): Algorithm<LikelihoodState> {
   const tol = options.tol ?? 1e-6
   const solver = options.solver ?? { kind: 'bfgs', gradTol: tol }
+  // A model with no coefficient to search (white noise, a random walk) still has a likelihood: one coordinate that the
+  // objective does not read stands in, and its gradient of zero ends the run at the start.
+  const empty = x0.length === 0
+  const objective = empty ? () => negLogLikPerObs(new Float64Array(0)) : negLogLikPerObs
+  const start = empty ? [0] : Array.from(x0)
   const algorithm = slotAlgorithm<LikelihoodState>({
     name,
     config: { ...config, nobs, solver } as never,
@@ -282,20 +196,23 @@ export function likelihoodSlot(
         gradient: { description: 'the largest gradient entry', direction: 'lower' },
         logLikelihood: { description: 'the log-likelihood at the iterate', direction: 'higher' },
       },
-      tensors: { parameters: { role: 'param', description: 'the unconstrained parameters', shape: [x0.length] } },
+      tensors: {
+        parameters: { role: 'param', description: 'the unconstrained parameters', shape: [x0.length] },
+        grad: { role: 'grad', description: 'the gradient of the objective at the parameters', shape: [x0.length] },
+      },
     },
     problem:
-      options.gradient === undefined
-        ? finiteDifferenceProblem(negLogLikPerObs, x0)
+      options.gradient === undefined || empty
+        ? finiteDifferenceProblem(objective, start)
         : {
-            objective: analyticObjective({ value: negLogLikPerObs, gradient: options.gradient }),
-            x0: Array.from(x0),
+            objective: analyticObjective({ value: objective, gradient: options.gradient }),
+            x0: start,
           },
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
     tol,
     view: (r) => ({
-      u: Array.from(r.x),
+      u: empty ? [] : Array.from(r.x),
       objective: r.value,
       gradient: r.grad.reduce((a, b) => Math.max(a, Math.abs(b)), 0),
     }),
@@ -305,14 +222,31 @@ export function likelihoodSlot(
         gradient: s.gradient,
         ...(s.objective < NO_LIKELIHOOD ? { logLikelihood: -s.objective * nobs } : {}),
       },
-      tensors: { parameters: { role: 'param', value: s.u, shape: [s.u.length] } },
+      tensors: {
+        parameters: { role: 'param', value: s.u, shape: [s.u.length] },
+        grad: {
+          role: 'grad',
+          value: empty ? [] : Array.from((s.solver as { readonly grad: ArrayLike<number> }).grad),
+          shape: [s.u.length],
+        },
+      },
     }),
   })
   // The largest gradient entry is zero exactly when every entry is.
   const lost = (s: LikelihoodState): boolean => stranded(s.objective, [s.gradient])
   return {
     ...algorithm,
-    done: (s, t) => (lost(s) ? 'diverged' : algorithm.done?.(s, t)),
-    reason: (s, t, status) => (lost(s) ? STRANDED : algorithm.reason?.(s, t, status)),
+    // A line search that can make no further step, short of the gradient test, has not been stopped from outside: the
+    // fit is complete at the point it reached, and the reason says why (the end-status rule).
+    done: (s, t) => {
+      if (lost(s)) return 'diverged'
+      const status = algorithm.done?.(s, t)
+      return status === 'stopped' ? 'completed' : status
+    },
+    reason: (s, t, status) => {
+      if (lost(s)) return STRANDED
+      const stalled = status === 'completed' && algorithm.done?.(s, t) === 'stopped'
+      return algorithm.reason?.(s, t, stalled ? 'stopped' : status)
+    },
   }
 }

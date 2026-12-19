@@ -48,7 +48,9 @@ import {
   sub,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
@@ -578,12 +580,13 @@ export function dqn(
 export function qValues(
   env: Spaces,
   state: DqnState,
-  observation: readonly number[],
+  observation: TensorLike,
   options: QNetworkOptions = {},
 ): number[] {
+  const observationFlat = toVector(observation, 'qValues')
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'qValues')
   const net = qNetwork(d, nA, options, makeKey(0))
   if (net.atoms !== 1) throw new OmaiError('value', 'qValues: distributional networks need their own readout')
-  return toFlat(net.apply(state.params, rowsTensor([observation], d)))
+  return toFlat(net.apply(state.params, rowsTensor([observationFlat], d)))
 }

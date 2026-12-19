@@ -16,7 +16,7 @@
 import { OmaiError } from '../base/index.ts'
 import { blocks, type Params } from '../nn/index.ts'
 import { key } from '../random/index.ts'
-import { scatter, type Value, zeros } from '../tensor/index.ts'
+import { arange, scatter, toFlat, type Value, zeros } from '../tensor/index.ts'
 import { type ResidualModel, residualModel } from './residual.ts'
 
 /** The scores of the circuit's attention patterns and readout, before the softmax. */
@@ -116,7 +116,7 @@ export function plantedInductionCircuit(options: PlantedInductionOptions = {}): 
   const cst = vocab + 1
   const prev = vocab + 2
   const out = 2 * vocab + 2
-  const ids = Array.from({ length: vocab }, (_, t) => t)
+  const ids = toFlat(arange(vocab))
   // The rotary dimension of the slow pairs that carries token t in the induction head (cosine half, then sine half).
   const contentDim = (t: number): number => (t % 2 === 0 ? 4 + t / 2 : pairs + 4 + (t - 1) / 2)
   // Normalised size of a coordinate when the stream holds n unit coordinates (RMS normalisation, unit gains).

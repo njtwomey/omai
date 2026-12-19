@@ -1,6 +1,7 @@
 """Gradient boosting against scikit-learn (no subsampling, so deterministic): regression with the squared, Huber
 and quantile losses, and classification with the binary and multinomial log loss and the exponential loss,
-each with the raw prediction after every stage (centred over the classes, which the softmax cannot see)."""
+each with the raw prediction after every stage (centred over the classes, which the softmax cannot see) and the impurity
+importances (the mean of the trees' unnormalised decreases, normalised)."""
 
 import numpy as np
 import sklearn
@@ -45,6 +46,7 @@ def cases() -> list[Case]:
                 {
                     "predict": r.predict(xs[:8]),
                     "staged": np.array([p for p in r.staged_predict(xs[:8])]),
+                    "importances": r.feature_importances_,
                 },
                 rtol=1e-9,
                 atol=1e-10,
@@ -63,7 +65,10 @@ def cases() -> list[Case]:
                 {
                     "proba": c.predict_proba(x[:8]),
                     "staged": np.vstack([centred(d) for d in c.staged_decision_function(x[:8])]),
-                },
+                }
+                # With three classes two child nodes have tied splits on features 1 and 2 (the same rows each way),
+                # broken by scikit-learn's random feature order: the predictions agree, the importances do not.
+                | ({"importances": c.feature_importances_} if k == 2 else {}),
                 rtol=1e-9,
                 atol=1e-10,
                 loss="log_loss",

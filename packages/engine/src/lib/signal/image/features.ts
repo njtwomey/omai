@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike } from '../../tensor/index.ts'
+import { fromStorage, primalOf, type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 import { type Plane, planeOf } from './_plane.ts'
 import type { BorderOptions } from './correlate.ts'
 import { gaussianFilter, maximumFilter } from './filters.ts'
@@ -583,13 +583,14 @@ export function hog(x: TensorLike, options: HogOptions = {}): Tensor {
  */
 export function houghLine(
   x: TensorLike,
-  thetas?: readonly number[],
+  thetas?: TensorLike,
 ): { readonly accumulator: Tensor; readonly thetas: Float64Array; readonly distances: Float64Array } {
+  const thetasFlat = thetas === undefined ? undefined : toVector(thetas, 'houghLine')
   const p = planeOf(x, 'houghLine')
   const th =
-    thetas === undefined
+    thetasFlat === undefined
       ? Float64Array.from({ length: 180 }, (_, i) => -Math.PI / 2 + (Math.PI * i) / 180)
-      : Float64Array.from(thetas)
+      : Float64Array.from(thetasFlat)
   const offset = Math.ceil(Math.sqrt(p.h * p.h + p.w * p.w))
   const nd = 2 * offset + 1
   const distances = Float64Array.from({ length: nd }, (_, i) => -offset + i)
@@ -644,9 +645,10 @@ function circlePerimeter(radius: number): [number[], number[]] {
  * image.houghCircle([[0, 1, 0], [1, 0, 1], [0, 1, 0]], [1]).shape // => [1, 3, 3]
  * ```
  */
-export function houghCircle(x: TensorLike, radii: readonly number[], normalize = true): Tensor {
+export function houghCircle(x: TensorLike, radii: TensorLike, normalize = true): Tensor {
+  const radiiFlat = toVector(radii, 'houghCircle')
   const p = planeOf(x, 'houghCircle')
-  const out = new Float64Array(radii.length * p.h * p.w)
+  const out = new Float64Array(radiiFlat.length * p.h * p.w)
   const ys: number[] = []
   const xs: number[] = []
   for (let y = 0; y < p.h; y++)
@@ -655,7 +657,7 @@ export function houghCircle(x: TensorLike, radii: readonly number[], normalize =
         ys.push(y)
         xs.push(xx)
       }
-  for (const [k, radius] of radii.entries()) {
+  for (const [k, radius] of radiiFlat.entries()) {
     const [rr, cc] = circlePerimeter(radius)
     const inc = normalize ? 1 / rr.length : 1
     const base = k * p.h * p.w
@@ -666,5 +668,5 @@ export function houghCircle(x: TensorLike, radii: readonly number[], normalize =
         if (r >= 0 && r < p.h && c >= 0 && c < p.w) out[base + r * p.w + c] = (out[base + r * p.w + c] ?? 0) + inc
       }
   }
-  return fromStorage(out, [radii.length, p.h, p.w], 'float64')
+  return fromStorage(out, [radiiFlat.length, p.h, p.w], 'float64')
 }

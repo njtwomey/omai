@@ -8,6 +8,7 @@
 
 import type { Json } from '../base/index.ts'
 import { argmaxOf } from '../base/index.ts'
+import { type MemberEnd, membersEnd } from '../estimator/members.ts'
 import type { EnsembleStages } from '../exposition/index.ts'
 import { foldIn, type Key, randint, subsample } from '../random/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
@@ -58,6 +59,11 @@ export interface AveragingMember<P extends Json, K extends string = never> {
    * an estimator's fit nests its run under `parent`, the run of the step.
    */
   fit(counts: Float64Array, key: Key, parent?: RunHandle): P
+  /**
+   * Fit a member as an estimator, in place of `fit`: its parameters and how its run ended, which the ensemble's end
+   * folds (`membersEnd`: it converges only when every member did, and a member that diverged makes it diverge).
+   */
+  fitMember?(counts: Float64Array, key: Key, parent?: RunHandle): { readonly params: P; readonly end?: MemberEnd }
   /** The member's outputs on the training rows: class probabilities `[n * k]` or values `[n]`. */
   outputs(member: P): Float64Array
   /** Called after each member with all the members so far, to log what only members know (importances). */
@@ -94,6 +100,8 @@ export interface AveragingState<P extends Json> {
   /** After each member: the training score, the out-of-bag score (NaN while fewer than two rows are covered). */
   readonly trainScores: readonly number[]
   readonly oobScores: readonly number[]
+  /** How each member's fit ended, when the members are estimators' fits (`fitMember`); null for one with no run. */
+  readonly ends?: readonly (MemberEnd | null)[]
 }
 
 /** What the algorithm knows of the training targets: class codes (`k` classes) or values (`k` = 0). */
@@ -186,6 +194,7 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
       oobCount: new Float64Array(n),
       trainScores: [],
       oobScores: [],
+      ends: [],
     }),
     step: (s, ctx) => {
       const drawn = new Float64Array(n)
@@ -194,7 +203,10 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
       else if (size < n) for (const i of toFlat(subsample(foldIn(ctx.key, 0), n, size))) drawn[i] = 1
       else drawn.fill(1)
       const counts = options.balance === undefined ? drawn : options.balance(drawn, foldIn(ctx.key, 2))
-      const fitted = member.fit(counts, foldIn(ctx.key, 1), ctx.run)
+      const made =
+        member.fitMember?.(counts, foldIn(ctx.key, 1), ctx.run) ??
+        ({ params: member.fit(counts, foldIn(ctx.key, 1), ctx.run) } as const)
+      const fitted = made.params
       const out = member.outputs(fitted)
       const sum = Float64Array.from(s.sum)
       const oobSum = Float64Array.from(s.oobSum)
@@ -232,13 +244,19 @@ export function averagingAlgorithm<P extends Json, K extends string = never>(
         oobCount,
         trainScores: [...s.trainScores, trainScore],
         oobScores: [...s.oobScores, oobScore],
+        ends: [...(s.ends ?? []), made.end ?? null],
       }
     },
-    done: (s) => divergedIfNotFinite(s.sum) ?? (s.members.length >= options.nEstimators ? 'completed' : undefined),
-    reason: (_s, _t, status) =>
+    done: (s) => {
+      const lost = divergedIfNotFinite(s.sum)
+      if (lost !== undefined) return lost
+      if (s.members.length < options.nEstimators) return undefined
+      return membersEnd((s.ends ?? []).map((e) => e ?? undefined))?.status ?? 'completed'
+    },
+    reason: (s, _t, status) =>
       status === 'diverged'
         ? 'a member answered with a number that is not finite'
-        : `all ${options.nEstimators} members grown`,
+        : (membersEnd((s.ends ?? []).map((e) => e ?? undefined))?.reason ?? `all ${options.nEstimators} members grown`),
   }
 }
 

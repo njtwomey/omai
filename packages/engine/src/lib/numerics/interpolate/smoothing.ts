@@ -8,6 +8,7 @@ import { grad } from '../../autodiff/index.ts'
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   concreteOrThrow,
+  full,
   ones,
   primalOf,
   promoteFloat,
@@ -262,7 +263,7 @@ export function univariateSplineAlgorithm(
   const m = xs.length
   const k = options.k ?? 3
   const s = options.s ?? m
-  const w = options.w === undefined ? new Array<number>(m).fill(1) : toVector(options.w, 'univariateSpline')
+  const w = options.w === undefined ? toFlat(full([m], 1)) : toVector(options.w, 'univariateSpline')
   if (m <= k) throw new OmaiError('value', `univariateSpline: degree ${k} needs more than ${k} points`)
   const yp = toFlat(primalOf(yv))
   const maxInterior = m - k - 1
@@ -385,7 +386,7 @@ export function univariateSpline(
   const xs = toFlat(concreteOrThrow(promoteFloat(x)[0] as Tensor, 'univariateSpline'))
   const [yv] = promoteFloat(y) as [Value]
   const k = options.k ?? 3
-  const w = options.w === undefined ? new Array<number>(xs.length).fill(1) : toVector(options.w, 'univariateSpline')
+  const w = options.w === undefined ? toFlat(full([xs.length], 1)) : toVector(options.w, 'univariateSpline')
   const run = runAlgorithm(univariateSplineAlgorithm(x, y, options), {
     ...tracingOf(options),
     maxSteps: Number.MAX_SAFE_INTEGER,

@@ -46,10 +46,11 @@ import type {
   LegendSpec,
   Mark,
   MarkerScale,
+  MarkShape,
   PanelSpec,
+  PointMark,
   PositionScale,
   ScaleSpec,
-  Shape,
 } from './spec.ts'
 
 type Dash = 'solid' | 'dashed' | 'dotted'
@@ -120,12 +121,20 @@ export type ResolvedMark =
       readonly size: number
       /** A size per point in pixels (points sized by value). */
       readonly sizes?: readonly number[]
-      readonly shape: Shape
+      readonly shape: MarkShape
       /** A shape per point (points shaped by class). */
-      readonly shapes?: readonly Shape[]
+      readonly shapes?: readonly MarkShape[]
+      /** A marker of its own: an SVG path fitted to the size (instead of the shape). */
+      readonly symbol?: string
+      /** An angle per point in degrees clockwise. */
+      readonly rotations?: readonly number[]
+      readonly hollow: boolean
       readonly opacity: number
       readonly outline: boolean
       readonly key?: string
+      /** A label per point and how it is set (resolved: position, size, colour, weight, family, offset). */
+      readonly labels?: readonly string[]
+      readonly label?: ResolvedPointLabel
     })
   | { readonly kind: 'image'; readonly x: Range; readonly y: Range; readonly pixels: Pixels; readonly opacity: number }
   | {
@@ -142,6 +151,7 @@ export type ResolvedMark =
       readonly colour: string
       readonly dash: Dash
       readonly width: number
+      readonly key?: string
     })
   | (Placed & {
       readonly kind: 'rects'
@@ -214,6 +224,29 @@ export interface ResolvedColourBar {
   readonly rect: Rect
   /** The panel it sits beside, or none for a bar of the whole figure. */
   readonly panel?: string
+  /** The range of values selected on it (a field of its scale with `selected`), drawn over the bar. */
+  readonly selected?: Range
+}
+
+/**
+ * Where a colour bar's selection sits on it, in pixels: the top and bottom of the selected part (high values at the
+ * top), clamped to the bar; undefined when nothing is selected.
+ *
+ * @param bar - A resolved colour bar.
+ * @returns The selected part's top and bottom.
+ * @example
+ * ```ts
+ * import { barSelection } from 'omai-render/spec'
+ * const rect = { x: 0, y: 0, width: 10, height: 100 }
+ * barSelection({ scale: 'c', min: 0, max: 10, colours: [], rect, selected: [2, 5] }) // => { top: 50, bottom: 80 }
+ * ```
+ */
+export function barSelection(bar: ResolvedColourBar): { readonly top: number; readonly bottom: number } | undefined {
+  const s = bar.selected
+  if (s === undefined) return undefined
+  const span = bar.max - bar.min || 1
+  const at = (v: number): number => bar.rect.y + bar.rect.height * (1 - Math.min(1, Math.max(0, (v - bar.min) / span)))
+  return { top: at(Math.max(s[0], s[1])), bottom: at(Math.min(s[0], s[1])) }
 }
 
 /** A resolved panel: where it sits, its axes (a secondary y on the right when used) and its marks. */
@@ -228,13 +261,23 @@ export interface ResolvedPanel {
   readonly marks: readonly ResolvedMark[]
 }
 
+/** How a point mark's labels are set, resolved: every field decided. */
+export interface ResolvedPointLabel {
+  readonly position: 'right' | 'top' | 'left' | 'bottom' | 'inside'
+  readonly size: number
+  readonly colour: string
+  readonly weight: 'normal' | 'bold'
+  readonly family?: string
+  readonly offset: readonly [number, number]
+}
+
 /** One legend entry: its label, colour and the icon of its kind of mark. */
 export interface LegendEntry {
   readonly label: string
   readonly colour: string
   readonly icon: 'line' | 'band' | 'points' | 'rect'
   readonly dash?: Dash
-  readonly shape?: Shape
+  readonly shape?: MarkShape
 }
 
 /**
@@ -292,7 +335,7 @@ export interface ResolvedFigure {
 
 const PAD = 0.04
 const ICON_RANK: Readonly<Record<LegendEntry['icon'], number>> = { line: 0, points: 1, rect: 2, band: 3 }
-const SHAPES: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
+const SHAPES: readonly MarkShape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
 const BAR_GAP = 0.3
 const BAR_MAX = 48
 
@@ -503,7 +546,7 @@ interface Palette {
 
 function paletteOf(scales: Readonly<Record<string, ScaleSpec>>, mode: ColourMode): Palette {
   let next = 0
-  const take = (): string => categoricalColour(next++)
+  const take = (): string => categoricalColour(next++, mode)
   const paint = (c: string): string => resolvePaint(c as Paint, mode)
   // Categorical scales take their colours first, in domain order, so classes keep their colours whatever else is drawn.
   const classes = new Map<string, readonly string[]>()
@@ -634,7 +677,11 @@ function planColours(spec: FigureSpec, scales: Readonly<Record<string, ScaleSpec
   return { colour, legend }
 }
 
-function shapeOf(scale: ScaleSpec | undefined, value: string | number | undefined, fixed: Shape | undefined): Shape {
+function shapeOf(
+  scale: ScaleSpec | undefined,
+  value: string | number | undefined,
+  fixed: MarkShape | undefined,
+): MarkShape {
   if (scale?.kind !== 'shape' || value === undefined) return fixed ?? 'circle'
   const i = scale.domain.indexOf(value)
   return i < 0 ? (fixed ?? 'circle') : (scale.shapes?.[i] ?? SHAPES[i % SHAPES.length] ?? 'circle')
@@ -675,6 +722,19 @@ interface Context {
   readonly palette: Palette
   readonly mode: ColourMode
   readonly fontSize: number
+}
+
+// How a point mark's labels are set: the spec's style with the theme's defaults.
+function pointLabel(style: PointMark['label'], ctx: Context): ResolvedPointLabel {
+  const w = style?.weight
+  return {
+    position: style?.position ?? 'right',
+    size: style?.size ?? ctx.fontSize - 1,
+    colour: ctx.palette.paint(style?.colour ?? 'fgSecondary'),
+    weight: w === 'bold' || (typeof w === 'number' && w >= 600) ? 'bold' : 'normal',
+    ...(style?.family === undefined ? {} : { family: style.family }),
+    offset: style?.offset ?? [0, 0],
+  }
 }
 
 // Steps through points: the value changes at the start, middle or end of each interval.
@@ -736,8 +796,18 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
   for (const m of panel.marks) {
     switch (m.kind) {
       case 'line': {
-        const y = numbers(m.y)
-        const x = m.x === undefined ? indices(y.length) : pos(m, 'x', m.x)
+        const ys = numbers(m.y)
+        const xs = m.x === undefined ? indices(ys.length) : pos(m, 'x', m.x)
+        // On a log scale a line skips the points the scale cannot show (zero or below) and joins their neighbours; a
+        // value that is not a number still breaks it, as on any scale.
+        const logX = ctx.scales[scaleName(panel, 'x', m)]?.kind === 'log'
+        const logY = ctx.scales[scaleName(panel, 'y', m)]?.kind === 'log'
+        const shown = (v: number, log: boolean): boolean => !log || Number.isNaN(v) || v > 0
+        const keep = indices(xs.length).filter(
+          (i) => shown(xs[i] ?? Number.NaN, logX) && shown(ys[i] ?? Number.NaN, logY),
+        )
+        const x = keep.length === xs.length ? xs : keep.map((i) => xs[i] ?? Number.NaN)
+        const y = keep.length === xs.length ? ys : keep.map((i) => ys[i] ?? Number.NaN)
         const xy = m.step === undefined ? { x, y } : stepped(x, y, m.step)
         const colour = colourOf(m)
         const width = m.width ?? 2
@@ -762,6 +832,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
             shape: 'circle',
             opacity: m.opacity ?? 1,
             outline: false,
+            hollow: false,
             ...sec(m),
           })
         break
@@ -812,7 +883,32 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
       case 'points': {
         const x = pos(m, 'x', m.x)
         const y = pos(m, 'y', m.y)
-        const base = { size: m.size ?? 7, opacity: m.opacity ?? 1, outline: m.outline ?? true, ...sec(m) }
+        const base = {
+          size: m.size ?? 7,
+          opacity: m.opacity ?? 1,
+          outline: m.outline ?? true,
+          hollow: m.hollow ?? false,
+          ...(m.symbol === undefined ? {} : { symbol: m.symbol }),
+          ...sec(m),
+        }
+        // Angles and labels per point (of the points kept, for a mark split by class).
+        const angles =
+          m.rotate === undefined
+            ? undefined
+            : typeof m.rotate === 'number'
+              ? x.map(() => m.rotate as number)
+              : numbers(m.rotate)
+        const style = m.labels === undefined ? undefined : pointLabel(m.label, ctx)
+        const extras = (keep?: readonly number[]): { rotations?: number[]; labels?: string[] } => {
+          const pick = <T>(xs: readonly T[] | undefined): T[] | undefined =>
+            xs === undefined ? undefined : keep === undefined ? [...xs] : keep.map((k) => xs[k] as T)
+          const rotations = pick(angles)
+          const labels = pick(m.labels)
+          return {
+            ...(rotations === undefined ? {} : { rotations }),
+            ...(labels === undefined || style === undefined ? {} : { labels, label: style }),
+          }
+        }
         const sizeScale = m.sizes === undefined ? undefined : ctx.scales[m.sizeScale ?? 'size']
         const sizes =
           m.sizes === undefined ? undefined : sizesOf(numbers(m.sizes), sizeScale, ctx.domains[m.sizeScale ?? 'size'])
@@ -841,6 +937,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
               ...(sh === undefined ? {} : { shapes: sh }),
               key: scale.names?.[String(c)] ?? String(c),
               ...datum(m, keep),
+              ...extras(keep),
             })
           })
           break
@@ -860,6 +957,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           ...(shapes === undefined ? {} : { shapes }),
           ...keyed(m.key),
           ...datum(m),
+          ...extras(),
         })
         break
       }
@@ -1077,6 +1175,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           colour: colourOf(m),
           dash: m.dash ?? 'dashed',
           width: m.width ?? 1,
+          ...keyed(m.key),
           ...sec(m),
         })
         break
@@ -1116,7 +1215,7 @@ function paintField(m: FieldMark, ctx: Context): ResolvedMark[] {
   if (painted !== undefined && painted.signature === signature) return painted.marks
   const marks: ResolvedMark[] = []
   if (m.classes !== undefined) {
-    const colours = ctx.palette.classes.get(cname) ?? m.classes.map((_, i) => categoricalColour(i))
+    const colours = ctx.palette.classes.get(cname) ?? m.classes.map((_, i) => categoricalColour(i, ctx.mode))
     const image = regionImage(m.classes, { x: [...m.x], y: [...m.y], colours, mode: ctx.mode })
     marks.push({ kind: 'image', x: image.x, y: image.y, pixels: image.pixels, opacity })
     if ((m.boundaries ?? true) && m.classes.length > 1) {
@@ -1169,7 +1268,8 @@ function everyOf(
 ): Pick<ResolvedAxis, 'every'> {
   const every = scale.ticks?.every
   if (scale.kind !== 'band' || every === undefined) return {}
-  if (every !== 'auto') return every > 1 ? { every: Math.round(every) } : {}
+  // An explicit 1 is kept: every label shown, not left to the backend to thin out.
+  if (every !== 'auto') return every >= 1 ? { every: Math.max(1, Math.round(every)) } : {}
   const size = scale.ticks?.size ?? 11
   const turned = scale.ticks?.rotate !== undefined && scale.ticks.rotate !== 0
   const need = axis === 'y' || turned ? size * 1.4 : Math.max(...labels.map((l) => textWidth(l, size)), 0) + 8
@@ -1333,10 +1433,31 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
     const need = y2Room(p) + ownBars(p).reduce((a, b) => a + barRoom(b.label, fontSize), 0)
     room.set(lastCol(p), Math.max(room.get(lastCol(p)) ?? 0, need))
   }
+  // Room left of a panel for the names of a band y axis that are wider than the padding or the gap before it, taken
+  // from every panel that starts in its column. Only the left-most panels of a scale show its names.
+  const firstCol = (p: PanelSpec): number => p.col ?? 0
+  const leftMost = new Map<string, number>()
+  for (const p of spec.panels) {
+    const n = scaleName(p, 'y')
+    leftMost.set(n, Math.min(leftMost.get(n) ?? Number.POSITIVE_INFINITY, firstCol(p)))
+  }
+  const left = new Map<number, number>()
+  for (const p of spec.panels) {
+    const n = scaleName(p, 'y')
+    const s = scales[n]
+    if (s?.kind !== 'band' || firstCol(p) !== leftMost.get(n)) continue
+    if (s.show === false || (s.ticks?.rotate ?? 0) !== 0) continue
+    const names = cats.get(n) ?? []
+    const widest = Math.max(0, ...names.map((l) => textWidth(l, s.ticks?.size ?? fontSize - 1)))
+    const need = 8 + widest + (s.label === undefined ? 0 : Math.round(fontSize * 1.6)) + 10
+    const before = firstCol(p) === 0 ? figure.padding.left : grid.wspace
+    left.set(firstCol(p), Math.max(left.get(firstCol(p)) ?? 0, need - before))
+  }
   const rects = new Map<string, Rect>()
   for (const p of spec.panels) {
     const c = cells[p.id] ?? inner
-    rects.set(p.id, { ...c, width: Math.max(0, c.width - (room.get(lastCol(p)) ?? 0)) })
+    const l = Math.max(0, left.get(firstCol(p)) ?? 0)
+    rects.set(p.id, { ...c, x: c.x + l, width: Math.max(0, c.width - l - (room.get(lastCol(p)) ?? 0)) })
   }
   // The data aspect: a domain widened about its centre (datalim), or the panel shrunk and centred (box).
   for (const p of spec.panels) {
@@ -1433,6 +1554,15 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
   // figure's, one after another.
   const colourBars: ResolvedColourBar[] = []
   const used = new Map<string, number>()
+  // The selection a bar shows: the range selected on a field of its scale.
+  const chosen = new Map<string, Range>()
+  for (const p of spec.panels)
+    for (const m of p.marks)
+      if (m.kind === 'field' && m.selected !== undefined) chosen.set(m.colourScale ?? 'colour', m.selected)
+  const choice = (scale: string): { selected?: Range } => {
+    const s = chosen.get(scale)
+    return s === undefined ? {} : { selected: s }
+  }
   for (const b of bars) {
     const { place, panels: ids, ...bar } = b
     if (place === 'panel') {
@@ -1443,6 +1573,7 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
       used.set(p.id, offset + barRoom(b.label, fontSize))
       colourBars.push({
         ...bar,
+        ...choice(bar.scale),
         panel: p.id,
         rect: { x: r.x + r.width + offset + 12, y: r.y, width: 10, height: Math.max(40, r.height - 24) },
       })
@@ -1451,7 +1582,11 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
   let at = inner.x + inner.width
   for (const b of figureBars) {
     const { place: _place, panels: _panels, ...bar } = b
-    colourBars.push({ ...bar, rect: { x: at + 12, y: inner.y, width: 10, height: Math.max(40, inner.height - 24) } })
+    colourBars.push({
+      ...bar,
+      ...choice(bar.scale),
+      rect: { x: at + 12, y: inner.y, width: 10, height: Math.max(40, inner.height - 24) },
+    })
     at += barRoom(b.label, fontSize)
   }
   // The legend's box: right of everything, under the panels, or in a panel's top right corner.

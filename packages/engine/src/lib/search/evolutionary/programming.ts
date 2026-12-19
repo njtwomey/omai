@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import type { Key } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../../trace/index.ts'
 import { type Draw, draws } from '../_draw.ts'
@@ -406,14 +407,15 @@ export function trees(
 export function regressionFitness(
   functions: readonly GpPrimitive[],
   inputs: readonly Readonly<Record<string, number>>[],
-  targets: readonly number[],
+  targets: TensorLike,
   parsimony = 0,
 ): (tree: ExprTree) => number {
-  if (inputs.length !== targets.length) throw new OmaiError('shape', 'regressionFitness: inputs and targets differ')
+  const targetsFlat = toVector(targets, 'regressionFitness')
+  if (inputs.length !== targetsFlat.length) throw new OmaiError('shape', 'regressionFitness: inputs and targets differ')
   return (tree) => {
     let sse = 0
     for (let i = 0; i < inputs.length; i++) {
-      const e = evaluateTree(tree, functions, inputs[i] ?? {}) - (targets[i] ?? 0)
+      const e = evaluateTree(tree, functions, inputs[i] ?? {}) - (targetsFlat[i] ?? 0)
       sse += e * e
     }
     const mse = sse / Math.max(1, inputs.length)

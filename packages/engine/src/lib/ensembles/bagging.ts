@@ -27,6 +27,7 @@ import {
   withDefaultScore,
 } from '../estimator/estimator.ts'
 import { classNamesOf, decisionSurfaceOf, featureNamesOf } from '../estimator/explained.ts'
+import { fittedEnd, innerFitOptions } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, fromView, matrixView, takeColumns, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
@@ -34,8 +35,9 @@ import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/res
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
-import { type Contract, defineContract, derived } from '../trace/index.ts'
+import { type Contract, channelWriter, defineContract, derived, type RunHandle } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
+import { fittedTreeRecord, isFittedTree } from '../trees/tree.ts'
 import { memberProba, stagesFromRun } from './_stages.ts'
 import {
   type AveragingMember,
@@ -45,8 +47,8 @@ import {
   averagingStages,
 } from './averaging.ts'
 import {
-  type AveragingFitChannels,
-  averagingChannels,
+  type BaggingFitChannels,
+  baggingChannels,
   baggingPredictChannels,
   type EnsembleAnswers,
   type MemberChannels,
@@ -97,7 +99,7 @@ export interface BaggingVerbs extends Verbs, FittedFacts {
  * path // => 'model/memberSurface'
  * ```
  */
-export type BaggingPath = AveragingPath | 'model/memberSurface'
+export type BaggingPath = AveragingPath | 'ensemble/tree' | 'model/memberSurface'
 
 /** A bagging estimator of either task: the observable base over the averaging state. */
 export type BaggingEstimator = ObservableEstimator<
@@ -107,7 +109,7 @@ export type BaggingEstimator = ObservableEstimator<
   BaggingVerbs,
   BaggingPath,
   EnsembleAnswers,
-  AveragingFitChannels,
+  BaggingFitChannels,
   MemberChannels
 >
 
@@ -119,7 +121,7 @@ export type BaggingClassifierEstimator = ObservableEstimator<
   BaggingVerbs,
   BaggingPath,
   ClassifierAnswers,
-  AveragingFitChannels,
+  BaggingFitChannels,
   MemberChannels
 >
 
@@ -238,30 +240,50 @@ function baggingChain(
  */
 export function baggingEstimator(name: string, classifier: boolean, defaults: BaggingHyper): BaggingEstimator {
   const classesOf = (data: LearnData): readonly number[] => (classifier ? encodeLabels(data.y ?? [], name).classes : [])
-  const memberOf = (data: LearnData, h: BaggingHyper): AveragingMember<BaggedMember> => {
+  const fitChannels = baggingChannels(classifier)
+  const memberOf = (data: LearnData, h: BaggingHyper): AveragingMember<BaggedMember, 'ensemble/tree'> => {
     const d = matrixView(data.x, name, { allowNaN: true }).d
     const classes = classesOf(data)
+    const features = featureNamesOf(data, d)
+    const classNames = classifier ? classNamesOf(data, classes) : undefined
+    // The criterion a member tree was grown by, from the estimator's options.
+    const criterion = String((h.estimator.hyper as { readonly criterion?: unknown } | undefined)?.criterion ?? '')
     const nf = h.maxFeatures <= 1 ? Math.max(1, Math.round(h.maxFeatures * d)) : Math.min(d, Math.round(h.maxFeatures))
+    const fitMember = (counts: Float64Array, key: Key, parent?: RunHandle) => {
+      const rows: number[] = []
+      counts.forEach((c, i) => {
+        for (let r = 0; r < c; r++) rows.push(i)
+      })
+      const features =
+        nf >= d ? Array.from({ length: d }, (_, j) => j) : Array.from(toFlat(subsample(foldIn(key, 2), d, nf)))
+      const fitted = h.estimator.fit(
+        columnsOf(takeData(data, rows), features),
+        innerFitOptions({}, foldIn(key, 3), parent),
+      )
+      const end = fittedEnd(fitted)
+      return { params: { features, params: fitted.params }, ...(end === undefined ? {} : { end }) }
+    }
     return {
-      fit: (counts, key: Key, parent) => {
-        const rows: number[] = []
-        counts.forEach((c, i) => {
-          for (let r = 0; r < c; r++) rows.push(i)
-        })
-        const features =
-          nf >= d ? Array.from({ length: d }, (_, j) => j) : Array.from(toFlat(subsample(foldIn(key, 2), d, nf)))
-        const fitted = h.estimator.fit(columnsOf(takeData(data, rows), features), {
-          key: foldIn(key, 3),
-          explain: false,
-          ...(parent === undefined ? {} : { parent }),
-        })
-        return { features, params: fitted.params }
-      },
+      fit: (counts, key: Key, parent) => fitMember(counts, key, parent).params,
+      fitMember,
       outputs: (m) => {
         const f = memberFitted(h.estimator, m)
         return classifier
           ? memberProba(f, data.x, classes)
           : Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(data.x)))
+      },
+      // A member that is a tree goes on the tape as a tree record over the features it saw.
+      after: (members, ctx) => {
+        const added = members.at(-1)
+        if (added === undefined || !isFittedTree(added.params)) return
+        const tree = added.params
+        channelWriter(ctx, fitChannels)('ensemble/tree', () =>
+          fittedTreeRecord(tree, {
+            criterion,
+            features: added.features.map((j) => features[j] ?? `x${j}`),
+            ...(classNames === undefined ? {} : { classes: classNames }),
+          }),
+        )
       },
     }
   }
@@ -272,11 +294,13 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
     BaggingVerbs,
     BaggingPath,
     EnsembleAnswers,
-    AveragingFitChannels,
+    BaggingFitChannels,
     MemberChannels
   >(
     {
-      channels: { fit: averagingChannels(classifier), predict: baggingPredictChannels(classifier) },
+      channels: { fit: fitChannels, predict: baggingPredictChannels(classifier) },
+      // A tree record per step is large: the run's header declares it only when it is switched on.
+      onRequest: ['ensemble/tree'],
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,

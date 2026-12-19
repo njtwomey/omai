@@ -16,6 +16,7 @@ import { cartesian } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
 import { formatPercent } from '../theme/format.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { type ViewOptions, viewFigure } from './_view.ts'
 import { classIndices, classPointSets } from './surfaces.ts'
 
@@ -53,7 +54,7 @@ function topFeatures(record: ComponentsRecord, components: readonly number[], ma
  * @index function Scree panel of a decomposition's explained variance.
  */
 export function screePanel(record: ComponentsRecord, options: ComponentsViewOptions = {}): Panel | undefined {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const k = Math.min(record.components.length, options.maxComponents ?? 10)
   const names = Array.from({ length: k }, (_, i) => `${i + 1}`)
   const ratio = record.explainedVarianceRatio?.slice(0, k)
@@ -104,7 +105,7 @@ function shortName(name: string, max = 14): string {
  * @index function Loadings of a decomposition as a matrix panel.
  */
 export function loadingsPanel(record: ComponentsRecord, options: ComponentsViewOptions = {}): Panel {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const k = Math.min(record.components.length, options.maxComponents ?? 10)
   const comps = record.components.slice(0, k)
   const keep = topFeatures(
@@ -145,7 +146,7 @@ export function loadingsPanel(record: ComponentsRecord, options: ComponentsViewO
 export function biplotPanel(record: ComponentsRecord, options: ComponentsViewOptions = {}): Panel | undefined {
   const scores = record.scores
   if (scores === undefined || record.components.length < 1) return undefined
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const [a, b] = options.pair ?? [0, Math.min(1, record.components.length - 1)]
   const own = options.labels === undefined ? record.colourBy : undefined
   const labels =

@@ -12,7 +12,7 @@ import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
-import { asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -67,9 +67,7 @@ function systemOf(data: LearnData, h: Pick<SurHyper, 'equations' | 'fitIntercept
   if ((yt.shape[0] ?? 0) !== m.n) throw new OmaiError('shape', `sur: ${yt.shape[0]} targets for ${m.n} rows`)
   if (data.weights !== undefined) throw new OmaiError('value', 'sur: sample weights are not supported')
   const columns =
-    h.equations === 'all'
-      ? Array.from({ length: k }, () => Array.from({ length: m.d }, (_, j) => j))
-      : h.equations.map((c) => [...c])
+    h.equations === 'all' ? Array.from({ length: k }, () => toFlat(arange(m.d))) : h.equations.map((c) => [...c])
   if (columns.length !== k) throw new OmaiError('shape', `sur: ${columns.length} equations for ${k} outputs`)
   for (const cols of columns)
     for (const j of cols)

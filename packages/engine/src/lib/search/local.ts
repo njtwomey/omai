@@ -8,6 +8,7 @@
 import { beats, type Json, nanArgmaxOf, OmaiError } from '../base/index.ts'
 import { Generator, type Key } from '../random/index.ts'
 import { type Space, type SpaceValue, sample, neighbours as spaceNeighbours } from '../space/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type CandidateTally,
@@ -1135,6 +1136,7 @@ export function permutationNeighbours(
  * bitFlipNeighbours([0, 1]) // => [[1, 1], [0, 0]]
  * ```
  */
-export function bitFlipNeighbours(bits: readonly number[]): number[][] {
-  return bits.map((_, i) => bits.map((b, j) => (i === j ? 1 - b : b)))
+export function bitFlipNeighbours(bits: TensorLike): number[][] {
+  const bitsFlat = toVector(bits, 'bitFlipNeighbours')
+  return bitsFlat.map((_, i) => bitsFlat.map((b, j) => (i === j ? 1 - b : b)))
 }

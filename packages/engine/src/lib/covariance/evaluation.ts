@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 
 /**
  * The conditional-independence graph of a precision matrix: `graph[a][b]` is true where `|precision[a][b]|` exceeds
@@ -19,12 +20,13 @@ import { OmaiError } from '../base/index.ts'
  * precisionGraph([[2, -0.5, 0], [-0.5, 2, 0], [0, 0, 1]]) // => [[false, true, false], [true, false, false], [false, false, false]]
  * ```
  */
-export function precisionGraph(precision: readonly (readonly number[])[], tol = 1e-10): boolean[][] {
-  const p = precision.length
+export function precisionGraph(precision: TensorLike, tol = 1e-10): boolean[][] {
+  const precisionRows = toMatrix(precision, 'precisionGraph')
+  const p = precisionRows.length
   return Array.from({ length: p }, (_, a) =>
     Array.from(
       { length: p },
-      (__, b) => a !== b && Math.abs(precision[a]?.[b] ?? 0) > tol && Math.abs(precision[b]?.[a] ?? 0) > tol,
+      (__, b) => a !== b && Math.abs(precisionRows[a]?.[b] ?? 0) > tol && Math.abs(precisionRows[b]?.[a] ?? 0) > tol,
     ),
   )
 }

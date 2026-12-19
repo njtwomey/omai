@@ -35,6 +35,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -542,12 +543,13 @@ export function rainbow(
 export function categoricalDistribution(
   env: Spaces,
   state: DistributionalState,
-  observation: readonly number[],
+  observation: TensorLike,
   options: C51Options = {},
 ): { readonly support: number[]; readonly probabilities: number[][] } {
+  const observationFlat = toVector(observation, 'categoricalDistribution')
   const atoms = options.atoms ?? 51
   const { net } = categoricalHead(env, options)
-  const p = softmax(net.apply(state.params, rowsTensor([observation], observationSize(env.observationSpace))), -1)
+  const p = softmax(net.apply(state.params, rowsTensor([observationFlat], observationSize(env.observationSpace))), -1)
   return {
     support: categoricalSupport(options.vMin ?? -10, options.vMax ?? 10, atoms),
     probabilities: rowsOf(p, atoms),
@@ -685,12 +687,13 @@ export function qrDqn(
 export function quantileDistribution(
   env: Spaces,
   state: DistributionalState,
-  observation: readonly number[],
+  observation: TensorLike,
   options: QrDqnOptions = {},
 ): number[][] {
+  const observationFlat = toVector(observation, 'quantileDistribution')
   const net = quantileNet(env, options)
   return rowsOf(
-    net.apply(state.params, rowsTensor([observation], observationSize(env.observationSpace))),
+    net.apply(state.params, rowsTensor([observationFlat], observationSize(env.observationSpace))),
     options.quantiles ?? 200,
   )
 }
@@ -866,10 +869,12 @@ export function iqn(
 export function implicitQuantiles(
   env: Spaces,
   state: DistributionalState,
-  observation: readonly number[],
-  taus: readonly number[],
+  observation: TensorLike,
+  taus: TensorLike,
   options: IqnOptions = {},
 ): number[][] {
+  const tausFlat = toVector(taus, 'implicitQuantiles')
+  const observationFlat = toVector(observation, 'implicitQuantiles')
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'implicitQuantiles')
   const net = implicitQuantileNetwork(
@@ -878,7 +883,7 @@ export function implicitQuantiles(
     { hidden: options.hidden ?? [64], ...(options.embedding === undefined ? {} : { embedding: options.embedding }) },
     makeKey(0),
   )
-  const z = net.apply(state.params, rowsTensor([observation], d), rowsTensor([taus], taus.length)) // [1, T, nA]
+  const z = net.apply(state.params, rowsTensor([observationFlat], d), rowsTensor([tausFlat], tausFlat.length)) // [1, T, nA]
   const flat = toFlat(z)
-  return Array.from({ length: nA }, (_, a) => taus.map((_, t) => flat[t * nA + a] ?? 0))
+  return Array.from({ length: nA }, (_, a) => tausFlat.map((_, t) => flat[t * nA + a] ?? 0))
 }

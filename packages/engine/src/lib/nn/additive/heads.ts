@@ -42,6 +42,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   type Value,
 } from '../../tensor/index.ts'
 import { Composite } from '../module/containers.ts'
@@ -115,7 +116,8 @@ const isDistributional = (f: unknown): f is DistributionalFamily =>
  * headFamily('normal').predictors // => ['mu', 'sigma']
  * ```
  */
-export function headFamily(spec: HeadFamilySpec, y?: ArrayLike<number>): HeadFamily {
+export function headFamily(spec: HeadFamilySpec, y?: TensorLike): HeadFamily {
+  const yFlat = y === undefined ? undefined : toVector(y, 'headFamily')
   if (isHeadFamily(spec)) return spec
   if (typeof spec === 'string') {
     const f = named[spec]
@@ -124,7 +126,7 @@ export function headFamily(spec: HeadFamilySpec, y?: ArrayLike<number>): HeadFam
     return distributional(f(), (yy) => start(yy, new Float64Array(yy.length).fill(1)))
   }
   if (isDistributional(spec)) return distributional(spec)
-  return extended(spec, y)
+  return extended(spec, yFlat)
 }
 
 function distributional(family: DistributionalFamily, start?: (y: Float64Array) => readonly number[]): HeadFamily {

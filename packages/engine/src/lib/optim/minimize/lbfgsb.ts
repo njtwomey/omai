@@ -5,7 +5,7 @@
  */
 
 import { daxpy, ddot, dgemv, dgesv, dnrm2 } from '../../numerics/linalg/index.ts'
-import { eye, type Tensor } from '../../tensor/index.ts'
+import { eye, type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import {
   type ChannelTable,
@@ -104,11 +104,13 @@ export interface LbfgsbState extends VectorState {
  * projectedGradientNorm([0, 1], [3, -0.5], boxOf({ lower: 0 }, 2)) // => 0.5
  * ```
  */
-export function projectedGradientNorm(x: ArrayLike<number>, g: ArrayLike<number>, box: BoundVectors): number {
+export function projectedGradientNorm(x: TensorLike, g: TensorLike, box: BoundVectors): number {
+  const gFlat = toVector(g, 'projectedGradientNorm')
+  const xFlat = toVector(x, 'projectedGradientNorm')
   let m = 0
-  for (let i = 0; i < x.length; i++) {
-    let gi = g[i] ?? 0
-    const xi = x[i] ?? 0
+  for (let i = 0; i < xFlat.length; i++) {
+    let gi = gFlat[i] ?? 0
+    const xi = xFlat[i] ?? 0
     if (gi < 0) gi = Math.max(xi - (box.upper[i] ?? Infinity), gi)
     else gi = Math.min(xi - (box.lower[i] ?? -Infinity), gi)
     m = Math.max(m, Math.abs(gi))

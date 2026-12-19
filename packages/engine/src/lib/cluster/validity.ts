@@ -8,7 +8,7 @@ import { maxOf, minOf, OmaiError, toRows } from '../base/index.ts'
 import { matrixView } from '../estimator/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { foldIn, type Key, subsample, uniform } from '../random/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { runAlgorithm, type TraceTarget, traceGrid } from '../trace/index.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres } from './kmeans.ts'
 
@@ -83,11 +83,12 @@ function pooledDispersion(rows: readonly number[][], labels: readonly number[]):
  */
 export function kmeansElbow(
   x: TensorLike,
-  ks: readonly number[],
+  ks: TensorLike,
   key: Key,
   nInit = 3,
   trace: TraceTarget = {},
 ): { readonly ks: readonly number[]; readonly inertia: number[] } {
+  const ksFlat = toVector(ks, 'kmeansElbow')
   return traceGrid(
     'kmeansElbow',
     trace,
@@ -99,7 +100,7 @@ export function kmeansElbow(
         quantity: 'objective',
       },
     },
-    () => ({ ks, inertia: ks.map((k, i) => bestKMeans(x, k, foldIn(key, i), nInit).inertia) }),
+    () => ({ ks: ksFlat, inertia: ksFlat.map((k, i) => bestKMeans(x, k, foldIn(key, i), nInit).inertia) }),
     (curve) => ({ k: curve.ks, inertia: curve.inertia }),
   )
 }
@@ -146,7 +147,7 @@ export interface GapStatistic {
  */
 export function gapStatistic(
   x: TensorLike,
-  ks: readonly number[],
+  ks: TensorLike,
   key: Key,
   options: {
     readonly references?: number
@@ -154,6 +155,7 @@ export function gapStatistic(
     readonly cluster?: Clusterer | NestedClusterer
   } & TraceTarget = {},
 ): GapStatistic {
+  const ksFlat = toVector(ks, 'gapStatistic')
   return traceGrid(
     'gapStatistic',
     options,
@@ -163,7 +165,7 @@ export function gapStatistic(
       se: { description: 'the simulation error of the gap', direction: 'lower' },
       logDispersion: { description: 'log within-cluster dispersion of the data at this k', direction: 'lower' },
     },
-    () => computeGapStatistic(x, ks, key, options),
+    () => computeGapStatistic(x, ksFlat, key, options),
     (r) => ({ k: r.ks, gap: r.gap, se: r.se, logDispersion: r.logDispersion }),
   )
 }
@@ -262,7 +264,7 @@ export interface StabilityIndex {
  */
 export function stabilityIndex(
   x: TensorLike,
-  ks: readonly number[],
+  ks: TensorLike,
   key: Key,
   options: {
     readonly pairs?: number
@@ -271,6 +273,7 @@ export function stabilityIndex(
     readonly cluster?: Clusterer
   } & TraceTarget = {},
 ): StabilityIndex {
+  const ksFlat = toVector(ks, 'stabilityIndex')
   return traceGrid(
     'stabilityIndex',
     options,
@@ -278,7 +281,7 @@ export function stabilityIndex(
       k: { description: 'the number of clusters at this point' },
       stability: { description: 'mean adjusted Rand index over pairs of subsamples', direction: 'higher' },
     },
-    () => computeStabilityIndex(x, ks, key, options),
+    () => computeStabilityIndex(x, ksFlat, key, options),
     (r) => ({ k: r.ks, stability: r.stability }),
   )
 }

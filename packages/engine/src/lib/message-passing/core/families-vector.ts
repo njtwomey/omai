@@ -8,7 +8,7 @@
 
 import { type Json, logSumExpOf, maxOf } from '../../base/index.ts'
 import { dgemv } from '../../numerics/linalg/index.ts'
-import { add, diagonal, outer, reshape, toArray, toFlat } from '../../tensor/index.ts'
+import { add, diagonal, outer, reshape, type TensorLike, toArray, toFlat, toVector } from '../../tensor/index.ts'
 import { spd } from '../numerics/_dense.ts'
 import { digammaOf, lgammaOf } from '../numerics/_scalar.ts'
 import { ImproperMessageError, ParameterError } from './errors.ts'
@@ -19,12 +19,14 @@ import type { Eta, Family, FamilySpec } from './types.ts'
 const LOG_2PI = Math.log(2 * Math.PI)
 
 /** A multivariate Gaussian message from a mean and a covariance (row-major): `[J m, J]` with `J = covariance^-1`. */
-export function gaussianMvEta(mean: readonly number[], covariance: readonly number[]): Eta {
-  const d = mean.length
-  const factor = spd(covariance, d)
+export function gaussianMvEta(mean: TensorLike, covariance: TensorLike): Eta {
+  const covarianceFlat = toVector(covariance, 'gaussianMvEta')
+  const meanFlat = toVector(mean, 'gaussianMvEta')
+  const d = meanFlat.length
+  const factor = spd(covarianceFlat, d)
   if (factor === undefined) throw new ImproperMessageError('gaussianMvEta: the covariance is not positive definite')
   const j = factor.inverse()
-  return [...dgemv(j, d, d, mean), ...j]
+  return [...dgemv(j, d, d, meanFlat), ...j]
 }
 
 /** The mean and covariance (row-major) of a proper multivariate Gaussian message of dimension d. */

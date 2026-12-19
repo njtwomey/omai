@@ -28,6 +28,8 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toMatrix,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { crossProduct } from './vectors.ts'
@@ -165,9 +167,10 @@ export function arcLength(
  * cumulativeArcLength((t: Value) => stack([mul(t, 3), mul(t, 4)], -1), [0, 1, 2]) // => [0, 5, 10]
  * ```
  */
-export function cumulativeArcLength(r: ParametricCurve, t: readonly number[]): number[] {
+export function cumulativeArcLength(r: ParametricCurve, t: TensorLike): number[] {
+  const tFlat = toVector(t, 'cumulativeArcLength')
   const out = [0]
-  for (let i = 1; i < t.length; i++) out.push((out[i - 1] ?? 0) + arcLength(r, t[i - 1] ?? 0, t[i] ?? 0))
+  for (let i = 1; i < tFlat.length; i++) out.push((out[i - 1] ?? 0) + arcLength(r, tFlat[i - 1] ?? 0, tFlat[i] ?? 0))
   return out
 }
 
@@ -676,9 +679,10 @@ export interface DeCasteljau {
  * deCasteljau([[0, 0], [1, 2], [2, 0]], 0.5).point // => [1, 1]
  * ```
  */
-export function deCasteljau(control: readonly (readonly number[])[], t: number): DeCasteljau {
-  if (control.length === 0) throw new OmaiError('value', 'deCasteljau: no control points')
-  const levels: number[][][] = [control.map((p) => [...p])]
+export function deCasteljau(control: TensorLike, t: number): DeCasteljau {
+  const controlRows = toMatrix(control, 'deCasteljau')
+  if (controlRows.length === 0) throw new OmaiError('value', 'deCasteljau: no control points')
+  const levels: number[][][] = [controlRows.map((p) => [...p])]
   let current = levels[0] as number[][]
   while (current.length > 1) {
     const next: number[][] = []
@@ -738,11 +742,9 @@ export function bezier(control: TensorLike, t: TensorLike): Value {
  * bezierSplit([[0, 0], [2, 2], [4, 0]], 0.5).left // => [[0, 0], [1, 1], [2, 1]]
  * ```
  */
-export function bezierSplit(
-  control: readonly (readonly number[])[],
-  t: number,
-): { readonly left: number[][]; readonly right: number[][] } {
-  const { levels } = deCasteljau(control, t)
+export function bezierSplit(control: TensorLike, t: number): { readonly left: number[][]; readonly right: number[][] } {
+  const controlRows = toMatrix(control, 'bezierSplit')
+  const { levels } = deCasteljau(controlRows, t)
   return {
     left: levels.map((l) => l[0] as number[]),
     right: levels.map((l) => l[l.length - 1] as number[]).reverse(),
@@ -762,10 +764,11 @@ export function bezierSplit(
  * bezierDerivative([[0, 0], [1, 2], [2, 0]]) // => [[2, 4], [2, -4]]
  * ```
  */
-export function bezierDerivative(control: readonly (readonly number[])[]): number[][] {
-  const n = control.length - 1
+export function bezierDerivative(control: TensorLike): number[][] {
+  const controlRows = toMatrix(control, 'bezierDerivative')
+  const n = controlRows.length - 1
   if (n < 1) throw new OmaiError('value', 'bezierDerivative: need at least two control points')
-  return control.slice(1).map((p, i) => p.map((x, j) => n * (x - (control[i]?.[j] ?? 0))))
+  return controlRows.slice(1).map((p, i) => p.map((x, j) => n * (x - (controlRows[i]?.[j] ?? 0))))
 }
 
 /**
@@ -781,13 +784,14 @@ export function bezierDerivative(control: readonly (readonly number[])[]): numbe
  * bezierElevate([[0, 0], [3, 3]]) // => [[0, 0], [1.5, 1.5], [3, 3]]
  * ```
  */
-export function bezierElevate(control: readonly (readonly number[])[]): number[][] {
-  const n = control.length - 1
+export function bezierElevate(control: TensorLike): number[][] {
+  const controlRows = toMatrix(control, 'bezierElevate')
+  const n = controlRows.length - 1
   const out: number[][] = []
   for (let i = 0; i <= n + 1; i++) {
     const a = i / (n + 1)
-    const prev = control[i - 1]
-    const cur = control[i]
+    const prev = controlRows[i - 1]
+    const cur = controlRows[i]
     const d = (cur ?? prev ?? []).length
     out.push(Array.from({ length: d }, (_, j) => a * (prev?.[j] ?? 0) + (1 - a) * (cur?.[j] ?? 0)))
   }

@@ -10,7 +10,11 @@ import torchvision
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import FloatArray, rng
 from torchvision.transforms import InterpolationMode, functional
-from torchvision.transforms.autoaugment import RandAugment, _apply_op  # pyright: ignore[reportPrivateUsage]
+from torchvision.transforms.autoaugment import (
+    RandAugment,
+    TrivialAugmentWide,
+    _apply_op,  # pyright: ignore[reportPrivateUsage]
+)
 
 REFERENCE: dict[str, str] = {"torchvision": torchvision.__version__}
 
@@ -51,11 +55,14 @@ def channels_last(image: torch.Tensor) -> FloatArray:
     return image.permute(1, 2, 0).numpy().astype(np.float64)
 
 
-def single_precision_space() -> dict[str, tuple[torch.Tensor, bool]]:
-    """The strengths of torchvision's levels in single precision, whatever default another case module left behind."""
+def single_precision_space(wide: bool = False) -> dict[str, tuple[torch.Tensor, bool]]:
+    """The strengths of torchvision's levels in single precision, whatever default another case module left behind:
+    RandAugment's, or TrivialAugment's wide ones."""
     previous = torch.get_default_dtype()
     torch.set_default_dtype(torch.float32)
     try:
+        if wide:
+            return TrivialAugmentWide()._augmentation_space(31)  # pyright: ignore[reportPrivateUsage]
         return RandAugment()._augmentation_space(31, (32, 40))  # pyright: ignore[reportPrivateUsage]
     finally:
         torch.set_default_dtype(previous)
@@ -108,4 +115,13 @@ def cases() -> list[Case]:
         values.append(float(space["Solarize"][0][level]) / 255)
         # torchvision keeps the strengths in single precision.
         out.append(case(f"magnitudes/{level}", "magnitudes", [], np.array(values), rtol=1e-6, atol=1e-6, level=level))
+    # TrivialAugment's wide space, whose shifts are in pixels whatever the size.
+    wide = single_precision_space(wide=True)
+    for level in [0, 9, 17, 30]:
+        values = [float(wide[n][0][level]) for n in names]
+        values.append(float(wide["Posterize"][0][level]))
+        values.append(float(wide["Solarize"][0][level]) / 255)
+        out.append(
+            case(f"wideMagnitudes/{level}", "wideMagnitudes", [], np.array(values), rtol=1e-6, atol=1e-6, level=level)
+        )
     return out

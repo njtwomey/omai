@@ -4,7 +4,7 @@
  * correlation, attention and kernel matrices, each cell coloured along a ramp with its value written in it.
  */
 
-import type { EChartsOption, SeriesOption } from 'echarts'
+import type { SeriesOption } from 'echarts'
 import { OmaiError } from 'omai-engine/base'
 import { contourLevels } from 'omai-engine/numerics/geometry'
 import { type ImageSource, type Pixels, toPixels } from 'omai-engine/scene'
@@ -27,11 +27,11 @@ import {
   sequentialRamp,
   toHex,
 } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
-import { axisCoords, colourFor, type Grid2D, grid2d, modeOf } from './_data.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
+import { axisCoords, colourFor, type Grid2D, grid2d } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { type Resampling, repeatCells, resample } from './_resample.ts'
-import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
+import { type Layer, layer } from './plot.ts'
 import { DIMMED_OPACITY, dimColour, type ImageEncoder, type ValueFilter } from './selection.ts'
 
 /** A colour ramp: a named sequential or diverging ramp, or explicit stops from low to high. */
@@ -303,7 +303,7 @@ function paintGrid(
 // What a heatmap paints: the grid, its coordinates, the colour domain and ramp, and `paint`, which draws the image with
 // the values outside a selection dimmed. Shared by `heatmap` and `fieldImage`.
 function paintedField(z: TensorLike, options: HeatmapOptions) {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const g = grid2d(z, 'heatmap')
   if (g.rows < 1 || g.cols < 1) throw new OmaiError('shape', 'heatmap: the grid is empty')
   const smooth = options.smooth ?? 'bicubic'
@@ -547,7 +547,7 @@ interface CellApi {
  */
 export function matrix(z: TensorLike, options: MatrixOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => matrix(z, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const g: Grid2D = grid2d(z, 'matrix')
   const rows = options.rowLabels ?? Array.from({ length: g.rows }, (_, i) => String(i))
   const cols = options.colLabels ?? Array.from({ length: g.cols }, (_, j) => String(j))
@@ -692,7 +692,7 @@ export function maskMatrix(
   options: MaskOptions = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => maskMatrix(mask, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const t = tokens(mode)
   const rows =
     Array.isArray(mask) && Array.isArray(mask[0]) ? (mask as readonly (readonly (boolean | number)[])[]) : undefined
@@ -738,25 +738,4 @@ export function maskMatrix(
     ...(options.colColours === undefined ? {} : { colColours: options.colColours }),
     ...(marks === undefined ? {} : { marks: (v: number, r: number, c: number) => marks(v !== 0, r, c) }),
   })
-}
-
-/**
- * A heatmap chart of a gridded field (smooth by default) with its colour bar.
- *
- * @param z - Values `[rows, cols]`.
- * @param heat - Heatmap options (coordinates, smoothing, ramp, range, colour bar).
- * @param options - Plot options.
- * @returns The ECharts option.
- * @index function A heatmap of a 2-D array: `heatmapChart(z)`.
- * @example
- * ```ts
- * import { heatmapChart } from 'omai-render/charts'
- * heatmapChart([[0, 1], [2, 3]], { smooth: 'cells' }).xAxis[0].min // => -0.5
- * ```
- */
-export function heatmapChart(z: TensorLike, heat: HeatmapOptions = {}, options: PlotOptions = {}): EChartsOption {
-  // The layer path: its colour bar is an ECharts visual map whose range selection repaints the image with the values
-  // outside dimmed. The figure spec paints the same smoothing modes and a fixed selection (`fieldMark`'s `smooth`,
-  // `levels` and `selected`); the builder moves when a spec colour bar takes a live selection.
-  return cartesian([heatmap(z, { mode: modeOf(options), ...heat })], options)
 }

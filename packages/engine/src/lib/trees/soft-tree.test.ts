@@ -137,6 +137,19 @@ describe('the soft tree as a fit', () => {
     expect(fitted.score?.(xor)).toBeGreaterThan(0.85)
   })
 
+  it('steps through every stage of a schedule in one session, the stage in its state', () => {
+    // P3-D5: the stages before the last were run outside the session, which held the last stage only.
+    const estimator = softTreeClassifier({ depth: 2, temperature: [2, 0.5, 0.1], init: 'random', maxIterations: 30 })
+    const session = estimator.session(xor)
+    const first = session.advance({ steps: 1 })
+    expect(first.state.stage).toBe(0)
+    const last = session.advance()
+    expect(last.state.stage).toBe(2)
+    expect(session.t).toBeGreaterThan(last.state.stageStep ?? 0)
+    const fitted = estimator.fit(xor)
+    expect(session.fittedAt(session.t).params.objective).toBeCloseTo(fitted.params.objective, 10)
+  })
+
   it('logs the gates and leaves as tensors of the right shape', () => {
     const algorithm = softTreeAlgorithm(
       xor,

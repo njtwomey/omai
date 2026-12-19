@@ -264,18 +264,19 @@ export type SumMethod = 'naive' | 'kahan' | 'neumaier' | 'pairwise'
  * compensatedSum([1, 1e100, 1, -1e100], 'kahan') // => 0
  * ```
  */
-export function compensatedSum(xs: ArrayLike<number>, method: SumMethod = 'neumaier'): number {
+export function compensatedSum(xs: TensorLike, method: SumMethod = 'neumaier'): number {
+  const xsFlat = toVector(xs, 'compensatedSum')
   switch (method) {
     case 'naive': {
       let s = 0
-      for (let i = 0; i < xs.length; i++) s += xs[i] ?? 0
+      for (let i = 0; i < xsFlat.length; i++) s += xsFlat[i] ?? 0
       return s
     }
     case 'kahan': {
       let sum = 0
       let c = 0
-      for (let i = 0; i < xs.length; i++) {
-        const y = (xs[i] ?? 0) - c
+      for (let i = 0; i < xsFlat.length; i++) {
+        const y = (xsFlat[i] ?? 0) - c
         const t = sum + y
         // An infinite sum has no error to carry (Infinity - Infinity would poison every later term with NaN).
         c = Number.isFinite(t) ? t - sum - y : 0
@@ -284,9 +285,9 @@ export function compensatedSum(xs: ArrayLike<number>, method: SumMethod = 'neuma
       return sum
     }
     case 'neumaier':
-      return kahanSum(xs)
+      return kahanSum(xsFlat)
     case 'pairwise':
-      return pairwiseSum(xs)
+      return pairwiseSum(xsFlat)
   }
 }
 

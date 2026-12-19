@@ -8,6 +8,7 @@
 import type { EChartsOption } from 'echarts'
 import type { AxisSpec, PlotOptions } from '../charts/plot.ts'
 import { figure as makeFigure } from '../figure/figure.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { specToECharts } from './echarts.ts'
 import { type FigureSpec, figureSpec, type Mark, type PositionScale, type ScaleSpec } from './spec.ts'
 
@@ -81,7 +82,7 @@ export function plotSpec(
   options: PlotOptions = {},
   scales: Readonly<Record<string, ScaleSpec>> = {},
 ): FigureSpec {
-  const given = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const given = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const fig = options.mode === undefined || options.mode === given.mode ? given : { ...given, mode: options.mode }
   const keys = new Set(marks.flatMap((m) => (m.key === undefined ? [] : [m.key])))
   const y2 = marks.some((m) => m.secondary === true)

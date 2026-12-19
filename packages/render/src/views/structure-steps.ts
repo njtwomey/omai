@@ -17,6 +17,7 @@ import { boxBoundary } from '../layout/graph.ts'
 import { formatNumber } from '../theme/format.ts'
 import { categoricalColour, colourScale, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { spanOf } from './_view.ts'
 
 /** Options of {@link structureStepsScene}. */
@@ -93,7 +94,7 @@ export function structureStepsScene(
   step?: number,
   options: StructureStepsSceneOptions = {},
 ): Scene {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const width = options.width ?? 440
   const height = options.height ?? 320
   const at: StructureStep | undefined =

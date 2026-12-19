@@ -17,7 +17,7 @@ import { applyUpdates, type GradientTransformation } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { type LearnReport, type ObservableAgent, observableAgent, type PerStep, type Transition } from '../rl/index.ts'
 import type { Space } from '../space/index.ts'
-import { fromVector, type Tensor, tensor, toFlat } from '../tensor/index.ts'
+import { fromVector, type Tensor, type TensorLike, tensor, toFlat, toMatrix } from '../tensor/index.ts'
 import { type ChannelTable, type CountSteps, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
 import { type Rate, rateAt, unit } from './_tabular.ts'
 
@@ -93,14 +93,15 @@ export function oneHotFeatures(n: number): FeatureMap<number> {
  * matrixFeatures([[2, 0, 1], [0, 1, 1]]).features(0) // => { indices: [0, 2], values: [2, 1] }
  * ```
  */
-export function matrixFeatures(matrix: readonly (readonly number[])[]): FeatureMap<number> {
-  const size = matrix[0]?.length ?? 0
+export function matrixFeatures(matrix: TensorLike): FeatureMap<number> {
+  const matrixRows = toMatrix(matrix, 'matrixFeatures')
+  const size = matrixRows[0]?.length ?? 0
   return {
     size,
     features: (s) => {
       const indices: number[] = []
       const values: number[] = []
-      for (const [j, x] of (matrix[s] ?? []).entries()) {
+      for (const [j, x] of (matrixRows[s] ?? []).entries()) {
         if (x !== 0) {
           indices.push(j)
           values.push(x)

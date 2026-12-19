@@ -6,7 +6,7 @@
  * from a target whose sampler is exact.
  */
 
-import { add, arange, div, mul, toFlat } from '../../tensor/index.ts'
+import { add, arange, div, mul, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import type { Model } from '../primitives.ts'
 import {
   type GridOptions,
@@ -187,10 +187,11 @@ export function mixtureOracle(name: string, components: readonly NormalComponent
  */
 export function samplesOracle(
   name: string,
-  draws: ArrayLike<number>,
+  draws: TensorLike,
   exact?: { readonly mean: number; readonly sd: number },
 ): MarginalOracle {
-  const empirical = weightedOracle(name, draws)
+  const drawsFlat = toVector(draws, 'samplesOracle')
+  const empirical = weightedOracle(name, drawsFlat)
   return exact === undefined ? empirical : { ...empirical, mean: exact.mean, sd: exact.sd }
 }
 

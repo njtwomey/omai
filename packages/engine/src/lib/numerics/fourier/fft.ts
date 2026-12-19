@@ -8,6 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Aval,
+  arange,
   batchAtFront,
   bind,
   bind1,
@@ -24,6 +25,9 @@ import {
   promoteFloat,
   sliceAxis,
   type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
   type Value,
   zeros,
   zerosLike,
@@ -378,10 +382,11 @@ export function hfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
 export function fftn(
   x: ComplexLike,
   shape?: readonly number[],
-  axes?: readonly number[],
+  axes?: TensorLike,
   norm: FftNorm = 'backward',
 ): ComplexValue {
-  return multi(x, shape, axes, norm, false)
+  const axesFlat = axes === undefined ? undefined : toVector(axes, 'fftn')
+  return multi(x, shape, axesFlat, norm, false)
 }
 
 /**
@@ -402,10 +407,11 @@ export function fftn(
 export function ifftn(
   x: ComplexLike,
   shape?: readonly number[],
-  axes?: readonly number[],
+  axes?: TensorLike,
   norm: FftNorm = 'backward',
 ): ComplexValue {
-  return multi(x, shape, axes, norm, true)
+  const axesFlat = axes === undefined ? undefined : toVector(axes, 'ifftn')
+  return multi(x, shape, axesFlat, norm, true)
 }
 
 function multi(
@@ -420,7 +426,7 @@ function multi(
   const list =
     axes ??
     (shape === undefined
-      ? Array.from({ length: rank }, (_, i) => i)
+      ? toFlat(arange(rank))
       : Array.from({ length: shape.length }, (_, i) => rank - shape.length + i))
   list.forEach((axis, i) => {
     z = run(z, shape?.[i], axis, norm, inverse)

@@ -7,6 +7,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 
 /** The result of a box count. */
 export interface BoxCount {
@@ -66,9 +67,10 @@ export interface BoxCountOptions {
  * Math.round(fractals.boxCountingDimension(pts, { minLevel: 1, maxLevel: 5 }).dimension) // => 2
  * ```
  */
-export function boxCountingDimension(points: ArrayLike<number>, options: BoxCountOptions = {}): BoxCount {
-  const n = Math.floor(points.length / 2)
-  if (points.length % 2 !== 0 || n < 16)
+export function boxCountingDimension(points: TensorLike, options: BoxCountOptions = {}): BoxCount {
+  const pointsFlat = toVector(points, 'boxCountingDimension')
+  const n = Math.floor(pointsFlat.length / 2)
+  if (pointsFlat.length % 2 !== 0 || n < 16)
     throw new OmaiError('value', 'boxCountingDimension: need at least 16 points as x, y pairs')
   const lo = options.minLevel ?? 2
   const hi = options.maxLevel ?? Math.max(lo + 1, Math.floor(Math.log2(n) / 2))
@@ -79,8 +81,8 @@ export function boxCountingDimension(points: ArrayLike<number>, options: BoxCoun
   let x1 = -Infinity
   let y1 = -Infinity
   for (let i = 0; i < n; i++) {
-    const x = points[2 * i] as number
-    const y = points[2 * i + 1] as number
+    const x = pointsFlat[2 * i] as number
+    const y = pointsFlat[2 * i + 1] as number
     if (x < x0) x0 = x
     if (x > x1) x1 = x
     if (y < y0) y0 = y
@@ -93,8 +95,8 @@ export function boxCountingDimension(points: ArrayLike<number>, options: BoxCoun
     const m = 2 ** k
     const seen = new Set<number>()
     for (let i = 0; i < n; i++) {
-      const bx = Math.min(m - 1, Math.floor((((points[2 * i] as number) - x0) / side) * m))
-      const by = Math.min(m - 1, Math.floor((((points[2 * i + 1] as number) - y0) / side) * m))
+      const bx = Math.min(m - 1, Math.floor((((pointsFlat[2 * i] as number) - x0) / side) * m))
+      const by = Math.min(m - 1, Math.floor((((pointsFlat[2 * i + 1] as number) - y0) / side) * m))
       seen.add(bx * m + by)
     }
     sizes.push(1 / m)
@@ -125,12 +127,13 @@ export function boxCountingDimension(points: ArrayLike<number>, options: BoxCoun
  * ```
  */
 export function boxCountingDimensionOfMask(
-  mask: ArrayLike<number>,
+  mask: TensorLike,
   width: number,
   height: number,
   options: BoxCountOptions = {},
 ): BoxCount {
-  if (mask.length !== width * height)
+  const maskFlat = toVector(mask, 'boxCountingDimensionOfMask')
+  if (maskFlat.length !== width * height)
     throw new OmaiError('value', 'boxCountingDimensionOfMask: mask must be width x height')
   const lo = options.minLevel ?? 1
   const hi = options.maxLevel ?? Math.floor(Math.log2(Math.min(width, height))) - 2
@@ -145,7 +148,7 @@ export function boxCountingDimensionOfMask(
     const seen = new Set<number>()
     for (let r = 0; r < height; r++)
       for (let c = 0; c < width; c++)
-        if ((mask[r * width + c] ?? 0) !== 0) seen.add(Math.floor(r / b) * cols + Math.floor(c / b))
+        if ((maskFlat[r * width + c] ?? 0) !== 0) seen.add(Math.floor(r / b) * cols + Math.floor(c / b))
     sizes.push(b / side)
     counts.push(seen.size)
   }

@@ -14,13 +14,14 @@ Arrays and differentiable primitives, numpy and torch.Tensor style: the `Tensor`
 - function `definePrimitive`: Declare a new operation with its kernel and derivative rules. `src/lib/tensor/primitive.ts:99` `omai-engine/tensor`
 - function `eye`: Identity matrix. `src/lib/tensor/create.ts:281` `omai-engine/tensor`
 - function `full`: Tensor filled with one value. `src/lib/tensor/create.ts:47` `omai-engine/tensor`
-- function `item`: The number in a one-element tensor. `src/lib/tensor/tensor.ts:357` `omai-engine/tensor`
+- function `item`: The number in a one-element tensor. `src/lib/tensor/tensor.ts:388` `omai-engine/tensor`
 - function `linspace`: Evenly spaced values with a count. `src/lib/tensor/create.ts:190` `omai-engine/tensor`
 - function `meshgrid`: Coordinate grids from vectors. `src/lib/tensor/create.ts:355` `omai-engine/tensor`
 - function `ones`: Tensor of ones. `src/lib/tensor/create.ts:88` `omai-engine/tensor`
 - function `tensor`: Create a tensor from numbers or nested arrays, like numpy.array. `src/lib/tensor/tensor.ts:126` `omai-engine/tensor`
 - function `toArray`: Tensor to nested arrays. `src/lib/tensor/tensor.ts:273` `omai-engine/tensor`
 - function `toFlat`: Elements of a tensor as a flat array. `src/lib/tensor/tensor.ts:311` `omai-engine/tensor`
+- function `toMatrix`: Rows of a matrix tensor-like as plain numbers, read once. `src/lib/tensor/tensor.ts:363` `omai-engine/tensor`
 - function `treeMap`: Map a function over the leaves of nested arrays and records. `src/lib/tensor/pytree.ts:154` `omai-engine/tensor`
 - function `zeros`: Tensor of zeros. `src/lib/tensor/create.ts:71` `omai-engine/tensor`
 

@@ -7,6 +7,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type GroupRateValues, groupDisparities, tableRates } from '../exposition/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { calibrationByGroup } from './group-metrics.ts'
 import { optimiseThresholds, thresholdDecisions } from './post-processing.ts'
 
@@ -166,21 +167,23 @@ export interface ThresholdFrontier {
  * ```
  */
 export function thresholdFrontier(
-  scores: readonly number[],
+  scores: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   options: ThresholdFrontierOptions = {},
 ): ThresholdFrontier {
-  if (scores.length !== labels.length || scores.length !== groups.length)
+  const groupsFlat = toVector(groups, 'thresholdFrontier')
+  const scoresFlat = toVector(scores, 'thresholdFrontier')
+  if (scoresFlat.length !== labels.length || scoresFlat.length !== groupsFlat.length)
     throw new OmaiError('shape', 'thresholdFrontier: inputs differ in length')
-  const k = maxOf(groups) + 1
+  const k = maxOf(groupsFlat) + 1
   const base = options.base ?? 0.5
   const constraint = options.constraint ?? 'demographicParity'
   const cut = (thresholds: readonly number[]): number[] =>
-    scores.map((s, i) => (s >= (thresholds[groups[i] ?? 0] ?? base) ? 1 : 0))
+    scoresFlat.map((s, i) => (s >= (thresholds[groupsFlat[i] ?? 0] ?? base) ? 1 : 0))
   let group = options.group ?? -1
   if (group < 0) {
-    const at = pointOf(tablesOf(labels, cut(new Array<number>(k).fill(base)), groups, k), constraint)
+    const at = pointOf(tablesOf(labels, cut(new Array<number>(k).fill(base)), groupsFlat, k), constraint)
     group = 0
     for (const [g, r] of at.rates.entries()) if (r.selectionRate < (at.rates[group]?.selectionRate ?? 1)) group = g
   }
@@ -188,7 +191,7 @@ export function thresholdFrontier(
   const thresholds = Array.from({ length: count }, (_, t) => 0.05 + (0.9 * t) / Math.max(1, count - 1))
   const points = thresholds.map((t) => {
     const p = pointOf(
-      tablesOf(labels, cut(Array.from({ length: k }, (_, g) => (g === group ? t : base))), groups, k),
+      tablesOf(labels, cut(Array.from({ length: k }, (_, g) => (g === group ? t : base))), groupsFlat, k),
       constraint,
     )
     return { accuracy: p.accuracy, violation: p.violation }
@@ -228,25 +231,27 @@ export interface ImpossibilityPoint {
  * ```
  */
 export function impossibilityAt(
-  scores: readonly number[],
+  scores: TensorLike,
   labels: readonly number[],
-  groups: readonly number[],
+  groups: TensorLike,
   threshold = 0.5,
 ): ImpossibilityPoint {
-  const k = maxOf(groups) + 1
+  const groupsFlat = toVector(groups, 'impossibilityAt')
+  const scoresFlat = toVector(scores, 'impossibilityAt')
+  const k = maxOf(groupsFlat) + 1
   const named = (tables: number[][][], name: string): number =>
     groupDisparities(tables.map(tableRates), 0).find((d) => d.name === name)?.value ?? 0
   const before = tablesOf(
     labels,
-    scores.map((s) => (s >= threshold ? 1 : 0)),
-    groups,
+    scoresFlat.map((s) => (s >= threshold ? 1 : 0)),
+    groupsFlat,
     k,
   )
-  const opt = optimiseThresholds(scores, labels, groups, { constraint: 'equalisedOdds' })
-  const after = tablesOf(labels, thresholdDecisions(opt.rules, scores, groups), groups, k)
+  const opt = optimiseThresholds(scoresFlat, labels, groupsFlat, { constraint: 'equalisedOdds' })
+  const after = tablesOf(labels, thresholdDecisions(opt.rules, scoresFlat, groupsFlat), groupsFlat, k)
   return {
     baseRates: before.map((t) => tableRates(t).baseRate),
-    calibrationGap: calibrationByGroup(labels, scores, groups, { nBins: 10 }).estimate.value,
+    calibrationGap: calibrationByGroup(labels, scoresFlat, groupsFlat, { nBins: 10 }).estimate.value,
     equalisedOdds: named(before, 'equalised odds difference'),
     predictiveParity: named(before, 'predictive parity difference'),
     equalisedOddsAfter: named(after, 'equalised odds difference'),

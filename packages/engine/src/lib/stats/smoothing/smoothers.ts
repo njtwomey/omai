@@ -11,6 +11,7 @@ import { brentq } from '../../numerics/roots/index.ts'
 import {
   abs,
   add,
+  arange,
   asTensor,
   exp,
   eye,
@@ -32,7 +33,7 @@ import { median } from '../quantiles.ts'
 
 function sortedPairs(name: string, x: TensorLike, y: TensorLike): { x: Float64Array; y: Float64Array } {
   const [a, b] = paired(name, x, y, 2)
-  const order = Array.from({ length: a.length }, (_, i) => i).sort((p, q) => (a[p] ?? 0) - (a[q] ?? 0) || p - q)
+  const order = toFlat(arange(a.length)).sort((p, q) => (a[p] ?? 0) - (a[q] ?? 0) || p - q)
   return { x: Float64Array.from(order, (i) => a[i] ?? 0), y: Float64Array.from(order, (i) => b[i] ?? 0) }
 }
 

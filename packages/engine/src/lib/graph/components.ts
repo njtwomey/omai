@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { partitionFromLabels } from './_build.ts'
 import { runFields } from './_run.ts'
@@ -201,7 +202,7 @@ function biconnectivity(g: Graph, where: string, options: GraphRunOptions): Bico
  */
 export function articulationPoints(g: Graph, options: GraphRunOptions = {}): number[] {
   const { cut } = biconnectivity(g, 'articulationPoints', options)
-  return Array.from({ length: g.n }, (_, v) => v).filter((v) => cut[v] === 1)
+  return toFlat(arange(g.n)).filter((v) => cut[v] === 1)
 }
 
 /**

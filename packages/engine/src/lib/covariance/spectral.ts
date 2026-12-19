@@ -15,7 +15,7 @@ import { checkOptions } from '../estimator/options.ts'
 import { curveSet, type Exposition, type ValueGrids, valueGrids } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { item, type TensorLike, tensor, toArray, toFlat } from '../tensor/index.ts'
+import { item, type TensorLike, tensor, toArray, toFlat, toVector } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { covarianceChain } from './_chains.ts'
 import {
@@ -96,9 +96,10 @@ function medianOf(values: readonly number[]): number {
  * Math.round(noiseVariance([1, 1, 1, 1], 1e-9) * 1e6) / 1e6 // => 1
  * ```
  */
-export function noiseVariance(eigenvalues: readonly number[], ratio: number): number {
+export function noiseVariance(eigenvalues: TensorLike, ratio: number): number {
+  const eigenvaluesFlat = toVector(eigenvalues, 'noiseVariance')
   checkRatio('noiseVariance', ratio, 1)
-  const sorted = [...eigenvalues].sort((a, b) => b - a)
+  const sorted = [...eigenvaluesFlat].sort((a, b) => b - a)
   if (ratio <= 1) return medianOf(sorted) / item(marchenkoPastur(ratio, 1).ppf(0.5))
   const nonZero = Math.max(1, Math.min(sorted.length, Math.round(sorted.length / ratio)))
   return medianOf(sorted.slice(0, nonZero)) / ratio / item(marchenkoPastur(1 / ratio, 1).ppf(0.5))

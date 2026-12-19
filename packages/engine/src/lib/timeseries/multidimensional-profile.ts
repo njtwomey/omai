@@ -221,7 +221,7 @@ export function mstumpAlgorithm(
         profile: { role: 'state', description: mstumpChannels.profile.description, shape: [d, l] },
       },
     }),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${l} rows are evaluated` : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${l} rows are evaluated` : undefined),
     init: () => ({
       P: new Float64Array(d * l).fill(Number.POSITIVE_INFINITY),
       I: new Int32Array(d * l).fill(-1),
@@ -260,7 +260,7 @@ export function mstumpAlgorithm(
       }
       return { P, I, done: stop, qt }
     },
-    done: (st) => (st.done >= l ? 'converged' : undefined),
+    done: (st) => (st.done >= l ? 'completed' : undefined),
     observe: (st): ObservationOf<MstumpChannels> => ({
       metrics: { fraction: st.done / l },
       tensors: { profile: { role: 'state', value: st.P, shape: [d, l] } },

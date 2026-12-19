@@ -10,7 +10,7 @@
 
 import { maxOf, OmaiError, roundHalfEven } from '../base/index.ts'
 import { boxIou, boxIouAt } from '../metrics/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -450,9 +450,10 @@ export function softNms(
  * generateAnchors([32], [0.5, 1, 2]) // => [[-23, -11, 23, 11], [-16, -16, 16, 16], [-11, -23, 11, 23]]
  * ```
  */
-export function generateAnchors(sizes: readonly number[], aspectRatios: readonly number[]): BoxCoords[] {
+export function generateAnchors(sizes: readonly number[], aspectRatios: TensorLike): BoxCoords[] {
+  const aspectRatiosFlat = toVector(aspectRatios, 'generateAnchors')
   const out: BoxCoords[] = []
-  for (const r of aspectRatios) {
+  for (const r of aspectRatiosFlat) {
     const hr = f32(Math.sqrt(r))
     const wr = f32(1 / hr)
     for (const s of sizes) {

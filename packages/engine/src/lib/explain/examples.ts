@@ -10,7 +10,7 @@ import { OmaiError } from '../base/index.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
 import { cholesky, choleskyLogdet } from '../numerics/linalg/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
 import type { ExampleLoss } from './valuation.ts'
 
 function rowsOfView(x: TensorLike, who: string): { n: number; d: number; rows: number[][] } {
@@ -211,14 +211,15 @@ export interface TrustScoreOptions {
 export function trustScores(
   train: LearnData,
   x: TensorLike,
-  predicted: readonly number[],
+  predicted: TensorLike,
   options: TrustScoreOptions = {},
 ): { readonly scores: readonly number[]; readonly closestOther: readonly number[] } {
+  const predictedFlat = toVector(predicted, 'trustScores')
   const tr = rowsOfView(train.x, 'trustScores')
   if (train.y === undefined) throw new OmaiError('value', 'trustScores: the training data need labels')
   const y = targetVector(train.y, 'trustScores', tr.n)
   const test = rowsOfView(x, 'trustScores')
-  if (predicted.length !== test.n) throw new OmaiError('shape', 'trustScores: one predicted label per test point')
+  if (predictedFlat.length !== test.n) throw new OmaiError('shape', 'trustScores: one predicted label per test point')
   const alpha = options.alpha ?? 0.1
   const kf = options.kFilter ?? 10
   const k = options.k ?? 1
@@ -244,11 +245,11 @@ export function trustScores(
   const scores: number[] = []
   const closestOther: number[] = []
   test.rows.forEach((p, i) => {
-    const own = distTo(p, predicted[i] ?? 0)
+    const own = distTo(p, predictedFlat[i] ?? 0)
     let other = Number.POSITIVE_INFINITY
     let which = -1
     for (const c of classes) {
-      if (c === predicted[i]) continue
+      if (c === predictedFlat[i]) continue
       const v = distTo(p, c)
       if (v < other) {
         other = v

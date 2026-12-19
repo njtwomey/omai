@@ -7,7 +7,7 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { add, expandDims, mul, pow, sub, sum, type TensorLike, type Value } from '../../tensor/index.ts'
+import { add, expandDims, mul, pow, sub, sum, type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -99,10 +99,11 @@ export interface NBodySystem extends SeparableSystem {
  * two.energy(tensor([[0, 0], [1, 0]]), tensor([[0, 0], [0, 0]])) // => -1
  * ```
  */
-export function nBodyHamiltonian(masses: readonly number[], dim: 2 | 3 = 3, options: NBodyOptions = {}): NBodySystem {
-  const n = masses.length
+export function nBodyHamiltonian(masses: TensorLike, dim: 2 | 3 = 3, options: NBodyOptions = {}): NBodySystem {
+  const massesFlat = toVector(masses, 'nBodyHamiltonian')
+  const n = massesFlat.length
   if (n < 2) throw new OmaiError('value', 'nBodyHamiltonian: give at least two bodies')
-  if (masses.some((m) => !(m > 0) || !Number.isFinite(m)))
+  if (massesFlat.some((m) => !(m > 0) || !Number.isFinite(m)))
     throw new OmaiError('value', 'nBodyHamiltonian: masses must be positive')
   if (dim !== 2 && dim !== 3) throw new OmaiError('value', 'nBodyHamiltonian: dim is 2 or 3')
   const G = options.G ?? 1
@@ -112,11 +113,12 @@ export function nBodyHamiltonian(masses: readonly number[], dim: 2 | 3 = 3, opti
   const diagonal = new Float64Array(n * n)
   for (let i = 0; i < n; i++) {
     diagonal[i * n + i] = 1
-    for (let j = 0; j < n; j++) if (i !== j) weights[i * n + j] = G * (masses[i] as number) * (masses[j] as number)
+    for (let j = 0; j < n; j++)
+      if (i !== j) weights[i * n + j] = G * (massesFlat[i] as number) * (massesFlat[j] as number)
   }
   const W = fromNumbers(weights, [n, n])
   const D = fromNumbers(diagonal, [n, n])
-  const mcol = fromNumbers(masses, [n, 1])
+  const mcol = fromNumbers(massesFlat, [n, 1])
   const separation = (q: ArrayLike<number>, i: number, j: number): number => {
     let s = eps2
     for (let k = 0; k < dim; k++) s += ((q[j * dim + k] ?? 0) - (q[i * dim + k] ?? 0)) ** 2
@@ -125,19 +127,20 @@ export function nBodyHamiltonian(masses: readonly number[], dim: 2 | 3 = 3, opti
   const kinetic = (p: ArrayLike<number>): number => {
     let t = 0
     for (let i = 0; i < n; i++) {
-      for (let k = 0; k < dim; k++) t += (p[i * dim + k] ?? 0) ** 2 / (2 * (masses[i] as number))
+      for (let k = 0; k < dim; k++) t += (p[i * dim + k] ?? 0) ** 2 / (2 * (massesFlat[i] as number))
     }
     return t
   }
   const potential = (q: ArrayLike<number>): number => {
     let v = 0
     for (let i = 0; i < n; i++) {
-      for (let j = i + 1; j < n; j++) v -= (G * (masses[i] as number) * (masses[j] as number)) / separation(q, i, j)
+      for (let j = i + 1; j < n; j++)
+        v -= (G * (massesFlat[i] as number) * (massesFlat[j] as number)) / separation(q, i, j)
     }
     return v
   }
   return {
-    masses,
+    masses: massesFlat,
     dim,
     G,
     softening: options.softening ?? 0,
@@ -172,10 +175,10 @@ export function nBodyHamiltonian(masses: readonly number[], dim: 2 | 3 = 3, opti
       return dim === 3 ? L : [L[2] ?? 0]
     },
     centreOfMass: (q) => {
-      const total = masses.reduce((a, b) => a + b, 0)
+      const total = massesFlat.reduce((a, b) => a + b, 0)
       const c = new Array<number>(dim).fill(0)
       for (let i = 0; i < n; i++) {
-        for (let k = 0; k < dim; k++) c[k] = (c[k] ?? 0) + ((masses[i] as number) * (q[i * dim + k] ?? 0)) / total
+        for (let k = 0; k < dim; k++) c[k] = (c[k] ?? 0) + ((massesFlat[i] as number) * (q[i * dim + k] ?? 0)) / total
       }
       return c
     },

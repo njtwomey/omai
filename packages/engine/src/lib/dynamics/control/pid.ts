@@ -7,7 +7,7 @@
 
 import { clamp, OmaiError } from '../../base/index.ts'
 import { c2dMatrices, isDiscrete, type Lti, toSs } from '../../systems/index.ts'
-import { primalOf, toFlat } from '../../tensor/index.ts'
+import { primalOf, toFlat, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -250,7 +250,7 @@ export function pidLoopAlgorithm(
     name,
     config: { kp: controller.options.kp, ki: controller.options.ki ?? 0, kd: controller.options.kd ?? 0, dt, steps },
     schema: withContract(channels({}), pidLoopContract),
-    init: () => ({ step: 0, x: new Array<number>(n).fill(0), ctrl: controller.init(), samples: [] }),
+    init: () => ({ step: 0, x: toFlat(zeros([n])), ctrl: controller.init(), samples: [] }),
     step: (s, ctx) => {
       const t = ctx.t * dt
       const r = sp(t)

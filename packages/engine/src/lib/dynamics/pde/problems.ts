@@ -61,6 +61,17 @@ export interface PdeProblem {
   readonly envelope: (x: Value) => Value
   /** Features that build a property of the solution in (periodicity), in place of the scaled coordinates. */
   readonly embed?: (x: Value) => Value
+  /**
+   * Points where a first derivative of the solution is known (the starting velocity of an equation of second order in
+   * time): the points `[m, d]`, the derivative there `[m]`, the coordinate it is taken along, and a factor on its
+   * squared misfit that puts it in the units of the values. The lift and the envelope meet these too.
+   */
+  readonly slopes?: () => {
+    readonly x: Tensor<'float64'>
+    readonly y: Tensor<'float64'>
+    readonly along: number
+    readonly scale: number
+  }
 }
 
 type F = Tensor<'float64'>
@@ -294,6 +305,111 @@ export function layerProblem(options: { readonly epsilon?: number } = {}): PdePr
     },
     lift: (x) => mul(column(x, 0), 0),
     envelope: (x) => mul(mul(column(x, 0), sub(1, column(x, 0))), 4),
+  }
+}
+
+/** A damped oscillator and how it starts. */
+export interface Oscillator {
+  /** The angular frequency of the undamped oscillator. */
+  readonly frequency: number
+  /** The damping rate; below `frequency` it still swings. */
+  readonly damping: number
+  /** `u(0)`. */
+  readonly initialValue: number
+  /** `u'(0)`. */
+  readonly initialVelocity: number
+}
+
+/**
+ * The exact solution of `u'' + 2 damping u' + frequency^2 u = 0` from `u(0)` and `u'(0)`, under, critically and over
+ * damped.
+ *
+ * @param t - Times, any shape.
+ * @param oscillator - The frequency (above 0), the damping (at least 0) and the initial value and velocity.
+ * @returns `u(t)`, of the shape of `t`.
+ * @index function The exact motion of a damped oscillator.
+ * @example
+ * ```ts
+ * import { dampedOscillation } from 'omai-engine/dynamics/pde'
+ * import { item } from 'omai-engine/tensor'
+ * const free = { frequency: Math.PI, damping: 0, initialValue: 1, initialVelocity: 0 }
+ * item(dampedOscillation(1, free)) // => -1
+ * ```
+ */
+export function dampedOscillation(t: TensorLike, oscillator: Oscillator): Tensor {
+  const { frequency, damping, initialValue: u0, initialVelocity: v0 } = oscillator
+  if (!(frequency > 0 && damping >= 0))
+    throw new OmaiError('value', 'dampedOscillation: the frequency must be above 0 and the damping at least 0')
+  const at = asTensor(t, 'float64') as Tensor
+  const rate = v0 + damping * u0
+  const square2 = frequency * frequency - damping * damping
+  const decay = exp(mul(at, -damping))
+  if (Math.abs(square2) < 1e-12 * frequency * frequency) return mul(decay, add(mul(at, rate), u0)) as Tensor
+  if (square2 > 0) {
+    const swing = Math.sqrt(square2)
+    const phase = mul(at, swing)
+    return mul(decay, add(mul(cos(phase), u0), mul(sin(phase), rate / swing))) as Tensor
+  }
+  const r = Math.sqrt(-square2)
+  const slow = mul(exp(mul(at, r - damping)), (u0 + rate / r) / 2)
+  const fast = mul(exp(mul(at, -r - damping)), (u0 - rate / r) / 2)
+  return add(slow, fast) as Tensor
+}
+
+/**
+ * The damped oscillator `u'' + 2 damping u' + frequency^2 u = 0` for `t` in `[0, horizon]`, from `u(0)` and `u'(0)`:
+ * an ordinary differential equation as a problem of one coordinate. The residual is divided by `frequency^2` and so is
+ * the squared misfit of the starting velocity, so that both are in the units of `u`. The weight of the equation
+ * against the conditions is the thing to watch: too little and a network only passes through what it was told, too
+ * much and it drifts towards `u = 0`, which satisfies the equation but not the start. The lift `u(0) + u'(0) t` and
+ * the envelope `t^2` meet both conditions exactly.
+ *
+ * @param options - The `frequency` (default 4), `damping` (0.5), `initialValue` (1), `initialVelocity` (0) and the
+ *   `horizon` (5).
+ * @returns The problem.
+ * @concept physics-informed-networks
+ * @index dataset Damped oscillator problem with its exact motion.
+ * @example
+ * ```ts
+ * import { oscillatorProblem } from 'omai-engine/dynamics/pde'
+ * import { toFlat } from 'omai-engine/tensor'
+ * toFlat(oscillatorProblem({ damping: 0, frequency: Math.PI }).solution([[1]])) // => [-1]
+ * ```
+ */
+export function oscillatorProblem(options: Partial<Oscillator> & { readonly horizon?: number } = {}): PdeProblem {
+  const oscillator: Oscillator = {
+    frequency: positive(options.frequency ?? 4, 'oscillatorProblem: frequency'),
+    damping: options.damping ?? 0.5,
+    initialValue: options.initialValue ?? 1,
+    initialVelocity: options.initialVelocity ?? 0,
+  }
+  if (!(oscillator.damping >= 0)) throw new OmaiError('value', 'oscillatorProblem: the damping must be at least 0')
+  const horizon = positive(options.horizon ?? 5, 'oscillatorProblem: horizon')
+  const w2 = oscillator.frequency * oscillator.frequency
+  const t = (x: Value): Value => column(x, 0)
+  return {
+    name: 'oscillator',
+    coordinates: ['t'],
+    domain: [[0, horizon]],
+    orders: [2],
+    time: 0,
+    coefficients: { frequency: oscillator.frequency, damping: oscillator.damping },
+    residual: (u, _x, c) => {
+      const w = c['frequency'] as Value
+      const pull = mul(square(w), u.u)
+      const friction = mul(mul(c['damping'] as Value, 2), column(u.grad, 0))
+      return div(add(add(column(u.second, 0), friction), pull), w2)
+    },
+    conditions: () => ({ x: points(zeros([1])), y: full([1], oscillator.initialValue) as F }),
+    slopes: () => ({
+      x: points(zeros([1])),
+      y: full([1], oscillator.initialVelocity) as F,
+      along: 0,
+      scale: 1 / w2,
+    }),
+    solution: (p) => dampedOscillation(t(asTensor(p)), oscillator) as F,
+    lift: (x) => add(mul(t(x), oscillator.initialVelocity), oscillator.initialValue),
+    envelope: (x) => square(t(x)),
   }
 }
 

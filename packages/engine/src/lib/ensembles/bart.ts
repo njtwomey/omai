@@ -19,7 +19,7 @@ import {
 } from '../estimator/index.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
-import { chisquare, foldIn, type Key, key as keyOf, normal, uniform } from '../random/index.ts'
+import { chisquare, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   add,
@@ -63,6 +63,7 @@ import {
   type Algorithm,
   type ChannelTable,
   channels,
+  derived,
   onceChannel,
   type RealSteps,
   stepChannels,
@@ -114,8 +115,6 @@ export interface BartOptions {
   readonly draws?: number
   /** A known noise standard deviation; `null` (default) samples it. */
   readonly sigma?: number | null
-  /** The randomness of the sampler (default the run's). */
-  readonly key?: Key
 }
 
 type Grown = BartTree & {
@@ -208,6 +207,20 @@ interface Prepared {
   readonly y: F
   readonly middle: number
   readonly range: number
+}
+
+/** The model at a sweep, in the target's units: the noise, the mean size of a tree, the fit and the use of each feature. */
+function readingsOf(
+  p: Prepared,
+  s: BartState,
+): { readonly sigma: number; readonly leaves: number; readonly fitted: F; readonly splitShare: F } {
+  const used = cast(splitCounts(s.trees, p.d), 'float64') as F
+  return {
+    sigma: s.sigma * p.range,
+    leaves: s.trees.reduce((a, t) => a + t.splits.length + 1, 0) / Math.max(1, s.trees.length),
+    fitted: add(mul(s.total, p.range), p.middle) as F,
+    splitShare: div(used, Math.max(1, item(sum(used)))) as F,
+  }
 }
 
 function prepare(data: LearnData): Prepared {
@@ -528,17 +541,17 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
     done: (s) => (s.iteration >= burn + draws ? 'completed' : undefined),
     reason: (s) => (s.iteration >= burn + draws ? 'all the draws are taken' : undefined),
     observe: (s) => {
-      const used = cast(splitCounts(s.trees, p.d), 'float64') as F
+      const r = readingsOf(p, s)
       return {
         metrics: {
-          sigma: s.sigma * p.range,
+          sigma: r.sigma,
           rmse: item(sqrt(mean(square(sub(p.y, s.total))))) * p.range,
           ...(s.iteration === 0 ? {} : { acceptance: s.acceptance }),
-          leaves: s.trees.reduce((a, t) => a + t.splits.length + 1, 0) / count,
+          leaves: r.leaves,
         },
         tensors: {
-          fitted: { role: 'state', value: add(mul(s.total, p.range), p.middle) as F },
-          splitShare: { role: 'state', value: div(used, Math.max(1, item(sum(used)))) as F },
+          fitted: { role: 'state', value: r.fitted },
+          splitShare: { role: 'state', value: r.splitShare },
         },
       }
     },
@@ -557,7 +570,6 @@ export interface BartHyper {
   readonly draws: number
   /** A known noise standard deviation; `null` samples it. */
   readonly sigma: number | null
-  readonly seed: number
 }
 
 /** The fitted parameters of {@link bart}: the kept draws, and what puts them back in the target's units. */
@@ -584,14 +596,17 @@ export interface BartVerbs {
   readonly variableCounts: Tensor
 }
 
-/** The fit channels of {@link bart}. */
+/**
+ * The fit channels of {@link bart}: the model's quantities under `bart/`, the sampler's (its error and acceptance)
+ * under `solver/`.
+ */
 export interface BartFitChannels {
-  readonly 'solver/sigma': RealSteps
+  readonly 'bart/sigma': RealSteps
   readonly 'solver/rmse': RealSteps
   readonly 'solver/acceptance': RealSteps
-  readonly 'solver/leaves': RealSteps
-  readonly 'solver/fitted': TensorSteps
-  readonly 'solver/splitShare': TensorSteps
+  readonly 'bart/leaves': RealSteps
+  readonly 'bart/fitted': TensorSteps
+  readonly 'bart/splitShare': TensorSteps
 }
 
 /** The predict channels of {@link bart}. */
@@ -601,12 +616,25 @@ export interface BartPredictChannels {
 }
 
 const FIT: ChannelTable<BartFitChannels> = {
-  'solver/sigma': bartChannels.sigma,
+  'bart/sigma': bartChannels.sigma,
   'solver/rmse': bartChannels.rmse,
   'solver/acceptance': bartChannels.acceptance,
-  'solver/leaves': bartChannels.leaves,
-  'solver/fitted': bartChannels.fitted,
-  'solver/splitShare': bartChannels.splitShare,
+  'bart/leaves': bartChannels.leaves,
+  'bart/fitted': bartChannels.fitted,
+  'bart/splitShare': bartChannels.splitShare,
+}
+
+/** The model's quantities of a sweep, at their `bart/` paths. */
+function bartContract(data: LearnData): Readonly<Record<string, ReturnType<typeof derived<BartState>>>> {
+  const p = prepare(data)
+  const read = (pick: (r: ReturnType<typeof readingsOf>) => number | F, description: string) =>
+    derived<BartState>({ description, compute: (s) => pick(readingsOf(p, s)) })
+  return {
+    'bart/sigma': read((r) => r.sigma, bartChannels.sigma.description),
+    'bart/leaves': read((r) => r.leaves, bartChannels.leaves.description),
+    'bart/fitted': read((r) => r.fitted, bartChannels.fitted.description),
+    'bart/splitShare': read((r) => r.splitShare, bartChannels.splitShare.description),
+  }
 }
 
 const PREDICT: ChannelTable<BartPredictChannels> = {
@@ -693,7 +721,6 @@ export const bart: EstimatorFactory<
       burn: 100,
       draws: 200,
       sigma: null,
-      seed: 0,
     },
     hyperSpace: (h) =>
       dict({
@@ -702,7 +729,8 @@ export const bart: EstimatorFactory<
         burn: int(0, Math.max(1000, h.burn), { default: h.burn, label: 'burn-in sweeps' }),
         draws: int(1, Math.max(1000, h.draws), { default: h.draws, label: 'kept draws' }),
       }),
-    algorithm: (data, h) => bartAlgorithm(data, { ...h, key: keyOf(h.seed) }),
+    // The fit's key is the sampler's one source of randomness.
+    algorithm: (data, h) => bartAlgorithm(data, h),
     maxSteps: (h) => h.burn + h.draws,
     params: (s, data): BartParams => {
       const p = prepare(data)
@@ -714,6 +742,7 @@ export const bart: EstimatorFactory<
       return { draws: s.draws.length > 0 ? s.draws : [last], middle: p.middle, range: p.range, nFeatures: p.d }
     },
     channels: { fit: FIT, predict: PREDICT },
+    contract: (data) => bartContract(data),
     chain: bartChain,
     verbs: (p, _h, chain) => ({
       predict: (x) => chain(x).answers.predicted(),
@@ -742,6 +771,5 @@ export const bart: EstimatorFactory<
     burn: 'number',
     draws: 'number',
     sigma: 'number',
-    seed: 'number',
   },
 )

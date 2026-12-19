@@ -10,7 +10,7 @@
 import { type Estimate, meanOf, OmaiError, type TestResult } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { pinvSym } from './_linear.ts'
 import { rankKernel } from './_ranks.ts'
 import { betaInc, checkCount, mat, normCdf, normPpf, normSf, paired, type Rows, rowsOf, tCdf, tSf } from './_util.ts'
@@ -240,9 +240,7 @@ export function kendallTau(x: TensorLike, y: TensorLike, options: KendallOptions
   const { alternative, level } = resolveTestOptions(options)
   const [a, b] = paired('kendallTau', x, y, 2, true)
   const n = a.length
-  const order = Array.from({ length: n }, (_, i) => i).sort(
-    (i, j) => (a[i] ?? 0) - (a[j] ?? 0) || (b[i] ?? 0) - (b[j] ?? 0),
-  )
+  const order = toFlat(arange(n)).sort((i, j) => (a[i] ?? 0) - (a[j] ?? 0) || (b[i] ?? 0) - (b[j] ?? 0))
   const xs = Float64Array.from(order, (i) => a[i] ?? 0)
   const ys = Float64Array.from(order, (i) => b[i] ?? 0)
   const dis = inversions(ys)

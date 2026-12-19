@@ -11,9 +11,10 @@ import type { EChartsOption, SeriesOption } from 'echarts'
 import { boxForAspect, type DataAspect, fitDataAspect, type Range } from '../figure/aspect.ts'
 import { type Figure, figure as makeFigure, plotArea, type Rect } from '../figure/figure.ts'
 import { type Limits, legibleRange, padRange, resolveLimits, unionRange } from '../figure/limits.ts'
+import { builtIn } from '../theme/_built.ts'
 import { axisStyle, baseOption } from '../theme/echarts.ts'
 import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { headerLayout, legendRows } from './_header.ts'
 import { atMode } from './_mode.ts'
 import { positiveExtent } from './_positive.ts'
@@ -288,7 +289,7 @@ export function panelParts(
   yIndex: number,
   seriesIndex: number,
 ): PanelParts {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   // Layers built without a mode are drawn in this one (a layer built with a mode keeps it).
   const layers = layersIn.map((l) => atMode(l, mode))
   const t = tokens(mode)
@@ -538,7 +539,7 @@ function endLabel(max: number, label: string | undefined): string {
  * ```ts
  * import { chartFrame } from 'omai-render/charts'
  * import { figure } from 'omai-render/figure'
- * chartFrame(figure(), { title: 'Loss' }).title // => { text: 'Loss', left: 8, top: 4, textStyle: { fontSize: 13, fontWeight: 600, color: '#0a0a0a' } }
+ * chartFrame(figure(), { title: 'Loss' }).title // => { text: 'Loss', left: 8, top: 4, textStyle: { fontSize: 13, fontWeight: 600, color: '#fafafa' } }
  * ```
  */
 export function chartFrame(
@@ -625,7 +626,7 @@ function layout(
   layers: readonly Layer[],
   options: PlotOptions,
 ): { readonly fig: Figure; readonly mode: ColourMode; readonly parts: PanelParts } {
-  const given = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const given = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? given.mode
   const hasY2 = layers.some((l) => l.secondary === true)
   const rectOf = (f: Figure): Rect => {
@@ -718,5 +719,5 @@ export function cartesian(layers: readonly Layer[], options: PlotOptions = {}): 
         }
       : {}),
   }
-  return option as EChartsOption
+  return builtIn(option, mode) as EChartsOption
 }

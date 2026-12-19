@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, randint, uniform } from '../random/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import type { Transition } from './agent.ts'
 import { gae } from './returns.ts'
 
@@ -444,13 +445,15 @@ export function prioritizedSample<T>(
  */
 export function prioritizedUpdate<T>(
   buffer: PrioritizedReplayBuffer<T>,
-  slots: readonly number[],
-  errors: readonly number[],
+  slots: TensorLike,
+  errors: TensorLike,
 ): PrioritizedReplayBuffer<T> {
+  const errorsFlat = toVector(errors, 'prioritizedUpdate')
+  const slotsFlat = toVector(slots, 'prioritizedUpdate')
   let tree = buffer.tree
   let maxPriority = buffer.maxPriority
-  for (const [i, s] of slots.entries()) {
-    const p = Math.abs(errors[i] ?? 0) + buffer.epsilon
+  for (const [i, s] of slotsFlat.entries()) {
+    const p = Math.abs(errorsFlat[i] ?? 0) + buffer.epsilon
     maxPriority = Math.max(maxPriority, p)
     tree = sumTreeSet(tree, s, p ** buffer.alpha)
   }

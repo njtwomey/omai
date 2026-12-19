@@ -60,6 +60,7 @@ import {
   tensor,
   toArray,
   toFlat,
+  toVector,
   type Value,
   zeros,
   zerosLike,
@@ -290,10 +291,11 @@ export function cosineBetas(n: number, options: { readonly s?: number; readonly 
  * Math.abs(discreteSchedule(betas).alpha(0.1) ** 2 - 0.9) < 1e-14 // => true
  * ```
  */
-export function discreteSchedule(betas: readonly number[]): NoiseSchedule {
-  const n = betas.length
+export function discreteSchedule(betas: TensorLike): NoiseSchedule {
+  const betasFlat = toVector(betas, 'discreteSchedule')
+  const n = betasFlat.length
   const logBar = [0]
-  for (const b of betas) {
+  for (const b of betasFlat) {
     if (!(b >= 0 && b < 1)) throw new OmaiError('value', 'discreteSchedule: betas must lie in [0, 1)')
     logBar.push((logBar[logBar.length - 1] ?? 0) + Math.log1p(-b))
   }
@@ -867,11 +869,12 @@ export function weightedDiffusionLoss(
   output: TensorLike,
   x0: TensorLike,
   noise: TensorLike,
-  times: readonly number[],
+  times: TensorLike,
   schedule: NoiseSchedule,
   options: DiffusionLossOptions = {},
 ): Value {
-  return mean(diffusionSampleLosses(output, x0, noise, times, schedule, options))
+  const timesFlat = toVector(times, 'weightedDiffusionLoss')
+  return mean(diffusionSampleLosses(output, x0, noise, timesFlat, schedule, options))
 }
 
 /**
@@ -900,22 +903,23 @@ export function diffusionSampleLosses(
   output: TensorLike,
   x0: TensorLike,
   noise: TensorLike,
-  times: readonly number[],
+  times: TensorLike,
   schedule: NoiseSchedule,
   options: DiffusionLossOptions = {},
 ): Value {
+  const timesFlat = toVector(times, 'diffusionSampleLosses')
   const [o, x, e] = promoteFloat(output, x0, noise) as [Value, Value, Value]
   const prediction = options.prediction ?? 'epsilon'
   const weighting = options.weighting ?? 'simple'
   const alpha = column(
-    times.map((t) => schedule.alpha(t)),
+    timesFlat.map((t) => schedule.alpha(t)),
     x,
   )
   const sigma = column(
-    times.map((t) => schedule.sigma(t)),
+    timesFlat.map((t) => schedule.sigma(t)),
     x,
   )
-  const weights = times.map(
+  const weights = timesFlat.map(
     (t) =>
       x0ErrorWeight(schedule, t, weighting, options) * errorFactor(prediction, schedule.alpha(t), schedule.sigma(t)),
   )

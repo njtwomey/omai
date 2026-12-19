@@ -9,7 +9,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { contourLines } from '../../numerics/geometry/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
-import { add, mul, pow, sliceAxis, stack, sub, sum, type Value } from '../../tensor/index.ts'
+import { add, mul, pow, sliceAxis, stack, sub, sum, type TensorLike, toVector, type Value } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -348,19 +348,20 @@ export const restrictedThreeBodyChannels: ChannelTable<RestrictedThreeBodyChanne
  */
 export function restrictedThreeBodyAlgorithm(
   mu: number,
-  state0: readonly number[],
+  state0: TensorLike,
   options: ThreeBodyRunOptions,
 ): Algorithm<FlowState, ThreeBodyPath> {
+  const state0Flat = toVector(state0, 'restrictedThreeBodyAlgorithm')
   const dim = options.dim ?? 2
   const d = dim
   const field = restrictedThreeBodyField(mu, dim)
-  const c0 = jacobiConstant(mu, state0)
-  return flowAlgorithm<ThreeBodyPath>(field, state0, {
+  const c0 = jacobiConstant(mu, state0Flat)
+  return flowAlgorithm<ThreeBodyPath>(field, state0Flat, {
     dt: options.dt,
     steps: options.steps,
     name: 'restrictedThreeBody',
     schema: withContract(channels({}), threeBodyContract),
-    config: { mu, dim, state0: [...state0] },
+    config: { mu, dim, state0: [...state0Flat] },
     ...(options.method === undefined ? {} : { method: options.method }),
     observe: (t, y, ctx) => {
       const c = jacobiConstant(mu, y)

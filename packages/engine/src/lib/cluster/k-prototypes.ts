@@ -48,6 +48,7 @@ import {
   takeAlongAxis,
   toArray,
   toFlat,
+  toVector,
   unique,
   unstack,
   where,
@@ -108,9 +109,10 @@ function maskOf(d: number, categorical: readonly number[], who: string): Tensor 
  * prototypeGamma([[0, 1], [4, 0]], [1]) // => 1
  * ```
  */
-export function prototypeGamma(x: TensorLike, categorical: readonly number[]): number {
+export function prototypeGamma(x: TensorLike, categorical: TensorLike): number {
+  const categoricalFlat = toVector(categorical, 'prototypeGamma')
   const m = matrixView(x, 'prototypeGamma')
-  const mask = maskOf(m.d, categorical, 'prototypeGamma')
+  const mask = maskOf(m.d, categoricalFlat, 'prototypeGamma')
   const rows = rowsTensor(m)
   const numeric = where(mask, 0, 1)
   const gap = sub(rows, mean(rows, 0))

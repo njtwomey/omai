@@ -12,9 +12,11 @@ import { contours } from '../charts/fields.ts'
 import { lines } from '../charts/lines.ts'
 import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
+import { wantsLog } from '../figure/limits.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { ariaOf, short, spanOf, type ViewOptions, viewFigure, wantsLog } from './_view.ts'
+import { defaultMode } from '../theme/tokens.ts'
+import { ariaOf, short, spanOf, type ViewOptions, viewFigure } from './_view.ts'
 
 /**
  * The loss of a slice at a point of its first direction, by linear interpolation along the curve (clamped to the ends).
@@ -111,7 +113,7 @@ export function contourLevels(values: readonly number[], count = 12): number[] {
  * ```
  */
 export function landscapeSliceLayers(record: LandscapeSlice, options: ViewOptions = {}): Layer[] {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const layers: Layer[] = []
   const lossName = record.lossName ?? 'loss'
   if (record.dims === 1) {
@@ -259,7 +261,7 @@ export function landscapeSliceScene3d(
     ((v - (record.x[0] ?? 0)) / ((record.x[record.x.length - 1] ?? 1) - (record.x[0] ?? 0) || 1)) * 2 - 1
   const unitY = (v: number): number => ((v - (y[0] ?? 0)) / ((y[y.length - 1] ?? 1) - (y[0] ?? 0) || 1)) * 2 - 1
   const unitZ = (v: number): number => (height(v) - lo) / span
-  const scale = colourScale(sequentialRamp('viridis', options.mode ?? 'light'), [0, 1])
+  const scale = colourScale(sequentialRamp('viridis', options.mode ?? defaultMode), [0, 1])
   const faces = surface3d(
     record.x.map(unitX),
     y.map(unitY),

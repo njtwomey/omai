@@ -4,7 +4,7 @@
  * `baseOption`, the base of every chart option.
  */
 
-import { tab10 } from './palettes.ts'
+import { categoricalPalette } from './palettes.ts'
 import { type ColourMode, type Tokens, tokens } from './tokens.ts'
 
 /**
@@ -107,13 +107,14 @@ export function echartsTheme(
   const tabs = [t.tab0, t.tab1, t.tab2, t.tab3, t.tab4, t.tab5, t.tab6, t.tab7, t.tab8, t.tab9]
   const base = tokens(mode)
   const restyled = tabs.some((c, i) => c !== base[`tab${i}` as 'tab0'])
+  const cycle = categoricalPalette(mode)
   // Series labels are plain token-coloured text. A label with no colour of its own gets ECharts' automatic contrast
   // colour and a stroke to match (dark text with a white outline), which made the values on bars look embossed in dark
   // mode; a label that sets a colour of its own keeps it.
   const label = { color: t.fg, textBorderWidth: 0, textShadowBlur: 0 }
   const labelled = { label, emphasis: { label } }
   return {
-    color: restyled ? tabs : tab10,
+    color: restyled ? tabs : cycle,
     backgroundColor: 'transparent',
     textStyle: { fontFamily: t.font, color: t.fg, fontSize: 11 },
     title: { textStyle: { color: t.fg, fontWeight: 600, fontSize: 13 }, subtextStyle: { color: t.muted } },
@@ -187,7 +188,7 @@ export function baseOption(
   const t = tokens(mode)
   return {
     backgroundColor: 'transparent',
-    color: tab10,
+    color: categoricalPalette(mode),
     animation: false,
     textStyle: { fontFamily: t.font, color: t.fg, fontSize },
     tooltip: tooltipStyle(mode, t),

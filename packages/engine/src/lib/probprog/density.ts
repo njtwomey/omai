@@ -29,6 +29,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -905,8 +906,9 @@ export function constrainDraws(um: UnconstrainedModel, draws: Float64Array): Rec
  * Math.abs(logDensityAt(um, [0]) + 0.5 * Math.log(2 * Math.PI)) < 1e-15 // => true
  * ```
  */
-export function logDensityAt(um: UnconstrainedModel, u: ArrayLike<number>): number {
-  const v = item(um.fn(fromStorage(Float64Array.from(u), [um.dim], 'float64')))
+export function logDensityAt(um: UnconstrainedModel, u: TensorLike): number {
+  const uFlat = toVector(u, 'logDensityAt')
+  const v = item(um.fn(fromStorage(Float64Array.from(uFlat), [um.dim], 'float64')))
   return Number.isNaN(v) ? Number.NEGATIVE_INFINITY : v
 }
 

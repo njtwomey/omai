@@ -144,7 +144,7 @@ export async function clockGif(
  *
  * @param clock - The clock.
  * @param steps - The steps to draw.
- * @param options - The output width (default the largest figure's) and the colour mode of scenes (default light; a
+ * @param options - The output width (default the largest figure's) and the colour mode of scenes (default the site's dark; a
  *   spec carries its own).
  * @returns A promise of the frames.
  * @index function The pixel frames of a figure clock, headless, for GIF or video.
@@ -172,7 +172,7 @@ export async function clockFrames(
   const out: Pixels[] = []
   for (const [i, scene] of scenes.entries()) {
     const f = figures[i]
-    const mode = f !== undefined && f.kind === 'figure-spec' ? f.figure.mode : (options.mode ?? 'light')
+    const mode = f !== undefined && f.kind === 'figure-spec' ? f.figure.mode : (options.mode ?? 'dark')
     // Fields are sampled nearest: they are painted finer than the frame already, and the rasteriser's bilinear sampling
     // costs about half a second a frame for a 200 pixel field in Node (supersampling smooths the edges anyway).
     const nearest: Scene = {

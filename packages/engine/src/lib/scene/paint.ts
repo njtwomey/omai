@@ -25,9 +25,21 @@ const TAB10 = {
   tab9: '#17becf',
 } as const
 
+// In light mode four tab10 colours fall under 3:1 against white (orange, pink, olive, cyan, 2.0 to 2.7): they are
+// darkened along their own hue to just past 3:1, which keeps them the same colours and as far apart under the
+// colour-vision simulations as before.
+const TAB10_LIGHT = {
+  ...TAB10,
+  tab1: '#e7730d',
+  tab6: '#d570b6',
+  tab8: '#97981b',
+  tab9: '#14a2b1',
+} as const
+
 /**
- * The colours the rasteriser gives theme tokens in light and dark mode (tab10 for `tab0` to `tab9`). omai-render's
- * themes resolve the same tokens for SVG and charts.
+ * The colours the rasteriser gives theme tokens in light and dark mode (tab10 for `tab0` to `tab9`, with `tab1`,
+ * `tab6`, `tab8` and `tab9` darkened in light mode to reach 3:1 against white). omai-render's themes resolve the same
+ * tokens for SVG and charts.
  *
  * @returns The two palettes.
  * @example
@@ -47,7 +59,7 @@ export const palettes: {
     muted: '#737373',
     grid: '#e5e5e5',
     accent: '#171717',
-    ...TAB10,
+    ...TAB10_LIGHT,
   },
   dark: {
     fg: '#fafafa',

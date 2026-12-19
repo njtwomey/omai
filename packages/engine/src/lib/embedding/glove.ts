@@ -10,7 +10,21 @@ import { type Json, OmaiError } from '../base/index.ts'
 import type { BatchObjective, SmoothProblem, VectorParams } from '../optim/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
-import { add, fromStorage, item, mul, reshape, sliceAxis, square, sub, sum, take, type Value } from '../tensor/index.ts'
+import {
+  add,
+  fromStorage,
+  item,
+  mul,
+  reshape,
+  sliceAxis,
+  square,
+  sub,
+  sum,
+  type TensorLike,
+  take,
+  toVector,
+  type Value,
+} from '../tensor/index.ts'
 import { cooccurrence, type WordMatrix } from '../text/index.ts'
 import {
   type Algorithm,
@@ -394,13 +408,14 @@ export interface GloveHyper extends GloveOptions {
  */
 export function gloveModel(
   problem: GloveProblem,
-  x: ArrayLike<number>,
+  x: TensorLike,
   extra: { readonly loss?: number; readonly steps?: number } = {},
 ): GloveModel {
+  const xFlat = toVector(x, 'gloveModel')
   const d = problem.dimension
   const V = problem.words.length
   const part = (off: number): Float64Array[] =>
-    Array.from({ length: V }, (_, r) => Float64Array.from({ length: d }, (_, c) => x[off + r * d + c] ?? 0))
+    Array.from({ length: V }, (_, r) => Float64Array.from({ length: d }, (_, c) => xFlat[off + r * d + c] ?? 0))
   const w = part(0)
   const wt = part(V * d)
   return {
@@ -411,8 +426,8 @@ export function gloveModel(
     },
     wordVectors: w,
     contextVectors: wt,
-    biases: Array.from({ length: V }, (_, i) => x[2 * V * d + i] ?? 0),
-    contextBiases: Array.from({ length: V }, (_, i) => x[2 * V * d + V + i] ?? 0),
+    biases: Array.from({ length: V }, (_, i) => xFlat[2 * V * d + i] ?? 0),
+    contextBiases: Array.from({ length: V }, (_, i) => xFlat[2 * V * d + V + i] ?? 0),
     loss: extra.loss ?? Number.NaN,
     steps: extra.steps ?? 0,
   }

@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import type { Key } from '../../random/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import { draws } from '../_draw.ts'
 
 // ------------------------------------------------------------------------------------------------ selection
@@ -84,12 +85,13 @@ function wheel(key: Key, weights: readonly number[], n: number, universal: boole
  * rouletteSelection(key(1), [0, 1, 0], 3) // => [1, 1, 1]
  * ```
  */
-export function rouletteSelection(key: Key, fitness: readonly number[], n: number): number[] {
+export function rouletteSelection(key: Key, fitness: TensorLike, n: number): number[] {
+  const fitnessFlat = toVector(fitness, 'rouletteSelection')
   checkCount(n, 'rouletteSelection')
-  if (fitness.length === 0 || fitness.some((f) => !(f >= 0))) {
+  if (fitnessFlat.length === 0 || fitnessFlat.some((f) => !(f >= 0))) {
     throw new OmaiError('value', 'rouletteSelection: needs a non-empty population of non-negative fitnesses')
   }
-  return wheel(key, fitness, n, false)
+  return wheel(key, fitnessFlat, n, false)
 }
 
 /**
@@ -109,12 +111,13 @@ export function rouletteSelection(key: Key, fitness: readonly number[], n: numbe
  * stochasticUniversalSampling(key(2), [1, 1, 2], 4) // => [0, 1, 2, 2]
  * ```
  */
-export function stochasticUniversalSampling(key: Key, fitness: readonly number[], n: number): number[] {
+export function stochasticUniversalSampling(key: Key, fitness: TensorLike, n: number): number[] {
+  const fitnessFlat = toVector(fitness, 'stochasticUniversalSampling')
   checkCount(n, 'stochasticUniversalSampling')
-  if (fitness.length === 0 || fitness.some((f) => !(f >= 0))) {
+  if (fitnessFlat.length === 0 || fitnessFlat.some((f) => !(f >= 0))) {
     throw new OmaiError('value', 'stochasticUniversalSampling: needs non-negative fitnesses')
   }
-  return wheel(key, fitness, n, true)
+  return wheel(key, fitnessFlat, n, true)
 }
 
 /**
@@ -135,13 +138,14 @@ export function stochasticUniversalSampling(key: Key, fitness: readonly number[]
  * rankSelection(key(0), [-5, 3], 3, 2) // => [1, 1, 1]
  * ```
  */
-export function rankSelection(key: Key, fitness: readonly number[], n: number, pressure = 1.5): number[] {
+export function rankSelection(key: Key, fitness: TensorLike, n: number, pressure = 1.5): number[] {
+  const fitnessFlat = toVector(fitness, 'rankSelection')
   checkCount(n, 'rankSelection')
-  if (fitness.length === 0 || !(pressure >= 1 && pressure <= 2)) {
+  if (fitnessFlat.length === 0 || !(pressure >= 1 && pressure <= 2)) {
     throw new OmaiError('value', 'rankSelection: needs a population and a pressure in [1, 2]')
   }
-  const N = fitness.length
-  const order = fitness.map((f, i) => ({ f, i })).sort((a, b) => a.f - b.f || b.i - a.i)
+  const N = fitnessFlat.length
+  const order = fitnessFlat.map((f, i) => ({ f, i })).sort((a, b) => a.f - b.f || b.i - a.i)
   const weights = new Array<number>(N).fill(0)
   order.forEach(({ i }, r) => {
     weights[i] = N === 1 ? 1 : (2 - pressure) / N + (2 * r * (pressure - 1)) / (N * (N - 1))
@@ -163,10 +167,11 @@ export function rankSelection(key: Key, fitness: readonly number[], n: number, p
  * truncationSelection([3, 9, 1, 9], 2) // => [1, 3]
  * ```
  */
-export function truncationSelection(fitness: readonly number[], n: number): number[] {
+export function truncationSelection(fitness: TensorLike, n: number): number[] {
+  const fitnessFlat = toVector(fitness, 'truncationSelection')
   checkCount(n, 'truncationSelection')
-  if (n > fitness.length) throw new OmaiError('value', 'truncationSelection: n exceeds the population')
-  return fitness
+  if (n > fitnessFlat.length) throw new OmaiError('value', 'truncationSelection: n exceeds the population')
+  return fitnessFlat
     .map((f, i) => ({ f, i }))
     .sort((a, b) => b.f - a.f || a.i - b.i)
     .slice(0, n)
@@ -323,13 +328,15 @@ function ox(a: readonly number[], b: readonly number[], i: number, j: number): n
  * orderCrossover(key(0), [0, 1, 2, 3, 4], [4, 3, 2, 1, 0]).every((c) => [...c].sort().join() === '0,1,2,3,4') // => true
  * ```
  */
-export function orderCrossover(key: Key, a: readonly number[], b: readonly number[]): [number[], number[]] {
-  sameLength(a, b, 'orderCrossover')
-  checkPermutation(a, 'orderCrossover')
-  checkPermutation(b, 'orderCrossover')
-  if (a.length === 0) return [[], []]
-  const [i, j] = cuts(key, a.length)
-  return [ox(a, b, i, j), ox(b, a, i, j)]
+export function orderCrossover(key: Key, a: TensorLike, b: TensorLike): [number[], number[]] {
+  const bFlat = toVector(b, 'orderCrossover')
+  const aFlat = toVector(a, 'orderCrossover')
+  sameLength(aFlat, bFlat, 'orderCrossover')
+  checkPermutation(aFlat, 'orderCrossover')
+  checkPermutation(bFlat, 'orderCrossover')
+  if (aFlat.length === 0) return [[], []]
+  const [i, j] = cuts(key, aFlat.length)
+  return [ox(aFlat, bFlat, i, j), ox(bFlat, aFlat, i, j)]
 }
 
 function pmx(a: readonly number[], b: readonly number[], i: number, j: number): number[] {
@@ -374,13 +381,15 @@ function pmx(a: readonly number[], b: readonly number[], i: number, j: number): 
  * pmxCrossover(key(1), [0, 1, 2, 3, 4], [4, 3, 2, 1, 0]).every((c) => [...c].sort().join() === '0,1,2,3,4') // => true
  * ```
  */
-export function pmxCrossover(key: Key, a: readonly number[], b: readonly number[]): [number[], number[]] {
-  sameLength(a, b, 'pmxCrossover')
-  checkPermutation(a, 'pmxCrossover')
-  checkPermutation(b, 'pmxCrossover')
-  if (a.length === 0) return [[], []]
-  const [i, j] = cuts(key, a.length)
-  return [pmx(a, b, i, j), pmx(b, a, i, j)]
+export function pmxCrossover(key: Key, a: TensorLike, b: TensorLike): [number[], number[]] {
+  const bFlat = toVector(b, 'pmxCrossover')
+  const aFlat = toVector(a, 'pmxCrossover')
+  sameLength(aFlat, bFlat, 'pmxCrossover')
+  checkPermutation(aFlat, 'pmxCrossover')
+  checkPermutation(bFlat, 'pmxCrossover')
+  if (aFlat.length === 0) return [[], []]
+  const [i, j] = cuts(key, aFlat.length)
+  return [pmx(aFlat, bFlat, i, j), pmx(bFlat, aFlat, i, j)]
 }
 
 /**
@@ -398,24 +407,29 @@ export function pmxCrossover(key: Key, a: readonly number[], b: readonly number[
  * cycleCrossover([0, 1, 2, 3, 4, 5, 6, 7], [7, 4, 1, 0, 2, 5, 3, 6]) // => [[0, 4, 1, 3, 2, 5, 6, 7], [7, 1, 2, 0, 4, 5, 3, 6]]
  * ```
  */
-export function cycleCrossover(a: readonly number[], b: readonly number[]): [number[], number[]] {
-  sameLength(a, b, 'cycleCrossover')
-  checkPermutation(a, 'cycleCrossover')
-  checkPermutation(b, 'cycleCrossover')
-  const n = a.length
+export function cycleCrossover(a: TensorLike, b: TensorLike): [number[], number[]] {
+  const bFlat = toVector(b, 'cycleCrossover')
+  const aFlat = toVector(a, 'cycleCrossover')
+  sameLength(aFlat, bFlat, 'cycleCrossover')
+  checkPermutation(aFlat, 'cycleCrossover')
+  checkPermutation(bFlat, 'cycleCrossover')
+  const n = aFlat.length
   const cycle = new Int32Array(n).fill(-1)
   const where = new Int32Array(n)
-  a.forEach((x, i) => {
+  aFlat.forEach((x, i) => {
     where[x] = i
   })
   let c = 0
   for (let start = 0; start < n; start++) {
     if (cycle[start] !== -1) continue
-    for (let i = start; cycle[i] === -1; i = where[b[i] as number] ?? 0) cycle[i] = c
+    for (let i = start; cycle[i] === -1; i = where[bFlat[i] as number] ?? 0) cycle[i] = c
     c += 1
   }
   const odd = (i: number): boolean => (cycle[i] ?? 0) % 2 === 1
-  return [a.map((x, i) => (odd(i) ? (b[i] as number) : x)), b.map((x, i) => (odd(i) ? (a[i] as number) : x))]
+  return [
+    aFlat.map((x, i) => (odd(i) ? (bFlat[i] as number) : x)),
+    bFlat.map((x, i) => (odd(i) ? (aFlat[i] as number) : x)),
+  ]
 }
 
 /**
@@ -436,17 +450,14 @@ export function cycleCrossover(a: readonly number[], b: readonly number[]): [num
  * blendCrossover(key(0), [0, 0], [1, 1], 0)[0].every((x) => x >= 0 && x <= 1) // => true
  * ```
  */
-export function blendCrossover(
-  key: Key,
-  a: readonly number[],
-  b: readonly number[],
-  alpha = 0.5,
-): [number[], number[]] {
-  sameLength(a, b, 'blendCrossover')
+export function blendCrossover(key: Key, a: TensorLike, b: TensorLike, alpha = 0.5): [number[], number[]] {
+  const bFlat = toVector(b, 'blendCrossover')
+  const aFlat = toVector(a, 'blendCrossover')
+  sameLength(aFlat, bFlat, 'blendCrossover')
   const d = draws(key)
   const child = (): number[] =>
-    a.map((x, i) => {
-      const y = b[i] as number
+    aFlat.map((x, i) => {
+      const y = bFlat[i] as number
       const lo = Math.min(x, y)
       const span = Math.abs(x - y)
       return lo - alpha * span + d.uniform() * (1 + 2 * alpha) * span
@@ -476,17 +487,19 @@ export function blendCrossover(
  */
 export function simulatedBinaryCrossover(
   key: Key,
-  a: readonly number[],
-  b: readonly number[],
+  a: TensorLike,
+  b: TensorLike,
   options: { readonly eta?: number; readonly lower?: readonly number[]; readonly upper?: readonly number[] } = {},
 ): [number[], number[]] {
-  sameLength(a, b, 'simulatedBinaryCrossover')
+  const bFlat = toVector(b, 'simulatedBinaryCrossover')
+  const aFlat = toVector(a, 'simulatedBinaryCrossover')
+  sameLength(aFlat, bFlat, 'simulatedBinaryCrossover')
   const eta = options.eta ?? 15
   const d = draws(key)
   const c: number[] = []
   const e: number[] = []
-  a.forEach((x, i) => {
-    const y = b[i] as number
+  aFlat.forEach((x, i) => {
+    const y = bFlat[i] as number
     const u = d.uniform()
     const beta = u <= 0.5 ? (2 * u) ** (1 / (eta + 1)) : (1 / (2 * (1 - u))) ** (1 / (eta + 1))
     const clip = (v: number): number =>
@@ -518,10 +531,15 @@ export function simulatedBinaryCrossover(
  * (c[0] ?? 0) + (d[0] ?? 0) // => 10
  * ```
  */
-export function arithmeticCrossover(key: Key, a: readonly number[], b: readonly number[]): [number[], number[]] {
-  sameLength(a, b, 'arithmeticCrossover')
+export function arithmeticCrossover(key: Key, a: TensorLike, b: TensorLike): [number[], number[]] {
+  const bFlat = toVector(b, 'arithmeticCrossover')
+  const aFlat = toVector(a, 'arithmeticCrossover')
+  sameLength(aFlat, bFlat, 'arithmeticCrossover')
   const t = draws(key).uniform()
-  return [a.map((x, i) => t * x + (1 - t) * (b[i] as number)), a.map((x, i) => (1 - t) * x + t * (b[i] as number))]
+  return [
+    aFlat.map((x, i) => t * x + (1 - t) * (bFlat[i] as number)),
+    aFlat.map((x, i) => (1 - t) * x + t * (bFlat[i] as number)),
+  ]
 }
 
 // ------------------------------------------------------------------------------------------------ mutation
@@ -639,7 +657,7 @@ export function scrambleMutation<T>(key: Key, perm: readonly T[]): T[] {
  */
 export function gaussianMutation(
   key: Key,
-  x: readonly number[],
+  x: TensorLike,
   options: {
     readonly sigma?: number
     readonly rate?: number
@@ -647,9 +665,10 @@ export function gaussianMutation(
     readonly upper?: readonly number[]
   } = {},
 ): number[] {
+  const xFlat = toVector(x, 'gaussianMutation')
   const { sigma = 0.1, rate = 1 } = options
   const d = draws(key)
-  return x.map((v, i) => {
+  return xFlat.map((v, i) => {
     const moved = d.uniform() < rate ? v + sigma * d.normal() : v
     return Math.min(
       options.upper?.[i] ?? Number.POSITIVE_INFINITY,
@@ -679,20 +698,23 @@ export function gaussianMutation(
  */
 export function polynomialMutation(
   key: Key,
-  x: readonly number[],
-  lower: readonly number[],
-  upper: readonly number[],
+  x: TensorLike,
+  lower: TensorLike,
+  upper: TensorLike,
   options: { readonly eta?: number; readonly rate?: number } = {},
 ): number[] {
-  if (lower.length !== x.length || upper.length !== x.length) {
+  const upperFlat = toVector(upper, 'polynomialMutation')
+  const lowerFlat = toVector(lower, 'polynomialMutation')
+  const xFlat = toVector(x, 'polynomialMutation')
+  if (lowerFlat.length !== xFlat.length || upperFlat.length !== xFlat.length) {
     throw new OmaiError('shape', 'polynomialMutation: bounds must match the vector')
   }
   const eta = options.eta ?? 20
-  const rate = options.rate ?? 1 / Math.max(1, x.length)
+  const rate = options.rate ?? 1 / Math.max(1, xFlat.length)
   const d = draws(key)
-  return x.map((v, i) => {
-    const lo = lower[i] as number
-    const hi = upper[i] as number
+  return xFlat.map((v, i) => {
+    const lo = lowerFlat[i] as number
+    const hi = upperFlat[i] as number
     if (d.uniform() >= rate || !(hi > lo)) return v
     const u = d.uniform()
     const delta1 = (v - lo) / (hi - lo)

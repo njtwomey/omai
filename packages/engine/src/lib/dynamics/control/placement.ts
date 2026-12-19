@@ -20,6 +20,7 @@ import {
 import { ctrb } from '../../systems/index.ts'
 import {
   add,
+  arange,
   asTensor,
   eye,
   matmul,
@@ -28,6 +29,7 @@ import {
   sub,
   type Tensor,
   type TensorLike,
+  toFlat,
   transpose,
 } from '../../tensor/index.ts'
 import {
@@ -93,7 +95,7 @@ function dropCols(
   cols: number,
   drop: readonly number[],
 ): { m: Float64Array; cols: number } {
-  const keep = Array.from({ length: cols }, (_, j) => j).filter((j) => !drop.includes(j))
+  const keep = toFlat(arange(cols)).filter((j) => !drop.includes(j))
   const out = new Float64Array(rows * keep.length)
   for (let i = 0; i < rows; i++)
     keep.forEach((j, k) => {

@@ -28,6 +28,7 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -538,8 +539,9 @@ export function lifInterspikeInterval(
  * interspikeIntervals([1, 4, 6, 12]) // => [3, 2, 6]
  * ```
  */
-export function interspikeIntervals(spikes: readonly number[]): number[] {
-  return spikes.slice(1).map((t, i) => t - (spikes[i] ?? 0))
+export function interspikeIntervals(spikes: TensorLike): number[] {
+  const spikesFlat = toVector(spikes, 'interspikeIntervals')
+  return spikesFlat.slice(1).map((t, i) => t - (spikesFlat[i] ?? 0))
 }
 
 // The simulation

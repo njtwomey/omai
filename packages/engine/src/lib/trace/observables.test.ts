@@ -142,6 +142,13 @@ describe('the observability check', () => {
       skip,
     )
     expect(failing(explained)).toEqual([])
+    // Nothing stops the checker's run from outside: a run of its own that ends stopped names the wrong actor.
+    const stopped = solverCase(
+      'counting',
+      () => counting({ done: (n) => (n >= 3 ? 'stopped' : undefined), reason: () => 'the held-out loss rose' }),
+      skip,
+    )
+    expect(failing(stopped)).toEqual(['R4.stopped'])
   })
 
   it('R3 wants an objective and a stop test, accepts evidence from a Bayesian method, and a case can say why not', () => {

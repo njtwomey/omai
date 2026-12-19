@@ -8,7 +8,7 @@
  */
 
 import { normal as drawNormal, uniform as drawUniform, foldIn, type Key } from '../../random/index.ts'
-import { add, arange, div, toFlat } from '../../tensor/index.ts'
+import { add, arange, div, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import * as d from '../model/dists/index.ts'
 import { defineModel, ops } from '../model/index.ts'
 import { type MarginalOracle, weightedOracle } from '../validation/index.ts'
@@ -52,7 +52,8 @@ function generateMixture(key: Key, size = 30): BenchmarkData {
  * Object.keys(stickBreakingTruth([-3, 3, 1], 8).marginals) // => ['v[0]', 'v[1]', 'v[2]', 'pi[0]', 'pi[1]', 'pi[2]', 'pi[3]']
  * ```
  */
-export function stickBreakingTruth(y: readonly number[], n = 60): BenchmarkTruth {
+export function stickBreakingTruth(y: TensorLike, n = 60): BenchmarkTruth {
+  const yFlat = toVector(y, 'stickBreakingTruth')
   const nodes = toFlat(div(add(arange(n), 0.5), n))
   const total = n ** 3
   // The tables of the n^3 grid (mass, coordinates, component weights, log density) are filled in place by the sweep below.
@@ -68,7 +69,7 @@ export function stickBreakingTruth(y: readonly number[], n = 60): BenchmarkTruth
       for (const v2 of nodes) {
         const pi = [v0, v1 * (1 - v0), v2 * (1 - v0) * (1 - v1), (1 - v0) * (1 - v1) * (1 - v2)]
         let logp = 0
-        for (const yi of y) logp += Math.log(pi.reduce((s, p, k) => s + p * normal(yi, MEANS[k] as number), 0))
+        for (const yi of yFlat) logp += Math.log(pi.reduce((s, p, k) => s + p * normal(yi, MEANS[k] as number), 0))
         // The Beta(1, alpha) prior of each break.
         for (const v of [v0, v1, v2]) logp += Math.log(CONCENTRATION) + (CONCENTRATION - 1) * Math.log1p(-v)
         logs[at] = logp

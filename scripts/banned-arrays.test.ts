@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrayProblems, mayShow, regionLines } from './banned-arrays.ts'
+import { arrayProblems, handBuiltCount, mayShow, ratchetDomain, ratchetProblems, regionLines } from './banned-arrays.ts'
 
 const SRC = 'packages/engine/src/lib/probprog/ep/_atoms/example.ts'
 
@@ -56,5 +56,35 @@ describe('hand-built arrays in shown code', () => {
 
   it('reports the line a page would show', () => {
     expect(problems(SRC, shown('const ok = zeros([n])', 'const bad = new Array(n)'))).toEqual(['3: new'])
+  })
+})
+
+describe('the ratchet on hand-built arrays', () => {
+  it('counts each hand-built array, not strings or comments', () => {
+    const text = [
+      'const a = new Float64Array(n).fill(0)',
+      'const b = Array.from({ length: n }, () => 0)',
+      'const c = new Array<number>(n)',
+      'const d = Float64Array.from(xs)',
+      "const e = 'new Array(n).fill(0)'",
+      '// new Float64Array(n)',
+      ' * new Float64Array(n) in a doc comment',
+      'const f = zeros([n])',
+      'const g = Array.from(set)',
+    ].join('\n')
+    expect(handBuiltCount(text)).toBe(5)
+  })
+
+  it('counts published engine source by domain, never tests or testing helpers', () => {
+    expect(ratchetDomain('packages/engine/src/lib/optim/lbfgs.ts')).toBe('optim')
+    expect(ratchetDomain('packages/engine/src/lib/optim/lbfgs.test.ts')).toBeUndefined()
+    expect(ratchetDomain('packages/engine/src/lib/optim/testing/fixtures.ts')).toBeUndefined()
+    expect(ratchetDomain('packages/render/src/plot.ts')).toBeUndefined()
+  })
+
+  it('fails a domain over its baseline, a new domain over zero, and passes a lower count', () => {
+    expect(
+      ratchetProblems({ optim: 3, stats: 5 }, { optim: 4, stats: 2, fresh: 1 }).map((p) => p.split(':')[0]),
+    ).toEqual(['fresh', 'optim'])
   })
 })

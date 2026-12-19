@@ -17,6 +17,7 @@ import {
   refinementExhaustive,
   type Selector,
 } from '../search/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -536,10 +537,11 @@ function coveringReason(s: CoveringSubgroupState, maxRules: number): string {
  */
 export function cn2SdAlgorithm(
   selectors: readonly Selector[],
-  positive: ArrayLike<number>,
+  positive: TensorLike,
   options: CoveringSubgroupOptions = {},
 ): Algorithm<CoveringSubgroupState, keyof CoveringSubgroupChannels> {
-  const n = positive.length
+  const positiveFlat = toVector(positive, 'cn2SdAlgorithm')
+  const n = positiveFlat.length
   if (selectors.some((s) => s.covers.length !== n))
     throw new OmaiError('shape', 'cn2Sd: selector lengths differ from the target')
   const maxRules = options.rules ?? 10
@@ -553,7 +555,7 @@ export function cn2SdAlgorithm(
     step: (s) => {
       const problem = subgroupProblem(
         selectors,
-        { kind: 'binary', positive },
+        { kind: 'binary', positive: positiveFlat },
         { measure: 'wracc', minSize: options.minSize ?? 1 },
         s.weights,
       )
@@ -562,13 +564,13 @@ export function cn2SdAlgorithm(
       if (top === undefined || !(top.quality > 1e-12)) return { ...s, done: true, exhausted: true }
       const weights = [...s.weights]
       const covered = [...s.covered]
-      updateWeights(weights, covered, coverageOf(selectors, top.pattern, n), positive, scheme, gamma)
-      const rules = [...s.rules, chosenRule(selectors, top.pattern, positive, top.quality)]
+      updateWeights(weights, covered, coverageOf(selectors, top.pattern, n), positiveFlat, scheme, gamma)
+      const rules = [...s.rules, chosenRule(selectors, top.pattern, positiveFlat, top.quality)]
       return { ...s, weights, covered, rules, lastQuality: top.quality, done: rules.length >= maxRules }
     },
     done: (s) => (s.done ? 'converged' : undefined),
     reason: (s) => coveringReason(s, maxRules),
-    observe: (s) => observeCovering(s, positive),
+    observe: (s) => observeCovering(s, positiveFlat),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as CoveringSubgroupState,
   }
@@ -594,20 +596,21 @@ export function cn2SdAlgorithm(
  */
 export function aprioriSdAlgorithm(
   selectors: readonly Selector[],
-  positive: ArrayLike<number>,
+  positive: TensorLike,
   options: CoveringSubgroupOptions = {},
 ): Algorithm<CoveringSubgroupState, keyof CoveringSubgroupChannels> {
-  const n = positive.length
+  const positiveFlat = toVector(positive, 'aprioriSdAlgorithm')
+  const n = positiveFlat.length
   if (selectors.some((s) => s.covers.length !== n))
     throw new OmaiError('shape', 'aprioriSd: selector lengths differ from the target')
   const maxRules = options.rules ?? 10
   const depth = options.depth ?? 3
-  const totalPositives = Array.from(positive).filter((v) => v > 0).length
+  const totalPositives = Array.from(positiveFlat).filter((v) => v > 0).length
   const minPositives = Math.max(1, Math.ceil((options.minSupport ?? 0.1) * totalPositives - 1e-9))
   const minConfidence = options.minConfidence ?? 0
   const wracc = subgroupQuality('wracc')
   const ok = (pattern: readonly number[]): boolean => {
-    const k = subgroupCounts(coverageOf(selectors, pattern, n), positive)
+    const k = subgroupCounts(coverageOf(selectors, pattern, n), positiveFlat)
     return k.positives >= minPositives && k.size >= (options.minSize ?? 1) && k.positives / k.size >= minConfidence
   }
   return {
@@ -632,7 +635,7 @@ export function aprioriSdAlgorithm(
       }
       let best: { pattern: readonly number[]; quality: number } | undefined
       for (const p of s.candidates) {
-        const k = subgroupCounts(coverageOf(selectors, p, n), positive, s.weights)
+        const k = subgroupCounts(coverageOf(selectors, p, n), positiveFlat, s.weights)
         const quality = wracc(k)
         if (s.rules.some((r) => r.selectors.join() === p.join())) continue
         if (best === undefined || quality > best.quality) best = { pattern: p, quality }
@@ -640,8 +643,8 @@ export function aprioriSdAlgorithm(
       if (best === undefined || !(best.quality > 1e-12)) return { ...s, level: depth, done: true, exhausted: true }
       const weights = [...s.weights]
       const covered = [...s.covered]
-      updateWeights(weights, covered, coverageOf(selectors, best.pattern, n), positive, 'additive', 0)
-      const rules = [...s.rules, chosenRule(selectors, best.pattern, positive, best.quality)]
+      updateWeights(weights, covered, coverageOf(selectors, best.pattern, n), positiveFlat, 'additive', 0)
+      const rules = [...s.rules, chosenRule(selectors, best.pattern, positiveFlat, best.quality)]
       return {
         ...s,
         level: Math.max(s.level, depth),
@@ -654,7 +657,7 @@ export function aprioriSdAlgorithm(
     },
     done: (s) => (s.done ? 'converged' : undefined),
     reason: (s) => coveringReason(s, maxRules),
-    observe: (s) => observeCovering(s, positive),
+    observe: (s) => observeCovering(s, positiveFlat),
     serialise: (s) => s as unknown as Json,
     deserialise: (j) => j as unknown as CoveringSubgroupState,
   }
@@ -700,11 +703,12 @@ function split(options: CoveringRunOptions): { opts: CoveringSubgroupOptions; ru
  */
 export function cn2Sd(
   selectors: readonly Selector[],
-  positive: ArrayLike<number>,
+  positive: TensorLike,
   options: CoveringRunOptions = {},
 ): readonly Omit<Subgroup, 'coverage'>[] {
+  const positiveFlat = toVector(positive, 'cn2Sd')
   const { opts, run } = split(options)
-  return runCovering(cn2SdAlgorithm(selectors, positive, opts), run)
+  return runCovering(cn2SdAlgorithm(selectors, positiveFlat, opts), run)
 }
 
 /**
@@ -724,9 +728,10 @@ export function cn2Sd(
  */
 export function aprioriSd(
   selectors: readonly Selector[],
-  positive: ArrayLike<number>,
+  positive: TensorLike,
   options: CoveringRunOptions = {},
 ): readonly Omit<Subgroup, 'coverage'>[] {
+  const positiveFlat = toVector(positive, 'aprioriSd')
   const { opts, run } = split(options)
-  return runCovering(aprioriSdAlgorithm(selectors, positive, opts), run)
+  return runCovering(aprioriSdAlgorithm(selectors, positiveFlat, opts), run)
 }

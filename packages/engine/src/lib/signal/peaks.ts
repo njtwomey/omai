@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { samples } from './_shared.ts'
 
 // Peak finding as scipy.signal (find_peaks with its height, threshold, distance, prominence, width and plateau
@@ -86,16 +86,17 @@ function within(values: readonly number[], c: PeakCondition): boolean[] {
  */
 export function peakProminences(
   x: TensorLike,
-  peaks: readonly number[],
+  peaks: TensorLike,
   wlen?: number,
 ): { readonly prominences: number[]; readonly leftBases: number[]; readonly rightBases: number[] } {
+  const peaksFlat = toVector(peaks, 'peakProminences')
   const s = samples(x, 'peakProminences')
   const w = wlen === undefined ? -1 : Math.ceil(wlen)
   if (wlen !== undefined && !(wlen > 1)) throw new OmaiError('value', 'peakProminences: wlen must be larger than 1')
   const prominences: number[] = []
   const leftBases: number[] = []
   const rightBases: number[] = []
-  for (const peak of peaks) {
+  for (const peak of peaksFlat) {
     let iMin = 0
     let iMax = s.length - 1
     if (!(peak >= iMin && peak <= iMax))
@@ -149,7 +150,7 @@ export function peakProminences(
  */
 export function peakWidths(
   x: TensorLike,
-  peaks: readonly number[],
+  peaks: TensorLike,
   options: {
     readonly relHeight?: number
     readonly wlen?: number
@@ -165,15 +166,16 @@ export function peakWidths(
   readonly leftIps: number[]
   readonly rightIps: number[]
 } {
+  const peaksFlat = toVector(peaks, 'peakWidths')
   const s = samples(x, 'peakWidths')
   const rel = options.relHeight ?? 0.5
   if (rel < 0) throw new OmaiError('value', 'peakWidths: relHeight must be non-negative')
-  const pd = options.prominenceData ?? peakProminences(s, peaks, options.wlen)
+  const pd = options.prominenceData ?? peakProminences(s, peaksFlat, options.wlen)
   const widths: number[] = []
   const widthHeights: number[] = []
   const leftIps: number[] = []
   const rightIps: number[] = []
-  for (const [p, peak] of peaks.entries()) {
+  for (const [p, peak] of peaksFlat.entries()) {
     const iMin = pd.leftBases[p] ?? 0
     const iMax = pd.rightBases[p] ?? 0
     const height = (s[peak] ?? 0) - (pd.prominences[p] ?? 0) * rel

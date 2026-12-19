@@ -47,6 +47,7 @@ import {
   takeAlongAxis,
   toArray,
   toFlat,
+  toVector,
   where,
 } from '../tensor/index.ts'
 import { chainVerbs, outlierAnswers } from './_chains.ts'
@@ -113,10 +114,15 @@ const WHO = 'pcaDetector'
  * Math.round(jacksonMudholkarLimit([1], 0.95) * 100) / 100 // => 3.75
  * ```
  */
-export function jacksonMudholkarLimit(residualVariances: readonly number[], confidence: number = 0.99): number {
+export function jacksonMudholkarLimit(residualVariances: TensorLike, confidence: number = 0.99): number {
+  const residualVariancesFlat = toVector(residualVariances, 'jacksonMudholkarLimit')
   if (!(confidence > 0 && confidence < 1))
     throw new OmaiError('value', `${WHO}: confidence must be in (0, 1), got ${confidence}`)
-  const theta = [1, 2, 3].map((i) => residualVariances.reduce((acc, v) => acc + v ** i, 0)) as [number, number, number]
+  const theta = [1, 2, 3].map((i) => residualVariancesFlat.reduce((acc, v) => acc + v ** i, 0)) as [
+    number,
+    number,
+    number,
+  ]
   if (!(theta[0] > 0)) return 0
   const h0 = 1 - (2 * theta[0] * theta[2]) / (3 * theta[1] ** 2)
   const c = item(ndtri(confidence)) as number
@@ -186,10 +192,11 @@ export function hotellingChiSquareLimit(k: number, confidence: number = 0.99): n
  * Math.round(boxLimit([1], 0.95) * 100) / 100 // => 3.84
  * ```
  */
-export function boxLimit(residualVariances: readonly number[], confidence: number = 0.99): number {
+export function boxLimit(residualVariances: TensorLike, confidence: number = 0.99): number {
+  const residualVariancesFlat = toVector(residualVariances, 'boxLimit')
   if (!(confidence > 0 && confidence < 1))
     throw new OmaiError('value', `${WHO}: confidence must be in (0, 1), got ${confidence}`)
-  const [first = 0, second = 0] = [1, 2].map((i) => residualVariances.reduce((acc, v) => acc + v ** i, 0))
+  const [first = 0, second = 0] = [1, 2].map((i) => residualVariancesFlat.reduce((acc, v) => acc + v ** i, 0))
   if (!(first > 0)) return 0
   return (second / first) * (item(chi2(first ** 2 / second).ppf(confidence)) as number)
 }

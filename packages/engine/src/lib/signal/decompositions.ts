@@ -11,7 +11,7 @@ import { cubicSpline } from '../numerics/interpolate/index.ts'
 import { ddot } from '../numerics/linalg/blas.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -177,7 +177,7 @@ function envelope(x: Float64Array, idx: readonly number[]): Float64Array {
   if (idx[idx.length - 1] !== n - 1) push(n - 1, n - 1)
   for (let k = right.length - 1; k >= 0; k--) push(right[k] ?? 0, idx[idx.length - right.length + k] ?? 0)
   const spline = cubicSpline(t, y)
-  return Float64Array.from(toFlat(spline.evaluate(Array.from({ length: n }, (_, i) => i))))
+  return Float64Array.from(toFlat(spline.evaluate(toFlat(arange(n)))))
 }
 
 /** Whether a residue has too few extrema to sift. */

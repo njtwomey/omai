@@ -6,7 +6,7 @@
 import type { EChartsOption } from 'echarts'
 import { type Figure, figure as makeFigure } from '../figure/figure.ts'
 import { categoricalColour } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { chartFrame } from './plot.ts'
 
 /** A flow from one node to another. */
@@ -40,7 +40,7 @@ export function sankeyChart(
     readonly orient?: 'horizontal' | 'vertical'
   } = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const names = options.nodes ?? [...new Set(links.flatMap((l) => [l.source, l.target]))]
@@ -59,7 +59,7 @@ export function sankeyChart(
         right: 96,
         nodeGap: 10,
         emphasis: { focus: 'adjacency' },
-        data: names.map((name, i) => ({ name, itemStyle: { color: categoricalColour(i), borderColor: t.bg } })),
+        data: names.map((name, i) => ({ name, itemStyle: { color: categoricalColour(i, mode), borderColor: t.bg } })),
         links: links.map((l) => ({ ...l })),
         lineStyle: { color: 'source', opacity: 0.35, curveness: 0.5 },
         label: { color: t.fg, fontFamily: t.font, fontSize: fig.fontSize },

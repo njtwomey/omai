@@ -6,15 +6,15 @@ Game theory: normal-form games and their equilibria (Nash, correlated, evolution
 
 - function `psro`: Policy-space response oracles, run for a number of rounds. `src/lib/games/psro.ts:231` `omai-engine/games`
 
-- algorithm `asymmetricReplicatorDynamicsAlgorithm`: Two-population replicator dynamics. `src/lib/games/evolutionary.ts:345` `omai-engine/games`
+- algorithm `asymmetricReplicatorDynamicsAlgorithm`: Two-population replicator dynamics. `src/lib/games/evolutionary.ts:346` `omai-engine/games`
 - algorithm `bestResponseDynamicsAlgorithm`: Best-response dynamics. `src/lib/games/learning.ts:341` `omai-engine/games`
 - algorithm `fictitiousPlayAlgorithm`: Fictitious play. `src/lib/games/learning.ts:129` `omai-engine/games`
 - algorithm `multiplicativeWeightsAlgorithm`: Multiplicative weights (Hedge) in a matrix game. `src/lib/games/no-regret.ts:323` `omai-engine/games`
-- algorithm `projectedReplicatorDynamicsAlgorithm`: Projected replicator dynamics. `src/lib/games/evolutionary.ts:463` `omai-engine/games`
+- algorithm `projectedReplicatorDynamicsAlgorithm`: Projected replicator dynamics. `src/lib/games/evolutionary.ts:464` `omai-engine/games`
 - algorithm `psroAlgorithm`: Policy-space response oracles with a meta-solver and an oracle, on normal-form games. `src/lib/games/psro.ts:140` `omai-engine/games`
 - algorithm `regretMatchingAlgorithm`: Regret matching. `src/lib/games/no-regret.ts:231` `omai-engine/games`
-- algorithm `replicatorDynamicsAlgorithm`: Replicator dynamics of a symmetric game. `src/lib/games/evolutionary.ts:283` `omai-engine/games`
-- algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:451` `omai-engine/games`
+- algorithm `replicatorDynamicsAlgorithm`: Replicator dynamics of a symmetric game. `src/lib/games/evolutionary.ts:284` `omai-engine/games`
+- algorithm `sampledShapleyAlgorithm`: Shapley values of a game by sampling. `src/lib/games/cooperative.ts:454` `omai-engine/games`
 - algorithm `stochasticFictitiousPlayAlgorithm`: Stochastic fictitious play. `src/lib/games/learning.ts:229` `omai-engine/games`
 
 ## games/extensive-form

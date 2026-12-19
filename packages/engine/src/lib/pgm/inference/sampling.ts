@@ -7,6 +7,7 @@
 import { type Json, logSumExpOf, OmaiError } from '../../base/index.ts'
 import { type Key, uniform } from '../../random/index.ts'
 import { dict, type OptionTable, optionTable } from '../../space/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -373,10 +374,11 @@ export function likelihoodWeighting(
  * effectiveSampleSize([0, 0, 0, 0]) // => 4
  * ```
  */
-export function effectiveSampleSize(logWeights: readonly number[]): number {
-  const a = logSumExpOf(logWeights)
+export function effectiveSampleSize(logWeights: TensorLike): number {
+  const logWeightsFlat = toVector(logWeights, 'effectiveSampleSize')
+  const a = logSumExpOf(logWeightsFlat)
   if (a === Number.NEGATIVE_INFINITY) return 0
-  return Math.exp(2 * a - logSumExpOf(logWeights.map((w) => 2 * w)))
+  return Math.exp(2 * a - logSumExpOf(logWeightsFlat.map((w) => 2 * w)))
 }
 
 /**
@@ -400,15 +402,16 @@ export function sampleMarginal(
   model: DiscreteModel,
   samples: readonly Readonly<Sample>[],
   variables: readonly string[],
-  logWeights?: readonly number[],
+  logWeights?: TensorLike,
 ): Factor {
+  const logWeightsFlat = logWeights === undefined ? undefined : toVector(logWeights, 'sampleMarginal')
   const card = variables.map((v) => modelVariable(model, v).states.length)
   const size = card.reduce((a, b) => a * b, 1)
   const cells: number[][] = Array.from({ length: size }, () => [])
   for (const [i, s] of samples.entries()) {
     let idx = 0
     for (const [k, v] of variables.entries()) idx = idx * (card[k] ?? 1) + (s[v] ?? 0)
-    cells[idx]?.push(logWeights?.[i] ?? 0)
+    cells[idx]?.push(logWeightsFlat?.[i] ?? 0)
   }
   const logs = cells.map(logSumExpOf)
   const total = logSumExpOf(logs)

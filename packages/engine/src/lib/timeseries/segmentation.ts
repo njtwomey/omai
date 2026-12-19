@@ -368,10 +368,10 @@ export function flossAlgorithm(
       tensors: { cac: { role: 'state', description: flossChannels.cac.description, shape: ['windows'] } },
     }),
     reason: (_s, _t, status) =>
-      status === 'converged' ? `all ${stream.length} samples of the stream are appended` : undefined,
+      status === 'completed' ? `all ${stream.length} samples of the stream are appended` : undefined,
     init: () => ({ ...init, consumed: 0 }),
     step: (st) => ({ ...flossUpdate(st, stream[st.consumed] ?? Number.NaN), consumed: st.consumed + 1 }),
-    done: (st) => (st.consumed >= stream.length ? 'converged' : undefined),
+    done: (st) => (st.consumed >= stream.length ? 'completed' : undefined),
     observe: (st): ObservationOf<FlossChannels> => {
       let lo = Number.POSITIVE_INFINITY
       let at = -1

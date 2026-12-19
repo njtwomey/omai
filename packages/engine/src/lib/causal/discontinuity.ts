@@ -8,7 +8,7 @@
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import { covariance, normCdf, variance, wls } from './_dense.ts'
 import { type EffectEstimate, effectFromSe } from './data.ts'
 import { instrumentalVariables } from './instrumental.ts'
@@ -314,10 +314,11 @@ export interface BandwidthPoint {
  */
 export function rdBandwidthSweep(
   data: RdData,
-  bandwidths: readonly number[],
+  bandwidths: TensorLike,
   options: Omit<RdOptions, 'bandwidth'> = {},
 ): BandwidthPoint[] {
-  return bandwidths.map((bandwidth) => {
+  const bandwidthsFlat = toVector(bandwidths, 'rdBandwidthSweep')
+  return bandwidthsFlat.map((bandwidth) => {
     const r = regressionDiscontinuity(data, { ...options, bandwidth })
     return {
       bandwidth,

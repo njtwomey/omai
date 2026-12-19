@@ -25,6 +25,38 @@ export type RegressionCriterion = 'squared_error' | 'friedman_mse' | 'absolute_e
 /** Any split criterion; `gain_ratio` is C4.5's: entropy impurity, splits ranked by information gain over split info. */
 export type Criterion = ClassificationCriterion | RegressionCriterion | 'gain_ratio'
 
+/**
+ * The criteria a classification tree takes, as an option table lists them (the gain ratio is C4.5's).
+ *
+ * @example
+ * ```ts
+ * import { CLASSIFICATION_CRITERIA } from 'omai-engine/trees'
+ * CLASSIFICATION_CRITERIA.includes('gini') // => true
+ * ```
+ */
+export const CLASSIFICATION_CRITERIA: readonly (ClassificationCriterion | 'gain_ratio')[] = [
+  'gini',
+  'entropy',
+  'log_loss',
+  'gain_ratio',
+]
+
+/**
+ * The criteria a regression tree takes, as an option table lists them.
+ *
+ * @example
+ * ```ts
+ * import { REGRESSION_CRITERIA } from 'omai-engine/trees'
+ * REGRESSION_CRITERIA.includes('gini') // => false
+ * ```
+ */
+export const REGRESSION_CRITERIA: readonly RegressionCriterion[] = [
+  'squared_error',
+  'friedman_mse',
+  'absolute_error',
+  'poisson',
+]
+
 /** Whether a criterion is a classification criterion. */
 const CLASSIFICATION: ReadonlySet<string> = new Set(['gini', 'entropy', 'log_loss', 'gain_ratio'])
 

@@ -46,6 +46,7 @@ import {
   type TensorLike,
   take,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -679,18 +680,20 @@ export interface TrpoLineSearchResult {
  * ```
  */
 export function trpoLineSearch(
-  theta: ArrayLike<number>,
-  step: ArrayLike<number>,
+  theta: TensorLike,
+  step: TensorLike,
   options: TrpoLineSearchOptions,
 ): TrpoLineSearchResult {
+  const stepFlat = toVector(step, 'trpoLineSearch')
+  const thetaFlat = toVector(theta, 'trpoLineSearch')
   const shrink = options.shrink ?? 0.8
   const maxSteps = options.maxSteps ?? 10
-  const start = Array.from(theta)
+  const start = Array.from(thetaFlat)
   const base = options.baseline ?? options.surrogate(start)
   const trials: TrpoLineSearchTrial[] = []
   for (let i = 0; i < maxSteps; i++) {
     const fraction = shrink ** i
-    const candidate = Array.from(daxpy(fraction, step, start))
+    const candidate = Array.from(daxpy(fraction, stepFlat, start))
     const kl = options.kl(candidate)
     const improvement = options.surrogate(candidate) - base
     const accepted = kl < options.maxKl && improvement > 0

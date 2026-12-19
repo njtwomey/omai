@@ -15,6 +15,7 @@ import { encodeLabels, rowsOf, sampleWeightsOf, targetVector } from '../estimato
 import { categorical, type Key, randint } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
+  arange,
   argmax,
   broadcastTo,
   fromStorage,
@@ -24,6 +25,8 @@ import {
   type TensorLike,
   take,
   tensor,
+  toFlat,
+  zeros,
 } from '../tensor/index.ts'
 
 /** How {@link dummyClassifier} predicts: see its documentation. */
@@ -139,7 +142,7 @@ export function dummyClassifier(
         const y = requireTargets(data, 'dummyClassifier')
         const { classes, codes } = encodeLabels(y, 'dummyClassifier')
         const w = sampleWeightsOf(data.weights, codes.length, 'dummyClassifier')
-        const counts = new Array<number>(classes.length).fill(0)
+        const counts = toFlat(zeros([classes.length]))
         for (const [i, c] of codes.entries()) counts[c] = (counts[c] ?? 0) + (w[i] ?? 0)
         const total = counts.reduce((a, v) => a + v, 0)
         let constantIndex = 0
@@ -211,7 +214,7 @@ export interface DummyRegressorVerbs {
  * ```
  */
 export function weightedQuantile(y: ArrayLike<number>, w: ArrayLike<number> | undefined, q: number): number {
-  const order = Array.from({ length: y.length }, (_, i) => i).sort((a, b) => (y[a] ?? 0) - (y[b] ?? 0))
+  const order = toFlat(arange(y.length)).sort((a, b) => (y[a] ?? 0) - (y[b] ?? 0))
   const sorted = order.map((i) => y[i] ?? 0)
   if (w === undefined) {
     const pos = q * (sorted.length - 1)

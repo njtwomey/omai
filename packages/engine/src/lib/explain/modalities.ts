@@ -4,7 +4,7 @@
  * this domain (ablation, Shapley values, LIME) applies to them unchanged.
  */
 import { OmaiError } from '../base/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import type { PredictFunction } from './shapley.ts'
 
 /** A text split into tokens, with where each starts and ends in the text. */
@@ -224,10 +224,11 @@ export function timeWindows(length: number, window: number, channels = 1): numbe
  * maskGroups([3, 3, 1, 3]) // => [[0, 1, 3], [2]]
  * ```
  */
-export function maskGroups(mask: readonly number[]): number[][] {
+export function maskGroups(mask: TensorLike): number[][] {
+  const maskFlat = toVector(mask, 'maskGroups')
   const order: number[] = []
   const members = new Map<number, number[]>()
-  mask.forEach((g, j) => {
+  maskFlat.forEach((g, j) => {
     const list = members.get(g)
     if (list === undefined) {
       members.set(g, [j])
@@ -260,15 +261,16 @@ export function maskGroups(mask: readonly number[]): number[][] {
 export function maskedPredictor(
   predict: PredictFunction,
   x: TensorLike,
-  mask: readonly number[],
+  mask: TensorLike,
   baseline: TensorLike | number = 0,
 ): { readonly predict: PredictFunction; readonly groups: readonly (readonly number[])[] } {
+  const maskFlat = toVector(mask, 'maskedPredictor')
   const xv = toFlat(asTensor(x))
   const d = xv.length
-  if (mask.length !== d) throw new OmaiError('shape', 'maskedPredictor: one group id per feature')
+  if (maskFlat.length !== d) throw new OmaiError('shape', 'maskedPredictor: one group id per feature')
   const b = typeof baseline === 'number' ? new Array<number>(d).fill(baseline) : toFlat(asTensor(baseline))
   if (b.length !== d) throw new OmaiError('shape', 'maskedPredictor: the baseline must be a number or [d]')
-  const groups = maskGroups(mask)
+  const groups = maskGroups(maskFlat)
   const G = groups.length
   return {
     groups,
@@ -305,14 +307,15 @@ export function maskedPredictor(
  * ```
  */
 export function expandGroups(
-  values: readonly number[],
+  values: TensorLike,
   groups: readonly (readonly number[])[],
   d: number,
   options: { readonly share?: boolean } = {},
 ): number[] {
-  const out = new Array<number>(d).fill(0)
+  const valuesFlat = toVector(values, 'expandGroups')
+  const out = toFlat(zeros([d]))
   groups.forEach((g, a) => {
-    for (const j of g) out[j] = (values[a] ?? 0) / (options.share === true ? g.length : 1)
+    for (const j of g) out[j] = (valuesFlat[a] ?? 0) / (options.share === true ? g.length : 1)
   })
   return out
 }

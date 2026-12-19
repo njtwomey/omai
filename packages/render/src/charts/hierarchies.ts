@@ -6,7 +6,7 @@
 import type { EChartsOption } from 'echarts'
 import { type Figure, figure as makeFigure } from '../figure/figure.ts'
 import { categoricalColour } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { chartFrame } from './plot.ts'
 
 /** A node of a hierarchy: a name, and either a value (a leaf) or children (a branch's value is its leaves' sum). */
@@ -45,7 +45,7 @@ function coloured(nodes: readonly TreeNode[]): unknown[] {
  * ```
  */
 export function treemapChart(nodes: readonly TreeNode[], options: HierarchyOptions = {}): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   return {
@@ -92,7 +92,7 @@ export function treemapChart(nodes: readonly TreeNode[], options: HierarchyOptio
  * ```
  */
 export function sunburstChart(nodes: readonly TreeNode[], options: HierarchyOptions = {}): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   return {

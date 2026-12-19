@@ -22,7 +22,7 @@ import {
   quadratureRule,
 } from '../../message-passing/index.ts'
 import { normal as drawNormal, uniform as drawUniform, foldIn, type Key } from '../../random/index.ts'
-import { add, arange, mul, toFlat } from '../../tensor/index.ts'
+import { add, arange, mul, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import * as d from '../model/dists/index.ts'
 import { defineModel, ops } from '../model/index.ts'
@@ -77,7 +77,8 @@ const density = (y: number, theta: number): number =>
  * Math.abs((t.marginals['theta']?.mean ?? 0) - 2) < 0.5 // => true
  * ```
  */
-export function clutterTruth(y: readonly number[], points = 12001): BenchmarkTruth {
+export function clutterTruth(y: TensorLike, points = 12001): BenchmarkTruth {
+  const yFlat = toVector(y, 'clutterTruth')
   const step = 120 / (points - 1)
   const grid = toFlat(add(mul(arange(points), step), -60))
   const logw = Float64Array.from(
@@ -85,7 +86,7 @@ export function clutterTruth(y: readonly number[], points = 12001): BenchmarkTru
     (t) =>
       (-0.5 * t * t) / PRIOR_VARIANCE -
       0.5 * Math.log(2 * Math.PI * PRIOR_VARIANCE) +
-      y.reduce((a, v) => a + Math.log(density(v, t)), 0),
+      yFlat.reduce((a, v) => a + Math.log(density(v, t)), 0),
   )
   const max = Math.max(...logw)
   const weights = Float64Array.from(logw, (v) => Math.exp(v - max))

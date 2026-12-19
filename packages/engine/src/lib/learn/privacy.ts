@@ -8,7 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { erf, logNdtr } from '../numerics/special/index.ts'
 import { bernoulli, categorical, type Key, laplace, normal } from '../random/index.ts'
-import { add, asTensor, mul, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { add, asTensor, mul, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, type TraceTarget } from '../trace/index.ts'
 
 function positive(v: number, name: string, who: string): number {
@@ -159,7 +159,7 @@ export function gaussianMechanism(
  * ```
  */
 export function exponentialProbabilities(
-  utilities: readonly number[],
+  utilities: TensorLike,
   options: {
     readonly epsilon: number
     readonly sensitivity: number
@@ -167,13 +167,14 @@ export function exponentialProbabilities(
     readonly measure?: readonly number[]
   },
 ): number[] {
-  if (utilities.length === 0) throw new OmaiError('value', 'exponentialProbabilities: no candidates')
+  const utilitiesFlat = toVector(utilities, 'exponentialProbabilities')
+  if (utilitiesFlat.length === 0) throw new OmaiError('value', 'exponentialProbabilities: no candidates')
   const scale =
     positive(options.epsilon, 'epsilon', 'exponentialProbabilities') /
     positive(options.sensitivity, 'sensitivity', 'exponentialProbabilities') /
     (options.monotonic === true ? 1 : 2)
-  const top = utilities.reduce((a, b) => Math.max(a, b))
-  const w = utilities.map((u, i) => Math.exp(scale * (u - top)) * (options.measure?.[i] ?? 1))
+  const top = utilitiesFlat.reduce((a, b) => Math.max(a, b))
+  const w = utilitiesFlat.map((u, i) => Math.exp(scale * (u - top)) * (options.measure?.[i] ?? 1))
   const total = w.reduce((a, b) => a + b, 0)
   return w.map((v) => v / total)
 }
@@ -195,7 +196,7 @@ export function exponentialProbabilities(
  */
 export function exponentialMechanism(
   key: Key,
-  utilities: readonly number[],
+  utilities: TensorLike,
   options: {
     readonly epsilon: number
     readonly sensitivity: number
@@ -203,7 +204,8 @@ export function exponentialMechanism(
     readonly measure?: readonly number[]
   },
 ): number {
-  const p = exponentialProbabilities(utilities, options)
+  const utilitiesFlat = toVector(utilities, 'exponentialMechanism')
+  const p = exponentialProbabilities(utilitiesFlat, options)
   return toFlat(categorical(key, p, [1]))[0] ?? 0
 }
 
@@ -222,10 +224,11 @@ export function exponentialMechanism(
  * randomisedResponse(key(0), [1, 0, 1], 50) // => [1, 0, 1]
  * ```
  */
-export function randomisedResponse(key: Key, bits: readonly number[], epsilon: number): number[] {
+export function randomisedResponse(key: Key, bits: TensorLike, epsilon: number): number[] {
+  const bitsFlat = toVector(bits, 'randomisedResponse')
   const keep = Math.exp(positive(epsilon, 'epsilon', 'randomisedResponse')) / (1 + Math.exp(epsilon))
-  const flips = toFlat(bernoulli(key, 1 - keep, [bits.length]))
-  return bits.map((b, i) => {
+  const flips = toFlat(bernoulli(key, 1 - keep, [bitsFlat.length]))
+  return bitsFlat.map((b, i) => {
     if (b !== 0 && b !== 1) throw new OmaiError('value', 'randomisedResponse: bits must be 0 or 1')
     return flips[i] === 1 ? 1 - b : b
   })
@@ -245,9 +248,10 @@ export function randomisedResponse(key: Key, bits: readonly number[], epsilon: n
  * randomisedResponseEstimate([1, 1, 1, 0], Math.log(3)) // => 1
  * ```
  */
-export function randomisedResponseEstimate(reports: readonly number[], epsilon: number): number {
+export function randomisedResponseEstimate(reports: TensorLike, epsilon: number): number {
+  const reportsFlat = toVector(reports, 'randomisedResponseEstimate')
   const p = Math.exp(positive(epsilon, 'epsilon', 'randomisedResponseEstimate')) / (1 + Math.exp(epsilon))
-  const mean = reports.reduce((a, b) => a + b, 0) / reports.length
+  const mean = reportsFlat.reduce((a, b) => a + b, 0) / reportsFlat.length
   return (mean - (1 - p)) / (2 * p - 1)
 }
 
@@ -418,10 +422,11 @@ export function subsampledGaussianRdp(
   q: number,
   noiseMultiplier: number,
   steps: number,
-  orders: readonly number[] = DEFAULT_RDP_ORDERS,
+  orders: TensorLike = DEFAULT_RDP_ORDERS,
 ): number[] {
+  const ordersFlat = toVector(orders, 'subsampledGaussianRdp')
   if (!(q >= 0 && q <= 1)) throw new OmaiError('value', 'subsampledGaussianRdp: q must lie in [0, 1]')
-  return orders.map((alpha) => {
+  return ordersFlat.map((alpha) => {
     if (q === 0) return 0
     if (noiseMultiplier === 0) return Number.POSITIVE_INFINITY
     if (q === 1) return (steps * alpha) / (2 * noiseMultiplier * noiseMultiplier)
@@ -445,16 +450,18 @@ export function subsampledGaussianRdp(
  * ```
  */
 export function rdpToDp(
-  orders: readonly number[],
-  rdp: readonly number[],
+  orders: TensorLike,
+  rdp: TensorLike,
   delta: number,
 ): { readonly epsilon: number; readonly order: number } {
-  if (orders.length !== rdp.length) throw new OmaiError('shape', 'rdpToDp: one RDP value per order')
+  const rdpFlat = toVector(rdp, 'rdpToDp')
+  const ordersFlat = toVector(orders, 'rdpToDp')
+  if (ordersFlat.length !== rdpFlat.length) throw new OmaiError('shape', 'rdpToDp: one RDP value per order')
   probability(delta, 'delta', 'rdpToDp')
   let best = -1
   let bestEps = Number.POSITIVE_INFINITY
-  orders.forEach((a, i) => {
-    const eps = (rdp[i] ?? Number.NaN) - (Math.log(delta) + Math.log(a)) / (a - 1) + Math.log((a - 1) / a)
+  ordersFlat.forEach((a, i) => {
+    const eps = (rdpFlat[i] ?? Number.NaN) - (Math.log(delta) + Math.log(a)) / (a - 1) + Math.log((a - 1) / a)
     if (!Number.isNaN(eps) && (best < 0 || eps < bestEps)) {
       best = i
       bestEps = eps
@@ -462,7 +469,7 @@ export function rdpToDp(
   })
   return best < 0
     ? { epsilon: Number.POSITIVE_INFINITY, order: Number.NaN }
-    : { epsilon: bestEps, order: orders[best] ?? Number.NaN }
+    : { epsilon: bestEps, order: ordersFlat[best] ?? Number.NaN }
 }
 
 /** One phase of DP-SGD for {@link rdpAccountant}: a sampling rate, a noise multiplier and a number of steps. */

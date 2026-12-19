@@ -23,7 +23,16 @@ import { innerFitOptions } from '../estimator/members.ts'
 import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { arange, asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  arange,
+  asTensor,
+  fromStorage,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  zeros,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -304,7 +313,7 @@ function crossConformalRun(
     name: 'cross-conformal',
     config: { estimator: estimator.name, folds: folds.length, method },
     schema: withContract(channels({}), crossConformalContract),
-    init: () => ({ done: 0, foldOf: new Array<number>(n).fill(0), residuals: new Array<number>(n).fill(0) }),
+    init: () => ({ done: 0, foldOf: toFlat(zeros([n])), residuals: toFlat(zeros([n])) }),
     step: (s, ctx) => {
       const fold = folds[s.done]
       if (fold === undefined) return { ...s, done: s.done + 1 }
@@ -497,21 +506,22 @@ export function crossConformalRegressor(
 export function mondrianConformalRegressor(
   fitted: Fitted,
   calibration: LearnData,
-  groups: ArrayLike<number>,
+  groups: TensorLike,
   options: { readonly alpha?: number } = {},
 ): {
   readonly quantiles: ReadonlyMap<number, number>
   readonly predictInterval: (x: TensorLike, groups: ArrayLike<number>) => Intervals
 } {
+  const groupsFlat = toVector(groups, 'mondrianConformalRegressor')
   const alpha = fractionOption(options.alpha ?? 0.1, 'alpha', 'mondrianConformalRegressor')
   const predict = predictOf(fitted, 'mondrianConformalRegressor')
   const n = rowsOf(calibration.x)
-  if (groups.length !== n) throw new OmaiError('shape', 'mondrianConformalRegressor: one group per calibration row')
+  if (groupsFlat.length !== n) throw new OmaiError('shape', 'mondrianConformalRegressor: one group per calibration row')
   const y = targetVector(requireTargets(calibration, 'mondrian'), 'mondrian', n)
   const p = predict(calibration.x)
   const byGroup = new Map<number, number[]>()
   for (let i = 0; i < n; i++) {
-    const g = groups[i] ?? 0
+    const g = groupsFlat[i] ?? 0
     const list = byGroup.get(g) ?? []
     list.push(Math.abs((y[i] ?? 0) - (p[i] ?? 0)))
     byGroup.set(g, list)
@@ -567,7 +577,7 @@ export interface ConformalClassifier {
 
 function sortedDesc(p: ArrayLike<number>): number[] {
   // Descending by probability; ties by the later class first, as numpy's fliplr(argsort).
-  return Array.from({ length: p.length }, (_, c) => c)
+  return toFlat(arange(p.length))
     .sort((a, b) => (p[a] ?? 0) - (p[b] ?? 0) || a - b)
     .reverse()
 }
@@ -881,15 +891,17 @@ export const adaptiveConformalChannels: ChannelTable<AdaptiveConformalChannels> 
  * ```
  */
 export function adaptiveConformalAlgorithm(
-  predictions: ArrayLike<number>,
-  targets: ArrayLike<number>,
+  predictions: TensorLike,
+  targets: TensorLike,
   options: AciOptions = {},
 ): Algorithm<AciState, keyof AdaptiveConformalChannels> {
+  const targetsFlat = toVector(targets, 'adaptiveConformalAlgorithm')
+  const predictionsFlat = toVector(predictions, 'adaptiveConformalAlgorithm')
   const alpha = fractionOption(options.alpha ?? 0.1, 'alpha', 'adaptiveConformalInference')
   const gamma = options.gamma ?? 0.005
   if (!(gamma > 0)) throw new OmaiError('value', 'adaptiveConformalInference: gamma must be positive')
-  const T = predictions.length
-  if (targets.length !== T) throw new OmaiError('shape', 'adaptiveConformalInference: one target per prediction')
+  const T = predictionsFlat.length
+  if (targetsFlat.length !== T) throw new OmaiError('shape', 'adaptiveConformalInference: one target per prediction')
   const memory = scoreMemories.make(
     options.memory ?? (options.window === undefined ? undefined : { kind: 'window', size: options.window }),
   )
@@ -921,8 +933,8 @@ export function adaptiveConformalAlgorithm(
     }),
     step: (s, ctx) => {
       const q = quantileAt(memory(s.scores), s.alphaT)
-      const yhat = predictions[s.t] ?? 0
-      const y = targets[s.t] ?? 0
+      const yhat = predictionsFlat[s.t] ?? 0
+      const y = targetsFlat[s.t] ?? 0
       // A level at or above 1 asks for the empty set (always an error), at or below 0 for the whole line.
       const err = s.alphaT >= 1 || Math.abs(y - yhat) > q ? 1 : 0
       const next: AciState = {
@@ -999,17 +1011,19 @@ export function adaptiveConformalAlgorithm(
  * ```
  */
 export function adaptiveConformalInference(
-  predictions: ArrayLike<number>,
-  targets: ArrayLike<number>,
+  predictions: TensorLike,
+  targets: TensorLike,
   options: AciOptions = {},
 ): AciResult {
-  const algorithm = adaptiveConformalAlgorithm(predictions, targets, options)
+  const targetsFlat = toVector(targets, 'adaptiveConformalInference')
+  const predictionsFlat = toVector(predictions, 'adaptiveConformalInference')
+  const algorithm = adaptiveConformalAlgorithm(predictionsFlat, targetsFlat, options)
   const run = {
     ...(options.parent === undefined ? {} : { parent: options.parent }),
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   }
-  return aciResult(runAlgorithm(algorithm, { ...run, maxSteps: predictions.length }).state)
+  return aciResult(runAlgorithm(algorithm, { ...run, maxSteps: predictionsFlat.length }).state)
 }
 
 /**
@@ -1061,18 +1075,20 @@ export function intervalCoverage(
  * ```
  */
 export function weightedConformalQuantile(
-  scores: ArrayLike<number>,
-  weights: ArrayLike<number>,
+  scores: TensorLike,
+  weights: TensorLike,
   testWeight: number,
   alpha: number,
 ): number {
+  const weightsFlat = toVector(weights, 'weightedConformalQuantile')
+  const scoresFlat = toVector(scores, 'weightedConformalQuantile')
   fractionOption(alpha, 'alpha', 'weightedConformalQuantile')
-  if (scores.length !== weights.length)
+  if (scoresFlat.length !== weightsFlat.length)
     throw new OmaiError('shape', 'weightedConformalQuantile: scores and weights differ')
-  if (scores.length === 0) throw new OmaiError('value', 'weightedConformalQuantile: no calibration scores')
-  if (!(testWeight >= 0) || Array.from(weights).some((w) => !(w >= 0)))
+  if (scoresFlat.length === 0) throw new OmaiError('value', 'weightedConformalQuantile: no calibration scores')
+  if (!(testWeight >= 0) || Array.from(weightsFlat).some((w) => !(w >= 0)))
     throw new OmaiError('value', 'weightedConformalQuantile: weights must be >= 0')
-  const order = Array.from(scores, (s, i) => ({ s, w: weights[i] ?? 0 })).sort((a, b) => a.s - b.s)
+  const order = Array.from(scoresFlat, (s, i) => ({ s, w: weightsFlat[i] ?? 0 })).sort((a, b) => a.s - b.s)
   const total = order.reduce((a, o) => a + o.w, 0) + testWeight
   if (!(total > 0)) throw new OmaiError('value', 'weightedConformalQuantile: all weights are zero')
   let cumulative = 0

@@ -7,7 +7,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
-import { primalOf, type TensorLike } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toArray, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -134,7 +134,7 @@ export function activeContourAlgorithm(
     )
   }
   // The internal-force matrix: alpha times the second difference and beta times the fourth.
-  const A = Array.from({ length: n }, () => new Array<number>(n).fill(0))
+  const A = toArray(zeros([n, n])) as number[][]
   const coef = [beta, -alpha - 4 * beta, 2 * alpha + 6 * beta, -alpha - 4 * beta, beta]
   for (let i = 0; i < n; i++)
     for (let k = -2; k <= 2; k++) {

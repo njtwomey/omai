@@ -12,6 +12,7 @@ import {
   cumsum,
   div,
   fromStorage,
+  full,
   mul,
   primalOf,
   promoteFloat,
@@ -60,7 +61,7 @@ export interface PPoly {
 export type Extrapolate = boolean | 'periodic'
 
 function power(t: Value, trailing: number): Value {
-  return trailing === 0 ? t : reshape(t, [...t.shape, ...new Array<number>(trailing).fill(1)])
+  return trailing === 0 ? t : reshape(t, [...t.shape, ...toFlat(full([trailing], 1))])
 }
 
 /**

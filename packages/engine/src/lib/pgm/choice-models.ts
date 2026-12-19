@@ -18,6 +18,7 @@ import {
 } from '../optim/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
+import { toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -53,8 +54,8 @@ export function pairedComparisons(nItems: number, games: readonly (readonly [num
 }
 
 function check(p: ChoiceProblem): void {
-  const wins = new Array<number>(p.nItems).fill(0)
-  const losses = new Array<number>(p.nItems).fill(0)
+  const wins = toFlat(zeros([p.nItems]))
+  const losses = toFlat(zeros([p.nItems]))
   for (const r of p.rankings) {
     if (r.length < 2) throw new OmaiError('value', 'choice model: a ranking needs at least two items')
     r.forEach((item, pos) => {
@@ -118,7 +119,7 @@ export function choiceSmoothProblem(problem: ChoiceProblem): SmoothProblem {
       value: (x) => evaluate(problem, x).value,
       gradient: (x) => evaluate(problem, x).grad,
     }),
-    x0: new Array<number>(problem.nItems - 1).fill(0),
+    x0: toFlat(zeros([problem.nItems - 1])),
   }
 }
 
@@ -136,7 +137,7 @@ const mm: ModeSpec<ChoiceProblem, MmState, VectorParams> = {
   make: (p): Algorithm<MmState> => {
     check(p)
     const n = p.nItems
-    const wins = new Array<number>(n).fill(0)
+    const wins = toFlat(zeros([n]))
     for (const r of p.rankings)
       for (let s = 0; s < r.length - 1; s++) wins[r[s] as number] = (wins[r[s] as number] ?? 0) + 1
     const at = (x: Float64Array, step: number): MmState => ({ x, ...evaluate(p, x), step })

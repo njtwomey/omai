@@ -19,6 +19,7 @@ import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepC
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { add, arange, asTensor, full, mod, mul, sqrt, type Tensor, take } from '../tensor/index.ts'
 import {
+  type Algorithm,
   type ChannelTable,
   derived,
   type RealSteps,
@@ -83,6 +84,12 @@ export function thetaSeason(
   const series = Array.from(y)
   const plain = { adjusted: series, seasonal: [], multiplicative: series.every((v) => v > 0) }
   if (period === 1 || deseasonalise === 'never') return plain
+  // The test reads the autocorrelations up to a season and the decomposition two seasons: on a shorter series there is
+  // no season to find (R's thetaf tests only when n > 2 * period), and one cannot be taken out.
+  if (series.length <= 2 * period) {
+    if (deseasonalise === 'test') return plain
+    throw new OmaiError('value', `theta: taking out a season of ${period} needs more than ${2 * period} values`)
+  }
   let statistic: number | undefined
   if (deseasonalise === 'test') {
     const rho = acf(series, period).acf
@@ -246,6 +253,14 @@ function thetaProblem(data: LearnData, h: ThetaForecasterHyper) {
   }
 }
 
+/** The fit of the smoothing weight: the likelihood of the adjusted series under the chosen solver. */
+function thetaFitAlgorithm(data: LearnData, h: ThetaForecasterHyper): Algorithm<LikelihoodState> {
+  const problem = thetaProblem(data, h)
+  return likelihoodSlot('theta-fit', { period: h.period, theta: h.theta }, problem.objective, [0], problem.n, {
+    solver: h.solver,
+  })
+}
+
 /** The season of the steps after a series of `n` values, repeated. */
 const seasonAt = (p: ThetaForecasterParams, horizon: number): Tensor<'float64'> => {
   const seasonal = column(p.season.seasonal)
@@ -335,12 +350,7 @@ export function thetaForecaster(hyper: Partial<ThetaForecasterHyper> = {}): Thet
           theta: real(1, 10, { default: h.theta, label: 'theta' }),
           solver: smoothSolvers.space,
         }),
-      algorithm: (data, h) => {
-        const problem = thetaProblem(data, h)
-        return likelihoodSlot('theta-fit', { period: h.period, theta: h.theta }, problem.objective, [0], problem.n, {
-          solver: h.solver,
-        })
-      },
+      algorithm: (data, h) => thetaFitAlgorithm(data, h),
       maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const problem = thetaProblem(data, h)
@@ -355,7 +365,8 @@ export function thetaForecaster(hyper: Partial<ThetaForecasterHyper> = {}): Thet
           season: problem.season,
           nobs: problem.n,
           logLikelihood: -problem.objective(s.u) * problem.n,
-          converged: s.gradient <= 1e-4,
+          // The run's own verdict on the state it ended at, so the parameters agree with the tape.
+          converged: thetaFitAlgorithm(data, h).done?.(s, Number.MAX_SAFE_INTEGER) === 'converged',
         }
       },
       verbs: (p) => ({ forecast: (horizon, options = {}) => thetaAhead(p, horizon, options) }),

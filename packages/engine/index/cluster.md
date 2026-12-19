@@ -7,35 +7,35 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 - structure `channels.ts` (file): The typed channels of the clustering estimators. `src/lib/cluster/channels.ts:1` `omai-engine/cluster`
 
 - function `clusterwiseStability`: Cluster-wise Jaccard stability of a clustering under bootstrap or subsampling. `src/lib/cluster/stability.ts:70` `omai-engine/cluster`
-- function `coAssociation`: Co-association matrix of clusterings of random subsamples. `src/lib/cluster/consensus.ts:249` `omai-engine/cluster`
-- function `consensusSweep`: Choose the number of clusters by consensus clustering. `src/lib/cluster/consensus.ts:447` `omai-engine/cluster`
+- function `coAssociation`: Co-association matrix of clusterings of random subsamples. `src/lib/cluster/consensus.ts:250` `omai-engine/cluster`
+- function `consensusSweep`: Choose the number of clusters by consensus clustering. `src/lib/cluster/consensus.ts:448` `omai-engine/cluster`
 - function `decTarget`: The sharpened target of deep embedded clustering. `src/lib/cluster/deep.ts:121` `omai-engine/cluster`
-- function `gapStatistic`: Gap statistic for choosing the number of clusters. `src/lib/cluster/validity.ts:147` `omai-engine/cluster`
+- function `gapStatistic`: Gap statistic for choosing the number of clusters. `src/lib/cluster/validity.ts:148` `omai-engine/cluster`
 - function `hopkinsStatistic`: Hopkins statistic of clustering tendency against uniform reference points. `src/lib/cluster/tendency.ts:74` `omai-engine/cluster`
 - function `kmeansPlusPlus`: k-means++ seeding as a standalone function: centres and the rows they came from. `src/lib/cluster/kmeans.ts:354` `omai-engine/cluster`
 - function `opticsXi`: Cluster hierarchy of an OPTICS ordering by steep areas (xi). `src/lib/cluster/optics-xi.ts:271` `omai-engine/cluster`
 - function `studentTAssignments`: Student-t soft assignments of rows to cluster centres. `src/lib/cluster/deep.ts:88` `omai-engine/cluster`
 
-- estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:271` `omai-engine/cluster`
+- estimator `affinityPropagation`: Affinity propagation clustering by message passing. `src/lib/cluster/exemplar.ts:273` `omai-engine/cluster`
 - estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:504` `omai-engine/cluster`
 - estimator `birch`: BIRCH clustering: a tree of clustering features, one row at a time. `src/lib/cluster/hierarchical.ts:842` `omai-engine/cluster`
 - estimator `bisectingKMeans`: Bisecting k-means; Elkan and kernel k-means beside it. `src/lib/cluster/kmeans-variants.ts:377` `omai-engine/cluster`
-- estimator `consensusClustering`: Consensus clustering over random subsamples. `src/lib/cluster/consensus.ts:350` `omai-engine/cluster`
+- estimator `consensusClustering`: Consensus clustering over random subsamples. `src/lib/cluster/consensus.ts:351` `omai-engine/cluster`
 - estimator `copKMeans`: k-means under must-link and cannot-link constraints. `src/lib/cluster/constrained.ts:240` `omai-engine/cluster`
-- estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:214` `omai-engine/cluster`
+- estimator `dbscan`: DBSCAN density clustering. `src/lib/cluster/density.ts:215` `omai-engine/cluster`
 - estimator `deepEmbeddedClustering`: Deep embedded clustering: a learned code with self-sharpening clusters. `src/lib/cluster/deep.ts:575` `omai-engine/cluster`
 - estimator `elkanKMeans`: k-means with Elkan's triangle-inequality speed-up. `src/lib/cluster/kmeans-variants.ts:436` `omai-engine/cluster`
 - estimator `fuzzyCMeans`: Fuzzy c-means: soft memberships in each cluster. `src/lib/cluster/fuzzy.ts:212` `omai-engine/cluster`
-- estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1538` `omai-engine/cluster`
-- estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1428` `omai-engine/cluster`
+- estimator `hdbscanClustering`: HDBSCAN with its condensed tree. `src/lib/cluster/density.ts:1541` `omai-engine/cluster`
+- estimator `hdbscanEstimator`: HDBSCAN hierarchical density clustering with noise. `src/lib/cluster/density.ts:1431` `omai-engine/cluster`
 - estimator `kMeans`: k-means with restarts: predict, transform to centre distances, score as minus inertia. `src/lib/cluster/kmeans.ts:492` `omai-engine/cluster`
 - estimator `kMedoids`: k-medoids (PAM, CLARA). `src/lib/cluster/medoids.ts:396` `omai-engine/cluster`
-- estimator `kModes`: k-modes for categorical rows. `src/lib/cluster/k-prototypes.ts:431` `omai-engine/cluster`
-- estimator `kPrototypes`: k-prototypes for mixed numeric and categorical columns. `src/lib/cluster/k-prototypes.ts:370` `omai-engine/cluster`
-- estimator `kernelKMeans`: k-means in a kernel's feature space. `src/lib/cluster/kmeans-variants.ts:698` `omai-engine/cluster`
-- estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1736` `omai-engine/cluster`
+- estimator `kModes`: k-modes for categorical rows. `src/lib/cluster/k-prototypes.ts:433` `omai-engine/cluster`
+- estimator `kPrototypes`: k-prototypes for mixed numeric and categorical columns. `src/lib/cluster/k-prototypes.ts:372` `omai-engine/cluster`
+- estimator `kernelKMeans`: k-means in a kernel's feature space. `src/lib/cluster/kmeans-variants.ts:705` `omai-engine/cluster`
+- estimator `meanShift`: Mean shift: every row climbs the kernel density. `src/lib/cluster/density.ts:1739` `omai-engine/cluster`
 - estimator `miniBatchKMeans`: Mini-batch k-means with restarts; same verbs as kMeans. `src/lib/cluster/kmeans.ts:551` `omai-engine/cluster`
-- estimator `optics`: OPTICS density ordering with DBSCAN or xi extraction. `src/lib/cluster/density.ts:587` `omai-engine/cluster`
+- estimator `optics`: OPTICS density ordering with DBSCAN or xi extraction. `src/lib/cluster/density.ts:588` `omai-engine/cluster`
 - estimator `sparseSubspaceClustering`: Sparse subspace clustering of points near lines and planes. `src/lib/cluster/subspace.ts:287` `omai-engine/cluster`
 - estimator `spectralBiclustering`: Spectral biclustering of a matrix into a checkerboard of biclusters. `src/lib/cluster/biclustering.ts:247` `omai-engine/cluster`
 - estimator `spectralClustering`: Spectral clustering on an affinity graph. `src/lib/cluster/spectral.ts:232` `omai-engine/cluster`
@@ -44,9 +44,9 @@ Clustering as traced `Algorithm`s with estimators on the iterative base: k-means
 - algorithm `agglomerativeAlgorithm`: Agglomerative clustering, one merge per step. `src/lib/cluster/hierarchical.ts:177` `omai-engine/cluster`
 - algorithm `bistochasticNormalizeAlgorithm`: Bistochastic normalisation for biclustering. `src/lib/cluster/bicluster-normalise.ts:133` `omai-engine/cluster`
 - algorithm `claraAlgorithm`: CLARA k-medoids on samples. `src/lib/cluster/medoids.ts:304` `omai-engine/cluster`
-- algorithm `consensusAlgorithm`: Consensus clustering, one resample per step. `src/lib/cluster/consensus.ts:169` `omai-engine/cluster`
+- algorithm `consensusAlgorithm`: Consensus clustering, one resample per step. `src/lib/cluster/consensus.ts:170` `omai-engine/cluster`
 - algorithm `deepEmbeddedClusteringAlgorithm`: Deep embedded clustering: reconstruction, then self-sharpening assignments. `src/lib/cluster/deep.ts:249` `omai-engine/cluster`
-- algorithm `kPrototypesAlgorithm`: k-prototypes and k-modes, one half-step at a time. `src/lib/cluster/k-prototypes.ts:245` `omai-engine/cluster`
+- algorithm `kPrototypesAlgorithm`: k-prototypes and k-modes, one half-step at a time. `src/lib/cluster/k-prototypes.ts:247` `omai-engine/cluster`
 - algorithm `lloydAlgorithm`: Lloyd's k-means, one step at a time; the `kMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:169` `omai-engine/cluster`
 - algorithm `miniBatchKMeansAlgorithm`: Mini-batch k-means, one batch at a time; the `miniBatchKMeans` estimator wraps it. `src/lib/cluster/kmeans.ts:268` `omai-engine/cluster`
 - algorithm `opticsXiAlgorithm`: The xi scan of a reachability plot, one steep area per step. `src/lib/cluster/optics-xi.ts:163` `omai-engine/cluster`

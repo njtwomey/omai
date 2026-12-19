@@ -13,6 +13,7 @@ import { type Layer, layer } from '../charts/plot.ts'
 import type { Range } from '../figure/aspect.ts'
 import { extentOf } from '../figure/limits.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /**
  * The 2-D path of a parameter channel over a run (its first two elements at each recorded step), for drawing an
@@ -87,7 +88,7 @@ export function optimisationPaths(
   }[],
   options: OptimisationPathOptions,
 ): Layer[] {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const n = Math.max(4, options.n ?? 80)
   const xs = Array.from({ length: n }, (_, j) => options.x[0] + ((options.x[1] - options.x[0]) * j) / (n - 1))
   const ys = Array.from({ length: n }, (_, i) => options.y[0] + ((options.y[1] - options.y[0]) * i) / (n - 1))

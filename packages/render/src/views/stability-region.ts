@@ -14,7 +14,7 @@ import { imageSeries } from '../charts/matrices.ts'
 import { cartesian, type Layer, layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { parseColour } from '../theme/palettes.ts'
-import { tokens } from '../theme/tokens.ts'
+import { defaultMode, tokens } from '../theme/tokens.ts'
 import { ariaOf, short, type ViewOptions, viewFigure } from './_view.ts'
 
 // A filled cross, the marker of an unstable point.
@@ -77,7 +77,7 @@ function regionPixels(record: StabilityRegion, accent: string): Pixels {
  * ```
  */
 export function stabilityRegionLayers(record: StabilityRegion, options: ViewOptions = {}): Layer[] {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const t = tokens(mode)
   const x: [number, number] = [record.x[0] ?? 0, record.x[record.x.length - 1] ?? 1]
   const y: [number, number] = [record.y[0] ?? 0, record.y[record.y.length - 1] ?? 1]

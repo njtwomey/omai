@@ -5,7 +5,7 @@
  */
 
 import { type Complex, cadd, cexp, cmul, OmaiError } from '../../base/index.ts'
-import { stack, type Tensor, type TensorLike, toFlat, type Value } from '../../tensor/index.ts'
+import { stack, type Tensor, type TensorLike, toFlat, toVector, type Value } from '../../tensor/index.ts'
 import { constant } from '../_shared.ts'
 import { lfilter } from '../filters/index.ts'
 import { fftFrequencies, melFrequencies } from './scales.ts'
@@ -267,13 +267,9 @@ export function gammatone(
  * audio.gammatoneBank(x, [500, 1000, 2000], 8000).shape // => [3, 64]
  * ```
  */
-export function gammatoneBank(
-  x: TensorLike,
-  centres: ArrayLike<number>,
-  fs: number,
-  ftype: 'fir' | 'iir' = 'iir',
-): Value {
-  const bands = Array.from(centres, (f) => {
+export function gammatoneBank(x: TensorLike, centres: TensorLike, fs: number, ftype: 'fir' | 'iir' = 'iir'): Value {
+  const centresFlat = toVector(centres, 'gammatoneBank')
+  const bands = Array.from(centresFlat, (f) => {
     const g = gammatone(f, ftype, { fs })
     return lfilter(g.b, g.a, x)
   })

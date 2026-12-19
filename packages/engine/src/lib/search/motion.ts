@@ -8,6 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { closestPointOnSegment, type Point2, pointInPolygon, segmentsTouch } from '../numerics/geometry/index.ts'
 import { circle, line, path, polygon, rect, type Scene, type SceneNode, scene } from '../scene/index.ts'
+import { type TensorLike, toMatrix } from '../tensor/index.ts'
 import type { SearchProblem } from './problem.ts'
 
 /**
@@ -275,9 +276,10 @@ export const motionMaps: Readonly<Record<MotionMapName, () => ObstacleMap>> = {
  * routeLength([[0, 0], [3, 4], [3, 6]]) // => 7
  * ```
  */
-export function routeLength(points: readonly (readonly number[])[]): number {
+export function routeLength(points: TensorLike): number {
+  const pointsRows = toMatrix(points, 'routeLength')
   let total = 0
-  for (let i = 1; i < points.length; i++) total += pointDistance(points[i - 1] ?? [], points[i] ?? [])
+  for (let i = 1; i < pointsRows.length; i++) total += pointDistance(pointsRows[i - 1] ?? [], pointsRows[i] ?? [])
   return total
 }
 

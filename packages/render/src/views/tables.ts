@@ -16,9 +16,10 @@ import { matrix } from '../charts/matrices.ts'
 import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
+import { wantsLog } from '../figure/limits.ts'
 import { formatNumber } from '../theme/format.ts'
 import type { TableData } from '../trace/tables.ts'
-import { outlined, type ViewOptions, viewFigure, wantsLog } from './_view.ts'
+import { type ViewOptions, viewFigure } from './_view.ts'
 import type { Rows } from './surfaces.ts'
 
 /**
@@ -344,30 +345,23 @@ export function neighbourView(record: NeighbourRecord, options: NeighbourViewOpt
       )
     }
     layers.push(
-      outlined(
-        points(
-          [
-            {
-              x: idx.map((i) => rows[i]?.[a] ?? 0),
-              y: idx.map((i) => rows[i]?.[b] ?? 0),
-              name: 'neighbours',
-              colour: 'none',
-              size: 11,
-              outline: false,
-            },
-          ],
+      points(
+        [
           {
-            mode,
+            x: idx.map((i) => rows[i]?.[a] ?? 0),
+            y: idx.map((i) => rows[i]?.[b] ?? 0),
+            name: 'neighbours',
+            colour: 'none',
+            size: 11,
+            outline: false,
           },
-        ),
-        mode,
-        1.4,
+        ],
+        { mode, outline: { colour: 'fg', width: 1.4 } },
       ),
-      outlined(
-        points([{ x: [qx], y: [qy], name: 'query', colour: 'accent', size: 13, symbol: 'diamond' }], { mode }),
+      points([{ x: [qx], y: [qy], name: 'query', colour: 'accent', size: 13, symbol: 'diamond' }], {
         mode,
-        1.5,
-      ),
+        outline: { colour: 'fg', width: 1.5 },
+      }),
     )
     panels['rows'] = {
       layers,
@@ -491,24 +485,18 @@ export function searchTrialsView(record: SearchTrials, options: SearchViewOption
         ),
         ...(best !== undefined && typeof best.params[p] === 'number'
           ? [
-              outlined(
-                points(
-                  [
-                    {
-                      x: [best.params[p] as number],
-                      y: [best.value],
-                      name: 'best',
-                      colour: 'accent',
-                      size: 12,
-                      symbol: 'diamond',
-                    },
-                  ],
+              points(
+                [
                   {
-                    mode,
+                    x: [best.params[p] as number],
+                    y: [best.value],
+                    name: 'best',
+                    colour: 'accent',
+                    size: 12,
+                    symbol: 'diamond',
                   },
-                ),
-                mode,
-                1.5,
+                ],
+                { mode, outline: { colour: 'fg', width: 1.5 } },
               ),
             ]
           : []),

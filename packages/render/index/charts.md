@@ -7,88 +7,89 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `plot.ts` (file): Open first: the cartesian plot and `Layer` every chart builder shares. `src/charts/plot.ts:1` `omai-render/charts`
 
 - function `annotations`: Arrows, labels, spans and shaded regions: `annotations({ regions })`. `src/charts/annotations.ts:54` `omai-render/charts`
-- function `band`: A filled band between two curves: `band([{ x, lower, upper }])`. `src/charts/lines.ts:165` `omai-render/charts`
-- function `barChart`: A bar chart over categories: `barChart(['a', 'b'], [3, 5])`. `src/charts/bars.ts:521` `omai-render/charts`
+- function `band`: A filled band between two curves: `band([{ x, lower, upper }])`. `src/charts/lines.ts:166` `omai-render/charts`
+- function `barChart`: A bar chart over categories: `barChart(['a', 'b'], [3, 5])`. `src/charts/bars.ts:520` `omai-render/charts`
 - function `bars`: Grouped or stacked bar layers with error bars. `src/charts/bars.ts:97` `omai-render/charts`
 - function `boxPlot`: Box plots of groups: `boxPlot([{ name: 'a', values }])`. `src/charts/distributions.ts:314` `omai-render/charts`
 - function `boxStats`: Box-plot statistics. `src/charts/distributions.ts:283` `omai-render/charts`
 - function `calendarHeatmap`: Calendar heatmap of daily values. `src/charts/time.ts:26` `omai-render/charts`
-- function `calibrationChart`: Calibration (reliability) chart. `src/charts/evaluation.ts:214` `omai-render/charts`
+- function `calibrationChart`: Calibration (reliability) chart. `src/charts/evaluation.ts:180` `omai-render/charts`
 - function `candlestickChart`: Candlestick chart. `src/charts/time.ts:97` `omai-render/charts`
-- function `cartesian`: Draw layers on one pair of axes: `cartesian([lines(curves), points(sets)])`. `src/charts/plot.ts:695` `omai-render/charts`
+- function `cartesian`: Draw layers on one pair of axes: `cartesian([lines(curves), points(sets)])`. `src/charts/plot.ts:696` `omai-render/charts`
 - function `columns`: A layer of bars of precomputed heights at numeric positions. `src/charts/bars.ts:370` `omai-render/charts`
-- function `confusionMatrixChart`: A labelled confusion matrix: `confusionMatrixChart(counts, ['cat', 'dog'])›. `src/charts/evaluation.ts:555` `omai-render/charts`
-- function `contourChart`: Contour of a study's objective over two parameters. `src/charts/tuning.ts:283` `omai-render/charts`
+- function `confusionMatrixChart`: A labelled confusion matrix: `confusionMatrixChart(counts, ['cat', 'dog'])›. `src/charts/evaluation.ts:378` `omai-render/charts`
+- function `contourChart`: Contour of a study's objective over two parameters. `src/charts/tuning.ts:284` `omai-render/charts`
 - function `contours`: Contour lines of a 2-D array: `contours(z, { levels: 7 })`. `src/charts/fields.ts:62` `omai-render/charts`
-- function `correlationChart`: A correlation matrix on a diverging ramp fixed to [-1, 1]. `src/charts/multivariate.ts:723` `omai-render/charts`
+- function `correlationChart`: A correlation matrix on a diverging ramp fixed to [-1, 1]. `src/charts/multivariate.ts:720` `omai-render/charts`
 - function `decimate`: Downsample y values against x for drawing: LTTB to about target points. `src/charts/downsample.ts:114` `omai-render/charts`
 - function `decisionRegions`: A classifier's decision regions from class probability grids: `decisionRegions(probs, { x, y })`. `src/charts/fields.ts:281` `omai-render/charts`
 - function `density`: Density curve of a distribution. `src/charts/distributions.ts:86` `omai-render/charts`
 - function `densityChart`: Densities of distributions on one chart: `densityChart([{ name, dist }])`. `src/charts/distributions.ts:549` `omai-render/charts`
 - function `ecdfCurve`: Empirical CDF step curve. `src/charts/distributions.ts:163` `omai-render/charts`
-- function `errorBars`: Error bars in x and y. `src/charts/points.ts:406` `omai-render/charts`
+- function `errorBars`: Error bars in x and y. `src/charts/points.ts:453` `omai-render/charts`
 - function `fieldArrows`: Vector field as arrows on a grid. `src/charts/fields.ts:331` `omai-render/charts`
-- function `fn`: A function of one variable sampled on a range. `src/charts/functions.ts:72` `omai-render/charts`
+- function `fn`: A function of one variable sampled on a range. `src/charts/functions.ts:73` `omai-render/charts`
 - function `funnelChart`: Funnel chart. `src/charts/parts.ts:75` `omai-render/charts`
 - function `gaugeChart`: Gauge chart. `src/charts/parts.ts:122` `omai-render/charts`
 - function `heatmap`: Gridded field as a smooth heatmap. `src/charts/matrices.ts:428` `omai-render/charts`
-- function `heatmapChart`: A heatmap of a 2-D array: `heatmapChart(z)`. `src/charts/matrices.ts:757` `omai-render/charts`
-- function `hexbin`: Hexagonal binning layer. `src/charts/binning.ts:29` `omai-render/charts`
+- function `heatmapChart`: A heatmap of a 2-D array: `heatmapChart(z)`. `src/charts/heatmap.ts:110` `omai-render/charts`
+- function `heatmapSpec`: A heatmap of a 2-D array as a figure spec, its colour bar selectable. `src/charts/heatmap.ts:36` `omai-render/charts`
+- function `hexbin`: Hexagonal binning layer. `src/charts/binning.ts:30` `omai-render/charts`
 - function `histogram`: A histogram layer of values: `histogram(values, { bins: 20 })`. `src/charts/bars.ts:268` `omai-render/charts`
-- function `historyChart`: Objective per trial of a hyperparameter study: `historyChart(study)`. `src/charts/tuning.ts:107` `omai-render/charts`
-- function `historyLayers`: Optimisation history of a study. `src/charts/tuning.ts:73` `omai-render/charts`
+- function `historyChart`: Objective per trial of a hyperparameter study: `historyChart(study)`. `src/charts/tuning.ts:108` `omai-render/charts`
+- function `historyLayers`: Optimisation history of a study. `src/charts/tuning.ts:74` `omai-render/charts`
 - function `image`: Image from pixels or a tensor. `src/charts/matrices.ts:486` `omai-render/charts`
-- function `implicit`: Implicit curve f(x, y) = level. `src/charts/functions.ts:169` `omai-render/charts`
-- function `importanceChart`: Hyperparameter-importance bars of a study. `src/charts/tuning.ts:162` `omai-render/charts`
-- function `intermediateChart`: Intermediate values of every trial. `src/charts/tuning.ts:349` `omai-render/charts`
-- function `intervalChart`: Forest plot of estimates with intervals. `src/charts/evaluation.ts:403` `omai-render/charts`
+- function `implicit`: Implicit curve f(x, y) = level. `src/charts/functions.ts:170` `omai-render/charts`
+- function `importanceChart`: Hyperparameter-importance bars of a study. `src/charts/tuning.ts:163` `omai-render/charts`
+- function `intermediateChart`: Intermediate values of every trial. `src/charts/tuning.ts:350` `omai-render/charts`
+- function `intervalChart`: Forest plot of estimates with intervals. `src/charts/evaluation.ts:309` `omai-render/charts`
 - function `kde`: A kernel density estimate layer of samples: `kde(samples)`. `src/charts/distributions.ts:130` `omai-render/charts`
-- function `layer`: Make a chart layer. `src/charts/plot.ts:92` `omai-render/charts`
-- function `learningCurveChart`: Train and validation scores against training size: `learningCurveChart(sizes, train, test)`. `src/charts/evaluation.ts:289` `omai-render/charts`
-- function `lineChart`: A line chart of curves: `lineChart([{ y: [3, 1, 2], name: 'loss' }])`. `src/charts/lines.ts:350` `omai-render/charts`
-- function `lines`: A layer of lines, steps or areas to combine: `lines([{ y: [1, 3, 2] }])`. `src/charts/lines.ts:65` `omai-render/charts`
+- function `layer`: Make a chart layer. `src/charts/plot.ts:93` `omai-render/charts`
+- function `learningCurveChart`: Train and validation scores against training size: `learningCurveChart(sizes, train, test)`. `src/charts/evaluation.ts:239` `omai-render/charts`
+- function `lineChart`: A line chart of curves: `lineChart([{ y: [3, 1, 2], name: 'loss' }])`. `src/charts/lines.ts:351` `omai-render/charts`
+- function `lines`: A layer of lines, steps or areas to combine: `lines([{ y: [1, 3, 2] }])`. `src/charts/lines.ts:66` `omai-render/charts`
 - function `maskMatrix`: A boolean matrix, an attention or causal mask: `maskMatrix(mask, { rowLabels })`. `src/charts/matrices.ts:690` `omai-render/charts`
 - function `matrix`: Labelled matrix cells (confusion, correlation, attention). `src/charts/matrices.ts:548` `omai-render/charts`
-- function `meanBand`: Mean curves with uncertainty bands. `src/charts/distributions.ts:602` `omai-render/charts`
-- function `metricBarChart`: Metric results as bars with their interval as error bars. `src/charts/evaluation.ts:510` `omai-render/charts`
-- function `parallelCoordinates`: Parallel coordinates of a table: `parallelCoordinates({ columns, rows })`. `src/charts/multivariate.ts:243` `omai-render/charts`
-- function `parallelLayout`: The placement of a parallel-coordinates chart's axes in its figure. `src/charts/multivariate.ts:193` `omai-render/charts`
-- function `parametric`: A parametric curve (x(t), y(t)) sampled over a range of t. `src/charts/functions.ts:113` `omai-render/charts`
+- function `meanBand`: Mean curves with uncertainty bands. `src/charts/distributions.ts:588` `omai-render/charts`
+- function `metricBarChart`: Metric results as bars with their interval as error bars. `src/charts/evaluation.ts:349` `omai-render/charts`
+- function `parallelCoordinates`: Parallel coordinates of a table: `parallelCoordinates({ columns, rows })`. `src/charts/multivariate.ts:240` `omai-render/charts`
+- function `parallelLayout`: The placement of a parallel-coordinates chart's axes in its figure. `src/charts/multivariate.ts:190` `omai-render/charts`
+- function `parametric`: A parametric curve (x(t), y(t)) sampled over a range of t. `src/charts/functions.ts:114` `omai-render/charts`
 - function `pareto`: Pareto bar and cumulative-share layers. `src/charts/bars.ts:432` `omai-render/charts`
 - function `paretoChart`: Pareto chart. `src/charts/bars.ts:481` `omai-render/charts`
 - function `pieChart`: Pie or donut chart. `src/charts/parts.ts:33` `omai-render/charts`
-- function `plotRectOf`: The pixel rectangle and ranges of a cartesian plot: `plotRectOf(layers, options)`. `src/charts/plot.ts:671` `omai-render/charts`
+- function `plotRectOf`: The pixel rectangle and ranges of a cartesian plot: `plotRectOf(layers, options)`. `src/charts/plot.ts:672` `omai-render/charts`
 - function `pmf`: The probability mass function of a discrete distribution as stems with markers. `src/charts/distributions.ts:199` `omai-render/charts`
-- function `points`: Scatter layer with group colours and bubble sizes. `src/charts/points.ts:100` `omai-render/charts`
-- function `polar`: A polar curve r(θ) drawn in cartesian coordinates. `src/charts/functions.ts:139` `omai-render/charts`
-- function `polygons`: Filled polygon layer. `src/charts/lines.ts:250` `omai-render/charts`
-- function `prGainChart`: Precision-recall-gain curves. `src/charts/evaluation.ts:169` `omai-render/charts`
-- function `precisionRecallChart`: Precision-recall curve chart. `src/charts/evaluation.ts:112` `omai-render/charts`
+- function `points`: Scatter layer with group colours and bubble sizes. `src/charts/points.ts:105` `omai-render/charts`
+- function `polar`: A polar curve r(θ) drawn in cartesian coordinates. `src/charts/functions.ts:140` `omai-render/charts`
+- function `polygons`: Filled polygon layer. `src/charts/lines.ts:251` `omai-render/charts`
+- function `prGainChart`: Precision-recall-gain curves. `src/charts/evaluation.ts:138` `omai-render/charts`
+- function `precisionRecallChart`: Precision-recall curve chart. `src/charts/evaluation.ts:94` `omai-render/charts`
 - function `priorPosterior`: Prior and posterior densities overlaid. `src/charts/distributions.ts:496` `omai-render/charts`
 - function `qqPlot`: Quantile-quantile plot. `src/charts/distributions.ts:445` `omai-render/charts`
-- function `radarChart`: Radar chart. `src/charts/multivariate.ts:401` `omai-render/charts`
-- function `referenceLines`: Reference lines across the whole plot. `src/charts/functions.ts:410` `omai-render/charts`
-- function `residualChart`: A residual plot: residuals against fitted values with the zero line. `src/charts/evaluation.ts:360` `omai-render/charts`
-- function `ridgeline`: Ridgeline plot of group densities. `src/charts/distributions.ts:644` `omai-render/charts`
-- function `riemann`: Riemann rectangles under a function on [a, b], with their signed total. `src/charts/functions.ts:300` `omai-render/charts`
-- function `rocChart`: A ROC curve chart: `rocChart(curve)`. `src/charts/evaluation.ts:69` `omai-render/charts`
-- function `rug`: Rug ticks along an axis. `src/charts/points.ts:217` `omai-render/charts`
+- function `radarChart`: Radar chart. `src/charts/multivariate.ts:398` `omai-render/charts`
+- function `referenceLines`: Reference lines across the whole plot. `src/charts/functions.ts:411` `omai-render/charts`
+- function `residualChart`: A residual plot: residuals against fitted values with the zero line. `src/charts/evaluation.ts:278` `omai-render/charts`
+- function `ridgeline`: Ridgeline plot of group densities. `src/charts/distributions.ts:630` `omai-render/charts`
+- function `riemann`: Riemann rectangles under a function on [a, b], with their signed total. `src/charts/functions.ts:301` `omai-render/charts`
+- function `rocChart`: A ROC curve chart: `rocChart(curve)`. `src/charts/evaluation.ts:58` `omai-render/charts`
+- function `rug`: Rug ticks along an axis. `src/charts/points.ts:233` `omai-render/charts`
 - function `sankeyChart`: A Sankey diagram of flows: `sankeyChart([{ source, target, value }])`. `src/charts/flows.ts:33` `omai-render/charts`
-- function `scatterChart`: A scatter plot coloured by group: `scatterChart([{ x, y, groups }])`. `src/charts/points.ts:282` `omai-render/charts`
-- function `scatterMatrix`: Scatter matrix (pairs plot). `src/charts/multivariate.ts:562` `omai-render/charts`
-- function `secantLine`: The secant line of a function through two points. `src/charts/functions.ts:245` `omai-render/charts`
-- function `segments`: A layer of separate line segments: `segments([{ from: [0, 0], to: [1, 2] }])`. `src/charts/lines.ts:124` `omai-render/charts`
-- function `sliceChart`: Slice plots of a study's trials. `src/charts/tuning.ts:219` `omai-render/charts`
-- function `stackedAreas`: Series stacked into bands over a shared x. `src/charts/stacks.ts:30` `omai-render/charts`
+- function `scatterChart`: A scatter plot coloured by group: `scatterChart([{ x, y, groups }])`. `src/charts/points.ts:298` `omai-render/charts`
+- function `scatterMatrix`: Scatter matrix (pairs plot). `src/charts/multivariate.ts:559` `omai-render/charts`
+- function `secantLine`: The secant line of a function through two points. `src/charts/functions.ts:246` `omai-render/charts`
+- function `segments`: A layer of separate line segments: `segments([{ from: [0, 0], to: [1, 2] }])`. `src/charts/lines.ts:125` `omai-render/charts`
+- function `sliceChart`: Slice plots of a study's trials. `src/charts/tuning.ts:220` `omai-render/charts`
+- function `stackedAreas`: Series stacked into bands over a shared x. `src/charts/stacks.ts:31` `omai-render/charts`
 - function `streamlines`: Streamlines as lines. `src/charts/fields.ts:433` `omai-render/charts`
-- function `subplots`: Draw panels of layers on a grid spec: `subplots(grid, panels)`. `src/charts/compose.ts:113` `omai-render/charts`
+- function `subplots`: Draw panels of layers on a grid spec: `subplots(grid, panels)`. `src/charts/compose.ts:115` `omai-render/charts`
 - function `sunburstChart`: Sunburst of a hierarchy. `src/charts/hierarchies.ts:94` `omai-render/charts`
-- function `tangentLine`: The tangent line of a function at a point. `src/charts/functions.ts:214` `omai-render/charts`
-- function `taylor`: Taylor polynomial of a function about a point. `src/charts/functions.ts:370` `omai-render/charts`
+- function `tangentLine`: The tangent line of a function at a point. `src/charts/functions.ts:215` `omai-render/charts`
+- function `taylor`: Taylor polynomial of a function about a point. `src/charts/functions.ts:371` `omai-render/charts`
 - function `treemapChart`: Treemap. `src/charts/hierarchies.ts:47` `omai-render/charts`
 - function `typesetOption`: Set TeX in a live chart's text: `typesetOption(option)`, done by `Chart`. `src/charts/typeset.ts:362` `omai-render/charts`
 - function `vectorField`: Arrows of a vector field: `vectorField(fieldArrows(f, { x, y }))`. `src/charts/fields.ts:374` `omai-render/charts`
 - function `violinPlot`: Violin plot. `src/charts/distributions.ts:365` `omai-render/charts`
-- function `waterfallChart`: Waterfall chart of a running total. `src/charts/bars.ts:586` `omai-render/charts`
+- function `waterfallChart`: Waterfall chart of a running total. `src/charts/bars.ts:574` `omai-render/charts`
 
 - table `SYMBOLS`: Named marker symbols as ECharts path symbols: `SYMBOLS.plane` (nose up), `SYMBOLS.cross`. `src/charts/symbols.ts:20` `omai-render/charts`

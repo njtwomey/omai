@@ -6,7 +6,6 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 
 - function `adaptDomains`: Adapt a network to unlabelled target inputs: source-only, importance, CORAL, MMD or DANN. `src/lib/networks/domain-adaptation.ts:413` `omai-engine/networks`
 - function `bayesByBackpropViFitter`: Fit Bayes by Backprop to a suite target: marginals of the network output. `src/lib/networks/bayes-by-backprop-vi-fit.ts:57` `omai-engine/networks`
-- function `dampedOscillation`: The exact motion of a damped oscillator. `src/lib/networks/physics-informed.ts:82` `omai-engine/networks`
 - function `dannSchedule`: Gradient-reversal factor schedule of domain-adversarial training. `src/lib/networks/domain-adaptation.ts:171` `omai-engine/networks`
 - function `fisherDiagonal`: Diagonal Fisher information of a classifier's weights. `src/lib/networks/continual.ts:101` `omai-engine/networks`
 - function `forgetting`: Average forgetting of earlier tasks. `src/lib/networks/continual.ts:195` `omai-engine/networks`
@@ -21,8 +20,7 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `byol`: BYOL and SimSiam: an encoder learnt without labels and without negatives. `src/lib/networks/self-supervised.ts:738` `omai-engine/networks`
 - estimator `conditionalVariationalAutoencoder`: Conditional variational autoencoder: samples that follow a class or values. `src/lib/networks/conditional-vae.ts:448` `omai-engine/networks`
 - estimator `continualClassifier`: Continual learning: forgetting, rehearsal and elastic weight consolidation. `src/lib/networks/continual.ts:505` `omai-engine/networks`
-- estimator `contrastiveDualEncoder`: Two-tower contrastive encoder (CLIP, SigLIP) with frozen or pretrained towers. `src/lib/networks/contrastive-dual-encoder.ts:476` `omai-engine/networks`
-- estimator `dualEncoder`: Dual encoder over frozen towers: CLIP or SigLIP projection heads. `src/lib/networks/dual-encoder.ts:305` `omai-engine/networks`
+- estimator `contrastiveDualEncoder`: Two-tower contrastive encoder (CLIP, SigLIP) with frozen or pretrained towers. `src/lib/networks/contrastive-dual-encoder.ts:515` `omai-engine/networks`
 - estimator `echoStateNetwork`: Echo state network with a ridge readout, teacher forced or free running. `src/lib/networks/reservoir.ts:138` `omai-engine/networks`
 - estimator `federatedClassifier`: Federated averaging and FedProx classifier on simulated clients. `src/lib/networks/federated.ts:377` `omai-engine/networks`
 - estimator `fewShotNetwork`: Few-shot learning by episodes: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:380` `omai-engine/networks`
@@ -36,8 +34,7 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `mlpClassifier`: Multilayer perceptron classifier (scikit-learn's MLPClassifier) on the trainer base. `src/lib/networks/mlp.ts:175` `omai-engine/networks`
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/networks/mlp.ts:230` `omai-engine/networks`
 - estimator `neuralOdeClassifier`: Neural ODE, augmented neural ODE and ResNet classifier with paths through the flow. `src/lib/networks/neural-ode.ts:337` `omai-engine/networks`
-- estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/networks/physics-informed-network.ts:642` `omai-engine/networks`
-- estimator `physicsInformedOscillator`: Physics-informed network (PINN) of a damped oscillator. `src/lib/networks/physics-informed.ts:271` `omai-engine/networks`
+- estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/networks/physics-informed-network.ts:661` `omai-engine/networks`
 - estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/networks/kan-progressive.ts:437` `omai-engine/networks`
 - estimator `semiSupervisedClassifier`: Semi-supervised network: mean teacher, FixMatch, pseudo-labels, VAT. `src/lib/networks/semi-supervised-network.ts:473` `omai-engine/networks`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/networks/sequence-model.ts:150` `omai-engine/networks`
@@ -47,15 +44,14 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `vectorQuantisedAutoencoder`: Vector-quantised autoencoder (VQ-VAE) on the trainer base. `src/lib/networks/vae.ts:513` `omai-engine/networks`
 
 - algorithm `continualAlgorithm`: Learn tasks in turn: plain, rehearsal or elastic weight consolidation. `src/lib/networks/continual.ts:239` `omai-engine/networks`
-- algorithm `contrastiveDualEncoderAlgorithm`: Train two towers contrastively on paired views, recording retrieval, alignment and the modality gap. `src/lib/networks/contrastive-dual-encoder.ts:283` `omai-engine/networks`
+- algorithm `contrastiveDualEncoderAlgorithm`: Train two towers contrastively on paired views, recording retrieval, alignment and the modality gap. `src/lib/networks/contrastive-dual-encoder.ts:313` `omai-engine/networks`
 - algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/networks/domain-adaptation.ts:233` `omai-engine/networks`
 - algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/networks/dp-sgd.ts:490` `omai-engine/networks`
 - algorithm `federatedAveragingAlgorithm`: Federated averaging and FedProx, one round a step. `src/lib/networks/federated.ts:199` `omai-engine/networks`
-- algorithm `gradientLeakageAlgorithm`: Gradient leakage attack on training data. `src/lib/networks/privacy-attacks.ts:684` `omai-engine/networks`
-- algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/networks/privacy-attacks.ts:531` `omai-engine/networks`
-- algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/networks/physics-informed-network.ts:369` `omai-engine/networks`
+- algorithm `gradientLeakageAlgorithm`: Gradient leakage attack on training data. `src/lib/networks/privacy-attacks.ts:690` `omai-engine/networks`
+- algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/networks/privacy-attacks.ts:536` `omai-engine/networks`
+- algorithm `physicsInformedAlgorithm`: Train a physics-informed network, recording losses, field and collocation points. `src/lib/networks/physics-informed-network.ts:379` `omai-engine/networks`
 
-- table `dualLosses`: Dual encoder losses: CLIP softmax and SigLIP sigmoid. `src/lib/networks/dual-encoder.ts:100` `omai-engine/networks`
 - table `fewShotMethods`: Few-shot methods: prototypical and matching networks. `src/lib/networks/few-shot-network.ts:120` `omai-engine/networks`
 - table `graphLayers`: Message-passing layers of a graph network as one slot. `src/lib/networks/graph-classification.ts:129` `omai-engine/networks`
 - table `graphPoolings`: Graph poolings: sum, mean, max, attention, top-k and DiffPool. `src/lib/networks/graph-classification.ts:275` `omai-engine/networks`

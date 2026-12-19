@@ -11,6 +11,7 @@
 import { argmaxOf, minOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { type Env, isBandit } from '../rl/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -679,10 +680,11 @@ export interface CharacteristicTime {
  * [weights[1] === weights[2], Math.round(time * 100) / 100] // => [true, 11.66]
  * ```
  */
-export function characteristicTime(means: readonly number[], sigma = 1): CharacteristicTime {
-  if (means.length < 2) throw new OmaiError('value', 'characteristicTime: needs at least two arms')
-  const best = argmaxOf(means)
-  const gaps = means.map((m) => (means[best] ?? 0) - m)
+export function characteristicTime(means: TensorLike, sigma = 1): CharacteristicTime {
+  const meansFlat = toVector(means, 'characteristicTime')
+  if (meansFlat.length < 2) throw new OmaiError('value', 'characteristicTime: needs at least two arms')
+  const best = argmaxOf(meansFlat)
+  const gaps = meansFlat.map((m) => (meansFlat[best] ?? 0) - m)
   const others = gaps.flatMap((g, i) => (i === best ? [] : [g]))
   if (others.some((g) => !(g > 0))) throw new OmaiError('value', 'characteristicTime: the best arm must be unique')
   // With the best arm's weight 1, the others have x_a = 1 / (Delta_a^2 / (2 sigma^2 T) - 1) for the common value T.
@@ -724,9 +726,10 @@ export function characteristicTime(means: readonly number[], sigma = 1): Charact
  * hardness([0.9, 0.5, 0.5]) // => 18.75
  * ```
  */
-export function hardness(means: readonly number[]): number {
-  if (means.length < 2) throw new OmaiError('value', 'hardness: needs at least two arms')
-  const sorted = [...means].sort((a, b) => b - a)
+export function hardness(means: TensorLike): number {
+  const meansFlat = toVector(means, 'hardness')
+  if (meansFlat.length < 2) throw new OmaiError('value', 'hardness: needs at least two arms')
+  const sorted = [...meansFlat].sort((a, b) => b - a)
   const top = sorted[0] ?? 0
   const second = sorted[1] ?? 0
   if (!(top > second)) throw new OmaiError('value', 'hardness: the best arm must be unique')

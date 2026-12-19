@@ -44,7 +44,7 @@ export function facetCells(spec: MultiplesSpec, variants: readonly string[]): Ce
     return panel.kind === 'curves'
       ? panel.paths.map((path) => ({ label: path, panel: { ...panel, paths: [path], title: path } }))
       : []
-  if (!('args' in panel) && !('path' in panel)) return []
+  if (!('args' in panel) && !('path' in panel) && panel.kind !== 'figure') return []
   return over.values.map((value, i) => {
     const label = over.labels?.[i] ?? `${over.key} = ${typeof value === 'string' ? value : JSON.stringify(value)}`
     const base =

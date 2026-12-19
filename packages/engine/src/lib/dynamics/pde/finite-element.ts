@@ -7,7 +7,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { dnrm2 } from '../../numerics/linalg/index.ts'
 import { type CsrMatrix, fromCoo } from '../../numerics/sparse/index.ts'
-import { fromStorage, type Tensor } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -81,18 +81,19 @@ function shape1d(order: 1 | 2, xi: number): { n: number[]; dn: number[] } {
  * assemble1d([0, 0.5, 1], { f: 1 }, 2).size // => 5
  * ```
  */
-export function assemble1d(mesh: readonly number[], coefficients: FemCoefficients = {}, order: 1 | 2 = 1): FemSystem {
-  if (mesh.length < 2 || mesh.some((x, i) => i > 0 && !(x > (mesh[i - 1] ?? 0)))) {
+export function assemble1d(mesh: TensorLike, coefficients: FemCoefficients = {}, order: 1 | 2 = 1): FemSystem {
+  const meshFlat = toVector(mesh, 'assemble1d')
+  if (meshFlat.length < 2 || meshFlat.some((x, i) => i > 0 && !(x > (meshFlat[i - 1] ?? 0)))) {
     throw new OmaiError('value', 'assemble1d: the mesh must be increasing with at least one element')
   }
-  const elements = mesh.length - 1
+  const elements = meshFlat.length - 1
   const n = order * elements + 1
   const nodes = new Float64Array(n)
   for (let e = 0; e < elements; e++) {
-    nodes[order * e] = mesh[e] ?? 0
-    if (order === 2) nodes[2 * e + 1] = 0.5 * ((mesh[e] ?? 0) + (mesh[e + 1] ?? 0))
+    nodes[order * e] = meshFlat[e] ?? 0
+    if (order === 2) nodes[2 * e + 1] = 0.5 * ((meshFlat[e] ?? 0) + (meshFlat[e + 1] ?? 0))
   }
-  nodes[n - 1] = mesh[elements] ?? 0
+  nodes[n - 1] = meshFlat[elements] ?? 0
   const kr: number[] = []
   const kc: number[] = []
   const kv: number[] = []
@@ -100,8 +101,8 @@ export function assemble1d(mesh: readonly number[], coefficients: FemCoefficient
   const load = new Float64Array(n)
   const elementNodes: number[][] = []
   for (let e = 0; e < elements; e++) {
-    const x0 = mesh[e] ?? 0
-    const x1 = mesh[e + 1] ?? 0
+    const x0 = meshFlat[e] ?? 0
+    const x1 = meshFlat[e + 1] ?? 0
     const jac = (x1 - x0) / 2
     const local = Array.from({ length: order + 1 }, (_, i) => order * e + i)
     elementNodes.push(local)

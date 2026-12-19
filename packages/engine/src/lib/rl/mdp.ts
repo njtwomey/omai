@@ -10,7 +10,7 @@ import { solve } from '../numerics/linalg/index.ts'
 import { uniform } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import { dict, discrete, type OptionTable, optionTable } from '../space/index.ts'
-import { fromStorage, full, toFlat, zeros } from '../tensor/index.ts'
+import { fromStorage, full, type TensorLike, toFlat, toMatrix, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -269,8 +269,9 @@ export function qFromV(mdp: TabularMdp, V: readonly number[], gamma: number = md
  * greedyPolicy([[0, 2, 1], [3, 3, 0]]) // => [1, 0]
  * ```
  */
-export function greedyPolicy(Q: readonly (readonly number[])[]): number[] {
-  return Q.map((q) => argmaxOf(q))
+export function greedyPolicy(Q: TensorLike): number[] {
+  const QRows = toMatrix(Q, 'greedyPolicy')
+  return QRows.map((q) => argmaxOf(q))
 }
 
 /** Options of the iterative MDP solvers. */

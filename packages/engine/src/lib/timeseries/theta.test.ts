@@ -48,3 +48,12 @@ describe('thetaForecaster', () => {
     expect(() => T.thetaForecaster().fit({ x: [1, 2] })).toThrow(/three/)
   })
 })
+
+describe('theta at the edges (P3-16)', () => {
+  test('finds no season on a series of two periods or less, and says why it cannot take one out', () => {
+    // Before: the test for a season asked the autocovariance for more lags than the series has.
+    const short = T.thetaForecaster({ period: 4 }).fit({ x: [1, 2, 3] })
+    expect(short.params.season.seasonal).toEqual([])
+    expect(() => T.thetaSeason([1, 2, 3, 4, 5, 6, 7, 8], 4, 'always')).toThrow(/season of 4 needs more than 8 values/)
+  })
+})

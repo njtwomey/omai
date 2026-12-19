@@ -23,6 +23,12 @@ describe('autoArima', () => {
     expect(best.criterion).toBeCloseTo(-483.21, 0)
   })
 
+  test('compares by AIC on a series of three values, so the mean is kept (as R does)', () => {
+    const f = T.autoArimaForecaster().fit({ x: [10, 10.3, 10.6] })
+    expect(f.params.chosen).toBe('ARIMA(0,0,0) with mean')
+    expect(toFlat(f.forecast(2).mean)[0]).toBeCloseTo(10.3, 6)
+  })
+
   test('differences a random walk once and keeps the drift', () => {
     const found = T.autoArima(walk)
     expect(found.differences.d).toBe(1)

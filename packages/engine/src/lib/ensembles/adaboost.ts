@@ -27,13 +27,24 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
+import { fittedEnd, innerFitOptions, type MemberEnd, membersFault } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
 import { choice as drawRows, foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  div,
+  fromStorage,
+  matmul,
+  stack,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -177,6 +188,10 @@ export interface AdaBoostState {
   readonly stopped: boolean
   /** What ended boosting before its rounds were done. */
   readonly why?: string
+  /** How that stop ends the run: converged for a perfect member, completed for one no better than chance. */
+  readonly verdict?: 'converged' | 'completed'
+  /** How each member's fit ended (null for one with no run), for the ensemble's end. */
+  readonly ends?: readonly (MemberEnd | null)[]
 }
 
 /** Parameters of a fitted AdaBoost ensemble. */
@@ -201,6 +216,11 @@ export interface AdaBoostVerbs extends Verbs, FittedFacts {
   /** The prediction after each member (scikit-learn's `staged_predict`): labels, or the weighted median for R2. */
   readonly stagedPredict: (x: TensorLike) => Tensor[]
   readonly nFeaturesIn: number
+  /**
+   * The members' importances weighted by their weights (scikit-learn's `feature_importances_`), when every member
+   * has importances.
+   */
+  readonly featureImportances?: readonly number[]
 }
 
 /**
@@ -419,6 +439,18 @@ function medianOfMembers(preds: readonly Float64Array[], weights: readonly numbe
   return fromStorage(v, [v.length], 'float64')
 }
 
+/**
+ * The members' feature importances averaged with the members' weights (scikit-learn's `feature_importances_` of a
+ * weight-boosting ensemble), or undefined when a member has none.
+ */
+function weightedImportances(fitted: readonly Fitted[], weights: readonly number[]): number[] | undefined {
+  const each = fitted.map((f) => (f as { readonly featureImportances?: readonly number[] }).featureImportances)
+  if (each.length === 0 || each.some((v) => v === undefined)) return undefined
+  const total = weights.reduce((a, b) => a + b, 0)
+  const summed = matmul(tensor([weights.slice(0, each.length)]), stack(each as (readonly number[])[]))
+  return toFlat(div(summed, total > 0 ? total : 1))
+}
+
 /** Prediction of a fitted AdaBoost classifier: the members' votes, the weighted decision, and the classes from it. */
 function classifierChain(
   p: AdaBoostParams,
@@ -493,6 +525,8 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
     // Every member and every prediction reads the features. Nested arrays are built into a new matrix by each read, and
     // a matrix of its own has a split index of its own, so the matrix is built once: the members then share one index.
     const data: LearnData = { ...given, x: asTensor(given.x) }
+    // Infinite features are refused here, under the ensemble's name, and not by its first member.
+    matrixView(data.x, name, { allowNaN: true })
     const n = rowsOf(data.x)
     const classes = classesOf(data)
     const k = classes.length
@@ -567,10 +601,13 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         let weight: number
         let next: Float64Array
         let contribution: Float64Array
+        let end: MemberEnd | undefined
         let stopNow = false
         if (classifier) {
           const fitData = h.balance === undefined ? { ...data, weights: sw } : balancedData(sw, foldIn(ctx.key, 1))
-          fitted = h.estimator.fit(fitData, { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run }).params
+          const made = h.estimator.fit(fitData, innerFitOptions({}, foldIn(ctx.key, 0), ctx.run))
+          fitted = made.params
+          end = fittedEnd(made)
           const out = outputsOf(fitted)
           const samme = h.algorithm === 'SAMME'
           // The member's labels, for its weighted error.
@@ -586,7 +623,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
             if (s.members.length === 0)
               throw new OmaiError('value', `${name}: the first weak learner is no better than chance`)
             ctx.emit('boost/stopped', { round: s.members.length, reason: 'no better than chance', error: err })
-            return { ...s, stopped: true, why: 'a member no better than chance' }
+            return { ...s, stopped: true, why: 'a member no better than chance', verdict: 'completed' }
           } else if (samme) {
             weight = h.learningRate * (Math.log((1 - err) / err) + Math.log(k - 1))
             next = Float64Array.from(sw, (v, i) => (wrong[i] && v > 0 ? v * Math.exp(weight) : v))
@@ -607,11 +644,9 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           const rows = Array.from(
             toFlat(drawRows(foldIn(ctx.key, 0), n, n, { replace: true, weights: Array.from(sw) })),
           )
-          fitted = h.estimator.fit(takeData(data, rows), {
-            key: foldIn(ctx.key, 1),
-            explain: false,
-            parent: ctx.run,
-          }).params
+          const made = h.estimator.fit(takeData(data, rows), innerFitOptions({}, foldIn(ctx.key, 1), ctx.run))
+          fitted = made.params
+          end = fittedEnd(made)
           const pred = cachedOutputsOf(fitted)
           contribution = pred
           const abs = Array.from(pred, (p, i) => Math.abs(p - (y[i] ?? 0)))
@@ -628,7 +663,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           } else if (err >= 0.5) {
             if (s.members.length === 0) throw new OmaiError('value', `${name}: the first weak learner is too weak`)
             ctx.emit('boost/stopped', { round: s.members.length, reason: 'error of one half or more', error: err })
-            return { ...s, stopped: true, why: 'a member with an error of one half or more' }
+            return { ...s, stopped: true, why: 'a member with an error of one half or more', verdict: 'completed' }
           } else {
             const beta = err / (1 - err)
             weight = h.learningRate * Math.log(1 / beta)
@@ -683,17 +718,25 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           decision,
           scores: [...s.scores, score],
           stopped: stopNow,
-          ...(stopNow ? { why: 'a perfect member' } : {}),
+          ...(stopNow ? { why: 'a perfect member', verdict: 'converged' as const } : {}),
+          ends: [...(s.ends ?? []), end ?? null],
         }
       },
+      // Its own tests end the boosting: a perfect member converges it; a member no better than chance ends it
+      // completed, with that reason; the rounds running out end it completed. A member whose fit diverged or
+      // failed makes it so (membersEnd); the members' counts do not lower it.
       done: (s) => {
         const lost = divergedIfNotFinite(s.errors.at(-1) ?? 0)
         if (lost !== undefined) return lost
-        return s.stopped ? 'stopped' : s.members.length >= h.nEstimators ? 'completed' : undefined
+        const own = s.stopped ? (s.verdict ?? 'completed') : s.members.length >= h.nEstimators ? 'completed' : undefined
+        if (own === undefined) return undefined
+        return membersFault(s.ends ?? [])?.status ?? own
       },
       reason: (s, _t, status) => {
-        if (status === 'diverged') return 'the weighted error of a member is not finite'
-        return status === 'stopped' ? s.why : `all ${h.nEstimators} rounds done`
+        if (status === 'diverged' && !Number.isFinite(s.errors.at(-1) ?? 0))
+          return 'the weighted error of a member is not finite'
+        if (status === 'diverged' || status === 'failed') return membersFault(s.ends ?? [])?.reason
+        return s.stopped ? s.why : `all ${h.nEstimators} rounds done`
       },
     }
   }
@@ -741,8 +784,11 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
       verbs: (p, h, chain) => {
         const fitted = p.members.map((m) => h.estimator.revive(m))
         const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        const importances = weightedImportances(fitted, p.weights)
+        const facts = importances === undefined ? {} : { featureImportances: importances }
         if (!classifier) {
           return withDefaultScore('regressor', {
+            ...facts,
             predict,
             stagedPredict: (x: TensorLike) => {
               const preds = memberValuesOf(fitted, x)
@@ -771,6 +817,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           Float64Array.from({ length: d.length / 2 }, (_, i) => (d[i * 2 + 1] ?? 0) - (d[i * 2] ?? 0))
         const proba = (x: TensorLike): Tensor => chain(x).answers.proba?.() as Tensor
         return withDefaultScore('classifier', {
+          ...facts,
           predict,
           stagedPredict: (x: TensorLike) => staged(x).map((d) => labelsOfDecision(d, p.classes)),
           stagedDecisionFunction: (x: TensorLike) => staged(x).map((d) => (k === 2 ? margins(d) : d)),

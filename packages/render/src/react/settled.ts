@@ -57,6 +57,7 @@ export const DISPOSED = 'disposed'
  *   of the run now (absent counts as false: an incomplete tape is `preparing`).
  * @returns The state.
  * @example
+ * import { settledStateOf } from 'omai-render/react'
  * settledStateOf({ done: false, error: undefined, disposed: false }) // => 'preparing'
  * settledStateOf({ done: false, error: undefined, disposed: false, idle: true }) // => 'idle'
  * settledStateOf({ done: true, error: undefined, disposed: false, idle: true }) // => 'ready'

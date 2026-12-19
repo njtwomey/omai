@@ -4,14 +4,14 @@
  * (the recorded events and the probes the layout reads) that the same menu loads back, so a page can be reproduced from
  * a file with nothing recomputed. The menu sits in the session player.
  *
- * A page that gives its figures as a clock (`page`, a `pageClock` of figure specs and scenes) is exported from the
- * clock: the page at each step is drawn headless by the scene backend, with no cursor moved and nothing read from the
- * DOM, so the recording does not depend on render timing and leaves the player where it was. A page without one is
- * captured from the figures inside the element it is given, by moving the cursor through the steps (the session
- * layouts' panels, until they draw through the figure spec).
+ * Every page is exported headless, with no cursor moved and nothing read from the DOM, so a recording does not depend
+ * on render timing and leaves the player where it was: a page that gives its figures as a clock (`page`, a
+ * `pageClock` of figure specs and scenes) from the clock, a session layout from its panels drawn at each step from the
+ * session alone (`layoutParts`).
  */
 
 import type { Scene } from 'omai-engine/scene'
+import type { Tensor } from 'omai-engine/tensor'
 import { nonFiniteReplacer } from 'omai-engine/trace'
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react'
 import { encodeGif } from '../../animation/gif.ts'
@@ -24,15 +24,18 @@ import type { FigureClock } from '../../spec/clock.ts'
 import { pageClock } from '../../spec/page.ts'
 import { svgDataUrl, svgToPixels, svgToPng } from '../../svg/export.ts'
 import { sceneToSvg } from '../../svg/svg.ts'
-import { type ColourMode, tokens } from '../../theme/tokens.ts'
-import { nextPaint, saveBlob, saveUrl } from '../_download.ts'
+import { tokens } from '../../theme/tokens.ts'
+import { saveBlob, saveUrl } from '../_download.ts'
 import { useMathMacros } from '../_math-settings.ts'
 import { cx, iconButtonClass, menuClass, menuItemClass } from '../controls/classes.ts'
 import { Popover } from '../controls/Popover.tsx'
-import { figureSvg } from '../FigureFrame.tsx'
 import { useColourMode } from '../theme.tsx'
-import { framesBetween, type PageFrame, pageSvg, probeRequestsOf } from './export.ts'
+import { framesBetween, pageSvg, probeRequestsOf } from './export.ts'
+import type { PanelFigure } from './figures.ts'
+import type { InnerSessionSpec } from './InnerPanel.tsx'
 import type { Narrative, Panel } from './layout.ts'
+import { FIG } from './RowsPanel.tsx'
+import { layoutParts, partsPage } from './stills.ts'
 import { type LiveSession, type LiveSessions, variantsOf } from './useSession.ts'
 
 /** Props of {@link SessionExport}. */
@@ -41,8 +44,18 @@ export interface SessionExportProps {
   readonly live: LiveSession<any, any> | LiveSessions<any, any>
   readonly at: number | null
   readonly onScrub: (t: number | null) => void
-  /** The element holding the page's figures (the panels). */
-  readonly root: RefObject<HTMLElement | null>
+  /**
+   * The element holding the page's figures. Unused: the page is drawn headless from `layout` or `page` (kept so
+   * existing callers compile).
+   */
+  readonly root?: RefObject<HTMLElement | null>
+  /** The training rows the layout's rows panels draw over. */
+  readonly x?: Tensor
+  readonly y?: Tensor
+  /** The figures of the layout's `figure` panels, by name (as `SessionPanels` takes them). */
+  readonly figures?: Readonly<Record<string, PanelFigure>>
+  /** The inner sessions of the layout's `inner` panels, by name (as `SessionPanels` takes them). */
+  readonly inner?: Readonly<Record<string, InnerSessionSpec>>
   /** The page's title and caption, set above and under the figures. */
   readonly title?: string
   readonly caption?: string
@@ -67,18 +80,6 @@ export interface SessionExportProps {
 /** The most frames of a recording. */
 const MAX_FRAMES = 200
 
-// The page as it stands: the figures in the root, framed by the title and caption. `undefined` when nothing to export.
-function capture(
-  root: HTMLElement,
-  mode: ColourMode,
-  frame: Omit<PageFrame, 'mode'>,
-): { readonly svg: string; readonly width: number; readonly height: number } | undefined {
-  const bg = tokens(mode).bg
-  const inner = figureSvg(root, { background: bg, mode })
-  if (inner === undefined) return undefined
-  return pageSvg(inner, root.offsetWidth, root.offsetHeight, { ...frame, mode })
-}
-
 /**
  * The export menu of a method page.
  *
@@ -88,7 +89,7 @@ function capture(
  * @index function React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />`
  */
 export function SessionExport(props: SessionExportProps): ReactElement {
-  const { live, at, onScrub, root } = props
+  const { live, at } = props
   const mode = useColourMode()
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -121,16 +122,35 @@ export function SessionExport(props: SessionExportProps): ReactElement {
   const fromClock = (step: number): Scene | undefined =>
     framed?.at(Math.min(Math.max(step, framed.start), framed.end()))
 
+  // The layout's panels drawn at a step from the sessions, set in a page under the title and over the caption.
+  const fromLayout = (
+    step: number,
+  ): { readonly svg: string; readonly width: number; readonly height: number } | undefined => {
+    if (props.layout === undefined) return undefined
+    const parts = layoutParts(
+      props.layout,
+      {
+        sessions: variantsOf(live).map((v) => ({ session: v.live.session, label: v.label })),
+        head,
+        figure: { ...FIG, mode },
+        ...(props.x === undefined ? {} : { x: props.x }),
+        ...(props.y === undefined ? {} : { y: props.y }),
+        ...(props.figures === undefined ? {} : { figures: props.figures }),
+        ...(props.inner === undefined ? {} : { inner: props.inner }),
+      },
+      step,
+    )
+    if (parts.length === 0) return undefined
+    const inner = partsPage(parts, { mode })
+    return pageSvg(inner.svg, inner.width, inner.height, { ...frame, mode })
+  }
+
   const still = (format: 'png' | 'svg'): void => {
     const scene = fromClock(viewed)
-    const el = root.current
-    if (scene === undefined && el === null) return
     const page =
       scene !== undefined
         ? { svg: sceneToSvg(scene, { mode, macros }), width: scene.width, height: scene.height }
-        : el === null
-          ? undefined
-          : capture(el, mode, frame)
+        : fromLayout(viewed)
     if (page === undefined) {
       setNote('nothing to export yet')
       return
@@ -145,9 +165,8 @@ export function SessionExport(props: SessionExportProps): ReactElement {
       .catch(() => setNote('the browser could not rasterise the page'))
   }
 
-  // A recording seeks the cursor through the steps and rasterises the page at each. Playback is paused for the
-  // recording (the player's clock would move the cursor between the recorder's steps) and resumed after if it played.
-  // Sessions in a worker are asked for the step's probes first, so the page draws complete when it is captured.
+  // A recording draws the page headless at each step and rasterises it; the player and the cursor stay as they are.
+  // Sessions in a worker are asked for the step's probes first, so the page draws complete.
   const record = async (format: 'gif' | 'webm'): Promise<void> => {
     const steps = framesBetween(from, last, MAX_FRAMES)
     const fps = Math.min(30, Math.max(4, Math.round(steps.length / 6)))
@@ -170,11 +189,7 @@ export function SessionExport(props: SessionExportProps): ReactElement {
       }
       return
     }
-    const el = root.current
-    if (el === null || busy !== null) return
-    const previous = at
-    const wasPlaying = live.playing
-    live.pause()
+    if (props.layout === undefined || busy !== null) return
     setOpen(false)
     setNote(null)
     try {
@@ -193,10 +208,7 @@ export function SessionExport(props: SessionExportProps): ReactElement {
           }),
         )
         if (!mounted.current) return
-        onScrub(step)
-        await nextPaint()
-        if (!mounted.current) return
-        const page = capture(el, mode, frame)
+        const page = fromLayout(step)
         if (page === undefined) break
         pixels.push(await svgToPixels(page.svg, page.width, page.height, { background: bg }))
       }
@@ -207,11 +219,7 @@ export function SessionExport(props: SessionExportProps): ReactElement {
     } catch (e) {
       setNote(e instanceof Error ? e.message : String(e))
     } finally {
-      if (mounted.current) {
-        onScrub(previous)
-        setBusy(null)
-        if (wasPlaying) live.play()
-      }
+      if (mounted.current) setBusy(null)
     }
   }
 

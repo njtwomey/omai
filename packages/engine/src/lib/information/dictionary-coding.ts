@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -329,13 +330,14 @@ export function lzwEncode(input: SymbolInput, options: LzwOptions = {}): number[
  * new TextDecoder().decode(Uint8Array.from(lzwDecode(lzwEncode('abababab')))) // => 'abababab'
  * ```
  */
-export function lzwDecode(codes: readonly number[], options: LzwOptions = {}): number[] {
+export function lzwDecode(codes: TensorLike, options: LzwOptions = {}): number[] {
+  const codesFlat = toVector(codes, 'lzwDecode')
   const alphabet = options.alphabetSize ?? 256
   const maxCodes = options.maxCodes ?? 4096
   const entries: number[][] = Array.from({ length: alphabet }, (_, i) => [i])
   const out: number[] = []
   let previous: number[] | undefined
-  for (const c of codes) {
+  for (const c of codesFlat) {
     let entry = entries[c]
     if (entry === undefined) {
       if (c !== entries.length || previous === undefined) throw new OmaiError('value', `lzwDecode: bad code ${c}`)

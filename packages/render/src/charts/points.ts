@@ -9,9 +9,9 @@ import { maxOf, minOf, OmaiError } from 'omai-engine/base'
 import type { TensorLike } from 'omai-engine/tensor'
 import { extentOf } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
-import { type Mark, pointMark, type Shape, type TextMark, textMark } from '../spec/spec.ts'
+import { type Mark, type MarkShape, type PointLabelStyle, pointMark, type TextMark, textMark } from '../spec/spec.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
@@ -83,10 +83,13 @@ function coordinates(p: PointSet): { x: number[]; y: number[] } {
 
 /**
  * Scatter points as a layer: one series per group (tab10 colours in group order), bubble sizes by area, continuous
- * colours along viridis, and labels.
+ * colours along viridis, and labels. Each marker is edged in the background colour (a set's `outline: false` drops it),
+ * or with `outline` in a colour and width of the caller's, on every marker: the foreground, say, so training rows never
+ * melt into the decision regions or clusters of their own colour beneath them, and a set of colour `none` is drawn as
+ * rings.
  *
  * @param sets - The point sets.
- * @param options - Colour mode and the tab10 offset of the first group.
+ * @param options - Colour mode, the tab10 offset of the first group, and the markers' edge.
  * @returns The layer.
  * @index function Scatter layer with group colours and bubble sizes.
  * @example
@@ -95,15 +98,26 @@ function coordinates(p: PointSet): { x: number[]; y: number[] } {
  * const l = points([{ x: [0, 1, 2], y: [1, 0, 1], groups: [0, 1, 0], groupNames: { 0: 'a', 1: 'b' } }])
  * l.series.map((s) => s.name) // => ['a', 'b']
  * l.extent // => { x: [0, 2], y: [0, 1] }
+ * const edged = points([{ x: [0], y: [0] }], { mode: 'dark', outline: { colour: 'fg', width: 1.5 } })
+ * edged.series[0]?.itemStyle // => { color: '#1f77b4', opacity: 0.9, borderColor: '#fafafa', borderWidth: 1.5 }
  * ```
  */
 export function points(
   sets: readonly PointSet[],
-  options: { readonly mode?: ColourMode; readonly colourOffset?: number } = {},
+  options: {
+    readonly mode?: ColourMode
+    readonly colourOffset?: number
+    /** The edge of every marker that keeps one: a colour token or CSS colour (default the background) and a width (0.8). */
+    readonly outline?: { readonly colour?: string; readonly width?: number }
+  } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => points(sets, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const bg = tokens(mode).bg
+  const edge = {
+    borderColor: options.outline?.colour === undefined ? bg : colourFor(options.outline.colour, mode),
+    borderWidth: options.outline?.width ?? 0.8,
+  }
   let slot = options.colourOffset ?? 0
   const allX: number[] = []
   const allY: number[] = []
@@ -177,7 +191,9 @@ export function points(
         itemStyle: {
           color: colour,
           opacity: p.opacity ?? 0.9,
-          ...(p.outline === false ? {} : { borderColor: bg, borderWidth: 0.8 }),
+          // The caller's edge goes on every marker (a ring of colour 'none' is that edge alone); a set's `outline: false`
+          // drops only the background edge.
+          ...(options.outline === undefined && p.outline === false ? {} : edge),
         },
         label: {
           color: p.labelColour === undefined ? tokens(mode).fgSecondary : colourFor(p.labelColour, mode),
@@ -229,7 +245,7 @@ export function rug(
   const v = numbers(values).filter(Number.isFinite)
   const axis = options.axis ?? 'x'
   const length = options.length ?? 8
-  const colour = colourFor(options.colour ?? 'fg', options.mode ?? 'light')
+  const colour = colourFor(options.colour ?? 'fg', options.mode ?? defaultMode)
   const series = {
     type: 'custom',
     name: options.name ?? '__rug',
@@ -280,9 +296,11 @@ export function rug(
  * ```
  */
 export function scatterChart(sets: readonly PointSet[], options: PlotOptions = {}): EChartsOption {
-  // Drawn through the figure spec (which owns colours, padding and legend) unless a set asks for what the spec does not
-  // draw yet: a marker of its own (a `path://`, `plane`, `pin`), turned markers, a label font, or labels on bubbles.
-  if (!sets.every(drawable)) return cartesian([points(sets, { mode: modeOf(options) })], options)
+  // Drawn through the figure spec, which owns colours, padding and legend, and draws every marker a set can ask for:
+  // shapes, markers of their own (`plane`, `pin`, a `path://`), hollow and turned markers, labels on bubbles. An
+  // image marker (`image://`) is the one thing it does not draw: such a set keeps the layer path.
+  if (sets.some((p) => p.symbol?.startsWith('image://') === true))
+    return cartesian([points(sets, { mode: modeOf(options) })], options)
   const marks = sets.flatMap(setMarks)
   const values = sets.some((p) => p.values !== undefined)
   const range = sets.find((p) => p.sizeRange !== undefined)?.sizeRange
@@ -293,7 +311,7 @@ export function scatterChart(sets: readonly PointSet[], options: PlotOptions = {
 }
 
 // The markers the figure spec draws, by the names a point set uses.
-const SHAPES: Readonly<Record<string, Shape>> = {
+const SHAPES: Readonly<Record<string, MarkShape>> = {
   circle: 'circle',
   rect: 'square',
   square: 'square',
@@ -301,17 +319,28 @@ const SHAPES: Readonly<Record<string, Shape>> = {
   diamond: 'diamond',
   cross: 'cross',
 }
-const SHAPE_CYCLE: readonly Shape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
+const SHAPE_CYCLE: readonly MarkShape[] = ['circle', 'square', 'triangle', 'diamond', 'cross']
 
-function drawable(p: PointSet): boolean {
-  return (
-    (p.symbol === undefined || p.symbol === 'none' || SHAPES[p.symbol] !== undefined) &&
-    p.symbolRotate === undefined &&
-    p.labelFamily === undefined &&
-    // A label beside a bubble sits clear of that bubble's own size, which a text mark's one offset cannot follow.
-    (p.labels === undefined || p.sizes === undefined) &&
-    typeof p.labelWeight !== 'number'
-  )
+// ECharts' own markers that are not spec shapes, as paths in ECharts' proportions; `empty…` markers are hollow shapes.
+const BUILTIN_PATHS: Readonly<Record<string, string>> = {
+  pin: 'path://M0,10C-2,6 -6,3 -6,-1C-6,-4.3 -3.3,-7 0,-7C3.3,-7 6,-4.3 6,-1C6,3 2,6 0,10Z',
+  arrow: 'path://M0,-6L5,6L0,3L-5,6Z',
+  roundRect: 'path://M-4,-5H4C4.6,-5 5,-4.6 5,-4V4C5,4.6 4.6,5 4,5H-4C-4.6,5 -5,4.6 -5,4V-4C-5,-4.6 -4.6,-5 -4,-5Z',
+}
+
+// The marker a set asks for, as the spec says it: a shape (hollow for ECharts' `empty…` names) or a path.
+function markerOf(symbol: string): { readonly shape?: MarkShape; readonly symbol?: string; readonly hollow?: boolean } {
+  const known = SHAPES[symbol]
+  if (known !== undefined) return { shape: known }
+  if (symbol.startsWith('empty')) {
+    const name = symbol.slice('empty'.length)
+    const inner = SHAPES[name.charAt(0).toLowerCase() + name.slice(1)]
+    if (inner !== undefined) return { shape: inner, hollow: true }
+    const path = BUILTIN_PATHS[name.charAt(0).toLowerCase() + name.slice(1)]
+    return path === undefined ? { hollow: true } : { symbol: path, hollow: true }
+  }
+  const path = BUILTIN_PATHS[symbol] ?? symbolOf(symbol)
+  return path.startsWith('path://') ? { symbol: path } : {}
 }
 
 // A point set as marks: a points mark per group (keyed by the group's name, so each group has a colour and a legend
@@ -335,17 +364,31 @@ function setMarks(p: PointSet): Mark[] {
         }))
   const pick = <T>(v: readonly T[] | undefined, at: readonly number[]): T[] | undefined =>
     v === undefined ? undefined : at.map((i) => v[i] as T)
+  // Labels go on the points mark (each clear of its own marker) for bubbles and for a label font or weight a text mark
+  // does not take; as a text mark otherwise.
+  const ownLabels =
+    !hidden &&
+    p.labels !== undefined &&
+    (p.sizes !== undefined || p.labelFamily !== undefined || typeof p.labelWeight === 'number')
+  const labelStyle: PointLabelStyle = {
+    position: p.labelPosition ?? 'right',
+    ...(p.labelSize === undefined ? {} : { size: p.labelSize }),
+    ...(p.labelColour === undefined ? {} : { colour: p.labelColour }),
+    ...(p.labelWeight === undefined ? {} : { weight: p.labelWeight }),
+    ...(p.labelFamily === undefined ? {} : { family: p.labelFamily }),
+    ...(p.labelOffset === undefined ? {} : { offset: p.labelOffset }),
+  }
   const marks: Mark[] = []
   if (!hidden)
     for (const part of parts) {
       const values = pick(p.values, part.at)
       const sizes = pick(p.sizes, part.at)
+      const given = p.symbol === undefined ? undefined : markerOf(p.symbol)
       const shape =
-        p.symbol !== undefined
-          ? SHAPES[p.symbol]
-          : p.shapes === true
-            ? SHAPE_CYCLE[part.gi % SHAPE_CYCLE.length]
-            : undefined
+        given !== undefined ? given.shape : p.shapes === true ? SHAPE_CYCLE[part.gi % SHAPE_CYCLE.length] : undefined
+      const turn = p.symbolRotate
+      const rotate = typeof turn === 'object' ? pick(turn, part.at) : turn
+      const labels = ownLabels ? pick(p.labels, part.at) : undefined
       marks.push(
         pointMark({
           x: part.at.map((i) => x[i] ?? Number.NaN),
@@ -355,13 +398,17 @@ function setMarks(p: PointSet): Mark[] {
           ...(values === undefined ? {} : { values }),
           ...(sizes === undefined ? {} : { sizes: sizes.map(Math.abs) }),
           ...(shape === undefined ? {} : { shape }),
+          ...(given?.symbol === undefined ? {} : { symbol: given.symbol }),
+          ...(given?.hollow === true ? { hollow: true } : {}),
+          ...(rotate === undefined ? {} : { rotate }),
+          ...(labels === undefined ? {} : { labels, label: labelStyle }),
           size: p.size ?? 7,
           opacity: p.opacity ?? 0.9,
           outline: p.outline !== false,
         }),
       )
     }
-  if (p.labels !== undefined) {
+  if (p.labels !== undefined && !ownLabels) {
     const position = p.labelPosition ?? (hidden ? 'inside' : 'right')
     const gap = hidden ? 0 : (p.size ?? 7) / 2 + 4
     const [dx, dy] = p.labelOffset ?? [0, 0]
@@ -408,7 +455,7 @@ export function errorBars(
   options: { readonly mode?: ColourMode; readonly name?: string; readonly colour?: string; readonly cap?: number } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => errorBars(data, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const colour = colourFor(options.colour, mode, 0)
   const xs = data.flatMap((d) => [d.x - (d.xErr ?? 0), d.x + (d.xErr ?? 0)])
   const ys = data.flatMap((d) => [d.y - (d.yErr ?? 0), d.y + (d.yErr ?? 0)])

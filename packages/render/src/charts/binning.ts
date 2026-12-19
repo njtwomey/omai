@@ -8,6 +8,7 @@ import { maxOf } from 'omai-engine/base'
 import { extentOf } from '../figure/limits.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { type Layer, layer } from './plot.ts'
 
@@ -62,7 +63,7 @@ export function hexbin(
   }
   const cells = [...bins.values()]
   const shade = (c: number): number => (options.log === true ? Math.log10(c) : c)
-  const colour = colourScale(sequentialRamp('viridis', options.mode ?? 'light'), [
+  const colour = colourScale(sequentialRamp('viridis', options.mode ?? defaultMode), [
     shade(1),
     Math.max(shade(1) + 1e-9, maxOf(cells.map((c) => shade(c.count)))),
   ])

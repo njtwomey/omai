@@ -11,17 +11,22 @@ import { echartsCore } from '../charts/echarts-core.ts'
 import { typesetSvg } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
 import type { MathMacros } from '../maths/inline.ts'
+import { builtMode } from '../theme/_built.ts'
 import { themeName } from '../theme/echarts.ts'
-import type { ColourMode } from '../theme/tokens.ts'
+import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { escapeXml } from './svg.ts'
 
 /**
  * An ECharts option drawn to SVG text by ECharts' server-side renderer: the same chart as on the page, in Node or the
- * browser, for export, slides and blog posts.
+ * browser, for export, slides and blog posts. The chart is drawn in the mode it was built in (a builder of
+ * `omai-render` notes it: its colours were resolved in that mode, so the theme and the background follow them); an
+ * option written by hand is drawn in `size.mode`, by default the site's dark theme. With `background: true` the
+ * background is painted in the mode's background colour (a chart to stand alone; a page that sets charts on its own
+ * background leaves it off).
  *
  * @param option - The option.
- * @param size - Width and height in pixels, the colour mode (theme), and extra TeX macros for the option's text (over
- *   the shared registry).
+ * @param size - Width and height in pixels, the colour mode for an option of no known mode (default dark), whether to
+ *   paint the background (default false), and extra TeX macros for the option's text (over the shared registry).
  * @returns The SVG text.
  * @index function A chart to SVG text: `chartToSvg(option, { width, height })`.
  * @example
@@ -33,10 +38,17 @@ import { escapeXml } from './svg.ts'
  */
 export function chartToSvg(
   option: EChartsCoreOption,
-  size: { readonly width: number; readonly height: number; readonly mode?: ColourMode; readonly macros?: MathMacros },
+  size: {
+    readonly width: number
+    readonly height: number
+    readonly mode?: ColourMode
+    readonly background?: boolean
+    readonly macros?: MathMacros
+  },
 ): string {
+  const mode = builtMode(option) ?? size.mode ?? 'dark'
   const echarts = echartsCore()
-  const chart = echarts.init(null, themeName(size.mode ?? 'light'), {
+  const chart = echarts.init(null, themeName(mode), {
     renderer: 'svg',
     ssr: true,
     width: size.width,
@@ -47,7 +59,11 @@ export function chartToSvg(
       typesetSvg(
         option,
         (set) => {
-          chart.setOption({ ...set, animation: false })
+          chart.setOption({
+            ...set,
+            animation: false,
+            ...(size.background === true ? { backgroundColor: tokens(mode).bg } : {}),
+          })
           return chart.renderToSVGString()
         },
         size.macros === undefined ? {} : { macros: size.macros },

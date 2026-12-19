@@ -8,6 +8,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import type { ChainModel } from '../inference/chain.ts'
 import type { CrfInput, LabelledSequence, LinearChainCrf } from './crf.ts'
 
@@ -252,10 +253,12 @@ export function checkCompiled(layout: ChainLayout, x: CompiledChainInput): void 
  */
 export function compiledChain(
   layout: ChainLayout,
-  w: ArrayLike<number>,
+  w: TensorLike,
   x: CompiledChainInput,
-  cost?: readonly number[],
+  cost?: TensorLike,
 ): ChainModel {
+  const costFlat = cost === undefined ? undefined : toVector(cost, 'compiledChain')
+  const wFlat = toVector(w, 'compiledChain')
   checkCompiled(layout, x)
   const K = layout.labels
   const T = x.length
@@ -265,15 +268,15 @@ export function compiledChain(
     for (let p = x.itemStart[t] ?? 0; p < (x.itemStart[t + 1] ?? 0); p++) {
       const base = (x.attribute[p] ?? 0) * K
       const v = x.value[p] ?? 0
-      for (let k = 0; k < K; k++) row[k] = (row[k] ?? 0) + v * (w[base + k] ?? 0)
+      for (let k = 0; k < K; k++) row[k] = (row[k] ?? 0) + v * (wFlat[base + k] ?? 0)
     }
-    if (cost !== undefined) for (let k = 0; k < K; k++) if (k !== cost[t]) row[k] = (row[k] ?? 0) + 1
+    if (costFlat !== undefined) for (let k = 0; k < K; k++) if (k !== costFlat[t]) row[k] = (row[k] ?? 0) + 1
     logEmission[t] = row
   }
   const plain = Array.from({ length: K }, (_, i) =>
-    Array.from({ length: K }, (_, j) => (layout.transitionSize > 0 ? (w[layout.stateSize + i * K + j] ?? 0) : 0)),
+    Array.from({ length: K }, (_, j) => (layout.transitionSize > 0 ? (wFlat[layout.stateSize + i * K + j] ?? 0) : 0)),
   )
-  const logInitial = new Array<number>(K).fill(0)
+  const logInitial = toFlat(zeros([K]))
   if (x.edgeStart === undefined || T < 2) return { logInitial, logTransition: plain, logEmission }
   const bigramAt = layout.stateSize + layout.transitionSize
   const logTransition = Array.from({ length: T - 1 }, (_, e) => {
@@ -285,7 +288,7 @@ export function compiledChain(
       const v = x.edgeValue?.[p] ?? 0
       for (let i = 0; i < K; i++) {
         const row = m[i] as number[]
-        for (let j = 0; j < K; j++) row[j] = (row[j] ?? 0) + v * (w[base + (i * K + j)] ?? 0)
+        for (let j = 0; j < K; j++) row[j] = (row[j] ?? 0) + v * (wFlat[base + (i * K + j)] ?? 0)
       }
     }
     return m
@@ -413,25 +416,22 @@ export function addCompiledExpectedCounts(
  * compiledScore(chainLayout(crf), [1, -1, 0, 3, 0, 0], c!.x, c!.y) // => 3
  * ```
  */
-export function compiledScore(
-  layout: ChainLayout,
-  w: ArrayLike<number>,
-  x: CompiledChainInput,
-  y: readonly number[],
-): number {
+export function compiledScore(layout: ChainLayout, w: TensorLike, x: CompiledChainInput, y: TensorLike): number {
+  const yFlat = toVector(y, 'compiledScore')
+  const wFlat = toVector(w, 'compiledScore')
   const K = layout.labels
   const bigramAt = layout.stateSize + layout.transitionSize
   let s = 0
   for (let t = 0; t < x.length; t++) {
-    const yt = y[t] ?? 0
+    const yt = yFlat[t] ?? 0
     for (let p = x.itemStart[t] ?? 0; p < (x.itemStart[t + 1] ?? 0); p++)
-      s += (x.value[p] ?? 0) * (w[(x.attribute[p] ?? 0) * K + yt] ?? 0)
+      s += (x.value[p] ?? 0) * (wFlat[(x.attribute[p] ?? 0) * K + yt] ?? 0)
     if (t === 0) continue
-    const prev = y[t - 1] ?? 0
-    if (layout.transitionSize > 0) s += w[layout.stateSize + prev * K + yt] ?? 0
+    const prev = yFlat[t - 1] ?? 0
+    if (layout.transitionSize > 0) s += wFlat[layout.stateSize + prev * K + yt] ?? 0
     if (x.edgeStart === undefined) continue
     for (let p = x.edgeStart[t] ?? 0; p < (x.edgeStart[t + 1] ?? 0); p++)
-      s += (x.edgeValue?.[p] ?? 0) * (w[bigramAt + ((x.edgeAttribute?.[p] ?? 0) * K + prev) * K + yt] ?? 0)
+      s += (x.edgeValue?.[p] ?? 0) * (wFlat[bigramAt + ((x.edgeAttribute?.[p] ?? 0) * K + prev) * K + yt] ?? 0)
   }
   return s
 }

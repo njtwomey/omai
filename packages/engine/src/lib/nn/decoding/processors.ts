@@ -5,7 +5,7 @@
  */
 
 import { maxOf, OmaiError } from '../../base/index.ts'
-import { logSoftmax, tensor, toFlat } from '../../tensor/index.ts'
+import { logSoftmax, type TensorLike, tensor, toFlat, toVector } from '../../tensor/index.ts'
 
 /** A logit processor: new logits for the next token from the current ones and the whole prefix (prompt included). */
 export type LogitProcessor = (logits: readonly number[], prefix: readonly number[]) => number[]
@@ -39,9 +39,10 @@ export function logProbs(logits: readonly number[]): number[] {
  * entropyOfLogits([0, 0]) === Math.log(2) // => true
  * ```
  */
-export function entropyOfLogits(logits: readonly number[]): number {
+export function entropyOfLogits(logits: TensorLike): number {
+  const logitsFlat = toVector(logits, 'entropyOfLogits')
   let h = 0
-  for (const lp of logProbs(logits)) if (lp > NEG) h -= Math.exp(lp) * lp
+  for (const lp of logProbs(logitsFlat)) if (lp > NEG) h -= Math.exp(lp) * lp
   return h
 }
 

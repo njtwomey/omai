@@ -31,7 +31,7 @@ import { checkOptions } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, keys, permutation } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
+import { fromStorage, item, type Tensor, type TensorLike, toArray, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -160,16 +160,17 @@ function oneCStep(m: MatrixView, s: CStepState, h: number): CStepState {
  */
 export function cStepAlgorithm(
   x: TensorLike | MatrixView,
-  support: readonly number[],
+  support: TensorLike,
 ): Algorithm<CStepState, keyof CStepChannels> {
+  const supportFlat = toVector(support, 'cStepAlgorithm')
   const m = toView(x, 'cStepAlgorithm')
-  const h = support.length
+  const h = supportFlat.length
   return {
     name: 'mcd-c-step',
     config: { h },
     schema: channelSchema(cStepChannels),
     init: () => {
-      const rows = [...support]
+      const rows = [...supportFlat]
       const { location, covariance } = meanAndCovariance(m, rows)
       return { support: rows, location, covariance, logdet: logdetOf(covariance), previous: Number.POSITIVE_INFINITY }
     },

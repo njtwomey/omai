@@ -90,8 +90,9 @@ export function interceptFor(c: Centred, coef: ArrayLike<number>): number {
 }
 
 /** Linear predictor x . coef + intercept for each row of new data. */
-export function linearPredictor(x: TensorLike, coef: readonly number[], intercept: number, who: string): Float64Array {
-  return rowScores(matrixView(x, who, { nFeatures: coef.length }), coef, intercept)
+export function linearPredictor(x: TensorLike, coef: TensorLike, intercept: number, who: string): Float64Array {
+  const coefFlat = toVector(coef, 'linearPredictor')
+  return rowScores(matrixView(x, who, { nFeatures: coefFlat.length }), coefFlat, intercept)
 }
 
 /**

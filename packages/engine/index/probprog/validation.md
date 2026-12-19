@@ -28,4 +28,4 @@ The reference answers the expectation-propagation atoms are checked against, one
 
 - function `clutterPosterior`: Exact clutter posterior with unknown centre, precisions and weight, by quadrature. `src/lib/probprog/validation/references/clutter.ts:52` `omai-engine/probprog/validation`
 - function `mixtureGibbs`: Gibbs sampler for a Gaussian mixture, the gate atoms' reference. `src/lib/probprog/validation/references/sampler.ts:80` `omai-engine/probprog/validation`
-- function `outlierMixturePosterior`: Exact outlier-mixture posterior with unknown centre, precision and share. `src/lib/probprog/validation/references/clutter.ts:181` `omai-engine/probprog/validation`
+- function `outlierMixturePosterior`: Exact outlier-mixture posterior with unknown centre, precision and share. `src/lib/probprog/validation/references/clutter.ts:182` `omai-engine/probprog/validation`

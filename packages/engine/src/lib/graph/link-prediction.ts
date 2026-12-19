@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
-import { asTensor, concat, ones, reshape, segmentSum, type Tensor, zeros } from '../tensor/index.ts'
+import { arange, asTensor, concat, ones, reshape, segmentSum, type Tensor, toFlat, zeros } from '../tensor/index.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { type Graph, graph, hasEdge, type NodeId, nodeIndex } from './graph.ts'
 
@@ -52,7 +52,7 @@ export function linkPredictionScores(
   const nb = neighbourSets(g)
   const which: [number, number][] =
     pairs === undefined
-      ? Array.from({ length: g.n }, (_, u) => u).flatMap((u) =>
+      ? toFlat(arange(g.n)).flatMap((u) =>
           Array.from({ length: g.n - u - 1 }, (_, j) => u + 1 + j)
             .filter((v) => !hasEdge(g, u, v))
             .map((v): [number, number] => [u, v]),

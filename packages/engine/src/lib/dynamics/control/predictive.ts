@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { qpInteriorPoint, quadprog } from '../../optim/index.ts'
-import { asTensor, matmul, primalOf, type TensorLike, toFlat, type Value } from '../../tensor/index.ts'
+import { asTensor, matmul, primalOf, type TensorLike, toFlat, type Value, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -404,7 +404,7 @@ export function nonlinearMpc(
   }
   const shifted = (p: MpcPlan): number[][] => [
     ...p.controls.slice(1),
-    p.controls.at(-1) ?? new Array<number>(model.actionSize).fill(0),
+    p.controls.at(-1) ?? toFlat(zeros([model.actionSize])),
   ]
   return {
     solve: (x) => {

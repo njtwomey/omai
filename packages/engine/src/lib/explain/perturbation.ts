@@ -8,14 +8,14 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, randint, uniform } from '../random/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, type TensorLike, toArray, toFlat, zeros } from '../tensor/index.ts'
 import { baselineRows, targetOutputs } from './_outputs.ts'
 import type { Target } from './gradients.ts'
 import type { PredictFunction } from './shapley.ts'
 
 /** Group ids per feature: validated, and the groups in first-seen order. */
 function groupsOf(mask: readonly number[] | undefined, d: number, who: string): number[][] {
-  const ids = mask ?? Array.from({ length: d }, (_, j) => j)
+  const ids = mask ?? toFlat(arange(d))
   if (ids.length !== d) throw new OmaiError('shape', `${who}: the feature mask needs one group per feature`)
   const order: number[] = []
   const members = new Map<number, number[]>()
@@ -67,7 +67,7 @@ export function featureAblation(
   const base = baselineRows(options.baseline, m.n, m.d, 'featureAblation')
   const groups = groupsOf(options.featureMask, m.d, 'featureAblation')
   const fx = targetOutputs(predict, Float64Array.from(m.data), m.n, m.d, options.target)
-  const out = Array.from({ length: m.n }, () => new Array<number>(m.d).fill(0))
+  const out = toArray(zeros([m.n, m.d])) as number[][]
   for (const g of groups) {
     const data = Float64Array.from(m.data)
     for (let i = 0; i < m.n; i++) for (const j of g) data[i * m.d + j] = base[i * m.d + j] ?? 0
@@ -310,7 +310,7 @@ export function morrisEffects(
   const key = resolveKey(options, 'morrisEffects')
   // Grid levels from which a step of delta stays inside [0, 1].
   const starts = Array.from({ length: p }, (_, l) => l / (p - 1)).filter((v) => v + delta <= 1 + 1e-12)
-  const effects = Array.from({ length: d }, () => new Array<number>(r).fill(0))
+  const effects = toArray(zeros([d, r])) as number[][]
   const scale = (u: readonly number[]): number[] =>
     u.map((v, j) => (bounds[j]?.[0] ?? 0) + v * ((bounds[j]?.[1] ?? 1) - (bounds[j]?.[0] ?? 0)))
   for (let t = 0; t < r; t++) {

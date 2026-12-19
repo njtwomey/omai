@@ -158,6 +158,14 @@ export function prepare(y: ArrayLike<number>, spec: ArimaSpec): Prepared {
   const z = Float64Array.from(differenceSeries(y, rs))
   const parameters = columns.length + rs.p + rs.q + rs.P + rs.Q + 1
   if (z.length < parameters + 1) throw new OmaiError('value', 'ARIMA: the series is too short for the model')
+  // A constant series leaves nothing for the noise: its variance would be zero, and the start solves a singular system.
+  if (z.every((v) => v === z[0]))
+    throw new OmaiError(
+      'value',
+      rs.d + rs.D > 0
+        ? 'ARIMA: the series is constant after differencing, and a likelihood needs some variation'
+        : 'ARIMA: the series is constant, and a likelihood needs some variation',
+    )
   return { rs, z, columns }
 }
 

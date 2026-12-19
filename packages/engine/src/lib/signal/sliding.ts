@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { fftConvolve, oaConvolve } from '../numerics/convolution/index.ts'
-import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { float } from './_shared.ts'
 
 // The shared machinery of subsequence (matrix-profile) analysis, as STUMPY computes it: statistics of every length-m
@@ -265,15 +265,10 @@ export function slidingDotProductDirect(q: TensorLike, t: TensorLike): Float64Ar
  * nextDotProduct(1 * 3 + 2 * 4, [1, 2, 3], [3, 4, 5], 0, 0, 2) // => 23
  * ```
  */
-export function nextDotProduct(
-  qt: number,
-  a: ArrayLike<number>,
-  b: ArrayLike<number>,
-  i: number,
-  j: number,
-  m: number,
-): number {
-  return qt - (a[i] ?? 0) * (b[j] ?? 0) + (a[i + m] ?? 0) * (b[j + m] ?? 0)
+export function nextDotProduct(qt: number, a: TensorLike, b: TensorLike, i: number, j: number, m: number): number {
+  const bFlat = toVector(b, 'nextDotProduct')
+  const aFlat = toVector(a, 'nextDotProduct')
+  return qt - (aFlat[i] ?? 0) * (bFlat[j] ?? 0) + (aFlat[i + m] ?? 0) * (bFlat[j + m] ?? 0)
 }
 
 /**
@@ -333,12 +328,13 @@ export function squaredZNormalizedDistance(
  * ```
  */
 export function zNormalizedDistanceProfile(
-  qt: ArrayLike<number>,
+  qt: TensorLike,
   muQ: number,
   sigmaQ: number,
   qConstant: boolean,
   stats: SubsequenceStats,
 ): Float64Array {
+  const qtFlat = toVector(qt, 'zNormalizedDistanceProfile')
   const l = stats.mean.length
   const out = new Float64Array(l)
   for (let i = 0; i < l; i++) {
@@ -347,7 +343,7 @@ export function zNormalizedDistanceProfile(
         ? Math.sqrt(
             squaredZNormalizedDistance(
               stats.m,
-              qt[i] ?? 0,
+              qtFlat[i] ?? 0,
               muQ,
               sigmaQ,
               stats.mean[i] ?? 0,

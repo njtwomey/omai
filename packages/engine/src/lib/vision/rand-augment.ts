@@ -2,12 +2,13 @@
  * RandAugment (Cubuk et al. 2020): a fixed number of operations, each picked at random from one list and applied at one
  * shared strength, so the whole augmentation has two knobs. The operations and their strengths are torchvision's. It
  * runs as an algorithm of one operation per step, with the operation and the pictures of every step on the tape; boxes
- * and masks move with the geometric ones.
+ * and masks move with the geometric ones. TrivialAugment is the same algorithm with one operation at a random level of
+ * the wide space.
  */
 
 import { OmaiError } from '../base/index.ts'
 import { type Generated, type ImageData, imageDims, requireImages, withLatents } from '../data/index.ts'
-import { type Key, uniform } from '../random/index.ts'
+import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
   arange,
   concat,
@@ -111,6 +112,37 @@ export const augmentOperations: Readonly<Record<AugmentOperation, AugmentOperati
   contrast: { signed: true, magnitude: up(0.9) },
   sharpness: { signed: true, magnitude: up(0.9) },
   posterize: { signed: false, magnitude: (level, bins) => 8 - Math.round(level / ((bins - 1) / 4)) },
+  solarize: { signed: false, magnitude: (level, bins) => 1 - level / (bins - 1) },
+  autoContrast: { signed: false, magnitude: none },
+  equalize: { signed: false, magnitude: none },
+}
+
+/**
+ * The wide operation space of TrivialAugment (torchvision's `TrivialAugmentWide`): the same operations at larger
+ * strengths, shears up to 0.99, shifts up to 32 pixels, turns up to 135 degrees, enhancement factors changed by up to
+ * 0.99, and posterising down to 2 bits.
+ *
+ * @concept data-augmentation
+ * @reference S. G. Müller and F. Hutter, TrivialAugment: tuning-free yet state-of-the-art data augmentation (ICCV 2021).
+ * @index table The wide operation space of TrivialAugment.
+ * @example
+ * ```ts
+ * import { trivialAugmentOperations } from 'omai-engine/vision'
+ * trivialAugmentOperations.rotate.magnitude(30, 31, [32, 32]) // => 135
+ * ```
+ */
+export const trivialAugmentOperations: Readonly<Record<AugmentOperation, AugmentOperationSpec>> = {
+  identity: { signed: false, magnitude: none },
+  shearX: { signed: true, magnitude: up(0.99) },
+  shearY: { signed: true, magnitude: up(0.99) },
+  translateX: { signed: true, magnitude: up(32) },
+  translateY: { signed: true, magnitude: up(32) },
+  rotate: { signed: true, magnitude: up(135) },
+  brightness: { signed: true, magnitude: up(0.99) },
+  color: { signed: true, magnitude: up(0.99) },
+  contrast: { signed: true, magnitude: up(0.99) },
+  sharpness: { signed: true, magnitude: up(0.99) },
+  posterize: { signed: false, magnitude: (level, bins) => 8 - Math.round(level / ((bins - 1) / 6)) },
   solarize: { signed: false, magnitude: (level, bins) => 1 - level / (bins - 1) },
   autoContrast: { signed: false, magnitude: none },
   equalize: { signed: false, magnitude: none },
@@ -224,8 +256,10 @@ function applyTo(
 export interface RandAugmentOptions extends AugmentImageOptions {
   /** The number of operations applied to each image, one per step (default 2). */
   readonly operations?: number
-  /** The strength level, 0 to `bins - 1` (default 9). */
-  readonly magnitude?: number
+  /** The strength level, 0 to `bins - 1` (default 9), or `random`: a level drawn for each image and operation. */
+  readonly magnitude?: number | 'random'
+  /** The strengths of the levels: RandAugment's (`standard`, default) or TrivialAugment's `wide` ones. */
+  readonly space?: 'standard' | 'wide'
   /** The number of strength levels (default 31). */
   readonly bins?: number
   /** The operations picked from (default all of {@link augmentOperations}). */
@@ -313,19 +347,21 @@ export function randAugmentAlgorithm(
   const count = options.operations ?? 2
   const bins = options.bins ?? 31
   const level = options.magnitude ?? 9
-  const choices = options.choices ?? (Object.keys(augmentOperations) as AugmentOperation[])
+  const space = options.space ?? 'standard'
+  const table = space === 'wide' ? trivialAugmentOperations : augmentOperations
+  const choices = options.choices ?? (Object.keys(table) as AugmentOperation[])
   if (!(Number.isInteger(count) && count >= 0))
     throw new OmaiError('value', `randAugment: operations must be a whole number, got ${count}`)
-  if (!(Number.isInteger(bins) && bins > 1 && level >= 0 && level <= bins - 1))
+  if (!(Number.isInteger(bins) && bins > 1 && (level === 'random' || (level >= 0 && level <= bins - 1))))
     throw new OmaiError('value', `randAugment: magnitude ${level} is not one of ${bins} levels`)
-  const unknown = choices.find((c) => !(c in augmentOperations))
+  const unknown = choices.find((c) => !(c in table))
   if (choices.length === 0 || unknown !== undefined)
     throw new OmaiError('value', `randAugment: no operation ${unknown ?? 'to choose from'}`)
   // A pixel that is not a number passes through every operation: the run says so when it ends.
   const lost = !(toFlat(data.images) as readonly number[]).every(Number.isFinite)
   return {
     name: 'vision/rand-augment',
-    config: { operations: count, magnitude: level, bins, choices: [...choices] },
+    config: { operations: count, magnitude: level, bins, space, choices: [...choices] },
     schema: withContract(channels({}), channelSources(randAugmentChannels)),
     init: () => {
       const items = annotatedImages(data)
@@ -340,12 +376,18 @@ export function randAugmentAlgorithm(
     step: (state, ctx) => {
       if (state.step >= count) return state
       const draws = toFlat(uniform(ctx.key, [n, 2])) as readonly number[]
+      // A random level (TrivialAugment) is drawn apart, so the draws of a fixed level are as they were.
+      const levels =
+        level === 'random'
+          ? toFlat(uniform(foldIn(ctx.key, 1), [n])).map((u) => Math.min(bins - 1, Math.floor(u * bins)))
+          : null
       const picked = state.items.map((_, i) => {
         const operation = choices[Math.min(choices.length - 1, Math.floor((draws[2 * i] as number) * choices.length))]
         const name = operation as AugmentOperation
-        const spec = augmentOperations[name]
+        const spec = table[name]
         const sign = spec.signed && (draws[2 * i + 1] as number) < 0.5 ? -1 : 1
-        return { operation: name, magnitude: sign * spec.magnitude(level, bins, [h, w]) || 0 }
+        const at = levels === null ? (level as number) : (levels[i] as number)
+        return { operation: name, magnitude: sign * spec.magnitude(at, bins, [h, w]) || 0 }
       })
       const done = state.items.map((item, i) => {
         const { operation, magnitude } = picked[i] as (typeof picked)[number]
@@ -416,4 +458,34 @@ export function withRandAugment(input: Generated, options: RandAugmentOptions & 
       keptBoxes: state.kept,
     }),
   }
+}
+
+/** Options of {@link withTrivialAugment}: those of RandAugment but the count, the level and the space, which it fixes. */
+export type TrivialAugmentOptions = Omit<RandAugmentOptions, 'operations' | 'magnitude' | 'space'>
+
+/**
+ * TrivialAugment (torchvision's `TrivialAugmentWide`): each image gets one operation drawn uniformly, at a strength
+ * level drawn uniformly from the wide space ({@link trivialAugmentOperations}); there is nothing to tune. It is
+ * {@link withRandAugment} with one operation, a random level and the wide space, so it runs as the same algorithm.
+ *
+ * @param input - Images with values in [0, 1], with any boxes and masks.
+ * @param options - The list, interpolation, fill and key.
+ * @returns The augmented images; `truth.latents` as {@link withRandAugment}'s.
+ * @concept data-augmentation
+ * @reference S. G. Müller and F. Hutter, TrivialAugment: tuning-free yet state-of-the-art data augmentation (ICCV 2021).
+ * @index function TrivialAugment: one random image operation at random strength.
+ * @example
+ * ```ts
+ * import { asGenerated, images } from 'omai-engine/data'
+ * import { key } from 'omai-engine/random'
+ * import { withTrivialAugment } from 'omai-engine/vision'
+ * const d = asGenerated(images([[[0.1, 0.5], [0.9, 0.3]]]))
+ * withTrivialAugment(d, { key: key(0) }).data.images.shape // => [1, 2, 2, 1]
+ * ```
+ */
+export function withTrivialAugment(
+  input: Generated,
+  options: TrivialAugmentOptions & TraceTarget,
+): Generated<ImageData> {
+  return withRandAugment(input, { ...options, operations: 1, magnitude: 'random', space: 'wide' })
 }

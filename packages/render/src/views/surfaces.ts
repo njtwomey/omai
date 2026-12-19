@@ -16,9 +16,10 @@ import { type AxisSpec, cartesian, type Layer } from '../charts/plot.ts'
 import { type PointSet, points } from '../charts/points.ts'
 import type { DataAspect } from '../figure/aspect.ts'
 import { gridSpec } from '../figure/grid.ts'
+import { nearestIndex } from '../figure/limits.ts'
 import { formatNumber } from '../theme/format.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { outlined, short, spanOf, type ViewFrames, type ViewOptions, viewFigure, viewMode } from './_view.ts'
+import { short, spanOf, type ViewFrames, type ViewOptions, viewFigure, viewMode } from './_view.ts'
 
 /** Rows of input data: `rows[i]` is row i's features. */
 export type Rows = readonly (readonly number[])[]
@@ -257,27 +258,26 @@ export function decisionSurfaceLayers(
   }
   if (rows !== undefined) {
     layers.push(
-      outlined(points(classPointSets(rows, columns, labels, classes, {}, options.rowWeights), { mode }), mode),
+      points(classPointSets(rows, columns, labels, classes, {}, options.rowWeights), {
+        mode,
+        outline: { colour: 'fg', width: 0.9 },
+      }),
     )
     const ringed = options.highlight
     if (ringed !== undefined && ringed.length > 0)
       layers.push(
-        outlined(
-          points(
-            [
-              {
-                x: ringed.map((i) => rows[i]?.[columns[0]] ?? 0),
-                y: ringed.map((i) => rows[i]?.[columns[1]] ?? 0),
-                name: 'highlighted',
-                colour: 'none',
-                size: 13,
-                outline: false,
-              },
-            ],
-            { mode },
-          ),
-          mode,
-          1.6,
+        points(
+          [
+            {
+              x: ringed.map((i) => rows[i]?.[columns[0]] ?? 0),
+              y: ringed.map((i) => rows[i]?.[columns[1]] ?? 0),
+              name: 'highlighted',
+              colour: 'none',
+              size: 13,
+              outline: false,
+            },
+          ],
+          { mode, outline: { colour: 'fg', width: 1.6 } },
         ),
       )
   }
@@ -413,7 +413,7 @@ export function decisionSurfaceFrames(surface: DecisionSurface, options: Surface
     }
     if (objective === undefined || step === undefined)
       return cartesian(main.layers, { ...main.options, figure: fig, mode, tooltip: 'item' })
-    const k = nearestIndexOf(objective.x, step.iteration)
+    const k = nearestIndex(objective.x, step.iteration)
     const progress: Panel = {
       layers: [
         lines([{ x: objective.x, y: objective.y, name: objective.name, colour: 'fgSecondary', width: 1.5 }], { mode }),
@@ -443,14 +443,6 @@ export function decisionSurfaceFrames(surface: DecisionSurface, options: Surface
     },
     option,
   }
-}
-
-// The index of the entry nearest a value (the iterations of an objective trace are increasing).
-function nearestIndexOf(values: readonly number[], target: number): number {
-  let best = 0
-  for (let i = 1; i < values.length; i++)
-    if (Math.abs((values[i] ?? 0) - target) < Math.abs((values[best] ?? 0) - target)) best = i
-  return best
 }
 
 /** Options of {@link posteriorView}. */
@@ -592,20 +584,17 @@ export function posteriorView(grid: PosteriorGrid, options: PosteriorViewOptions
     layers.push(lines([{ x, y: grid.mean, name: 'mean', colour: 'tab0', width: 2.2 }], { mode }))
     if (grid.observed !== undefined)
       layers.push(
-        outlined(
-          points(
-            [
-              {
-                x: grid.observed.inputs.map((r) => r[0] ?? 0),
-                y: grid.observed.targets,
-                name: 'observed',
-                colour: 'fg',
-                size: 7,
-              },
-            ],
-            { mode },
-          ),
-          mode,
+        points(
+          [
+            {
+              x: grid.observed.inputs.map((r) => r[0] ?? 0),
+              y: grid.observed.targets,
+              name: 'observed',
+              colour: 'fg',
+              size: 7,
+            },
+          ],
+          { mode, outline: { colour: 'fg', width: 0.9 } },
         ),
       )
     return cartesian(layers, {
@@ -642,20 +631,17 @@ export function posteriorView(grid: PosteriorGrid, options: PosteriorViewOptions
   )
   if (grid.observed !== undefined)
     layers.push(
-      outlined(
-        points(
-          [
-            {
-              x: grid.observed.inputs.map((r) => r[0] ?? 0),
-              y: grid.observed.inputs.map((r) => r[1] ?? 0),
-              name: 'observed',
-              colour: 'fg',
-              size: 6,
-            },
-          ],
-          { mode },
-        ),
-        mode,
+      points(
+        [
+          {
+            x: grid.observed.inputs.map((r) => r[0] ?? 0),
+            y: grid.observed.inputs.map((r) => r[1] ?? 0),
+            name: 'observed',
+            colour: 'fg',
+            size: 6,
+          },
+        ],
+        { mode, outline: { colour: 'fg', width: 0.9 } },
       ),
     )
   return cartesian(layers, { figure: fig, mode, x: { label: 'x0' }, y: { label: 'x1' }, legend: false })
@@ -727,24 +713,17 @@ export function hyperparameterSurfaceView(
     )
     const end = path[path.length - 1] ?? [0, 0]
     layers.push(
-      outlined(
-        points([{ x: [tx(end[0])], y: [ty(end[1])], name: 'optimum', colour: 'accent', size: 12, symbol: 'diamond' }], {
-          mode,
-        }),
+      points([{ x: [tx(end[0])], y: [ty(end[1])], name: 'optimum', colour: 'accent', size: 12, symbol: 'diamond' }], {
         mode,
-        1.5,
-      ),
+        outline: { colour: 'fg', width: 1.5 },
+      }),
     )
   }
   if (options.selected !== undefined)
     layers.push(
-      outlined(
-        points(
-          [{ x: [tx(options.selected[0])], y: [ty(options.selected[1])], name: 'selected', colour: 'tab3', size: 11 }],
-          { mode },
-        ),
-        mode,
-        1.5,
+      points(
+        [{ x: [tx(options.selected[0])], y: [ty(options.selected[1])], name: 'selected', colour: 'tab3', size: 11 }],
+        { mode, outline: { colour: 'fg', width: 1.5 } },
       ),
     )
   const power = (v: number): string => formatNumber(10 ** v, { digits: 2 })

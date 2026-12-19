@@ -40,6 +40,7 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -88,14 +89,16 @@ export interface NcaEvaluation {
  * ```
  */
 export function ncaValueAndGradient(
-  a: ArrayLike<number>,
+  a: TensorLike,
   nComponents: number,
   x: MatrixView,
-  codes: ArrayLike<number>,
+  codes: TensorLike,
 ): NcaEvaluation {
+  const codesFlat = toVector(codes, 'ncaValueAndGradient')
+  const aFlat = toVector(a, 'ncaValueAndGradient')
   const { n, d, data } = x
   const dp = nComponents
-  const z = dgemm(data, a, n, d, dp, { transposeB: true })
+  const z = dgemm(data, aFlat, n, d, dp, { transposeB: true })
   const p = new Float64Array(n * n)
   for (let i = 0; i < n; i++) {
     let lowest = Number.POSITIVE_INFINITY
@@ -118,14 +121,16 @@ export function ncaValueAndGradient(
   const own = new Float64Array(n)
   let value = 0
   for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) if (j !== i && codes[j] === codes[i]) own[i] = (own[i] ?? 0) + (p[i * n + j] ?? 0)
+    for (let j = 0; j < n; j++)
+      if (j !== i && codesFlat[j] === codesFlat[i]) own[i] = (own[i] ?? 0) + (p[i * n + j] ?? 0)
     value += own[i] ?? 0
   }
   // The gradient is 2 A X' (D - (M + M')) X for M_ij = p_i p_ij - [same class] p_ij, D the row-plus-column sums of M.
   const m = new Float64Array(n * n)
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++)
-      m[i * n + j] = (own[i] ?? 0) * (p[i * n + j] ?? 0) - (codes[j] === codes[i] && j !== i ? (p[i * n + j] ?? 0) : 0)
+      m[i * n + j] =
+        (own[i] ?? 0) * (p[i * n + j] ?? 0) - (codesFlat[j] === codesFlat[i] && j !== i ? (p[i * n + j] ?? 0) : 0)
   const laplacian = new Float64Array(n * n)
   for (let i = 0; i < n; i++) {
     let rows = 0
@@ -139,7 +144,7 @@ export function ncaValueAndGradient(
   }
   const lx = dgemm(laplacian, data, n, n, d)
   const t = dgemm(data, lx, d, n, d, { transposeA: true })
-  const gradient = dgemm(a, t, dp, d, d).map((v) => 2 * v)
+  const gradient = dgemm(aFlat, t, dp, d, d).map((v) => 2 * v)
   return { value, gradient, probabilities: own }
 }
 

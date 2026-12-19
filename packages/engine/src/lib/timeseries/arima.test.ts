@@ -3,7 +3,7 @@ import { expectResumable, simulateArma } from '../../testing/series.ts'
 import { airPassengers } from '../datasets/index.ts'
 import { ljungBox } from '../stats/tests/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
+import { metricSeries, recorder, runAlgorithm, runTree } from '../trace/index.ts'
 import { expandPolynomials } from './_arima-model.ts'
 import { inverseDiagonalRoots } from './_ml.ts'
 import * as T from './index.ts'
@@ -71,6 +71,19 @@ describe('ARIMA fits', () => {
     near(both.logLikelihood, mle.logLikelihood, 1e-6)
   })
 
+  it('starts css-mle from the conditional sum of squares in a child run of its first step', () => {
+    // P3-D5: the css start ran out of sight before the session began.
+    const rec = recorder()
+    const { algorithm } = T.arimaFitAlgorithm(y, { order: [2, 0, 0] }, { method: 'css-mle' })
+    const run = runAlgorithm(algorithm, { seed: 0, maxSteps: 201, tracer: rec })
+    const [root] = runTree(rec.run())
+    expect(root?.run.name).toBe('arima-mle')
+    expect(root?.children.map((c) => c.run.name)).toEqual(['arima-css'])
+    expect(run.state.warm?.end.status).toBe('converged')
+    const both = T.arimaFit(y, { order: [2, 0, 0] }, { method: 'css-mle' })
+    expect(both.iterations).toBe(run.steps - 1)
+  })
+
   it('differences once for an integrated series and takes the drift from a linear trend', () => {
     const walk = simulateArma(12, 300, [0.5], []).reduce<number[]>((acc, v, t) => {
       acc.push((acc[t - 1] ?? 0) + v + 0.2)
@@ -107,6 +120,14 @@ describe('ARIMA fits', () => {
   it('refuses specifications it cannot fit', () => {
     expect(() => T.arimaFit([1, 2, 3], { order: [3, 0, 2] })).toThrow()
     expect(() => T.arimaFit(y, { order: [1, 0, 0], seasonal: { order: [1, 0, 0], period: 1 } })).toThrow()
+  })
+})
+
+describe('ARIMA at the edges (P3-16)', () => {
+  it('refuses a constant series with its reason, not a singular system', () => {
+    const flat = new Array<number>(24).fill(5)
+    expect(() => T.arimaForecaster().fit({ x: flat })).toThrow(/constant/)
+    expect(() => T.arimaFit(flat, { order: [1, 0, 0] })).toThrow('ARIMA: the series is constant')
   })
 })
 

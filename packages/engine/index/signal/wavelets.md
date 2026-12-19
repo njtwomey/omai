@@ -7,7 +7,7 @@ Wavelet transforms, matching pywt, part of `omai-engine/signal`: the discrete wa
 Part of [signal](../signal.md).
 
 - function `continuousWavelet`: Sample a continuous wavelet on 2^precision points of its support. `src/lib/signal/wavelets/families.ts:142` `omai-engine/signal`
-- function `cwt`: Continuous wavelet transform. `src/lib/signal/wavelets/cwt.ts:85` `omai-engine/signal`
+- function `cwt`: Continuous wavelet transform. `src/lib/signal/wavelets/cwt.ts:86` `omai-engine/signal`
 - function `dwt`: The single-level discrete wavelet transform. `src/lib/signal/wavelets/dwt.ts:135` `omai-engine/signal`
 - function `dwt2`: The single-level 2-D DWT. `src/lib/signal/wavelets/dwt.ts:264` `omai-engine/signal`
 - function `idwt`: The single-level inverse DWT. `src/lib/signal/wavelets/dwt.ts:160` `omai-engine/signal`

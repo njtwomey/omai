@@ -7,6 +7,7 @@
  */
 
 import { logSumExpOf, OmaiError } from '../base/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 
 /**
  * A value wrapped into one period: `x` modulo `period`, in `[0, period)`.
@@ -62,12 +63,14 @@ export function periodicCopies(x: number, period: number, k = 1): number[] {
  * periodicGrid([1, 2], [24, 7]).length // => 9
  * ```
  */
-export function periodicGrid(point: readonly number[], periods: readonly number[], k = 1): number[][] {
-  if (point.length !== periods.length)
+export function periodicGrid(point: TensorLike, periods: TensorLike, k = 1): number[][] {
+  const periodsFlat = toVector(periods, 'periodicGrid')
+  const pointFlat = toVector(point, 'periodicGrid')
+  if (pointFlat.length !== periodsFlat.length)
     throw new OmaiError('shape', 'periodicGrid: the point and the periods need the same length')
   let grid: number[][] = [[]]
-  point.forEach((x, i) => {
-    const copies = periodicCopies(x, periods[i] as number, k)
+  pointFlat.forEach((x, i) => {
+    const copies = periodicCopies(x, periodsFlat[i] as number, k)
     grid = grid.flatMap((prefix) => copies.map((c) => [...prefix, c]))
   })
   return grid

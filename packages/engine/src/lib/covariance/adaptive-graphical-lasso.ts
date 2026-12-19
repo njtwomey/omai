@@ -8,7 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { linalg } from '../numerics/index.ts'
-import { asTensor, type TensorLike, toArray } from '../tensor/index.ts'
+import { asTensor, type TensorLike, toArray, toMatrix } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -111,18 +111,19 @@ export const adaptiveGraphicalLassoChannels: ChannelTable<AdaptiveGraphicalLasso
  * ```
  */
 export function adaptiveGraphicalLassoAlgorithm(
-  s: readonly (readonly number[])[],
+  s: TensorLike,
   alpha: number,
   options: AdaptiveGraphicalLassoOptions = {},
 ): Algorithm<AdaptiveGraphicalLassoState, keyof AdaptiveGraphicalLassoChannels> {
+  const sRows = toMatrix(s, 'adaptiveGraphicalLassoAlgorithm')
   const gamma = options.gamma ?? 0.5
   const epsilon = options.epsilon ?? 0.01
   const rounds = options.rounds ?? 1
   if (!(alpha >= 0) || !(gamma >= 0) || !(epsilon > 0) || !(rounds >= 0) || !Number.isInteger(rounds))
     throw new OmaiError('value', 'adaptiveGraphicalLasso: alpha and gamma must be non-negative, epsilon positive')
-  const p = s.length
+  const p = sRows.length
   const fit = (penalty: number | readonly (readonly number[])[], start?: readonly (readonly number[])[]) =>
-    graphicalLasso(s, penalty, {
+    graphicalLasso(sRows, penalty, {
       ...(options.tol === undefined ? {} : { tol: options.tol }),
       ...(options.enetTol === undefined ? {} : { enetTol: options.enetTol }),
       maxIterations: options.maxIterations ?? 100,
@@ -143,7 +144,7 @@ export function adaptiveGraphicalLassoAlgorithm(
       const initial = options.initial ?? 'glasso'
       if (initial === 'inverse' || typeof initial !== 'string') {
         const precision =
-          initial === 'inverse' ? (toArray(linalg.inv(s as number[][])) as number[][]) : initial.map((r) => [...r])
+          initial === 'inverse' ? (toArray(linalg.inv(sRows as number[][])) as number[][]) : initial.map((r) => [...r])
         return {
           round: 0,
           covariance: toArray(linalg.pinv(precision)) as number[][],
@@ -179,7 +180,7 @@ export function adaptiveGraphicalLassoAlgorithm(
         precision: next.precision,
         weights,
         gap: next.gap,
-        objective: graphicalLassoObjective(s, next.precision, penalty),
+        objective: graphicalLassoObjective(sRows, next.precision, penalty),
         change,
       }
     },

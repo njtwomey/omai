@@ -5,7 +5,15 @@
  */
 
 import { minOf, OmaiError, type Vec2 } from '../../base/index.ts'
-import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import {
+  arange,
+  concreteOrThrow,
+  fromStorage,
+  promoteFloat,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+} from '../../tensor/index.ts'
 
 /**
  * A point in the plane, `[x, y]`: the position type of polygons, triangulations, contours, outlines, rasterisation and
@@ -213,7 +221,7 @@ export function delaunay(points: TensorLike | readonly Point2[]): Delaunay {
   const at = (i: number): Point2 => work[i] as Point2
   // Insert in a Hilbert-like (row-snake) order so that the walk stays local.
   const grid = Math.max(1, Math.round(Math.sqrt(n / 4)))
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => {
+  const order = toFlat(arange(n)).sort((a, b) => {
     const [ax, ay] = at(a)
     const [bx, by] = at(b)
     const ra = Math.min(grid - 1, Math.floor((ay + 0.5) * grid))

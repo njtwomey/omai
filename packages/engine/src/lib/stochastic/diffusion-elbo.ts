@@ -22,6 +22,7 @@ import {
   type TensorLike,
   tensor,
   toFlat,
+  toVector,
   type Value,
 } from '../tensor/index.ts'
 import { type DiffusionModel, type DiffusionPrediction, toX0AndNoise } from './diffusion-models.ts'
@@ -70,13 +71,14 @@ const perPoint = (v: Value): Value => sum(reshape(v, [v.shape[0] ?? 1, -1]), 1)
  */
 export function diffusionElbo(
   model: DiffusionModel,
-  betas: readonly number[],
+  betas: TensorLike,
   x0: TensorLike,
   key: Key,
   options: DiffusionElboOptions = {},
 ): Value {
-  const steps = betas.length
-  if (steps === 0 || betas.some((b) => !(b > 0 && b < 1)))
+  const betasFlat = toVector(betas, 'diffusionElbo')
+  const steps = betasFlat.length
+  if (steps === 0 || betasFlat.some((b) => !(b > 0 && b < 1)))
     throw new OmaiError('value', 'diffusionElbo: betas must be a non-empty list in (0, 1)')
   const draws = options.draws ?? 1
   if (!Number.isInteger(draws) || draws < 1)
@@ -86,7 +88,7 @@ export function diffusionElbo(
   const [x] = promoteFloat(x0) as [Value]
   const d = x.shape.slice(1).reduce((a, b) => a * b, 1)
   // alpha-bar_t = prod (1 - beta_s), with alpha-bar_0 = 1 in front.
-  const bars = [1, ...toFlat(exp(cumsum(log1p(neg(tensor([...betas]))))))]
+  const bars = [1, ...toFlat(exp(cumsum(log1p(neg(tensor([...betasFlat]))))))]
   const barT = bars[steps] as number
   // L_T = KL(N(sqrt(abar) x_0, (1 - abar) I) || N(0, I)) = 1/2 sum (abar x_0^2 - abar - log(1 - abar)).
   const prior = mul(perPoint(sub(mul(square(x), barT), barT + Math.log(1 - barT))), 0.5)
@@ -94,7 +96,7 @@ export function diffusionElbo(
   for (let draw = 0; draw < draws; draw++) {
     let terms: Value = prior
     for (let t = 1; t <= steps; t++) {
-      const [beta, bar, previous] = [betas[t - 1] as number, bars[t] as number, bars[t - 1] as number]
+      const [beta, bar, previous] = [betasFlat[t - 1] as number, bars[t] as number, bars[t - 1] as number]
       const alpha = 1 - beta
       const noise = normal(foldIn(foldIn(key, draw), t), x.shape)
       const xt = add(mul(x, Math.sqrt(bar)), mul(noise, Math.sqrt(1 - bar)))

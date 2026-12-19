@@ -15,7 +15,8 @@ import {
   observable,
 } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
-import { bool, choice, dict, int } from '../space/index.ts'
+import { smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
+import { bool, choice, dict, int, type SpaceValue } from '../space/index.ts'
 import { kpss } from '../stats/tests/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm, type TraceTarget, traceTarget } from '../trace/index.ts'
@@ -127,7 +128,7 @@ export interface AutoArimaOptions extends DifferencesOptions {
   readonly maxQ?: number
   readonly maxSeasonalP?: number
   readonly maxSeasonalQ?: number
-  /** Compared by (default `aicc`). */
+  /** Compared by (default `aicc`; `aicc` becomes `aic` on a series of three values or fewer, as in R). */
   readonly criterion?: SearchCriterion
   /** `stepwise` (default) looks around the best model so far; `grid` fits every combination. */
   readonly search?: 'stepwise' | 'grid'
@@ -135,6 +136,8 @@ export interface AutoArimaOptions extends DifferencesOptions {
   readonly maxModels?: number
   /** Exact likelihood (default) or the conditional sum of squares. */
   readonly method?: 'mle' | 'css'
+  /** How each candidate's likelihood is maximised: a value of `smoothSolvers.space` (default BFGS to a gradient of 1e-6). */
+  readonly solver?: SpaceValue
 }
 
 /** The orders of a candidate. */
@@ -148,6 +151,12 @@ interface Orders {
 }
 
 function arimaProblem(x: Float64Array, options: AutoArimaOptions) {
+  // Under three values no model with a mean can be fitted, so the zero-mean model would win by default and forecast 0.
+  if (x.length < 3)
+    throw new OmaiError(
+      'value',
+      `autoArima: no model could be fitted to the series: a model with a mean needs at least 3 values, got ${x.length}`,
+    )
   const period = options.period ?? 1
   if (!(Number.isInteger(period) && period >= 1))
     throw new OmaiError('value', 'autoArima: the period must be a positive whole number')
@@ -234,7 +243,10 @@ function arimaProblem(x: Float64Array, options: AutoArimaOptions) {
     const constant = o.constant ? (d + D === 0 ? ' with mean' : ' with drift') : ''
     return `ARIMA(${o.p},${d},${o.q})${season}${constant}`
   }
-  const criterion = options.criterion ?? 'aicc'
+  // A series of three values or fewer leaves AICc no observations to correct with for any model with a mean (it is
+  // Infinity), so the zero-mean model would always win: AIC compares them instead, as R's forecast::auto.arima does.
+  const asked = options.criterion ?? 'aicc'
+  const criterion: SearchCriterion = asked === 'aicc' && x.length <= 3 ? 'aic' : asked
   const search = options.search ?? 'stepwise'
   const maxModels = options.maxModels ?? 94
   const algorithm = modelSearchAlgorithm<ArimaSpec, ArimaFit>({
@@ -243,7 +255,12 @@ function arimaProblem(x: Float64Array, options: AutoArimaOptions) {
     start: (search === 'grid' ? grid() : opening).map(specOf),
     label,
     fit: (spec, child) => {
-      const fit = arimaFit(x, spec, { method: options.method ?? 'mle', parent: child.parent, key: child.key })
+      const fit = arimaFit(x, spec, {
+        method: options.method ?? 'mle',
+        parent: child.parent,
+        key: child.key,
+        ...(options.solver === undefined ? {} : { solver: options.solver }),
+      })
       const o = ordersOf(spec)
       const k = fit.regression.length + o.p + o.q + o.P + o.Q + 1
       return {
@@ -257,7 +274,10 @@ function arimaProblem(x: Float64Array, options: AutoArimaOptions) {
   })
   const simplest = (): { label: string; fit: ArimaFit } => {
     const spec = specOf({ p: 0, q: 0, P: 0, Q: 0, constant: false })
-    return { label: label(spec), fit: arimaFit(x, spec) }
+    return {
+      label: label(spec),
+      fit: arimaFit(x, spec, options.solver === undefined ? {} : { solver: options.solver }),
+    }
   }
   return { algorithm, differences, simplest }
 }
@@ -351,6 +371,8 @@ export interface AutoEtsOptions {
   readonly multiplicative?: boolean
   /** Try multiplicative trends too (default false: they forecast badly more often than not). */
   readonly multiplicativeTrend?: boolean
+  /** How each candidate's likelihood is maximised: a value of `smoothSolvers.space` (default BFGS to a gradient of 1e-6). */
+  readonly solver?: SpaceValue
 }
 
 /** The short name of an ETS structure, such as `ETS(A,Ad,N)`. */
@@ -394,7 +416,11 @@ function etsProblem(x: Float64Array, options: AutoEtsOptions) {
     start: specs,
     label: etsLabel,
     fit: (spec, child) => {
-      const fit = etsFit(x, spec, { parent: child.parent })
+      const fit = etsFit(x, spec, {
+        parent: child.parent,
+        key: child.key,
+        ...(options.solver === undefined ? {} : { solver: options.solver }),
+      })
       return {
         fit,
         logLikelihood: fit.logLikelihood,
@@ -406,7 +432,10 @@ function etsProblem(x: Float64Array, options: AutoEtsOptions) {
   })
   const simplest = (): { label: string; fit: EtsFit } => {
     const spec: EtsSpec = { error: 'add', trend: 'none', seasonal: 'none' }
-    return { label: etsLabel(spec), fit: etsFit(x, spec) }
+    return {
+      label: etsLabel(spec),
+      fit: etsFit(x, spec, options.solver === undefined ? {} : { solver: options.solver }),
+    }
   }
   return { algorithm, candidates: specs.length, simplest }
 }
@@ -491,6 +520,8 @@ export interface AutoArimaForecasterHyper {
   readonly search: 'stepwise' | 'grid'
   /** The most models fitted (default 94). */
   readonly maxModels: number
+  /** How each candidate's likelihood is maximised: a value of `smoothSolvers.space` (default BFGS to a gradient of 1e-6). */
+  readonly solver: SpaceValue
 }
 
 /** The fitted parameters of {@link autoArimaForecaster}. */
@@ -544,6 +575,7 @@ export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {
     criterion: ['aic', 'bic', 'aicc'],
     search: ['grid', 'stepwise'],
     maxModels: 'number',
+    solver: 'any',
   })
   const defaults: AutoArimaForecasterHyper = {
     period: 1,
@@ -554,6 +586,7 @@ export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {
     criterion: 'aicc',
     search: 'stepwise',
     maxModels: 94,
+    solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
   }
   const problem = (data: LearnData, h: AutoArimaForecasterHyper) =>
     arimaProblem(seriesOf(data, 'autoArimaForecaster'), h)
@@ -583,6 +616,7 @@ export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {
           criterion: choice(['aic', 'aicc', 'bic'], { default: h.criterion, label: 'criterion' }),
           search: choice(['stepwise', 'grid'], { default: h.search, label: 'search' }),
           maxModels: int(1, 2000, { default: h.maxModels, label: 'most models' }),
+          solver: smoothSolvers.space,
         }),
       algorithm: (data, h) => problem(data, h).algorithm,
       maxSteps: (h) => h.maxModels,
@@ -600,8 +634,9 @@ export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {
       },
       verbs: (p) => ({ forecast: (horizon, options = {}) => arimaAhead(p, horizon, options) }),
       records: () => [],
+      update: (h, changes) => ({ ...h, ...changes, solver: smoothSolverConfig(changes.solver ?? h.solver) }),
     },
-    { ...defaults, ...hyper },
+    { ...defaults, ...hyper, solver: smoothSolverConfig(hyper.solver ?? defaults.solver) },
   )
 }
 
@@ -612,6 +647,8 @@ export interface AutoEtsForecasterHyper {
   readonly criterion: SearchCriterion
   readonly multiplicative: boolean
   readonly multiplicativeTrend: boolean
+  /** How each candidate's likelihood is maximised: a value of `smoothSolvers.space` (default BFGS to a gradient of 1e-6). */
+  readonly solver: SpaceValue
 }
 
 /**
@@ -662,12 +699,14 @@ export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): 
     criterion: ['aic', 'bic', 'aicc'],
     multiplicative: 'boolean',
     multiplicativeTrend: 'boolean',
+    solver: 'any',
   })
   const defaults: AutoEtsForecasterHyper = {
     period: 1,
     criterion: 'aicc',
     multiplicative: true,
     multiplicativeTrend: false,
+    solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
   }
   const problem = (data: LearnData, h: AutoEtsForecasterHyper) => etsProblem(seriesOf(data, 'autoEtsForecaster'), h)
   return observable<
@@ -692,6 +731,7 @@ export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): 
           criterion: choice(['aic', 'aicc', 'bic'], { default: h.criterion, label: 'criterion' }),
           multiplicative: bool({ default: h.multiplicative, label: 'multiplicative errors and seasons' }),
           multiplicativeTrend: bool({ default: h.multiplicativeTrend, label: 'multiplicative trends' }),
+          solver: smoothSolvers.space,
         }),
       algorithm: (data, h) => problem(data, h).algorithm,
       maxSteps: () => 30,
@@ -704,7 +744,8 @@ export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): 
         forecast: (horizon, options = {}) => etsAhead({ ...p, converged: p.chosenConverged }, horizon, options),
       }),
       records: () => [],
+      update: (h, changes) => ({ ...h, ...changes, solver: smoothSolverConfig(changes.solver ?? h.solver) }),
     },
-    { ...defaults, ...hyper },
+    { ...defaults, ...hyper, solver: smoothSolverConfig(hyper.solver ?? defaults.solver) },
   )
 }

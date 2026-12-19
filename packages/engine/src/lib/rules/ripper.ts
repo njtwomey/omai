@@ -14,7 +14,7 @@ import type { LearnData } from '../estimator/estimator.ts'
 import { foilGain } from '../logic/ilp/index.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { foldIn, permutation } from '../random/index.ts'
-import { item } from '../tensor/index.ts'
+import { item, type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -106,15 +106,16 @@ function logChoose2(n: number, k: number): number {
  * ```
  */
 export function ruleSetDescriptionLength(
-  ruleLengths: readonly number[],
+  ruleLengths: TensorLike,
   nLiterals: number,
   covered: number,
   falsePositives: number,
   uncovered: number,
   falseNegatives: number,
 ): number {
+  const ruleLengthsFlat = toVector(ruleLengths, 'ruleSetDescriptionLength')
   let bits = 0
-  for (const k of ruleLengths) bits += 0.5 * (log2Star(Math.max(1, k)) + logChoose2(nLiterals, k))
+  for (const k of ruleLengthsFlat) bits += 0.5 * (log2Star(Math.max(1, k)) + logChoose2(nLiterals, k))
   bits +=
     log2(covered + 1) +
     log2(uncovered + 1) +

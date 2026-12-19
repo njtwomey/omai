@@ -373,7 +373,7 @@ export function polyFromRoots(
     return vectorOf(fromRootsKernel(toVector(roots.re, 'polyFromRoots'), toVector(roots.im, 'polyFromRoots')))
   }
   const re = toVector(roots, 'polyFromRoots')
-  return vectorOf(fromRootsKernel(re, new Array<number>(re.length).fill(0)))
+  return vectorOf(fromRootsKernel(re, toFlat(zeros([re.length]))))
 }
 
 function isComplexRoots(x: unknown): x is { readonly re: TensorLike; readonly im: TensorLike } {

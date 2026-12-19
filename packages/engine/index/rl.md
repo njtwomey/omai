@@ -8,43 +8,43 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - structure `observable-agent.ts` (file): Observable agent: typed learn and act channels switched on by name. `src/lib/rl/observable-agent.ts:1` `omai-engine/rl`
 - structure `wrapped-agent.ts` (file): Wrapped agent: a wrapper that keeps the wrapped agent's channels. `src/lib/rl/wrapped-agent.ts:1` `omai-engine/rl`
 
-- function `actionSuccessorFeatures`: Action-conditioned successor features of a policy. `src/lib/rl/successor.ts:170` `omai-engine/rl`
-- function `actionSuccessorTd`: TD learning of action-conditioned successor features. `src/lib/rl/successor.ts:348` `omai-engine/rl`
+- function `actionSuccessorFeatures`: Action-conditioned successor features of a policy. `src/lib/rl/successor.ts:174` `omai-engine/rl`
+- function `actionSuccessorTd`: TD learning of action-conditioned successor features. `src/lib/rl/successor.ts:359` `omai-engine/rl`
 - function `addTransition`: Extend a transition count table by one transition, persistently. `src/lib/rl/counts.ts:111` `omai-engine/rl`
-- function `beliefUpdate`: The belief update of a POMDP: predict, then Bayes' rule. `src/lib/rl/pomdp.ts:228` `omai-engine/rl`
-- function `beliefValue`: The value of a belief under alpha vectors and the maximising vector. `src/lib/rl/pomdp.ts:258` `omai-engine/rl`
-- function `episodeCurve`: Mean episode return per bin of environment steps, a shared grid. `src/lib/rl/evaluation.ts:581` `omai-engine/rl`
+- function `beliefUpdate`: The belief update of a POMDP: predict, then Bayes' rule. `src/lib/rl/pomdp.ts:241` `omai-engine/rl`
+- function `beliefValue`: The value of a belief under alpha vectors and the maximising vector. `src/lib/rl/pomdp.ts:271` `omai-engine/rl`
+- function `episodeCurve`: Mean episode return per bin of environment steps, a shared grid. `src/lib/rl/evaluation.ts:587` `omai-engine/rl`
 - function `evaluateNonStationaryPolicy`: Exact value of a step-dependent policy over its horizon. `src/lib/rl/finite-horizon.ts:111` `omai-engine/rl`
 - function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:182` `omai-engine/rl`
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
 - function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:791` `omai-engine/rl`
-- function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
+- function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:224` `omai-engine/rl`
 - function `gittinsIndex`: The Gittins index of a Beta-Bernoulli bandit arm. `src/lib/rl/gittins.ts:241` `omai-engine/rl`
 - function `gittinsIndices`: Gittins indices of many Beta-Bernoulli arms at once. `src/lib/rl/gittins.ts:371` `omai-engine/rl`
-- function `gpi`: Generalised policy improvement over successor features of several policies. `src/lib/rl/successor.ts:201` `omai-engine/rl`
-- function `lagrangeStep`: One Lagrange multiplier update from a measured cost. `src/lib/rl/constrained.ts:195` `omai-engine/rl`
+- function `gpi`: Generalised policy improvement over successor features of several policies. `src/lib/rl/successor.ts:208` `omai-engine/rl`
+- function `lagrangeStep`: One Lagrange multiplier update from a measured cost. `src/lib/rl/constrained.ts:198` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`
 - function `mdpFromCounts`: The empirical MDP of a transition count table. `src/lib/rl/counts.ts:195` `omai-engine/rl`
 - function `observableAgent`: Give an agent typed, opt-in learn and act channels. `src/lib/rl/observable-agent.ts:150` `omai-engine/rl`
 - function `perDecisionIs`: Per-decision importance sampling estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:165` `omai-engine/rl`
-- function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:777` `omai-engine/rl`
-- function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:608` `omai-engine/rl`
-- function `potentialShaping`: Policy-invariant potential-based reward shaping as an environment wrapper. `src/lib/rl/wrappers.ts:701` `omai-engine/rl`
+- function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:791` `omai-engine/rl`
+- function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:621` `omai-engine/rl`
+- function `potentialShaping`: Policy-invariant potential-based reward shaping as an environment wrapper. `src/lib/rl/wrappers.ts:703` `omai-engine/rl`
 - function `predictorOf`: Wrap a fitted estimator as a predictor for fitted Q methods. `src/lib/rl/off-policy.ts:525` `omai-engine/rl`
 - function `rmaxMdp`: R-max optimistic model built from transition counts. `src/lib/rl/counts.ts:254` `omai-engine/rl`
 - function `samplePosteriorMdp`: One MDP drawn from the posterior of a transition count table. `src/lib/rl/counts.ts:320` `omai-engine/rl`
 - function `sequentialDoublyRobust`: Sequential doubly robust estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:244` `omai-engine/rl`
-- function `simulatePomdp`: Rollout of a POMDP policy with its beliefs. `src/lib/rl/pomdp.ts:825` `omai-engine/rl`
-- function `solveConstrainedMdp`: Optimal randomised policy of a constrained tabular MDP by linear programming. `src/lib/rl/constrained.ts:113` `omai-engine/rl`
-- function `successorFeatures`: Successor features of a policy, M times the state features. `src/lib/rl/successor.ts:133` `omai-engine/rl`
-- function `successorMatrix`: Exact successor matrix of a policy on a tabular MDP. `src/lib/rl/successor.ts:102` `omai-engine/rl`
-- function `successorTd`: Temporal-difference learning of the successor representation from transitions. `src/lib/rl/successor.ts:275` `omai-engine/rl`
+- function `simulatePomdp`: Rollout of a POMDP policy with its beliefs. `src/lib/rl/pomdp.ts:840` `omai-engine/rl`
+- function `solveConstrainedMdp`: Optimal randomised policy of a constrained tabular MDP by linear programming. `src/lib/rl/constrained.ts:115` `omai-engine/rl`
+- function `successorFeatures`: Successor features of a policy, M times the state features. `src/lib/rl/successor.ts:136` `omai-engine/rl`
+- function `successorMatrix`: Exact successor matrix of a policy on a tabular MDP. `src/lib/rl/successor.ts:105` `omai-engine/rl`
+- function `successorTd`: Temporal-difference learning of the successor representation from transitions. `src/lib/rl/successor.ts:286` `omai-engine/rl`
 - function `switchDoublyRobust`: Off-policy value: doubly robust where the weight is small, else the model. `src/lib/rl/off-policy.ts:259` `omai-engine/rl`
-- function `tigerPomdp`: The tiger POMDP of Kaelbling, Littman and Cassandra. `src/lib/rl/pomdp.ts:171` `omai-engine/rl`
+- function `tigerPomdp`: The tiger POMDP of Kaelbling, Littman and Cassandra. `src/lib/rl/pomdp.ts:184` `omai-engine/rl`
 - function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:492` `omai-engine/rl`
-- function `transformTransition`: Wrapper that rewrites each reward from the observation, action, next observation and reward. `src/lib/rl/wrappers.ts:645` `omai-engine/rl`
+- function `transformTransition`: Wrapper that rewrites each reward from the observation, action, next observation and reward. `src/lib/rl/wrappers.ts:647` `omai-engine/rl`
 - function `transitionCounts`: Empty transition count table. `src/lib/rl/counts.ts:74` `omai-engine/rl`
-- function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:405` `omai-engine/rl`
+- function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:406` `omai-engine/rl`
 - function `weightedPerDecisionIs`: Weighted per-decision importance sampling estimate from logged trajectories. `src/lib/rl/off-policy-sequential.ts:197` `omai-engine/rl`
 - function `wrappedAgent`: Wrap an agent in another and keep its typed channels. `src/lib/rl/wrapped-agent.ts:115` `omai-engine/rl`
 
@@ -52,21 +52,21 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - algorithm `fittedQEvaluationAlgorithm`: Fitted Q off-policy evaluation. `src/lib/rl/off-policy.ts:596` `omai-engine/rl`
 - algorithm `gittinsAlgorithm`: Bisection for the Gittins index of a Bernoulli arm. `src/lib/rl/gittins.ts:163` `omai-engine/rl`
 - algorithm `gittinsIndicesAlgorithm`: Bisection for the Gittins indices of many Bernoulli arms at once. `src/lib/rl/gittins.ts:291` `omai-engine/rl`
-- algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:917` `omai-engine/rl`
-- algorithm `pointBasedValueIterationAlgorithm`: Point-based POMDP value iteration over a fixed set of beliefs. `src/lib/rl/pomdp.ts:699` `omai-engine/rl`
-- algorithm `policyEvaluationAlgorithm`: Iterative policy evaluation. `src/lib/rl/mdp.ts:549` `omai-engine/rl`
-- algorithm `policyIterationAlgorithm`: Policy iteration on an MDP. `src/lib/rl/mdp.ts:758` `omai-engine/rl`
-- algorithm `pomdpValueIterationAlgorithm`: Exact POMDP value iteration over alpha vectors with incremental pruning. `src/lib/rl/pomdp.ts:544` `omai-engine/rl`
-- algorithm `primalDualPolicyGradientAlgorithm`: Primal-dual policy gradient on a tabular constrained MDP, exact values. `src/lib/rl/constrained.ts:322` `omai-engine/rl`
+- algorithm `modifiedPolicyIterationAlgorithm`: Modified policy iteration: greedy improvement then m warm-started sweeps. `src/lib/rl/mdp.ts:918` `omai-engine/rl`
+- algorithm `pointBasedValueIterationAlgorithm`: Point-based POMDP value iteration over a fixed set of beliefs. `src/lib/rl/pomdp.ts:712` `omai-engine/rl`
+- algorithm `policyEvaluationAlgorithm`: Iterative policy evaluation. `src/lib/rl/mdp.ts:550` `omai-engine/rl`
+- algorithm `policyIterationAlgorithm`: Policy iteration on an MDP. `src/lib/rl/mdp.ts:759` `omai-engine/rl`
+- algorithm `pomdpValueIterationAlgorithm`: Exact POMDP value iteration over alpha vectors with incremental pruning. `src/lib/rl/pomdp.ts:557` `omai-engine/rl`
+- algorithm `primalDualPolicyGradientAlgorithm`: Primal-dual policy gradient on a tabular constrained MDP, exact values. `src/lib/rl/constrained.ts:325` `omai-engine/rl`
 - algorithm `rolloutAlgorithm`: Run a policy in an environment. `src/lib/rl/rollout.ts:82` `omai-engine/rl`
 - algorithm `rolloutPlannerAlgorithm`: Monte Carlo rollout planning. `src/lib/rl/planning.ts:438` `omai-engine/rl`
 - algorithm `tabularFqeAlgorithm`: Tabular fitted Q evaluation. `src/lib/rl/off-policy.ts:384` `omai-engine/rl`
 - algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:394` `omai-engine/rl`
 - algorithm `treeSearch`: Monte Carlo tree search over any simulator, UCT or PUCT. `src/lib/rl/mcts.ts:210` `omai-engine/rl`
-- algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:335` `omai-engine/rl`
+- algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:336` `omai-engine/rl`
 
-- structure `Pomdp`: A finite POMDP: transitions, observations, rewards, discount. `src/lib/rl/pomdp.ts:37` `omai-engine/rl`
-- structure `replayBuffer`: Replay buffer for off-policy learners. `src/lib/rl/buffers.ts:49` `omai-engine/rl`
+- structure `Pomdp`: A finite POMDP: transitions, observations, rewards, discount. `src/lib/rl/pomdp.ts:50` `omai-engine/rl`
+- structure `replayBuffer`: Replay buffer for off-policy learners. `src/lib/rl/buffers.ts:50` `omai-engine/rl`
 - structure `tabularMdp`: A tabular MDP from transitions and rewards. `src/lib/rl/mdp.ts:73` `omai-engine/rl`
 
 - table `trainingTransitionChannels`: Typed channels of the training transition: observation and action. `src/lib/rl/training.ts:116` `omai-engine/rl`

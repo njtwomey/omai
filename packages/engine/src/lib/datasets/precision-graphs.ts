@@ -13,7 +13,7 @@ import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts
 import { cholesky, inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { toArray } from '../tensor/index.ts'
+import { toArray, zeros } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
 
 /** The shape of the graph of a {@link makeGaussianGraph} model. */
@@ -89,7 +89,7 @@ export function makeGaussianGraph(key: Key, p: number, options: GaussianGraphOpt
     const prob = options.edgeProbability ?? 0.1
     for (let a = 0; a < p; a++) for (let b = a + 1; b < p; b++) if ((draws[a * p + b] ?? 1) < prob) join(a, b)
   }
-  const partial = Array.from({ length: p }, () => new Array<number>(p).fill(0))
+  const partial = toArray(zeros([p, p])) as number[][]
   for (let a = 0; a < p; a++)
     for (let b = a + 1; b < p; b++)
       if (adjacency[a]?.[b] === true) {

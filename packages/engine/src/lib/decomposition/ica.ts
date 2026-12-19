@@ -11,7 +11,7 @@ import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toArray, toFlat, toMatrix } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type ObservationOf, toleranceStop } from '../trace/index.ts'
 import { projectionChain } from './_chains.ts'
 import { centred, columnMeans, mm, namingData, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
@@ -85,13 +85,14 @@ function negentropy(fun: IcaContrast, wx: readonly (readonly number[])[]): numbe
  * symmetricDecorrelation([[2, 0], [0, 3]]) // => [[1, 0], [0, 1]]
  * ```
  */
-export function symmetricDecorrelation(w: readonly (readonly number[])[]): number[][] {
+export function symmetricDecorrelation(w: TensorLike): number[][] {
+  const wRows = toMatrix(w, 'symmetricDecorrelation')
   // The unmixing matrix leaves the finite numbers when whitening divided by a direction the data do not have.
-  const { eigenvalues, eigenvectors } = namingData('fastIca', () => linalg.eigh(mm(w, tr(w))))
+  const { eigenvalues, eigenvectors } = namingData('fastIca', () => linalg.eigh(mm(wRows, tr(wRows))))
   const s = toFlat(eigenvalues).map((v) => Math.max(v, Number.MIN_VALUE))
   const u = toArray(eigenvectors) as number[][]
   const scaled = u.map((row) => row.map((v, c) => v / Math.sqrt(s[c] ?? 1)))
-  return mm(mm(scaled, tr(u)), w)
+  return mm(mm(scaled, tr(u)), wRows)
 }
 
 /** The state of parallel FastICA: the unmixing matrix of the whitened data and the last change. */
@@ -124,24 +125,26 @@ const deflationSchema = channelSchema(fastIcaDeflationChannels)
  * ```
  */
 export function fastIcaAlgorithm(
-  z: readonly (readonly number[])[],
-  init: readonly (readonly number[])[],
+  z: TensorLike,
+  init: TensorLike,
   options: { readonly fun?: IcaContrast; readonly tol?: number } = {},
 ): Algorithm<FastIcaState, keyof FastIcaChannels> {
+  const initRows = toMatrix(init, 'fastIcaAlgorithm')
+  const zRows = toMatrix(z, 'fastIcaAlgorithm')
   const fun = options.fun ?? 'logcosh'
   const tol = options.tol ?? 1e-4
-  const n = z[0]?.length ?? 0
-  const k = init.length
+  const n = zRows[0]?.length ?? 0
+  const k = initRows.length
   return {
     name: 'fast-ica',
     config: { fun, tol },
     schema: icaSchema,
-    init: () => ({ w: symmetricDecorrelation(init), change: Number.MAX_VALUE }),
+    init: () => ({ w: symmetricDecorrelation(initRows), change: Number.MAX_VALUE }),
     step: (s) => {
-      const wx = mm(s.w, z)
+      const wx = mm(s.w, zRows)
       const parts = wx.map((row) => contrast(fun, row))
       const gx = parts.map((p) => p.g)
-      const update = mm(gx, tr(z)).map((row, c) =>
+      const update = mm(gx, tr(zRows)).map((row, c) =>
         row.map((v, j) => v / n - (parts[c]?.gPrimeMean ?? 0) * (s.w[c]?.[j] ?? 0)),
       )
       const w = symmetricDecorrelation(update)
@@ -157,7 +160,7 @@ export function fastIcaAlgorithm(
         : undefined,
     observe: (s): ObservationOf<FastIcaChannels> => ({
       metrics: {
-        negentropy: negentropy(fun, mm(s.w, z)),
+        negentropy: negentropy(fun, mm(s.w, zRows)),
         ...(s.change === Number.MAX_VALUE ? {} : { change: s.change }),
       },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [k, k] } },
@@ -184,16 +187,18 @@ export function fastIcaAlgorithm(
  * ```
  */
 export function fastIcaDeflationAlgorithm(
-  z: readonly (readonly number[])[],
-  init: readonly (readonly number[])[],
+  z: TensorLike,
+  init: TensorLike,
   options: { readonly fun?: IcaContrast; readonly tol?: number; readonly maxIterations?: number } = {},
 ): Algorithm<FastIcaState, keyof FastIcaDeflationChannels> {
+  const initRows = toMatrix(init, 'fastIcaDeflationAlgorithm')
+  const zRows = toMatrix(z, 'fastIcaDeflationAlgorithm')
   const fun = options.fun ?? 'logcosh'
   const tol = options.tol ?? 1e-4
   const maxIterations = options.maxIterations ?? 200
-  const n = z[0]?.length ?? 0
-  const k = init.length
-  const zt = tr(z)
+  const n = zRows[0]?.length ?? 0
+  const k = initRows.length
+  const zt = tr(zRows)
   return {
     name: 'fast-ica-deflation',
     config: { fun, tol, maxIterations },
@@ -205,7 +210,7 @@ export function fastIcaDeflationAlgorithm(
         const norm = Math.hypot(...v) || 1
         return v.map((e) => e / norm)
       }
-      let w = unit(init[j] ?? [])
+      let w = unit(initRows[j] ?? [])
       let change = Number.MAX_VALUE
       let rounds = 0
       for (let it = 0; it < maxIterations; it++) {
@@ -214,7 +219,7 @@ export function fastIcaDeflationAlgorithm(
         const { g, gPrimeMean } = contrast(fun, wx)
         let w1 = w.map((_, q) => {
           let a = 0
-          for (let i = 0; i < n; i++) a += (z[q]?.[i] ?? 0) * (g[i] ?? 0)
+          for (let i = 0; i < n; i++) a += (zRows[q]?.[i] ?? 0) * (g[i] ?? 0)
           return a / n - gPrimeMean * (w[q] ?? 0)
         })
         for (const prev of s.w) {
@@ -235,7 +240,7 @@ export function fastIcaDeflationAlgorithm(
       metrics:
         s.w.length === 0 || s.rounds === undefined
           ? {}
-          : { negentropy: negentropy(fun, mm(s.w, z)), change: s.change, rounds: s.rounds },
+          : { negentropy: negentropy(fun, mm(s.w, zRows)), change: s.change, rounds: s.rounds },
       tensors: { unmixing: { role: 'state', value: s.w.flat(), shape: [s.w.length, k] } },
     }),
   }

@@ -4,6 +4,7 @@
  * operator throws when a message it needs has no density. The operators of the other files are built from these.
  */
 
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import { spd } from '../numerics/_dense.ts'
 import { ImproperMessageError, ParameterError } from './errors.ts'
 import type { Arg, Eta, Family, Observed, Params } from './types.ts'
@@ -142,11 +143,13 @@ export const rawSum = (a: Eta, b: Eta): Eta => a.map((v, i) => v + (b[i] ?? 0))
  * unnormalised Gaussian message in natural parameters (the evidence of a factor against cavities that need not be proper one by one,
  * only together). NaN when `P` (row-major, `n x n`) is not positive definite.
  */
-export function logGaussianIntegral(h: readonly number[], p: readonly number[], n: number): number {
-  const factor = spd(p, n)
+export function logGaussianIntegral(h: TensorLike, p: TensorLike, n: number): number {
+  const pFlat = toVector(p, 'logGaussianIntegral')
+  const hFlat = toVector(h, 'logGaussianIntegral')
+  const factor = spd(pFlat, n)
   if (factor === undefined) return Number.NaN
-  const solved = factor.solve(h)
+  const solved = factor.solve(hFlat)
   let quad = 0
-  for (let i = 0; i < n; i++) quad += (h[i] ?? 0) * (solved[i] ?? 0)
+  for (let i = 0; i < n; i++) quad += (hFlat[i] ?? 0) * (solved[i] ?? 0)
   return 0.5 * (n * Math.log(2 * Math.PI) - factor.logDet + quad)
 }

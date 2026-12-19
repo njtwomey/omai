@@ -13,7 +13,7 @@ import { poolAdjacentViolators } from '../learn/calibration.ts'
 import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { type TensorLike, toArray, toFlat, toMatrix, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -51,12 +51,13 @@ import {
  * ```
  */
 export function classicalMds(
-  d: readonly (readonly number[])[],
+  d: TensorLike,
   k: number,
 ): { readonly embedding: Embedding; readonly eigenvalues: number[] } {
-  const n = d.length
+  const dRows = toMatrix(d, 'classicalMds')
+  const n = dRows.length
   if (!(Number.isInteger(k) && k >= 1 && k <= n)) throw new OmaiError('value', `classicalMds: k must be in 1..${n}`)
-  const sq = d.map((r) => r.map((v) => v * v))
+  const sq = dRows.map((r) => r.map((v) => v * v))
   const rowMean = sq.map((r) => r.reduce((a, v) => a + v, 0) / n)
   const all = rowMean.reduce((a, v) => a + v, 0) / n
   const b = sq.map((r, i) => r.map((v, j) => -0.5 * (v - (rowMean[i] ?? 0) - (rowMean[j] ?? 0) + all)))
@@ -162,14 +163,16 @@ function disparitiesOf(d: ArrayLike<number>, dist: ArrayLike<number>, n: number,
  * ```
  */
 export function smacofAlgorithm(
-  d: ArrayLike<number>,
-  init: readonly (readonly number[])[],
+  d: TensorLike,
+  init: TensorLike,
   options: SmacofOptions = {},
 ): Algorithm<SmacofState, keyof SmacofChannels> {
-  const n = init.length
+  const initRows = toMatrix(init, 'smacofAlgorithm')
+  const dFlat = toVector(d, 'smacofAlgorithm')
+  const n = initRows.length
   const eps = options.eps ?? 1e-6
   const metric = options.metric ?? true
-  const k = init[0]?.length ?? 0
+  const k = initRows[0]?.length ?? 0
   const stressOf = (dist: ArrayLike<number>, disp: ArrayLike<number>): number => {
     let s = 0
     for (let p = 0; p < n * n; p++) s += ((dist[p] ?? 0) - (disp[p] ?? 0)) ** 2
@@ -180,12 +183,12 @@ export function smacofAlgorithm(
     config: { n, eps, metric },
     schema: channelSchema(smacofChannels),
     init: () => {
-      const x = init.map((r) => [...r])
-      return { x, stress: stressOf(euclid(x).dist, d), change: Number.MAX_VALUE }
+      const x = initRows.map((r) => [...r])
+      return { x, stress: stressOf(euclid(x).dist, dFlat), change: Number.MAX_VALUE }
     },
     step: (s, ctx) => {
       const { dist } = euclid(s.x)
-      const disp = metric ? d : disparitiesOf(d, dist, n, ctx.t === 0)
+      const disp = metric ? dFlat : disparitiesOf(dFlat, dist, n, ctx.t === 0)
       const b = new Float64Array(n * n)
       for (let i = 0; i < n; i++) {
         let row = 0
@@ -258,11 +261,12 @@ export const classicalMdsChannels: ChannelTable<ClassicalMdsChannels> = {
  * ```
  */
 export function classicalMdsAlgorithm(
-  d: ArrayLike<number>,
+  d: TensorLike,
   n: number,
   k: number,
 ): Algorithm<SmacofState, keyof ClassicalMdsChannels> {
-  const rows = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => d[i * n + j] ?? 0))
+  const dFlat = toVector(d, 'classicalMdsAlgorithm')
+  const rows = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => dFlat[i * n + j] ?? 0))
   return {
     name: 'classical-mds',
     config: { n, k },
@@ -276,7 +280,7 @@ export function classicalMdsAlgorithm(
       const { embedding } = classicalMds(rows, k)
       const { dist } = euclid(embedding)
       let stress = 0
-      for (let p = 0; p < n * n; p++) stress += ((dist[p] ?? 0) - (d[p] ?? 0)) ** 2
+      for (let p = 0; p < n * n; p++) stress += ((dist[p] ?? 0) - (dFlat[p] ?? 0)) ** 2
       return { x: embedding, stress: stress / 2, change: 0 }
     },
     done: (s) => divergedIfNotFinite(s.stress) ?? (s.change === 0 ? 'completed' : undefined),

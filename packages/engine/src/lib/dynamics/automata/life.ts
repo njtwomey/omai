@@ -7,6 +7,7 @@
  */
 
 import { maxOf, OmaiError } from '../../base/index.ts'
+import { type TensorLike, toVector } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -161,10 +162,11 @@ export const LIFE_PATTERNS: Readonly<Record<string, LifePattern>> = {
  * [automata.detectPeriod([5, 7, 9, 7]), automata.detectPeriod([5, 7, 9, 3]), automata.detectPeriod([4, 4])] // => [2, 0, 1]
  * ```
  */
-export function detectPeriod(hashes: readonly number[]): number {
-  const n = hashes.length
-  const last = hashes[n - 1]
-  for (let d = 1; d < n; d++) if (hashes[n - 1 - d] === last) return d
+export function detectPeriod(hashes: TensorLike): number {
+  const hashesFlat = toVector(hashes, 'detectPeriod')
+  const n = hashesFlat.length
+  const last = hashesFlat[n - 1]
+  for (let d = 1; d < n; d++) if (hashesFlat[n - 1 - d] === last) return d
   return 0
 }
 

@@ -238,7 +238,7 @@ export function lagrange(nodes: TensorLike, values: TensorLike): Tensor<'float64
   const x = toVector(nodes, 'lagrange')
   const y = toVector(values, 'lagrange')
   const n = x.length
-  let total = new Array<number>(n).fill(0)
+  let total = toFlat(zeros([n]))
   for (let j = 0; j < n; j++) {
     // y_j prod_{k != j} (t - x_k) / (x_j - x_k), built by repeated multiplication by (t - x_k).
     let basis = [1]

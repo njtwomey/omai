@@ -18,7 +18,7 @@ Part of [losses](../losses.md).
 - function `cosFace`: CosFace loss: the softmax cross-entropy of cosFaceLogits. `src/lib/losses/contrastive.ts:697` `omai-engine/losses`
 - function `crammerSinger`: Crammer-Singer multiclass hinge loss. `src/lib/losses/margin.ts:194` `omai-engine/losses`
 - function `crossEntropy`: Categorical cross-entropy from logits. `src/lib/losses/classification.ts:254` `omai-engine/losses`
-- function `ctc`: Connectionist temporal classification loss. `src/lib/losses/sequence.ts:125` `omai-engine/losses`
+- function `ctc`: Connectionist temporal classification loss. `src/lib/losses/sequence.ts:126` `omai-engine/losses`
 - function `denoisingScoreMatching`: Denoising score matching. `src/lib/losses/generative.ts:452` `omai-engine/losses`
 - function `dgiLoss`: Deep Graph Infomax loss: real against shuffled-feature node embeddings. `src/lib/losses/self-supervised.ts:164` `omai-engine/losses`
 - function `dice`: Soft Dice loss. `src/lib/losses/segmentation.ts:130` `omai-engine/losses`

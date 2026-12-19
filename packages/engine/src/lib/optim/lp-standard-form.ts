@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { TensorLike } from '../tensor/index.ts'
+import { type TensorLike, toVector } from '../tensor/index.ts'
 import type { RunOptions } from '../trace/index.ts'
 import { type Dense, expectLength, finiteVectorFrom, matrixFrom } from './_programming.ts'
 import type { LinprogResult } from './linear-programming.ts'
@@ -215,10 +215,11 @@ export function standardForm(problem: LinearProgram): StandardForm {
  * Array.from(fromStandard(s, [3])) // => [5]
  * ```
  */
-export function fromStandard(form: StandardForm, z: ArrayLike<number>): Float64Array {
+export function fromStandard(form: StandardForm, z: TensorLike): Float64Array {
+  const zFlat = toVector(z, 'fromStandard')
   const x = new Float64Array(form.n)
   for (const [k, col] of form.columns.entries()) {
-    const v = z[k] ?? 0
+    const v = zFlat[k] ?? 0
     const j = col.index
     if (col.kind === 'shift') x[j] = (form.original.lower[j] ?? 0) + v
     else if (col.kind === 'reflect') x[j] = (form.original.upper[j] ?? 0) - v

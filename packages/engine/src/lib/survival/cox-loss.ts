@@ -23,6 +23,7 @@ import {
   take,
   tensor,
   toFlat,
+  toVector,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -289,10 +290,11 @@ export interface CoxScoreDerivatives {
  * Array.from(coxScoreDerivatives([0, 0, 0], plan).gradient).map((g) => Number(g.toFixed(4))) // => [0.6667, 0.1667, -0.8333]
  * ```
  */
-export function coxScoreDerivatives(eta: ArrayLike<number>, plan: CoxLossPlan): CoxScoreDerivatives {
-  if (eta.length !== plan.n)
-    throw new OmaiError('shape', `coxScoreDerivatives: ${eta.length} scores for ${plan.n} subjects`)
-  const sorted = Float64Array.from(plan.order, (i) => eta[i] ?? 0)
+export function coxScoreDerivatives(eta: TensorLike, plan: CoxLossPlan): CoxScoreDerivatives {
+  const etaFlat = toVector(eta, 'coxScoreDerivatives')
+  if (etaFlat.length !== plan.n)
+    throw new OmaiError('shape', `coxScoreDerivatives: ${etaFlat.length} scores for ${plan.n} subjects`)
+  const sorted = Float64Array.from(plan.order, (i) => etaFlat[i] ?? 0)
   const w = coxWorking(plan.tables, sorted)
   const gradient = new Float64Array(plan.n)
   const weight = new Float64Array(plan.n)

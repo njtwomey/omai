@@ -340,7 +340,7 @@ export function clockSteps(clock: FigureClock<unknown>, every = 1): number[] {
 /**
  * A clock whose scales hold still: every scale the figures fit to their data is fixed to the union of its domains over
  * the given steps (the whole run by default), so axes and colour bars do not move or rescale while the run plays. A
- * scale the spec already fixes is left alone.
+ * scale the spec already fixes is left alone. A clock of drawables holds its specs and passes its scenes through.
  *
  * @param clock - The clock.
  * @param steps - The steps to take the domains over (default every step from start to end now).
@@ -355,8 +355,18 @@ export function clockSteps(clock: FigureClock<unknown>, every = 1): number[] {
  * holdStill(grow).at(1).scales.y // => { kind: 'linear', domain: [0, 1] }
  * ```
  */
-export function holdStill(clock: FigureClock, steps?: readonly number[]): FigureClock {
-  const union = scaleDomains((steps ?? clockSteps(clock)).map((t) => clock.at(t)))
+export function holdStill<F extends { readonly kind: string } = FigureSpec>(
+  clock: FigureClock<F>,
+  steps?: readonly number[],
+): FigureClock<F> {
+  // A clock of drawables may give a scene at some steps: only the specs among the figures are held.
+  const isSpec = (f: { readonly kind: string }): f is FigureSpec => f.kind === 'figure-spec'
+  const union = scaleDomains(
+    (steps ?? clockSteps(clock)).flatMap((t) => {
+      const f = clock.at(t)
+      return isSpec(f) ? [f] : []
+    }),
+  )
   const fix = (spec: FigureSpec): FigureSpec => {
     const scales: Record<string, ScaleSpec> = { ...implicitScales(spec), ...spec.scales }
     for (const [name, domain] of Object.entries(union)) {
@@ -368,7 +378,13 @@ export function holdStill(clock: FigureClock, steps?: readonly number[]): Figure
     }
     return { ...spec, scales }
   }
-  return { ...clock, at: (t) => fix(clock.at(t)) }
+  return {
+    ...clock,
+    at: (t) => {
+      const f = clock.at(t)
+      return isSpec(f) ? (fix(f) as unknown as F) : f
+    },
+  }
 }
 
 /**

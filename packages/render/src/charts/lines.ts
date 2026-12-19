@@ -10,6 +10,7 @@ import { asTensor, type TensorLike, toFlat } from 'omai-engine/tensor'
 import { extentOf, unionRange } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { colourFor, dashType, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { curveMark } from './_spec.ts'
@@ -64,7 +65,7 @@ function pairs(c: Curve): [number, number][] {
  */
 export function lines(curves: readonly Curve[], options: LineOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => lines(curves, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const offset = options.colourOffset ?? 0
   const xs: [number, number][] = []
   const series: SeriesOption[] = curves.map((c, i) => {
@@ -164,7 +165,7 @@ interface PolygonApi {
  */
 export function band(bands: readonly Band[], options: LineOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => band(bands, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const offset = options.colourOffset ?? 0
   const all: Point2[] = []
   const series: SeriesOption[] = []
@@ -249,7 +250,7 @@ export interface Polygon {
  */
 export function polygons(shapes: readonly Polygon[], options: LineOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => polygons(shapes, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const offset = options.colourOffset ?? 0
   const all: Point2[] = []
   const series: SeriesOption[] = []

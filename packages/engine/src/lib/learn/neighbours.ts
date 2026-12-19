@@ -31,7 +31,7 @@ import { inv } from '../numerics/linalg/index.ts'
 import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, full, primalOf, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -1089,7 +1089,7 @@ function centroidFit(
   hyper: NearestCentroidHyper,
 ): Omit<NearestCentroidParams, 'classes'> {
   const { n, d, data } = m
-  const counts = new Array<number>(k).fill(0)
+  const counts = toFlat(zeros([k]))
   for (const c of codes) counts[c] = (counts[c] ?? 0) + 1
   const centroids = Array.from({ length: k }, (_, c) =>
     Array.from({ length: d }, (_, j) => {
@@ -1117,7 +1117,7 @@ function centroidFit(
   })
   const priors =
     hyper.priors === 'uniform'
-      ? new Array<number>(k).fill(1 / k)
+      ? toFlat(full([k], 1 / k))
       : hyper.priors === 'empirical'
         ? counts.map((c) => c / n)
         : (() => {
@@ -1329,12 +1329,13 @@ export interface ShrunkenCentroids {
  */
 export function shrunkenCentroidPath(
   data: LearnData,
-  thresholds: readonly number[],
+  thresholds: TensorLike,
   hyper: Partial<Omit<NearestCentroidHyper, 'shrinkThreshold'>> = {},
 ): ShrunkenCentroids[] {
+  const thresholdsFlat = toVector(thresholds, 'shrunkenCentroidPath')
   const m = matrixView(data.x, 'shrunkenCentroidPath')
   const { classes, codes } = encodeLabels(data.y ?? [], 'shrunkenCentroidPath', m.n)
-  return thresholds.map((threshold) => {
+  return thresholdsFlat.map((threshold) => {
     const fit = centroidFit(m, codes, classes.length, {
       metric: 'euclidean',
       priors: 'uniform',

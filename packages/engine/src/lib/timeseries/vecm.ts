@@ -264,8 +264,8 @@ const johansenMode: ModeSpec<VecmProblem, ClosedState, VectorParams> = {
       init: () => point(),
       step: (s) => s,
       // The point is the solution from the start: an ill-conditioned one with a gradient above the tolerance stops too.
-      done: (_s, t) => (t >= 1 ? 'converged' : undefined),
-      reason: (_s, t, status) => (status === 'converged' && t >= 1 ? 'closed-form solution: one step' : undefined),
+      done: (_s, t) => (t >= 1 ? 'completed' : undefined),
+      reason: (_s, t, status) => (status === 'completed' && t >= 1 ? 'closed-form solution: one step' : undefined),
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),

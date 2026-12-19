@@ -32,7 +32,9 @@ import {
   softplus,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
+  toMatrix,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -741,10 +743,12 @@ export function softValueIteration(
  */
 export function stateVisitationFrequencies(
   mdp: TabularMdp,
-  policy: readonly (readonly number[])[],
+  policy: TensorLike,
   options: { readonly horizon?: number; readonly gamma?: number } = {},
 ): number[] {
-  if (options.horizon === undefined) return occupancyMeasure(mdp, policy, { gamma: options.gamma ?? mdp.gamma }).state
+  const policyRows = toMatrix(policy, 'stateVisitationFrequencies')
+  if (options.horizon === undefined)
+    return occupancyMeasure(mdp, policyRows, { gamma: options.gamma ?? mdp.gamma }).state
   const { nStates: nS, nActions: nA, transitions: P } = mdp
   let D = Array.from(mdp.initial)
   const total = new Array<number>(nS).fill(0)
@@ -755,7 +759,7 @@ export function stateVisitationFrequencies(
       total[s] = (total[s] ?? 0) + ds
       if (ds === 0) continue
       for (let a = 0; a < nA; a++) {
-        const w = ds * (policy[s]?.[a] ?? 0)
+        const w = ds * (policyRows[s]?.[a] ?? 0)
         if (w === 0) continue
         const base = (s * nA + a) * nS
         for (let s2 = 0; s2 < nS; s2++) next[s2] = (next[s2] ?? 0) + w * (P[base + s2] ?? 0)
@@ -783,17 +787,18 @@ export function stateVisitationFrequencies(
  */
 export function featureExpectations(
   trajectories: readonly (readonly number[])[],
-  features: readonly (readonly number[])[],
+  features: TensorLike,
   options: { readonly gamma?: number; readonly horizon?: number } = {},
 ): number[] {
-  const m = features[0]?.length ?? 0
+  const featuresRows = toMatrix(features, 'featureExpectations')
+  const m = featuresRows[0]?.length ?? 0
   const out = new Array<number>(m).fill(0)
   const gamma = options.gamma ?? 1
   for (const traj of trajectories) {
     let w = 1
     for (const [t, s] of traj.entries()) {
       if (options.horizon !== undefined && t >= options.horizon) break
-      const phi = features[s] ?? []
+      const phi = featuresRows[s] ?? []
       for (let j = 0; j < m; j++) out[j] = (out[j] ?? 0) + (w * (phi[j] ?? 0)) / trajectories.length
       w *= gamma
     }

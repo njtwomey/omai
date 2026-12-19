@@ -33,8 +33,10 @@ import {
   reshape,
   scatter,
   sub,
+  type TensorLike,
   take,
   toFlat,
+  toVector,
   where,
   zeros,
 } from '../tensor/index.ts'
@@ -226,16 +228,19 @@ export function probabilityOfImprovement(x: Scores, y: Scores): number {
  * normalizeScores([[5, 0], [10, 50]], [0, 0], [10, 100]) // => [[0.5, 0], [1, 0.5]]
  * ```
  */
-export function normalizeScores(scores: ScoreMatrix, low: readonly number[], high: readonly number[]): number[][] {
+export function normalizeScores(scores: ScoreMatrix, low: TensorLike, high: TensorLike): number[][] {
+  const highFlat = toVector(high, 'normalizeScores')
+  const lowFlat = toVector(low, 'normalizeScores')
   const m = asMatrix(scores, 'normalizeScores')
   const nTasks = m[0]?.length ?? 0
-  if (low.length !== nTasks || high.length !== nTasks) {
+  if (lowFlat.length !== nTasks || highFlat.length !== nTasks) {
     throw new OmaiError('value', `normalizeScores: need ${nTasks} lower and upper bounds`)
   }
   for (let t = 0; t < nTasks; t++) {
-    if ((high[t] ?? 0) === (low[t] ?? 0)) throw new OmaiError('value', `normalizeScores: task ${t} has high = low`)
+    if ((highFlat[t] ?? 0) === (lowFlat[t] ?? 0))
+      throw new OmaiError('value', `normalizeScores: task ${t} has high = low`)
   }
-  return m.map((row) => row.map((x, t) => (x - (low[t] ?? 0)) / ((high[t] ?? 1) - (low[t] ?? 0))))
+  return m.map((row) => row.map((x, t) => (x - (lowFlat[t] ?? 0)) / ((highFlat[t] ?? 1) - (lowFlat[t] ?? 0))))
 }
 
 /**
@@ -473,14 +478,15 @@ export function improvementEstimate(x: Scores, y: Scores, options: BootstrapOpti
  */
 export function performanceProfile(
   scores: Scores,
-  taus: readonly number[],
+  taus: TensorLike,
   options: BootstrapOptions & { readonly kind?: 'run' | 'average' } = {},
 ): IntervalSeries {
+  const tausFlat = toVector(taus, 'performanceProfile')
   const m = asMatrix(scores, 'performanceProfile')
   const average = options.kind === 'average'
   const profile = (s: ScoreMatrix): number[] => {
     const xs = average ? taskMeans(s) : flat(s)
-    return taus.map((tau) => {
+    return tausFlat.map((tau) => {
       let above = 0
       for (const x of xs) if (x > tau) above++
       return above / xs.length
@@ -488,11 +494,11 @@ export function performanceProfile(
   }
   const value = profile(m)
   const level = options.level ?? 0.95
-  if (options.reps === 0) return { x: [...taus], value, lower: value, upper: value, level }
+  if (options.reps === 0) return { x: [...tausFlat], value, lower: value, upper: value, level }
   const reps = replicate([m], ([r]) => profile(r ?? m), options)
   const lower: number[] = []
   const upper: number[] = []
-  for (let j = 0; j < taus.length; j++) {
+  for (let j = 0; j < tausFlat.length; j++) {
     const [lo, hi] = percentileInterval(
       reps.map((s) => s[j] ?? 0),
       level,
@@ -500,7 +506,7 @@ export function performanceProfile(
     lower.push(lo)
     upper.push(hi)
   }
-  return { x: [...taus], value, lower, upper, level }
+  return { x: [...tausFlat], value, lower, upper, level }
 }
 
 /** A learning curve: values per step (steps 0, 1, 2, ...), or explicit steps and values. */
@@ -579,24 +585,26 @@ export function alignCurves(
  * ```
  */
 export function episodeCurve(
-  endSteps: readonly number[],
-  returns: readonly number[],
+  endSteps: TensorLike,
+  returns: TensorLike,
   options: { readonly steps: number; readonly bins: number; readonly fill?: 'previous' | 'nan' },
 ): { readonly x: number[]; readonly values: number[] } {
+  const returnsFlat = toVector(returns, 'episodeCurve')
+  const endStepsFlat = toVector(endSteps, 'episodeCurve')
   const { steps, bins } = options
-  if (endSteps.length !== returns.length)
-    throw new OmaiError('value', `episodeCurve: ${endSteps.length} episode ends but ${returns.length} returns`)
+  if (endStepsFlat.length !== returnsFlat.length)
+    throw new OmaiError('value', `episodeCurve: ${endStepsFlat.length} episode ends but ${returnsFlat.length} returns`)
   if (!(steps > 0)) throw new OmaiError('value', `episodeCurve: steps must be positive, got ${steps}`)
   if (!(Number.isInteger(bins) && bins >= 1))
     throw new OmaiError('value', `episodeCurve: bins must be a positive integer, got ${bins}`)
   const x = toFlat(mul(add(arange(bins), 0.5), steps / bins))
-  const kept = endSteps.flatMap((end, i) => (end >= 0 && end <= steps ? [i] : []))
+  const kept = endStepsFlat.flatMap((end, i) => (end >= 0 && end <= steps ? [i] : []))
   if (kept.length === 0) return { x, values: x.map(() => Number.NaN) }
-  const binOf = kept.map((i) => Math.min(bins - 1, Math.floor(((endSteps[i] ?? 0) / steps) * bins)))
+  const binOf = kept.map((i) => Math.min(bins - 1, Math.floor(((endStepsFlat[i] ?? 0) / steps) * bins)))
   const sums = bincount(
     binOf,
     bins,
-    kept.map((i) => returns[i] ?? 0),
+    kept.map((i) => returnsFlat[i] ?? 0),
   )
   const counts = bincount(binOf, bins)
   const seen = greater(counts, 0)

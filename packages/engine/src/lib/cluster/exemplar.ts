@@ -10,7 +10,7 @@ import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { quantile } from '../stats/index.ts'
-import { asTensor, reshape, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { asTensor, reshape, type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -120,15 +120,16 @@ export function affinitySimilarities(
  * ```
  */
 export function affinityPropagationAlgorithm(
-  s: ArrayLike<number>,
+  s: TensorLike,
   n: number,
   options: Pick<AffinityPropagationOptions, 'damping' | 'convergenceIter'> = {},
 ): Algorithm<AffinityPropagationState, keyof AffinityPropagationChannels> {
+  const sFlat = toVector(s, 'affinityPropagationAlgorithm')
   const damping = options.damping ?? 0.5
   const window = options.convergenceIter ?? 15
   // Similarities that join no pair of rows at all are distances that overflowed, not pairs forbidden one by one.
   let joined = n < 2
-  for (let p = 0; p < n * n && !joined; p++) joined = p % (n + 1) !== 0 && s[p] !== Number.NEGATIVE_INFINITY
+  for (let p = 0; p < n * n && !joined; p++) joined = p % (n + 1) !== 0 && sFlat[p] !== Number.NEGATIVE_INFINITY
   return {
     name: 'affinity-propagation',
     config: { damping, convergenceIter: window, n },
@@ -148,7 +149,7 @@ export function affinityPropagationAlgorithm(
         let second = Number.NEGATIVE_INFINITY
         let at = -1
         for (let j = 0; j < n; j++) {
-          const v = (st.a[i * n + j] ?? 0) + (s[i * n + j] ?? 0)
+          const v = (st.a[i * n + j] ?? 0) + (sFlat[i * n + j] ?? 0)
           if (v > first) {
             second = first
             first = v
@@ -157,7 +158,7 @@ export function affinityPropagationAlgorithm(
         }
         for (let k = 0; k < n; k++)
           r[i * n + k] =
-            damping * (st.r[i * n + k] ?? 0) + (1 - damping) * ((s[i * n + k] ?? 0) - (k === at ? second : first))
+            damping * (st.r[i * n + k] ?? 0) + (1 - damping) * ((sFlat[i * n + k] ?? 0) - (k === at ? second : first))
       }
       const colPos = Array.from({ length: n }, (_, k) => {
         let t = 0
@@ -185,11 +186,11 @@ export function affinityPropagationAlgorithm(
       let change = 0
       for (let p = 0; p < n * n; p++)
         change = Math.max(change, moved(r[p] ?? 0, st.r[p] ?? 0), moved(a[p] ?? 0, st.a[p] ?? 0))
-      const labels = exemplarLabels(s, n, exemplars)
+      const labels = exemplarLabels(sFlat, n, exemplars)
       const netSimilarity =
         exemplars.length === 0
           ? undefined
-          : labels.reduce((total, l, i) => total + (s[i * n + (exemplars[l] ?? 0)] ?? 0), 0)
+          : labels.reduce((total, l, i) => total + (sFlat[i * n + (exemplars[l] ?? 0)] ?? 0), 0)
       return { r, a, recent, stable, labels, change, ...(netSimilarity === undefined ? {} : { netSimilarity }) }
     },
     // An infinite change is a message reaching -Infinity, which a forbidden pair does; a NaN is a lost message.
@@ -210,19 +211,20 @@ export function affinityPropagationAlgorithm(
 /** The exemplars of a state, with sklearn's refinement: within each cluster, the member most similar to the others. */
 export function affinityExemplars(
   state: AffinityPropagationState,
-  s: ArrayLike<number>,
+  s: TensorLike,
   n: number,
 ): { readonly exemplars: number[]; readonly labels: number[] } {
+  const sFlat = toVector(s, 'affinityExemplars')
   const raw = (state.recent.at(-1) ?? []).flatMap((v, i) => (v ? [i] : []))
   if (raw.length === 0) return { exemplars: [], labels: new Array<number>(n).fill(-1) }
-  const c = exemplarLabels(s, n, raw)
+  const c = exemplarLabels(sFlat, n, raw)
   const exemplars = raw.map((_, k) => {
     const members = c.flatMap((l, i) => (l === k ? [i] : []))
     let best = members[0] ?? 0
     let bestSum = Number.NEGATIVE_INFINITY
     for (const j of members) {
       let t = 0
-      for (const i of members) t += s[i * n + j] ?? 0
+      for (const i of members) t += sFlat[i * n + j] ?? 0
       if (t > bestSum) {
         bestSum = t
         best = j
@@ -231,7 +233,7 @@ export function affinityExemplars(
     return best
   })
   exemplars.sort((p, q) => p - q)
-  return { exemplars, labels: exemplarLabels(s, n, exemplars) }
+  return { exemplars, labels: exemplarLabels(sFlat, n, exemplars) }
 }
 
 /** Hyperparameters of {@link affinityPropagation}. */

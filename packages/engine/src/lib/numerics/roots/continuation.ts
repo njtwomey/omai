@@ -18,6 +18,7 @@ import {
   type TensorLike,
   toFlat,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import { type TraceTarget, traceGrid } from '../../trace/index.ts'
 import { dnrm2, slogdet, solve } from '../linalg/index.ts'
@@ -213,7 +214,7 @@ function followCurve(
     return toFlat(slogdet(fromStorage(aug, [n + 1, n + 1], 'float64')).sign)[0] ?? 0
   }
   let y = [...start, lambda0]
-  let t = tangentAt(y, [...new Array<number>(n).fill(0), options.direction ?? 1])
+  let t = tangentAt(y, [...toFlat(zeros([n])), options.direction ?? 1])
   const points: ContinuationPoint[] = [{ x: start, lambda: lambda0 }]
   const folds: number[] = []
   const branchPoints: number[] = []

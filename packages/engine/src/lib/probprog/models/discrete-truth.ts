@@ -6,7 +6,7 @@
  * distribution of the number of steps spent in a state, by a forward pass that tracks the count).
  */
 
-import { ones, toArray, toFlat, zeros } from '../../tensor/index.ts'
+import { ones, type TensorLike, toArray, toFlat, toMatrix, toVector, zeros } from '../../tensor/index.ts'
 import type { MarginalOracle } from '../validation/index.ts'
 
 /**
@@ -76,24 +76,28 @@ export interface HmmSmoothing {
  * ```
  */
 export function hmmSmoothing(
-  y: readonly number[],
-  initial: readonly number[],
-  transition: readonly (readonly number[])[],
-  means: readonly number[],
+  y: TensorLike,
+  initial: TensorLike,
+  transition: TensorLike,
+  means: TensorLike,
   sd: number,
 ): HmmSmoothing {
-  const T = y.length
-  const K = initial.length
+  const meansFlat = toVector(means, 'hmmSmoothing')
+  const transitionRows = toMatrix(transition, 'hmmSmoothing')
+  const initialFlat = toVector(initial, 'hmmSmoothing')
+  const yFlat = toVector(y, 'hmmSmoothing')
+  const T = yFlat.length
+  const K = initialFlat.length
   const lik = (t: number, k: number): number =>
-    Math.exp(-0.5 * (((y[t] as number) - (means[k] as number)) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI))
-  const row = (i: number): readonly number[] => transition[i] as readonly number[]
+    Math.exp(-0.5 * (((yFlat[t] as number) - (meansFlat[k] as number)) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI))
+  const row = (i: number): readonly number[] => transitionRows[i] as readonly number[]
   const alpha: number[][] = []
   const scale: number[] = []
   for (let t = 0; t < T; t++) {
     const a = Array.from({ length: K }, (_, k) => {
       const prior =
         t === 0
-          ? (initial[k] as number)
+          ? (initialFlat[k] as number)
           : (alpha[t - 1] as number[]).reduce((s, v, i) => s + v * (row(i)[k] as number), 0)
       return prior * lik(t, k)
     })
@@ -120,7 +124,7 @@ export function hmmSmoothing(
           const prior =
             t === 0
               ? c === 0
-                ? (initial[k] as number)
+                ? (initialFlat[k] as number)
                 : 0
               : f.reduce((s, fi, i) => s + ((fi[c] as number) ?? 0) * (row(i)[k] as number), 0)
           ;(next[k] as number[])[c + hit] =

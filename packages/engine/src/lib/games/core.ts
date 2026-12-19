@@ -7,7 +7,7 @@
 import { OmaiError } from '../base/index.ts'
 import { matrixRank } from '../numerics/linalg/index.ts'
 import { type LinprogOptions, linprog } from '../optim/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import type { CoalitionalGame } from './cooperative.ts'
 
 /** The total payoff a coalition (bitmask) receives under an allocation. */
@@ -37,9 +37,10 @@ function indicator(n: number, mask: number): number[] {
  * excesses(gloveGame(1, 1), [0.5, 0.5]) // => [0, -0.5, -0.5, 0]
  * ```
  */
-export function excesses(game: CoalitionalGame, x: readonly number[]): number[] {
-  if (x.length !== game.n) throw new OmaiError('shape', 'excesses: one payoff per player')
-  return Array.from(game.values, (v, m) => (m === 0 ? 0 : v - share(x, m)))
+export function excesses(game: CoalitionalGame, x: TensorLike): number[] {
+  const xFlat = toVector(x, 'excesses')
+  if (xFlat.length !== game.n) throw new OmaiError('shape', 'excesses: one payoff per player')
+  return Array.from(game.values, (v, m) => (m === 0 ? 0 : v - share(xFlat, m)))
 }
 
 /**
@@ -57,8 +58,9 @@ export function excesses(game: CoalitionalGame, x: readonly number[]): number[] 
  * [isInCore(gloveGame(1, 2), [1, 0, 0]), isInCore(gloveGame(1, 2), [0.5, 0.25, 0.25])] // => [true, false]
  * ```
  */
-export function isInCore(game: CoalitionalGame, x: readonly number[], tol = 1e-9): boolean {
-  const e = excesses(game, x)
+export function isInCore(game: CoalitionalGame, x: TensorLike, tol = 1e-9): boolean {
+  const xFlat = toVector(x, 'isInCore')
+  const e = excesses(game, xFlat)
   const full = game.values.length - 1
   if (Math.abs(e[full] ?? 0) > tol) return false
   return e.every((v) => v <= tol)

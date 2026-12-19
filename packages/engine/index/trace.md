@@ -17,7 +17,7 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - structure `tape.ts` (file): The recorder's tape: a log with an index built on read. `src/lib/trace/tape.ts:1` `omai-engine/trace`
 
 - function `channelRun`: Record a run that writes a channel table on a tape of its own. `src/lib/trace/record.ts:109` `omai-engine/trace`
-- function `checkObservables`: Check one method against the observability rules; the case tables live in the domains. `src/lib/trace/observables.ts:1458` `omai-engine/trace`
+- function `checkObservables`: Check one method against the observability rules; the case tables live in the domains. `src/lib/trace/observables.ts:1466` `omai-engine/trace`
 - function `dataCard`: Say the shape and column names of a run's data. `src/lib/trace/session.ts:190` `omai-engine/trace`
 - function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:188` `omai-engine/trace`
 - function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:139` `omai-engine/trace`

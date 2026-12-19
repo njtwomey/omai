@@ -45,6 +45,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  toVector,
   tril,
   type Value,
   where,
@@ -311,8 +312,9 @@ export function batchShapeOf(...params: readonly Value[]): number[] {
  * extendedShape(normal([0, 1], 1), [5]) // => [5, 2]
  * ```
  */
-export function extendedShape(dist: Distribution, sampleShape: readonly number[] = []): number[] {
-  return [...sampleShape, ...dist.batchShape, ...dist.eventShape]
+export function extendedShape(dist: Distribution, sampleShape: TensorLike = []): number[] {
+  const sampleShapeFlat = toVector(sampleShape, 'extendedShape')
+  return [...sampleShapeFlat, ...dist.batchShape, ...dist.eventShape]
 }
 
 /**

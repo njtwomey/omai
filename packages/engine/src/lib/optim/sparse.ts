@@ -8,6 +8,7 @@
 import { argmaxOf, argTopKOf, type Json, OmaiError, penaltyOf } from '../base/index.ts'
 import { cholesky, choSolve, daxpy, ddot, dgemv, dnrm2, lstsq } from '../numerics/linalg/index.ts'
 import {
+  arange,
   asTensor,
   concat,
   fromStorage,
@@ -87,7 +88,7 @@ function topK(v: ArrayLike<number>, k: number): number[] {
     // equal to everything in that sort, an order of its own that the sort keeps deciding.
     if (!nan) return argTopKOf(magnitudes, Math.max(0, k))
   }
-  return Array.from({ length: v.length }, (_, i) => i)
+  return toFlat(arange(v.length))
     .sort((a, b) => Math.abs(v[b] ?? 0) - Math.abs(v[a] ?? 0) || a - b)
     .slice(0, Math.max(0, k))
 }

@@ -26,6 +26,7 @@ import {
   type TensorLike,
   toArray,
   toFlat,
+  toVector,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -398,10 +399,12 @@ export interface Plane {
  * lineThrough([1, 1, 0], [3, 1, 0]).direction // => [2, 0, 0]
  * ```
  */
-export function lineThrough(p: readonly number[], q: readonly number[]): Line {
-  const direction = Array.from(daxpy(-1, p, q))
+export function lineThrough(p: TensorLike, q: TensorLike): Line {
+  const qFlat = toVector(q, 'lineThrough')
+  const pFlat = toVector(p, 'lineThrough')
+  const direction = Array.from(daxpy(-1, pFlat, qFlat))
   if (dnrm2(direction) === 0) throw new OmaiError('value', 'lineThrough: the points coincide')
-  return { point: [...p], direction }
+  return { point: [...pFlat], direction }
 }
 
 /**
@@ -419,10 +422,13 @@ export function lineThrough(p: readonly number[], q: readonly number[]): Line {
  * planeThrough([0, 0, 0], [1, 0, 0], [0, 1, 0]).normal // => [0, 0, 1]
  * ```
  */
-export function planeThrough(p: readonly number[], q: readonly number[], r: readonly number[]): Plane {
-  const normal = toFlat(crossProduct(Array.from(daxpy(-1, p, q)), Array.from(daxpy(-1, p, r))))
+export function planeThrough(p: TensorLike, q: TensorLike, r: TensorLike): Plane {
+  const rFlat = toVector(r, 'planeThrough')
+  const qFlat = toVector(q, 'planeThrough')
+  const pFlat = toVector(p, 'planeThrough')
+  const normal = toFlat(crossProduct(Array.from(daxpy(-1, pFlat, qFlat)), Array.from(daxpy(-1, pFlat, rFlat))))
   if (dnrm2(normal) === 0) throw new OmaiError('value', 'planeThrough: the points are collinear')
-  return { point: [...p], normal }
+  return { point: [...pFlat], normal }
 }
 
 /**

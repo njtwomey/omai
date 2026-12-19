@@ -14,7 +14,7 @@ import { cholesky, dgemm, eigh, solve } from '../numerics/linalg/index.ts'
 import { lassoCoordinateDescent } from '../optim/sparse.ts'
 import { type Key, normal } from '../random/index.ts'
 import { empiricalCovariance } from '../stats/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -445,16 +445,17 @@ export function knockoffStatistics(
  * knockoffThreshold([5, 4, 3, 2, 1, -0.5, 0.2, 6, 7, 8, 9, 10], 0.2) // => 0.2
  * ```
  */
-export function knockoffThreshold(w: ArrayLike<number>, q: number, plus = true): number {
+export function knockoffThreshold(w: TensorLike, q: number, plus = true): number {
+  const wFlat = toVector(w, 'knockoffThreshold')
   if (!(q > 0 && q < 1)) throw new OmaiError('value', 'knockoffThreshold: q must be in (0, 1)')
   const offset = plus ? 1 : 0
-  const candidates = [...new Set(Array.from(w, Math.abs).filter((v) => v > 0))].sort((a, b) => a - b)
+  const candidates = [...new Set(Array.from(wFlat, Math.abs).filter((v) => v > 0))].sort((a, b) => a - b)
   for (const t of candidates) {
     let neg = 0
     let pos = 0
-    for (let j = 0; j < w.length; j++) {
-      if ((w[j] ?? 0) <= -t) neg++
-      if ((w[j] ?? 0) >= t) pos++
+    for (let j = 0; j < wFlat.length; j++) {
+      if ((wFlat[j] ?? 0) <= -t) neg++
+      if ((wFlat[j] ?? 0) >= t) pos++
     }
     if ((offset + neg) / Math.max(1, pos) <= q) return t
   }

@@ -9,7 +9,7 @@ import { OmaiError, type TestResult } from '../../base/index.ts'
 import { mutualInformation as tableMutualInformation } from '../../information/index.ts'
 import { dsyev } from '../../numerics/linalg/index.ts'
 import { gammainc } from '../../numerics/special/index.ts'
-import { arange, fromStorage, item, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { arange, fromStorage, item, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { matmul, pinvSym } from '../_linear.ts'
 import { chi2Sf, normSf, paired, type Rows, rowsOf } from '../_util.ts'
 import { centredDistances, corrcoef, distanceCorrelationOf } from '../correlation.ts'
@@ -49,7 +49,7 @@ export function distanceCovarianceTest(x: TensorLike, y: TensorLike, options: In
   const n = a.rows
   const A = centredDistances(a)
   const B = centredDistances(b)
-  const index = Array.from({ length: n }, (_, i) => i)
+  const index = toFlat(arange(n))
   const { nResamples, ...run } = options
   const r = permutationTest([index], (perm) => distanceCorrelationOf(A, B, n, perm), {
     ...run,
@@ -220,8 +220,9 @@ function columnsOf(name: string, data: TensorLike, indices: readonly number[]): 
  * partialCorrelationTest(data, 0, 1, []).statistic // => 0.828571
  * ```
  */
-export function partialCorrelationTest(data: TensorLike, x: number, y: number, z: readonly number[] = []): TestResult {
-  const cols = columnsOf('partialCorrelationTest', data, [x, y, ...z])
+export function partialCorrelationTest(data: TensorLike, x: number, y: number, z: TensorLike = []): TestResult {
+  const zFlat = toVector(z, 'partialCorrelationTest')
+  const cols = columnsOf('partialCorrelationTest', data, [x, y, ...zFlat])
   const n = cols[0]?.length ?? 0
   const k = cols.length
   const R = toFlat(corrcoef(cols.map((c) => Array.from(c))))
@@ -229,12 +230,12 @@ export function partialCorrelationTest(data: TensorLike, x: number, y: number, z
   let r = -(inv[1] ?? 0) / Math.sqrt(Math.abs((inv[0] ?? 0) * (inv[k + 1] ?? 0)))
   if (Math.abs(r) >= 1) r = (1 - Number.EPSILON) * Math.sign(r)
   const Z = 0.5 * Math.log((1 + r) / (1 - r))
-  const stat = Math.sqrt(n - z.length - 3) * Math.abs(Z)
+  const stat = Math.sqrt(n - zFlat.length - 3) * Math.abs(Z)
   return testResult({
     test: "Fisher's z conditional independence test",
     statistic: r,
     pValue: 2 * normSf(stat),
-    method: `conditioning on ${z.length} variables`,
+    method: `conditioning on ${zFlat.length} variables`,
   })
 }
 
@@ -260,9 +261,10 @@ export function gTestConditional(
   data: TensorLike,
   x: number,
   y: number,
-  z: readonly number[] = [],
+  z: TensorLike = [],
   options: { readonly statistic?: 'g' | 'chi2' } = {},
 ): TestResult {
+  const zFlat = toVector(z, 'gTestConditional')
   const m = rowsOf('gTestConditional', data)
   // Each column's distinct values (over all the data) are its categories, as causal-learn encodes them.
   const code = (j: number): { codes: Int32Array; card: number } => {
@@ -275,7 +277,7 @@ export function gTestConditional(
   }
   const cx = code(x)
   const cy = code(y)
-  const cz = z.map(code)
+  const cz = zFlat.map(code)
   const strata = new Map<string, number[]>()
   for (let i = 0; i < m.rows; i++) {
     const keyOf = cz.map((c) => c.codes[i]).join(',')
@@ -353,11 +355,13 @@ export function kernelCITest(
   data: TensorLike,
   x: number,
   y: number,
-  z: readonly number[],
+  z: TensorLike,
   options: KernelCIOptions = {},
 ): TestResult {
-  if (z.length === 0) throw new OmaiError('value', 'kernelCITest: needs a conditioning set (use hsicTest without one)')
-  const [cx = new Float64Array(), cy = new Float64Array(), ...czs] = columnsOf('kernelCITest', data, [x, y, ...z])
+  const zFlat = toVector(z, 'kernelCITest')
+  if (zFlat.length === 0)
+    throw new OmaiError('value', 'kernelCITest: needs a conditioning set (use hsicTest without one)')
+  const [cx = new Float64Array(), cy = new Float64Array(), ...czs] = columnsOf('kernelCITest', data, [x, y, ...zFlat])
   const n = cx.length
   const zscore = (c: Float64Array): Float64Array => {
     const m = mean(c)

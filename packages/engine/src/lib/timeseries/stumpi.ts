@@ -266,10 +266,10 @@ export function stumpiAlgorithm(
     config: { m, k: init.k, egress: init.egress, stream: stream.length } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) =>
-      status === 'converged' ? `all ${stream.length} samples of the stream are appended` : undefined,
+      status === 'completed' ? `all ${stream.length} samples of the stream are appended` : undefined,
     init: () => ({ ...init, consumed: 0 }),
     step: (st) => ({ ...stumpiUpdate(st, stream[st.consumed] ?? Number.NaN), consumed: st.consumed + 1 }),
-    done: (st) => (st.consumed >= stream.length ? 'converged' : undefined),
+    done: (st) => (st.consumed >= stream.length ? 'completed' : undefined),
     observe: (st) => observeProfile<StumpiChannels>(st.profile, st.consumed / Math.max(1, stream.length)),
   }
 }
