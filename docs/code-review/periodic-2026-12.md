@@ -132,13 +132,13 @@ Each pass ends with a section "looked at, nothing found", so the coverage is cle
 
 ## Status
 
-| Pass | Areas                                                | State                                                                                                                                      |
-| ---- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | area 1 (observability core) and area 3 (rules sweep) | done 2026-12-18 18:55 UTC: 17 findings (7 bugs, 8 risks, 2 nits), [findings/periodic-2026-12-pass1.md](findings/periodic-2026-12-pass1.md) |
-| 2    | area 2, `learn`                                      | after pass 1 is read                                                                                                                       |
-| 3    | area 2, `trees` and `ensembles`, `timeseries`        | later                                                                                                                                      |
-| 4    | area 2, `agents`, `search`, `rl`, `anomaly`          | later                                                                                                                                      |
-| 5    | the new parts of `probprog`                          | later                                                                                                                                      |
+| Pass | Areas                                                | State                                                                                                                                                        |
+| ---- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | area 1 (observability core) and area 3 (rules sweep) | done 2026-12-18 18:55 UTC: 17 findings (7 bugs, 8 risks, 2 nits), [findings/periodic-2026-12-pass1.md](findings/periodic-2026-12-pass1.md)                   |
+| 2    | area 2, `learn`                                      | done 2026-12-19 02:00 UTC: 7 design issues, 18 defects, 9 decisions, [findings/periodic-2026-12-pass2.md](findings/periodic-2026-12-pass2.md); fixes running |
+| 3    | area 2, `trees` and `ensembles`, `timeseries`        | later                                                                                                                                                        |
+| 4    | area 2, `agents`, `search`, `rl`, `anomaly`          | later                                                                                                                                                        |
+| 5    | the new parts of `probprog`                          | later                                                                                                                                                        |
 
 ## Decisions
 
@@ -165,14 +165,14 @@ The owner adopted the design review's decisions D1 to D9 ([findings/periodic-202
 with them. One agent at a time, each in its own worktree, local tests only; the main session merges each stage into
 `main` after checking it (no push). While stages 1 to 4 run, no new estimators or algorithms are added (D9).
 
-| Stage | Decisions  | What                                                                                                                                  | State                                                                                                    |
-| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| 1     | D2, D7, D8 | checkpoints by default; shape checks on the 49 losses; conformance rules for what a session promises, exemptions that can name a base | merged into main 21:28 UTC (`b6daa4ef4`)                                                                 |
-| 2     | D1         | one owner of randomness: steps draw from the step key, a missing key is resolved once at the public edge                              | checked 2026-12-19 00:00 UTC with stage 3 (gate passes); waits on the owner for the calibration-sbc poc  |
-| 3     | D3         | one recording system, in stages, `parent` first                                                                                       | checked 2026-12-19 00:00 UTC with stage 2 (gate passes); waits with stage 2                              |
-| 4     | D4         | the channel table as the only declaration of what a model reports                                                                     | done 2026-12-19 00:19 UTC: 1,741 of 1,869 schemas byte-identical, 128 changed on purpose; checks running |
-| 5     | D5         | the estimator protocol and bases out of `learn` into a small domain                                                                   | running                                                                                                  |
-| 6     | D6         | one contract for every estimator: a session, one end-status rule, one label dtype, one way to construct                               | later                                                                                                    |
+| Stage | Decisions  | What                                                                                                                                  | State                                    |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| 1     | D2, D7, D8 | checkpoints by default; shape checks on the 49 losses; conformance rules for what a session promises, exemptions that can name a base | merged into main 21:28 UTC (`b6daa4ef4`) |
+| 2     | D1         | one owner of randomness: steps draw from the step key, a missing key is resolved once at the public edge                              | merged into main 2026-12-19 02:20 UTC    |
+| 3     | D3         | one recording system, in stages, `parent` first                                                                                       | merged into main 2026-12-19 02:20 UTC    |
+| 4     | D4         | the channel table as the only declaration of what a model reports                                                                     | merged into main 2026-12-19 02:20 UTC    |
+| 5     | D5         | the estimator protocol and bases out of `learn` into a small domain                                                                   | merged into main 2026-12-19 02:20 UTC    |
+| 6     | D6         | one contract for every estimator: a session, one end-status rule, one label dtype, one way to construct                               | merged into main 2026-12-19 02:20 UTC    |
 
 After stage 6 the review continues with area 2 (the models), in the same form: design and detail.
 
