@@ -982,7 +982,6 @@
     "variationalGraphAutoencoder": "975cb1977e59c97c",
     "federatedAveragingAlgorithm": "54d2eb9a29a49024",
     "continualAlgorithm": "a927cdf26dfa5924",
-    "physicsInformedOscillator": "9b43228d8cf9088e",
     "federatedClassifier": "da8aaa1890016f96",
     "continualClassifier": "a90f42cac81cde14",
     "neuralOdeClassifier": "a46e5b4531f52a5b",

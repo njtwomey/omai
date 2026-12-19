@@ -8,7 +8,7 @@
  */
 
 import { jvp, valueAndGrad } from '../autodiff/index.ts'
-import { OmaiError } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import type { CollocationDerivatives, PdeProblem } from '../dynamics/pde/index.ts'
 import { heatProblem } from '../dynamics/pde/index.ts'
 import {
@@ -21,9 +21,9 @@ import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts
 import { matrixView, targetVector } from '../estimator/validation.ts'
 import { gradientNormWeights, ntkWeights } from '../losses/index.ts'
 import { fourierFeatures } from '../nn/index.ts'
-import { adam, applyUpdates, flatObjective, type LbfgsState, lbfgsFlatAlgorithm } from '../optim/index.ts'
+import { applyUpdates, flatObjective, type LbfgsState, lbfgsFlatAlgorithm, optimisers } from '../optim/index.ts'
 import { choice, foldIn, type Key, normal, scrambledSobol, uniform } from '../random/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   abs,
   add,
@@ -116,8 +116,10 @@ export interface PhysicsInformedOptions {
   readonly causal?: number
   /** Adam steps (default 2000). */
   readonly steps?: number
-  /** L-BFGS iterations after Adam, on the points and weights as they then are (default 0). */
+  /** L-BFGS iterations after the gradient steps, on the points and weights as they then are (default 0). */
   readonly polish?: number
+  /** An `optimisers` option for the gradient steps (default Adam with torch's settings). */
+  readonly optimiser?: SpaceValue
   readonly learningRate?: number
   /** Names of the equation's coefficients to learn from the data (the inverse problem). */
   readonly learn?: readonly string[]
@@ -141,6 +143,7 @@ const DEFAULTS: Settings = {
   causal: 0,
   steps: 2000,
   polish: 0,
+  optimiser: { kind: 'adam' },
   learningRate: 0.005,
   learn: [],
   initial: {},
@@ -276,6 +279,13 @@ function field(problem: PdeProblem, s: Settings, net: Net, frequencies: Tensor):
   }
 }
 
+/** The derivative of a field along one coordinate at points `[n, d]`, as `[n]`. */
+function slope(u: (x: Value) => Value, x: Value, along: number): Value {
+  const n = x.shape[0] as number
+  const direction = broadcastTo(oneHot(cast(tensor([along]), 'int32'), x.shape[1] as number), [n, x.shape[1] as number])
+  return jvp(u, x, direction).tangent
+}
+
 /** The field and the derivatives the equation takes, by forward mode along one coordinate at a time. */
 function derivatives(u: (x: Value) => Value, problem: PdeProblem, x: Value): CollocationDerivatives {
   const n = x.shape[0] as number
@@ -378,7 +388,17 @@ export function physicsInformedAlgorithm(
   if (s.causal > 0 && problem.time === undefined)
     throw new OmaiError('value', `${WHO}: causal weighting needs a problem that marches in time`)
   const known = read(problem, data)
-  const optimiser = adam({ learningRate: s.learningRate })
+  const optimiser = optimisers.make(completeOption(optimisers, s.optimiser))(s.learningRate)
+  // A known derivative (a starting velocity) joins the known values, unless the constraint builds it in.
+  const slopes = s.constraint === 'soft' ? problem.slopes?.() : undefined
+  /** The mean squared misfit at the known values, and of the known derivatives scaled to the values' units. */
+  const dataLossOf = (net: Net, frequencies: Tensor): Value => {
+    const u = field(problem, s, net, frequencies)
+    const values = mean(square(sub(u(known.x), known.y)))
+    if (slopes === undefined) return values
+    const misfit = mean(square(sub(slope(u, slopes.x, slopes.along), slopes.y)))
+    return add(values, mul(misfit, slopes.scale))
+  }
   const grid = evaluationGrid(problem)
   let truth: F | undefined
   const errorOf = (values: Value): number => {
@@ -393,8 +413,7 @@ export function physicsInformedAlgorithm(
     const squares = square(r)
     const weighted = s.causal > 0 ? causal(problem, s, squares, state.points as Tensor, fixed) : undefined
     const residualLoss = weighted?.loss ?? mean(squares)
-    const u = field(problem, s, net, state.frequencies)(known.x)
-    const dataLoss = mean(square(sub(u, known.y)))
+    const dataLoss = dataLossOf(net, state.frequencies)
     const [a = 1, b = 1] = state.weights
     return {
       total: add(mul(residualLoss, a), mul(dataLoss, b)),
@@ -406,9 +425,8 @@ export function physicsInformedAlgorithm(
 
   const reweigh = (state: PhysicsInformedState): readonly number[] => {
     const equation = (net: Net): Value => residual(problem, s, net, state.frequencies, state.points)
-    const misfit = (net: Net): Value => sub(field(problem, s, net, state.frequencies)(known.x), known.y)
     if (s.balance === 'gradient') {
-      const terms = [(net: Net) => mean(square(equation(net))), (net: Net) => mean(square(misfit(net)))]
+      const terms = [(net: Net) => mean(square(equation(net))), (net: Net) => dataLossOf(net, state.frequencies)]
       return toFlat(gradientNormWeights(terms, state.net, { previous: tensor([...state.weights]) })) as number[]
     }
     // The tangent kernel takes one backward pass per point, so it is estimated on a few of each.
@@ -493,6 +511,7 @@ export function physicsInformedAlgorithm(
       causal: s.causal,
       steps: s.steps,
       polish: s.polish,
+      optimiser: completeOption(optimisers, s.optimiser) as Json,
       learningRate: s.learningRate,
       learn: [...s.learn],
     },
@@ -663,11 +682,19 @@ export const physicsInformedNetwork: EstimatorFactory<
   >({
     name: 'networks/physics-informed',
     kind: 'regressor',
-    defaults: { problem: heatProblem(), ...DEFAULTS },
+    defaults: { problem: heatProblem(), ...DEFAULTS, optimiser: completeOption(optimisers, DEFAULTS.optimiser) },
+    update: (h, changes) => ({
+      ...h,
+      ...changes,
+      optimiser: completeOption(optimisers, changes.optimiser ?? h.optimiser),
+    }),
     hyperSpace: (h) =>
       dict({
         points: int(8, Math.max(2048, h.points), { default: h.points, log: true, label: 'collocation points' }),
-        steps: int(1, Math.max(20000, h.steps), { default: h.steps, label: 'Adam steps' }),
+        steps: int(1, Math.max(20000, h.steps), { default: h.steps, label: 'gradient steps' }),
+        polish: int(0, Math.max(10000, h.polish), { default: h.polish, label: 'L-BFGS iterations' }),
+        dataWeight: real(1e-8, 1e8, { default: h.dataWeight, log: true, label: 'weight of the known values' }),
+        optimiser: optimisers.space,
         learningRate: real(1e-4, 0.1, { default: h.learningRate, log: true, label: 'learning rate' }),
       }),
     algorithm: (data, h) => physicsInformedAlgorithm(h.problem, { x: data.x, y: data.y ?? [] }, h),
@@ -728,6 +755,7 @@ export const physicsInformedNetwork: EstimatorFactory<
     causal: 'number',
     steps: 'number',
     polish: 'number',
+    optimiser: 'any',
     learningRate: 'number',
     learn: 'any',
     initial: 'any',

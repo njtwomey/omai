@@ -3308,8 +3308,9 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `pde/operators.ts`: differential operators applied to functions by autodiff (gradient, divergence, Laplacian,
   time derivatives of networks): the residual machinery used by physics-informed networks.
 - `pde/problems.ts`: named equations with their conditions, exact solutions, lifts and envelopes (`poissonProblem`,
-  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`), for the solvers and for
-  `learn/physics-informed.ts`.
+  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`, `oscillatorProblem` with
+  `dampedOscillation`, the damped oscillator as a problem of one coordinate whose starting velocity is a known slope), for
+  the solvers and for `networks/physics-informed-network.ts`.
 - `pde/periodic-heat.ts`: the periodic heat equation in the Fourier basis, for operator learning: `FourierSeries` (a batch of
   periodic functions as mean, cosine and sine tensors, `fourierSeries`), `heatSeriesSolution` (the exact solution, each mode
   decayed), `evaluateSeries` (on a uniform grid by the inverse FFT, or at points), `fitPhysicsInformedMultiplier` (the
@@ -5352,9 +5353,6 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
   takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
   `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
-- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
-  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
-  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
 - `bayes-by-backprop.ts`: `bayesByBackpropRegressor` and `bayesByBackpropClassifier`, Bayesian neural networks
   (`nn/variational`) on the trainer base: hidden widths, activation, the forward estimator (`bayesEstimators`), prior scale,
   initial posterior scale, a known or learned noise, the KL weight and its warm-up, the optimiser and schedule as slots;
@@ -5376,7 +5374,9 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
 - `physics-informed-network.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
-  weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
+  weights, learned coefficients, the optimiser of the gradient steps a slot from `optimisers`) and the `physicsInformedNetwork`
+  estimator, on the problems of `dynamics/pde/problems.ts` (an ordinary equation is a problem of one coordinate: the damped
+  oscillator, whose starting velocity is a known slope).
 - `contrastive-dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
   `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
   temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained

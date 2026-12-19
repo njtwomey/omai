@@ -73,7 +73,6 @@ export const exemptions: ObservableExemptions = {
     ['variationalGraphAutoencoder', 5, 0, 3, 1],
     ['federatedAveragingAlgorithm', 0, 0, 1, 0],
     ['continualAlgorithm', 2, 0, 2, 0],
-    ['physicsInformedOscillator', 2, 0, 8, 2],
     ['federatedClassifier', 2, 0, 2, 1],
     ['continualClassifier', 2, 0, 2, 1],
     ['neuralOdeClassifier', 1, 0, 0, 2],

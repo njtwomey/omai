@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { key, uniform } from '../../random/index.ts'
 import { abs, add, mul, stack, sum, type Tensor, tensor, toFlat, type Value, zeros } from '../../tensor/index.ts'
+import { solveIvp } from '../ode/index.ts'
 import { partialDerivative } from './operators.ts'
 import {
   burgersProblem,
   convectionProblem,
+  dampedOscillation,
   heatProblem,
   layerProblem,
+  oscillatorProblem,
   type PdeProblem,
   poissonProblem,
 } from './problems.ts'
@@ -40,6 +43,7 @@ describe('named problems', () => {
     ['burgers', burgersProblem({ nu: 0.05 }), 1e-5],
     ['layer', layerProblem({ epsilon: 0.1 }), 1e-8],
     ['convection', convectionProblem({ beta: 3 }), 1e-9],
+    ['oscillator', oscillatorProblem({ initialVelocity: -2 }), 1e-9],
   ]
 
   for (const [name, problem, tolerance] of problems) {
@@ -73,6 +77,35 @@ describe('named problems', () => {
     const [middle, end] = toFlat(layerProblem({ epsilon: 0.01 }).solution([[0.5], [1]]))
     expect(middle).toBeCloseTo(0.5, 10)
     expect(end).toBeCloseTo(0, 12)
+  })
+
+  it('the oscillator agrees with a numerical integration under, critically and over damped', () => {
+    for (const damping of [0.5, 4, 6]) {
+      const times = [0.3, 1, 2.5]
+      const solved = solveIvp(
+        (_t, y) =>
+          tensor([toFlat(y)[1] as number, -2 * damping * (toFlat(y)[1] as number) - 16 * (toFlat(y)[0] as number)]),
+        [0, 2.5],
+        [1, -2],
+        { rtol: 1e-11, atol: 1e-13, tEval: times },
+      )
+      const exact = toFlat(dampedOscillation(times, { frequency: 4, damping, initialValue: 1, initialVelocity: -2 }))
+      for (const [i, v] of exact.entries()) expect(toFlat(solved.ys[i] as Tensor)[0]).toBeCloseTo(v, 8)
+    }
+    expect(() => dampedOscillation(0, { frequency: 0, damping: 0, initialValue: 1, initialVelocity: 0 })).toThrow(
+      /frequency/,
+    )
+  })
+
+  it('the oscillator knows its starting velocity, and the lift and envelope meet it', () => {
+    const problem = oscillatorProblem({ initialValue: 2, initialVelocity: -3 })
+    const known = problem.slopes?.()
+    expect(toFlat(known?.y as Tensor)).toEqual([-3])
+    expect(known?.scale).toBe(1 / 16)
+    const at = known?.x as Tensor
+    expect(toFlat(partialDerivative((p: Value) => problem.solution(p), 0)(at))[0]).toBeCloseTo(-3, 10)
+    expect(toFlat(partialDerivative(problem.lift, 0)(at))).toEqual([-3])
+    expect(toFlat(partialDerivative(problem.envelope, 0)(at))).toEqual([0])
   })
 
   it('refuses coefficients that are not positive', () => {
