@@ -83,8 +83,25 @@ export type RegressionLoss = 'squared_error' | 'absolute_error' | 'huber' | 'qua
 /** Losses for classification. */
 export type ClassificationLoss = 'log_loss' | 'exponential'
 
-/** Hyperparameters of the gradient-boosting estimators. */
-export interface GradientBoostingHyper {
+/** The regression losses, as an option table lists them. */
+export const REGRESSION_LOSSES: readonly RegressionLoss[] = [
+  'squared_error',
+  'absolute_error',
+  'huber',
+  'quantile',
+  'poisson',
+]
+/** The classification losses, as an option table lists them. */
+export const CLASSIFICATION_LOSSES: readonly ClassificationLoss[] = ['log_loss', 'exponential']
+/** The ways a leaf's value is set, as an option table lists them. */
+export const LEAF_MODES: readonly BoostingSettings['leaves'][] = ['friedman', 'newton', 'mean']
+
+/**
+ * What a boosting run reads: the options of the exact and the histogram boosters together, each completed. An estimator's
+ * hyperparameters are its own ({@link GradientBoostingHyper}, `HistGradientBoostingHyper`), and its `settings` turn them
+ * into these.
+ */
+export interface BoostingSettings {
   readonly nEstimators: number
   readonly learningRate: number
   readonly maxDepth: number
@@ -129,6 +146,15 @@ export interface GradientBoostingHyper {
    * target encoded. A code not seen in training is read as missing.
    */
   readonly categorical?: readonly number[]
+}
+
+/**
+ * Hyperparameters of the exact gradient-boosting estimators: the settings without the histogram's bins. `alpha` (the
+ * quantile of the quantile loss and the Huber cutoff, default 0.9) is the regressor's; `sigma` (the AFT scale) the
+ * survival booster's.
+ */
+export type GradientBoostingHyper = Omit<BoostingSettings, 'maxBins' | 'minHessian' | 'alpha'> & {
+  readonly alpha?: number
 }
 
 /** The category codes a categorical feature had in training. */
@@ -504,7 +530,7 @@ export interface LossSpec {
 }
 
 export function lossSpec(
-  h: Pick<GradientBoostingHyper, 'loss' | 'alpha' | 'sigma'>,
+  h: Pick<BoostingSettings, 'loss' | 'alpha' | 'sigma'>,
   y: ArrayLike<number>,
   w: ArrayLike<number>,
   classes: number,
@@ -709,7 +735,7 @@ export interface BoostEnv {
   readonly w: Float64Array
   readonly y: ArrayLike<number>
   readonly loss: LossSpec
-  readonly h: GradientBoostingHyper
+  readonly h: BoostingSettings
   /** The monotonic constraints, when any feature has one. */
   readonly monotonic?: readonly number[]
   /** The interaction groups in full, when constrained. */
@@ -834,7 +860,7 @@ function categorySplits(stage: readonly FittedTree[]): CategorySplits {
  */
 export function boostingAlgorithm(
   data: LearnData,
-  h: GradientBoostingHyper,
+  h: BoostingSettings,
   classifier: boolean,
   name: string,
   makeGrower: GrowerFactory = exactGrower,
@@ -1035,9 +1061,9 @@ export type BoostingPath =
   | 'boost/clipped'
   | 'model/stagedPrediction'
 
-/** A gradient-boosting estimator of either task (or of survival). */
-export type GradientBoostingEstimator = ObservableEstimator<
-  GradientBoostingHyper,
+/** A gradient-boosting estimator of either task (or of survival), over its own hyperparameters `H`. */
+export type GradientBoostingEstimator<H extends object = GradientBoostingHyper> = ObservableEstimator<
+  H,
   BoostingState,
   GradientBoostingParams,
   GradientBoostingVerbs,
@@ -1048,8 +1074,8 @@ export type GradientBoostingEstimator = ObservableEstimator<
 >
 
 /** A gradient-boosting classifier: its queries answer `proba` as well. */
-export type GradientBoostingClassifierEstimator = ObservableEstimator<
-  GradientBoostingHyper,
+export type GradientBoostingClassifierEstimator<H extends object = GradientBoostingHyper> = ObservableEstimator<
+  H,
   BoostingState,
   GradientBoostingParams,
   GradientBoostingVerbs,
@@ -1059,18 +1085,36 @@ export type GradientBoostingClassifierEstimator = ObservableEstimator<
   BoostingPredictChannels
 >
 
-export function boostingEstimator(
-  name: string,
-  classifier: boolean,
-  defaults: GradientBoostingHyper,
-  makeGrower: GrowerFactory = exactGrower,
-  survivalTarget = false,
-): GradientBoostingEstimator {
+/** What a boosting estimator is built from. */
+export interface BoostingEstimatorSpec<H extends object> {
+  readonly name: string
+  readonly classifier: boolean
+  /** The hyperparameters, normalised. */
+  readonly defaults: H
+  /**
+   * The one normaliser of the hyperparameters: the factory's options and the result of `with` both go through it, so
+   * the two cannot disagree.
+   */
+  readonly normalise: (hyper: Partial<H>) => H
+  /** The settings a run reads, completed from the hyperparameters. */
+  readonly settings: (hyper: H) => BoostingSettings
+  /** The tree grower of a stage (default the exact one). */
+  readonly grower?: GrowerFactory
+  /** Whether the targets are survival times and events (`[n, 2]`). */
+  readonly survival?: boolean
+}
+
+export function boostingEstimator<H extends object>(spec: BoostingEstimatorSpec<H>): GradientBoostingEstimator<H> {
+  const { name, classifier, defaults, normalise, settings } = spec
+  const makeGrower = spec.grower ?? exactGrower
+  const survivalTarget = spec.survival ?? false
+  // The exact boosters' knobs a search can turn; the histogram boosters have no subsample and no leaf mode.
+  const exact = 'subsample' in defaults
   const classesOf = (data: LearnData): readonly number[] => (classifier ? encodeLabels(data.y ?? [], name).classes : [])
   // What a fit says of its features: how many there are and the codes each categorical one had.
   const featuresOf = (
     data: LearnData,
-    h: GradientBoostingHyper,
+    h: BoostingSettings,
   ): Pick<GradientBoostingParams, 'nFeatures' | 'categories'> => {
     const m = matrixView(data.x, name, { allowNaN: true })
     const categorical = h.categorical ?? []
@@ -1079,7 +1123,7 @@ export function boostingEstimator(
   // The targets of a fit: the vector the losses read, and the times and events of a survival loss.
   const targetsOf = (
     data: LearnData,
-    h: GradientBoostingHyper,
+    h: BoostingSettings,
   ): { readonly y: Float64Array; readonly survival?: SurvivalTargets } => {
     const n = rowsOf(data.x)
     if (survivalTarget || isSurvivalLoss(h.loss)) {
@@ -1091,7 +1135,7 @@ export function boostingEstimator(
     }
   }
   return observable<
-    GradientBoostingHyper,
+    H,
     BoostingState,
     GradientBoostingParams,
     GradientBoostingVerbs,
@@ -1105,8 +1149,10 @@ export function boostingEstimator(
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
-      hyperSpace: (h) =>
-        dict({
+      update: (hyper, changes) => normalise({ ...hyper, ...changes }),
+      hyperSpace: (hyper) => {
+        const h = settings(hyper)
+        return dict({
           nEstimators: int(1, Math.max(500, h.nEstimators), { default: h.nEstimators, label: 'stages' }),
           learningRate: real(0.01, Math.max(1, h.learningRate), {
             log: true,
@@ -1114,12 +1160,16 @@ export function boostingEstimator(
             label: 'learning rate',
           }),
           maxDepth: int(1, Math.max(8, h.maxDepth), { default: h.maxDepth, label: 'tree depth' }),
-          subsample: real(0.1, 1, {
-            label: 'subsample',
-            description: 'The fraction of rows each tree is fitted on (below 1: stochastic gradient boosting).',
-            default: h.subsample,
-          }),
-          leaves: choice(['friedman', 'newton', 'mean'] as const, { default: h.leaves, label: 'leaf values' }),
+          ...(exact
+            ? {
+                subsample: real(0.1, 1, {
+                  label: 'subsample',
+                  description: 'The fraction of rows each tree is fitted on (below 1: stochastic gradient boosting).',
+                  default: h.subsample,
+                }),
+                leaves: choice(['friedman', 'newton', 'mean'] as const, { default: h.leaves, label: 'leaf values' }),
+              }
+            : {}),
           loss: classifier
             ? choice(['log_loss', 'exponential'] as const, { default: h.loss as ClassificationLoss })
             : survivalTarget
@@ -1129,9 +1179,11 @@ export function boostingEstimator(
               : choice(['squared_error', 'absolute_error', 'huber', 'quantile', 'poisson'] as const, {
                   default: h.loss as RegressionLoss,
                 }),
-        }),
-      algorithm: (data, h) => boostingAlgorithm(data, h, classifier, name, makeGrower),
-      params: (state, data, h) => {
+        })
+      },
+      algorithm: (data, hyper) => boostingAlgorithm(data, settings(hyper), classifier, name, makeGrower),
+      params: (state, data, hyper) => {
+        const h = settings(hyper)
         const { survival } = targetsOf(data, h)
         return {
           init: [...state.init],
@@ -1145,11 +1197,12 @@ export function boostingEstimator(
       },
       chain: (p) => boostingChain(p),
       verbs: (p, _h, chain) => boostingVerbs(p, chain),
-      maxSteps: (h) => h.nEstimators,
-      contract: (data, h): Contract<BoostingState, BoostingPath> =>
+      maxSteps: (hyper) => settings(hyper).nEstimators,
+      contract: (data, hyper): Contract<BoostingState, BoostingPath> => {
+        const h = settings(hyper)
         // The fit channels are declared in `channels`; here are the tag of the loss and what is computed from the state
         // when asked for.
-        defineContract({
+        return defineContract({
           'boost/trainLoss': scalar({
             description: 'the loss on the rows the stage was fitted to',
             direction: 'lower',
@@ -1171,9 +1224,11 @@ export function boostingEstimator(
               return Array.from(rawOf(p, a.x ?? data.x).f)
             },
           }),
-        }) as unknown as Contract<BoostingState, BoostingPath>,
+        }) as unknown as Contract<BoostingState, BoostingPath>
+      },
       projections: {
-        'ensemble/stages': (run, data, h, state) => {
+        'ensemble/stages': (run, data, hyper, state) => {
+          const h = settings(hyper)
           const columns = { method: name, scoreName: 'training loss', higherIsBetter: false }
           if (state === undefined)
             return stagesFromRun(run, {

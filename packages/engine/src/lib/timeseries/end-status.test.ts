@@ -7,9 +7,9 @@ const s = Array.from({ length: 64 }, (_, i) => Math.sin(i / 3) + ((i * 7) % 5) /
 
 describe('the end-status rule in time series', () => {
   it('counts and partial anytime runs end completed, with the reason', () => {
-    const stamp = runAlgorithm(T.stampAlgorithm(s, 8, { fraction: 0.1 }), { maxSteps: 100000 })
+    const stamp = runAlgorithm(T.stampAlgorithm(s, 8, { percentage: 0.1 }), { maxSteps: 100000 })
     expect(stamp.status).toBe('completed')
-    const scrump = runAlgorithm(T.scrumpAlgorithm(s, 8, { fraction: 0.1 }), { maxSteps: 100000 })
+    const scrump = runAlgorithm(T.scrumpAlgorithm(s, 8, { percentage: 0.1 }), { maxSteps: 100000 })
     expect(scrump.status).toBe('completed')
     const innovations = runAlgorithm(T.innovationsAlgorithm(T.autocovariance(s, 5)), { maxSteps: 100 })
     expect(innovations.status).toBe('completed')

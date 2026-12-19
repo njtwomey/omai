@@ -43,12 +43,25 @@ import {
 /** A named base estimator. */
 export type NamedEstimator = readonly [string, Estimator]
 
-/** The options the voting and stacking ensembles take. */
-const STACKING_OPTIONS: OptionSpec<Partial<StackingHyper>> = {
+/** Hyperparameters of the voting ensembles: the bases, how they vote and their weights (no final estimator, no folds). */
+export type VotingHyper = Pick<StackingHyper, 'estimators' | 'voting' | 'weights'>
+
+/** The options the voting ensembles take. */
+const VOTING_OPTIONS: OptionSpec<Partial<VotingHyper>> = {
   estimators: 'any',
-  mode: ['voting', 'stacking'],
   voting: ['hard', 'soft'],
   weights: 'any',
+}
+
+/**
+ * Hyperparameters of the stacking ensembles: the bases, the final estimator, the folds (or the share held out to blend)
+ * and whether the final estimator sees the features too. A stack has no vote and no weights of its own.
+ */
+export type StackHyper = Pick<StackingHyper, 'estimators' | 'final' | 'cv' | 'passthrough' | 'blend'>
+
+/** The options the stacking ensembles take. */
+const STACKING_OPTIONS: OptionSpec<Partial<StackHyper>> = {
+  estimators: 'any',
   final: 'any',
   cv: 'number',
   blend: 'number',
@@ -64,7 +77,10 @@ export interface StackingHyper {
   readonly voting: 'hard' | 'soft'
   /** Voting weights per base (default equal). */
   readonly weights?: readonly number[]
-  /** The meta-learner of a stack (default a depth-2 tree, until the linear estimators arrive). */
+  /**
+   * The meta-learner of a stack (default a tree of depth 2, which takes any number of classes: the library's logistic
+   * regression, `linearModel` with the binomial family, takes two).
+   */
   readonly final: Estimator
   /** Folds for the out-of-fold predictions of a stack (default 5). */
   readonly cv: number
@@ -149,8 +165,8 @@ export type StackingPath =
   | 'model/diversity'
 
 /** A voting or stacking estimator. */
-export type StackingEstimator = ObservableEstimator<
-  StackingHyper,
+export type StackingEstimator<H extends object = StackingHyper> = ObservableEstimator<
+  H,
   StackingState,
   StackingParams,
   StackingVerbs,
@@ -292,7 +308,12 @@ function stackingChain(
   }
 }
 
-function stackingEstimator(name: string, classifier: boolean, defaults: StackingHyper): StackingEstimator {
+function stackingEstimator<H extends { readonly estimators: readonly NamedEstimator[] }>(
+  name: string,
+  classifier: boolean,
+  defaults: H,
+  settings: (hyper: H) => StackingHyper,
+): StackingEstimator<H> {
   const classesOf = (data: LearnData): readonly number[] => (classifier ? encodeLabels(data.y ?? [], name).classes : [])
   const algorithmOf = (data: LearnData, h: StackingHyper): Algorithm<StackingState, StackingPath> => {
     if (h.estimators.length === 0) throw new OmaiError('value', `${name}: needs at least one base estimator`)
@@ -446,7 +467,7 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
     }
   }
   return observable<
-    StackingHyper,
+    H,
     StackingState,
     StackingParams,
     StackingVerbs,
@@ -460,28 +481,40 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,
-      hyperSpace: (h) => dict({ cv: int(2, Math.max(10, h.cv), { default: h.cv, label: 'folds' }) }),
-      algorithm: (data, h) => algorithmOf(data, h),
-      params: (state, data, h) => ({
-        bases: [...state.bases],
-        final: state.final,
-        classes: [...classesOf(data)],
-        outOfFold:
-          state.final === null
-            ? null
-            : (toArray(
-                levelOne(state, state.holdout === null ? data : takeData(data, state.holdout), h.passthrough),
-              ) as number[][]),
-        holdout: state.holdout === null ? null : [...state.holdout],
-        nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
-        mode: h.mode,
-        weights:
-          state.final !== null
-            ? weightsOf(state.final, undefined, state.bases.length)
-            : (h.weights ?? new Array<number>(state.bases.length).fill(1)).slice(0, state.bases.length),
-      }),
-      chain: (p, h) => stackingChain(name, classifier, p, h),
-      verbs: (p, h, chain) => {
+      // A vote has nothing to search; a stack its folds.
+      ...('cv' in defaults
+        ? {
+            hyperSpace: (hyper: H) => {
+              const h = settings(hyper)
+              return dict({ cv: int(2, Math.max(10, h.cv), { default: h.cv, label: 'folds' }) })
+            },
+          }
+        : {}),
+      algorithm: (data, hyper) => algorithmOf(data, settings(hyper)),
+      params: (state, data, hyper) => {
+        const h = settings(hyper)
+        return {
+          bases: [...state.bases],
+          final: state.final,
+          classes: [...classesOf(data)],
+          outOfFold:
+            state.final === null
+              ? null
+              : (toArray(
+                  levelOne(state, state.holdout === null ? data : takeData(data, state.holdout), h.passthrough),
+                ) as number[][]),
+          holdout: state.holdout === null ? null : [...state.holdout],
+          nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
+          mode: h.mode,
+          weights:
+            state.final !== null
+              ? weightsOf(state.final, undefined, state.bases.length)
+              : (h.weights ?? new Array<number>(state.bases.length).fill(1)).slice(0, state.bases.length),
+        }
+      },
+      chain: (p, hyper) => stackingChain(name, classifier, p, settings(hyper)),
+      verbs: (p, hyper, chain) => {
+        const h = settings(hyper)
         const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
         if (!classifier) return withDefaultScore('regressor', { predict, nFeaturesIn: p.nFeatures })
         const final = p.final === null ? undefined : h.final.revive(p.final)
@@ -496,7 +529,10 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
           nFeaturesIn: p.nFeatures,
         })
       },
-      maxSteps: (h) => h.estimators.length + (h.mode === 'stacking' ? 1 : 0),
+      maxSteps: (hyper) => {
+        const h = settings(hyper)
+        return h.estimators.length + (h.mode === 'stacking' ? 1 : 0)
+      },
       contract: (): Contract<StackingState, StackingPath> =>
         // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
         defineContract({
@@ -506,7 +542,8 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
           }),
         }) as unknown as Contract<StackingState, StackingPath>,
       projections: {
-        'ensemble/stages': (run, _data, h, state) => {
+        'ensemble/stages': (run, _data, hyper, state) => {
+          const h = settings(hyper)
           const columns = {
             method: name,
             scoreName: classifier ? 'training accuracy' : 'training R²',
@@ -594,20 +631,31 @@ function weightsOf(params: Json, importances: readonly number[] | undefined, nBa
   return importances !== undefined && importances.length > 0 ? [...importances] : new Array<number>(nBases).fill(1)
 }
 
-const stackingDefaults = (
-  hyper: Partial<StackingHyper> & Pick<StackingHyper, 'estimators'>,
-  mode: 'voting' | 'stacking',
-  final: Estimator,
-): StackingHyper => ({
-  estimators: hyper.estimators,
-  mode,
+// The one normaliser of the voting ensembles, for the factory and `with`.
+const votingDefaults = (hyper: Partial<VotingHyper>): VotingHyper => ({
+  estimators: hyper.estimators ?? [],
   voting: hyper.voting ?? 'hard',
   ...(hyper.weights === undefined ? {} : { weights: hyper.weights }),
-  final: hyper.final ?? final,
-  cv: hyper.cv ?? 5,
-  passthrough: hyper.passthrough ?? false,
-  ...(hyper.blend === undefined ? {} : { blend: hyper.blend }),
 })
+
+// What a vote reads: the settings of a stack with no final estimator.
+const votingSettings =
+  (final: Estimator) =>
+  (h: VotingHyper): StackingHyper => ({ ...h, mode: 'voting', final, cv: 5, passthrough: false })
+
+// The one normaliser of the stacking ensembles, for the factory and `with`.
+const stackingDefaults =
+  (final: Estimator) =>
+  (hyper: Partial<StackHyper>): StackHyper => ({
+    estimators: hyper.estimators ?? [],
+    final: hyper.final ?? final,
+    cv: hyper.cv ?? 5,
+    passthrough: hyper.passthrough ?? false,
+    ...(hyper.blend === undefined ? {} : { blend: hyper.blend }),
+  })
+
+// What a stack reads.
+const stackSettings = (h: StackHyper): StackingHyper => ({ ...h, mode: 'stacking', voting: 'hard' })
 
 /**
  * A voting classifier (sklearn.ensemble.VotingClassifier): the bases are fitted one per step and their predictions
@@ -630,16 +678,17 @@ const stackingDefaults = (
  * votingClassifier({ estimators: bases, voting: 'soft' }).fit({ x, y }).params.bases.length // => 2
  * ```
  */
-export function votingClassifier<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
-  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
-): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
-  checkOptions('voting-classifier', hyper, STACKING_OPTIONS)
+export function votingClassifier<const L extends readonly NamedEstimator[]>(
+  hyper: Partial<VotingHyper> & { readonly estimators: L },
+): Holding<StackingEstimator<VotingHyper>, L, 'estimators'> {
+  checkOptions('voting-classifier', hyper, VOTING_OPTIONS)
   const made = stackingEstimator(
     'voting-classifier',
     true,
-    stackingDefaults(hyper, 'voting', decisionTreeClassifier({ maxDepth: 2, record: 0 })),
+    votingDefaults(hyper),
+    votingSettings(decisionTreeClassifier({ maxDepth: 2, record: 0 })),
   )
-  return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
+  return holding(made, 'estimators', hyper.estimators)
 }
 
 /**
@@ -659,16 +708,17 @@ export function votingClassifier<const L extends readonly NamedEstimator[], M ex
  * toFlat(f.fit({ x, y: x.map(([a = 0]) => a) }).predict([[3]])).length // => 1
  * ```
  */
-export function votingRegressor<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
-  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
-): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
-  checkOptions('voting-regressor', hyper, STACKING_OPTIONS)
+export function votingRegressor<const L extends readonly NamedEstimator[]>(
+  hyper: Partial<VotingHyper> & { readonly estimators: L },
+): Holding<StackingEstimator<VotingHyper>, L, 'estimators'> {
+  checkOptions('voting-regressor', hyper, VOTING_OPTIONS)
   const made = stackingEstimator(
     'voting-regressor',
     false,
-    stackingDefaults(hyper, 'voting', decisionTreeRegressor({ maxDepth: 2, record: 0 })),
+    votingDefaults(hyper),
+    votingSettings(decisionTreeRegressor({ maxDepth: 2, record: 0 })),
   )
-  return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
+  return holding(made, 'estimators', hyper.estimators)
 }
 
 /**
@@ -691,13 +741,14 @@ export function votingRegressor<const L extends readonly NamedEstimator[], M ext
  * ```
  */
 export function stackingClassifier<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
-  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
-): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  hyper: Partial<StackHyper> & { readonly estimators: L; readonly final?: M },
+): Holding<Holding<StackingEstimator<StackHyper>, L, 'estimators'>, M, 'final'> {
   checkOptions('stacking-classifier', hyper, STACKING_OPTIONS)
   const made = stackingEstimator(
     'stacking-classifier',
     true,
-    stackingDefaults(hyper, 'stacking', decisionTreeClassifier({ maxDepth: 2, record: 0 })),
+    stackingDefaults(decisionTreeClassifier({ maxDepth: 2, record: 0 }))(hyper),
+    stackSettings,
   )
   return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
 }
@@ -720,13 +771,14 @@ export function stackingClassifier<const L extends readonly NamedEstimator[], M 
  * ```
  */
 export function stackingRegressor<const L extends readonly NamedEstimator[], M extends Estimator = Estimator>(
-  hyper: Partial<StackingHyper> & { readonly estimators: L; readonly final?: M },
-): Holding<Holding<StackingEstimator, L, 'estimators'>, M, 'final'> {
+  hyper: Partial<StackHyper> & { readonly estimators: L; readonly final?: M },
+): Holding<Holding<StackingEstimator<StackHyper>, L, 'estimators'>, M, 'final'> {
   checkOptions('stacking-regressor', hyper, STACKING_OPTIONS)
   const made = stackingEstimator(
     'stacking-regressor',
     false,
-    stackingDefaults(hyper, 'stacking', decisionTreeRegressor({ maxDepth: 2, record: 0 })),
+    stackingDefaults(decisionTreeRegressor({ maxDepth: 2, record: 0 }))(hyper),
+    stackSettings,
   )
   return holding(holding(made, 'estimators', hyper.estimators), 'final', hyper.final)
 }

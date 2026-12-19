@@ -10,20 +10,25 @@
  * (`gradientBoostingSurvival`).
  */
 
-import { checkOptions } from '../estimator/options.ts'
+import { checkOptions, type OptionSpec, optionTable } from '../estimator/options.ts'
 import { type FittedTree, leafCount } from '../trees/tree.ts'
 import {
+  type BoostingSettings,
   boostingEstimator,
+  CLASSIFICATION_LOSSES,
   type ClassificationLoss,
   type GradientBoostingClassifierEstimator,
   type GradientBoostingEstimator,
   type GradientBoostingHyper,
   type GradientBoostingParams,
+  LEAF_MODES,
+  REGRESSION_LOSSES,
   type RegressionLoss,
 } from './_boosting.ts'
-import type { SurvivalLoss } from './_survival-loss.ts'
+import { SURVIVAL_LOSSES, type SurvivalLoss } from './_survival-loss.ts'
 
 export type {
+  BoostingSettings,
   BoostingState,
   ClassificationLoss,
   GradientBoostingClassifierEstimator,
@@ -35,31 +40,75 @@ export type {
 } from './_boosting.ts'
 export type { SurvivalLoss } from './_survival-loss.ts'
 
-const boostingDefaults = (
-  hyper: Partial<GradientBoostingHyper>,
+type Family = 'regression' | 'classification' | 'survival'
+
+// The one normaliser of the exact boosters: what the factory and `with` both apply. Each option is the estimator's own:
+// `alpha` is the regressor's (the quantile and Huber losses) and `sigma` the survival booster's (the AFT scale).
+const boostingDefaults =
+  (family: Family, loss: RegressionLoss | ClassificationLoss | SurvivalLoss) =>
+  (hyper: Partial<GradientBoostingHyper>): GradientBoostingHyper => ({
+    nEstimators: hyper.nEstimators ?? 100,
+    learningRate: hyper.learningRate ?? 0.1,
+    maxDepth: hyper.maxDepth ?? 3,
+    minSamplesLeaf: hyper.minSamplesLeaf ?? 1,
+    minSamplesSplit: hyper.minSamplesSplit ?? 2,
+    minImpurityDecrease: hyper.minImpurityDecrease ?? 0,
+    subsample: hyper.subsample ?? 1,
+    maxFeatures: hyper.maxFeatures ?? 'all',
+    ...(hyper.maxLeafNodes === undefined ? {} : { maxLeafNodes: hyper.maxLeafNodes }),
+    ...(family !== 'survival' || hyper.sigma === undefined ? {} : { sigma: hyper.sigma }),
+    loss: hyper.loss ?? loss,
+    ...(family === 'regression' ? { alpha: hyper.alpha ?? 0.9 } : {}),
+    leaves: hyper.leaves ?? 'friedman',
+    l2: hyper.l2 ?? 0,
+    validationFraction: hyper.validationFraction ?? 0,
+    ...(hyper.nIterNoChange === undefined ? {} : { nIterNoChange: hyper.nIterNoChange }),
+    ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
+    ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
+    categorical: hyper.categorical ?? [],
+    tol: hyper.tol ?? 1e-4,
+  })
+
+// What a run of the exact boosters reads.
+const exactSettings = (h: GradientBoostingHyper): BoostingSettings => ({ ...h, alpha: h.alpha ?? 0.9 })
+
+// The option table of an exact booster, derived from its defaults: the words of the losses and the leaf modes, and the
+// options with no default.
+const exactOptions = (
+  defaults: GradientBoostingHyper,
+  losses: readonly string[],
+): OptionSpec<Partial<GradientBoostingHyper>> =>
+  optionTable<Partial<GradientBoostingHyper>>(defaults, {
+    loss: losses,
+    leaves: LEAF_MODES,
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    nIterNoChange: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
+
+// One exact booster: its factory checks the options against the table derived from its defaults, and `with` goes
+// through the same normaliser.
+function exactBooster(
+  name: string,
+  family: Family,
   loss: RegressionLoss | ClassificationLoss | SurvivalLoss,
-): GradientBoostingHyper => ({
-  nEstimators: hyper.nEstimators ?? 100,
-  learningRate: hyper.learningRate ?? 0.1,
-  maxDepth: hyper.maxDepth ?? 3,
-  minSamplesLeaf: hyper.minSamplesLeaf ?? 1,
-  minSamplesSplit: hyper.minSamplesSplit ?? 2,
-  minImpurityDecrease: hyper.minImpurityDecrease ?? 0,
-  subsample: hyper.subsample ?? 1,
-  maxFeatures: hyper.maxFeatures ?? 'all',
-  ...(hyper.maxLeafNodes === undefined ? {} : { maxLeafNodes: hyper.maxLeafNodes }),
-  ...(hyper.sigma === undefined ? {} : { sigma: hyper.sigma }),
-  loss: hyper.loss ?? loss,
-  alpha: hyper.alpha ?? 0.9,
-  leaves: hyper.leaves ?? 'friedman',
-  l2: hyper.l2 ?? 0,
-  validationFraction: hyper.validationFraction ?? 0,
-  ...(hyper.nIterNoChange === undefined ? {} : { nIterNoChange: hyper.nIterNoChange }),
-  ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
-  ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
-  categorical: hyper.categorical ?? [],
-  tol: hyper.tol ?? 1e-4,
-})
+  losses: readonly string[],
+  hyper: Partial<GradientBoostingHyper>,
+  extra: Partial<OptionSpec<Partial<GradientBoostingHyper>>> = {},
+): GradientBoostingEstimator {
+  const normalise = boostingDefaults(family, loss)
+  checkOptions(name, hyper, { ...exactOptions(normalise({}), losses), ...extra })
+  return boostingEstimator({
+    name,
+    classifier: family === 'classification',
+    defaults: normalise(hyper),
+    normalise,
+    settings: exactSettings,
+    survival: family === 'survival',
+  })
+}
 
 /**
  * Gradient boosting for regression (sklearn.ensemble.GradientBoostingRegressor), one stage per step: each stage fits a
@@ -105,31 +154,7 @@ const boostingDefaults = (
 export function gradientBoostingRegressor(
   hyper: Partial<GradientBoostingHyper & { readonly loss: RegressionLoss }> = {},
 ): GradientBoostingEstimator {
-  checkOptions('gradient-boosting-regressor', hyper, {
-    nEstimators: 'number',
-    learningRate: 'number',
-    maxDepth: 'number',
-    minSamplesLeaf: 'number',
-    minSamplesSplit: 'number',
-    minImpurityDecrease: 'number',
-    subsample: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    loss: ['squared_error', 'absolute_error', 'poisson', 'huber', 'quantile'],
-    sigma: 'number',
-    alpha: 'number',
-    leaves: ['mean', 'friedman', 'newton'],
-    l2: 'number',
-    validationFraction: 'number',
-    nIterNoChange: 'number',
-    tol: 'number',
-    maxBins: 'number',
-    minHessian: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-    categorical: 'any',
-  })
-  return boostingEstimator('gradient-boosting-regressor', false, boostingDefaults(hyper, 'squared_error'))
+  return exactBooster('gradient-boosting-regressor', 'regression', 'squared_error', REGRESSION_LOSSES, hyper)
 }
 
 /**
@@ -153,34 +178,12 @@ export function gradientBoostingRegressor(
 export function gradientBoostingClassifier(
   hyper: Partial<GradientBoostingHyper & { readonly loss: ClassificationLoss }> = {},
 ): GradientBoostingClassifierEstimator {
-  checkOptions('gradient-boosting-classifier', hyper, {
-    nEstimators: 'number',
-    learningRate: 'number',
-    maxDepth: 'number',
-    minSamplesLeaf: 'number',
-    minSamplesSplit: 'number',
-    minImpurityDecrease: 'number',
-    subsample: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    loss: ['exponential', 'log_loss'],
-    sigma: 'number',
-    alpha: 'number',
-    leaves: ['mean', 'friedman', 'newton'],
-    l2: 'number',
-    validationFraction: 'number',
-    nIterNoChange: 'number',
-    tol: 'number',
-    maxBins: 'number',
-    minHessian: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-    categorical: 'any',
-  })
-  return boostingEstimator(
+  return exactBooster(
     'gradient-boosting-classifier',
-    true,
-    boostingDefaults(hyper, 'log_loss'),
+    'classification',
+    'log_loss',
+    CLASSIFICATION_LOSSES,
+    hyper,
   ) as GradientBoostingClassifierEstimator
 }
 
@@ -213,31 +216,7 @@ export function gradientBoostingClassifier(
 export function gradientBoostingSurvival(
   hyper: Partial<GradientBoostingHyper & { readonly loss: SurvivalLoss }> = {},
 ): GradientBoostingEstimator {
-  checkOptions('gradient-boosting-survival', hyper, {
-    nEstimators: 'number',
-    learningRate: 'number',
-    maxDepth: 'number',
-    minSamplesLeaf: 'number',
-    minSamplesSplit: 'number',
-    minImpurityDecrease: 'number',
-    subsample: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    loss: ['cox', 'aft_normal', 'aft_logistic', 'aft_extreme'],
-    sigma: 'number',
-    alpha: 'number',
-    leaves: ['mean', 'friedman', 'newton'],
-    l2: 'number',
-    validationFraction: 'number',
-    nIterNoChange: 'number',
-    tol: 'number',
-    maxBins: 'number',
-    minHessian: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-    categorical: 'any',
-  })
-  return boostingEstimator('gradient-boosting-survival', false, boostingDefaults(hyper, 'cox'), undefined, true)
+  return exactBooster('gradient-boosting-survival', 'survival', 'cox', SURVIVAL_LOSSES, hyper, { sigma: 'number' })
 }
 
 /**

@@ -35,10 +35,17 @@ import {
   derived,
   withContract,
 } from '../trace/index.ts'
-import type { Criterion, RegressionCriterion } from '../trees/criteria.ts'
+import {
+  CLASSIFICATION_CRITERIA,
+  type ClassificationCriterion,
+  type Criterion,
+  REGRESSION_CRITERIA,
+  type RegressionCriterion,
+} from '../trees/criteria.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData, treeData } from '../trees/grow.ts'
 import { treeContributions } from '../trees/shap.ts'
 import { applyTree, ensembleFeatureImportances, type FittedTree, leafCount, treeOutputs } from '../trees/tree.ts'
+import { forestOptions } from './_forest-options.ts'
 import { stagesFromRun } from './_stages.ts'
 import {
   type AveragingMember,
@@ -491,35 +498,14 @@ const base = (
  * randomForestClassifier({ nEstimators: 8 }).fit({ x, y }, { key: key(0) }).params.trees.length // => 8
  * ```
  */
-export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
-  checkOptions('random-forest-classifier', hyper, {
-    nEstimators: 'number',
-    criterion: [
-      'gini',
-      'entropy',
-      'log_loss',
-      'squared_error',
-      'friedman_mse',
-      'absolute_error',
-      'poisson',
-      'gain_ratio',
-    ],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    bootstrap: 'boolean',
-    maxSamples: 'number',
-    splitter: ['random', 'best'],
-    categorical: 'any',
-    balance: 'any',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+export function randomForestClassifier(
+  hyper: Partial<ForestHyper & { readonly criterion: ClassificationCriterion | 'gain_ratio' }> = {},
+): ForestClassifierEstimator {
+  checkOptions(
+    'random-forest-classifier',
+    hyper,
+    forestOptions(base('gini', 'sqrt', true, 'best'), CLASSIFICATION_CRITERIA),
+  )
   return forestEstimator(
     'random-forest-classifier',
     true,
@@ -546,25 +532,11 @@ export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): Forest
 export function randomForestRegressor(
   hyper: Partial<ForestHyper & { readonly criterion: RegressionCriterion }> = {},
 ): ForestEstimator {
-  checkOptions('random-forest-regressor', hyper, {
-    nEstimators: 'number',
-    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    bootstrap: 'boolean',
-    maxSamples: 'number',
-    splitter: ['random', 'best'],
-    categorical: 'any',
-    balance: 'any',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+  checkOptions(
+    'random-forest-regressor',
+    hyper,
+    forestOptions(base('squared_error', 'all', true, 'best'), REGRESSION_CRITERIA),
+  )
   return forestEstimator(
     'random-forest-regressor',
     false,
@@ -589,35 +561,14 @@ export function randomForestRegressor(
  * extraTreesClassifier({ nEstimators: 6 }).fit({ x, y }, { key: key(0) }).params.oobScore // => null
  * ```
  */
-export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
-  checkOptions('extra-trees-classifier', hyper, {
-    nEstimators: 'number',
-    criterion: [
-      'gini',
-      'entropy',
-      'log_loss',
-      'squared_error',
-      'friedman_mse',
-      'absolute_error',
-      'poisson',
-      'gain_ratio',
-    ],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    bootstrap: 'boolean',
-    maxSamples: 'number',
-    splitter: ['random', 'best'],
-    categorical: 'any',
-    balance: 'any',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+export function extraTreesClassifier(
+  hyper: Partial<ForestHyper & { readonly criterion: ClassificationCriterion | 'gain_ratio' }> = {},
+): ForestClassifierEstimator {
+  checkOptions(
+    'extra-trees-classifier',
+    hyper,
+    forestOptions(base('gini', 'sqrt', false, 'random'), CLASSIFICATION_CRITERIA),
+  )
   return forestEstimator(
     'extra-trees-classifier',
     true,
@@ -643,25 +594,11 @@ export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestCl
 export function extraTreesRegressor(
   hyper: Partial<ForestHyper & { readonly criterion: RegressionCriterion }> = {},
 ): ForestEstimator {
-  checkOptions('extra-trees-regressor', hyper, {
-    nEstimators: 'number',
-    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    bootstrap: 'boolean',
-    maxSamples: 'number',
-    splitter: ['random', 'best'],
-    categorical: 'any',
-    balance: 'any',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+  checkOptions(
+    'extra-trees-regressor',
+    hyper,
+    forestOptions(base('squared_error', 'all', false, 'random'), REGRESSION_CRITERIA),
+  )
   return forestEstimator(
     'extra-trees-regressor',
     false,

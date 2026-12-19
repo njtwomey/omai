@@ -19,7 +19,7 @@ import {
 } from '../estimator/index.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
-import { chisquare, foldIn, type Key, key as keyOf, normal, uniform } from '../random/index.ts'
+import { chisquare, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   add,
@@ -114,8 +114,6 @@ export interface BartOptions {
   readonly draws?: number
   /** A known noise standard deviation; `null` (default) samples it. */
   readonly sigma?: number | null
-  /** The randomness of the sampler (default the run's). */
-  readonly key?: Key
 }
 
 type Grown = BartTree & {
@@ -557,7 +555,6 @@ export interface BartHyper {
   readonly draws: number
   /** A known noise standard deviation; `null` samples it. */
   readonly sigma: number | null
-  readonly seed: number
 }
 
 /** The fitted parameters of {@link bart}: the kept draws, and what puts them back in the target's units. */
@@ -693,7 +690,6 @@ export const bart: EstimatorFactory<
       burn: 100,
       draws: 200,
       sigma: null,
-      seed: 0,
     },
     hyperSpace: (h) =>
       dict({
@@ -702,7 +698,8 @@ export const bart: EstimatorFactory<
         burn: int(0, Math.max(1000, h.burn), { default: h.burn, label: 'burn-in sweeps' }),
         draws: int(1, Math.max(1000, h.draws), { default: h.draws, label: 'kept draws' }),
       }),
-    algorithm: (data, h) => bartAlgorithm(data, { ...h, key: keyOf(h.seed) }),
+    // The fit's key is the sampler's one source of randomness.
+    algorithm: (data, h) => bartAlgorithm(data, h),
     maxSteps: (h) => h.burn + h.draws,
     params: (s, data): BartParams => {
       const p = prepare(data)
@@ -742,6 +739,5 @@ export const bart: EstimatorFactory<
     burn: 'number',
     draws: 'number',
     sigma: 'number',
-    seed: 'number',
   },
 )

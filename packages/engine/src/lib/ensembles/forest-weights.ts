@@ -22,9 +22,11 @@ import type { LearnData } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { REGRESSION_CRITERIA } from '../trees/criteria.ts'
 import { applyTree, type FittedTree, treeOutputs } from '../trees/tree.ts'
+import { forestOptions } from './_forest-options.ts'
 import { QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'
-import { type ForestParams, randomForestRegressor } from './forest.ts'
+import { type ForestHyper, type ForestParams, randomForestRegressor } from './forest.ts'
 
 /** How the rows of a leaf share its weight: by the times the bootstrap drew them, or all rows in the leaf alike. */
 export type ForestLeafWeights = 'bootstrap' | 'leaf'
@@ -34,6 +36,20 @@ export type QuantileForestHyper = NonNullable<Parameters<typeof randomForestRegr
   /** `'bootstrap'` (default) weights as the forest predicts; `'leaf'` is Meinshausen's rule over every training row. */
   readonly weights?: ForestLeafWeights
 }
+
+// The quantile forest's defaults: the random forest regressor's, with leaves of at least 5 rows as in the paper.
+const QUANTILE_FOREST_DEFAULTS = {
+  nEstimators: 100,
+  criterion: 'squared_error',
+  minSamplesSplit: 2,
+  minSamplesLeaf: 5,
+  maxFeatures: 'all',
+  minImpurityDecrease: 0,
+  bootstrap: true,
+  splitter: 'best',
+  categorical: [],
+  weights: 'bootstrap',
+} as const satisfies QuantileForestHyper
 
 /** What the forest functions need of a fitted forest: its parameters. */
 export interface FittedForestLike {
@@ -383,26 +399,17 @@ function quantileForestVerbs(
  * ```
  */
 export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestEstimator {
-  checkOptions('quantile-forest', hyper, {
-    nEstimators: 'number',
-    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    bootstrap: 'boolean',
-    maxSamples: 'number',
-    splitter: ['random', 'best'],
-    categorical: 'any',
-    balance: 'any',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-    weights: ['leaf', 'bootstrap'],
-  })
+  checkOptions(
+    'quantile-forest',
+    hyper,
+    forestOptions<ForestHyper & { readonly weights?: ForestLeafWeights }>(
+      QUANTILE_FOREST_DEFAULTS,
+      REGRESSION_CRITERIA,
+      {
+        weights: ['leaf', 'bootstrap'],
+      },
+    ),
+  )
   return observableEstimator<
     QuantileForestHyper,
     QuantileForestParams,
@@ -414,20 +421,21 @@ export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestE
     {
       name: 'quantile-forest',
       kind: 'regressor',
-      defaults: {},
+      defaults: QUANTILE_FOREST_DEFAULTS,
       channels: { fit: NO_CHANNELS, predict: QUANTILE_FOREST_PREDICT },
       fit: (data, h, options) => {
         // The forest is fitted under this fit's own run.
 
-        const x = matrixView(data.x, 'quantileForest')
+        // Missing values are the forest's to place; the weights need only the leaves.
+        const x = matrixView(data.x, 'quantileForest', { allowNaN: true })
         const y = targetVector(data.y ?? [], 'quantileForest', x.n)
         const { weights = 'bootstrap', ...grow } = h
-        const forest = randomForestRegressor({ minSamplesLeaf: 5, ...grow }).fit(data, options)
+        const forest = randomForestRegressor(grow).fit(data, options)
         return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y), weights }
       },
       chain: (p) => quantileForestChain(p),
       verbs: (p, _h, chain) => quantileForestVerbs(p, chain),
     },
-    hyper,
+    { ...QUANTILE_FOREST_DEFAULTS, ...hyper },
   )
 }

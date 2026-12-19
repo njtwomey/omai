@@ -18,7 +18,7 @@ import {
 } from '../estimator/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
 import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
-import { checkOptions } from '../estimator/options.ts'
+import { checkOptions, type OptionSpec, optionTable } from '../estimator/options.ts'
 import { matrixView, rowsOf } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import type { Structure } from '../scene/index.ts'
@@ -53,7 +53,13 @@ import {
   type TreeRegressorFitChannels,
   treePredictChannels,
 } from './channels.ts'
-import type { ClassificationCriterion, Criterion, RegressionCriterion } from './criteria.ts'
+import {
+  CLASSIFICATION_CRITERIA,
+  type ClassificationCriterion,
+  type Criterion,
+  REGRESSION_CRITERIA,
+  type RegressionCriterion,
+} from './criteria.ts'
 import {
   type GrowOptions,
   type GrowPath,
@@ -415,6 +421,27 @@ function treeEstimator<A, F>(
   })
 }
 
+// The option table of a tree, derived from its defaults: the criteria of its task, the words of the other options that
+// take one of a list, and the options with no default.
+const treeOptions = (
+  defaults: DecisionTreeHyper,
+  criteria: readonly Criterion[],
+): OptionSpec<Partial<DecisionTreeHyper>> =>
+  optionTable<Partial<DecisionTreeHyper>>(defaults, {
+    criterion: criteria,
+    splitter: ['random', 'best'],
+    growth: ['depth', 'best', 'breadth'],
+    maxDepth: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    record: 'any',
+    recordRows: 'boolean',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
+
 function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): DecisionTreeHyper {
   return {
     criterion: hyper.criterion ?? criterion,
@@ -481,26 +508,7 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
 export function decisionTreeClassifier(
   hyper: Partial<DecisionTreeHyper & { readonly criterion: ClassificationCriterion | 'gain_ratio' }> = {},
 ): TreeClassifierEstimator {
-  checkOptions('decision-tree-classifier', hyper, {
-    ccpAlpha: 'number',
-    categorical: 'any',
-    criterion: ['gini', 'entropy', 'log_loss', 'gain_ratio'],
-    splitter: ['random', 'best'],
-    growth: ['depth', 'best', 'breadth'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    minWeightFractionLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    record: 'any',
-    recordRows: 'boolean',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+  checkOptions('decision-tree-classifier', hyper, treeOptions(growDefaults({}, 'gini'), CLASSIFICATION_CRITERIA))
   return treeEstimator('decision-tree-classifier', true, growDefaults(hyper, 'gini'), TREE_CLASSIFIER_FIT)
 }
 
@@ -528,26 +536,7 @@ export function decisionTreeClassifier(
 export function decisionTreeRegressor(
   hyper: Partial<DecisionTreeHyper & { readonly criterion: RegressionCriterion }> = {},
 ): TreeRegressorEstimator {
-  checkOptions('decision-tree-regressor', hyper, {
-    ccpAlpha: 'number',
-    categorical: 'any',
-    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
-    splitter: ['random', 'best'],
-    growth: ['depth', 'best', 'breadth'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    minWeightFractionLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    record: 'any',
-    recordRows: 'boolean',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+  checkOptions('decision-tree-regressor', hyper, treeOptions(growDefaults({}, 'squared_error'), REGRESSION_CRITERIA))
   return treeEstimator('decision-tree-regressor', false, growDefaults(hyper, 'squared_error'), TREE_REGRESSOR_FIT)
 }
 
@@ -566,36 +555,10 @@ export function decisionTreeRegressor(
  * extraTreeClassifier().fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] }, { key: key(0) }).params.task // => 'classification'
  * ```
  */
-export function extraTreeClassifier(hyper: Partial<DecisionTreeHyper> = {}): TreeClassifierEstimator {
-  checkOptions('extra-tree-classifier', hyper, {
-    ccpAlpha: 'number',
-    categorical: 'any',
-    criterion: [
-      'gini',
-      'entropy',
-      'log_loss',
-      'squared_error',
-      'friedman_mse',
-      'absolute_error',
-      'poisson',
-      'gain_ratio',
-    ],
-    splitter: ['random', 'best'],
-    growth: ['depth', 'best', 'breadth'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    minWeightFractionLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    record: 'any',
-    recordRows: 'boolean',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+export function extraTreeClassifier(
+  hyper: Partial<DecisionTreeHyper & { readonly criterion: ClassificationCriterion | 'gain_ratio' }> = {},
+): TreeClassifierEstimator {
+  checkOptions('extra-tree-classifier', hyper, treeOptions(growDefaults({}, 'gini'), CLASSIFICATION_CRITERIA))
   return treeEstimator(
     'extra-tree-classifier',
     true,
@@ -619,36 +582,10 @@ export function extraTreeClassifier(hyper: Partial<DecisionTreeHyper> = {}): Tre
  * extraTreeRegressor().fit({ x: [[0], [1], [2], [3]], y: [0, 0, 5, 5] }, { key: key(0) }).params.task // => 'regression'
  * ```
  */
-export function extraTreeRegressor(hyper: Partial<DecisionTreeHyper> = {}): TreeRegressorEstimator {
-  checkOptions('extra-tree-regressor', hyper, {
-    ccpAlpha: 'number',
-    categorical: 'any',
-    criterion: [
-      'gini',
-      'entropy',
-      'log_loss',
-      'squared_error',
-      'friedman_mse',
-      'absolute_error',
-      'poisson',
-      'gain_ratio',
-    ],
-    splitter: ['random', 'best'],
-    growth: ['depth', 'best', 'breadth'],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    minWeightFractionLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    record: 'any',
-    recordRows: 'boolean',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
+export function extraTreeRegressor(
+  hyper: Partial<DecisionTreeHyper & { readonly criterion: RegressionCriterion }> = {},
+): TreeRegressorEstimator {
+  checkOptions('extra-tree-regressor', hyper, treeOptions(growDefaults({}, 'squared_error'), REGRESSION_CRITERIA))
   return treeEstimator(
     'extra-tree-regressor',
     false,

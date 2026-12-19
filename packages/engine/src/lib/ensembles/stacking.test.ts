@@ -124,8 +124,13 @@ describe('stacking', () => {
       x: Array.from({ length: 24 }, (_, i) => [1e200 * (Math.sin(i * 1.3) + (i % 2)), 1e200 * Math.cos(i * 0.7)]),
       y: Array.from({ length: 24 }, (_, i) => i % 2),
     }
-    for (const est of [votingClassifier, stackingClassifier]) {
-      const fitted = est({ estimators: [['network', network]], cv: 2 }).fit(huge, { key: key(0) })
+    // A vote takes no folds (they are a stack's option).
+    const ensembles = [
+      votingClassifier({ estimators: [['network', network]] }),
+      stackingClassifier({ estimators: [['network', network]], cv: 2 }),
+    ]
+    for (const ensemble of ensembles) {
+      const fitted = ensemble.fit(huge, { key: key(0) })
       // The tape holds the bases' own runs too, under its root: the end read is the root's.
       const events = (fitted.run as Run).events
       const end = events.find((e) => e.type === 'end' && e.runId === events[0]?.runId)
