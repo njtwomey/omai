@@ -61,7 +61,10 @@ export interface LfoOptions {
    * under those draws, `[draws, T]`, each conditional on the observations before it.
    */
   readonly refit: (cutoff: number, key: Key) => TensorLike
-  /** The key of the refits (default `key(0)`). */
+  /**
+   * The key of the run in one call (default the seed 0). Each refit draws from the key of the step that makes it, so a
+   * session forked on a new seed refits anew.
+   */
   readonly key?: Key
 }
 
@@ -91,6 +94,8 @@ export interface LfoState {
   readonly refits: readonly number[]
   readonly minObservations: number
   readonly horizon: number
+  /** Whether every origin refits (`exact`) or the fit is carried forward by importance weights (`approx`). */
+  readonly method: 'approx' | 'exact'
 }
 
 /** The paths a leave-future-out run logs. */
@@ -171,7 +176,9 @@ export function leaveFutureOutResult(state: LfoState): LfoResult {
     lppd,
     pointwise: tensor([...state.elpd]).data,
     paretoK: tensor([...state.paretoK]).data,
-    warning: state.refits.length > n / 2,
+    // As ArviZ: only the approximation warns, when Pareto k forced a refit at more than half of the origins (the exact
+    // method refits at every origin by design).
+    warning: state.method === 'approx' && state.refits.length > n / 2,
     observations: n,
     draws: state.current.shape[0] ?? 0,
     origins: state.elpd.map((_, i) => state.minObservations + i),
@@ -216,15 +223,15 @@ export function leaveFutureOutMethod(
     }),
     defaults: { 'lfo/elpd': Log(), 'lfo/paretoK': Log(), 'lfo/refit': Log() },
     contract: lfoContract,
-    make: (config, key) => {
+    make: (config) => {
       const exact = config['method'] === 'exact'
       const minObservations = config['minObservations'] as number
       const horizon = config['horizon'] as number
       const threshold = config['kThreshold'] as number
       const origins = originCount(T, minObservations, horizon)
       if (origins < 1) throw new OmaiError('value', 'leaveFutureOut: the window leaves no origin to forecast from')
-      const fit = (cutoff: number): Tensor => {
-        const ll = primalOf(asTensor(options.refit(cutoff, foldIn(key, cutoff)))) as Tensor
+      const fit = (cutoff: number, key: Key): Tensor => {
+        const ll = primalOf(asTensor(options.refit(cutoff, key))) as Tensor
         if (ll.shape.length !== 2 || ll.shape[1] !== T)
           throw new OmaiError('shape', `leaveFutureOut: refit must return [draws, ${T}]`, { shape: [...ll.shape] })
         return ll
@@ -232,17 +239,18 @@ export function leaveFutureOutMethod(
       return {
         name: 'leaveFutureOut',
         config: config as unknown as Record<string, number | string>,
-        init: () => ({
+        init: (k) => ({
           position: 0,
           fitted: minObservations,
-          current: fit(minObservations),
-          full: fit(T),
+          current: fit(minObservations, foldIn(k, minObservations)),
+          full: fit(T, foldIn(k, T)),
           elpd: [],
           lpd: [],
           paretoK: [],
           refits: [],
           minObservations,
           horizon,
+          method: exact ? 'exact' : 'approx',
         }),
         step: (s, ctx) => {
           const origin = minObservations + s.position
@@ -259,7 +267,7 @@ export function leaveFutureOutMethod(
               refitted = !(k <= threshold)
             }
             if (refitted) {
-              current = fit(origin)
+              current = fit(origin, foldIn(ctx.key, origin))
               fitted = origin
               logWeights = zeros([current.shape[0] ?? 0])
               k = Number.NaN

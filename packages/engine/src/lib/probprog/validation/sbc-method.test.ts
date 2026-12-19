@@ -48,7 +48,15 @@ describe('sbcMethod', () => {
     expect(s.state.lost).toBeGreaterThan(0)
     expect(s.state.lost).toBeLessThan(30)
     expect([s.t, s.status]).toEqual([30, 'diverged'])
-    expect(s.state.ranks['m']).toEqual(ranksOf(patchy, 30))
+    // The lost replications are left out of the ranks, and the result says how many there were.
+    const good = ranksOf(p, 30).filter((_, t) => {
+      const y = p.simulate(foldIn(foldIn(foldIn(foldIn(key(0), 1), t), 0), 0)).data
+      return y <= 1
+    })
+    expect(s.state.ranks['m']).toEqual(good)
+    expect(s.state.ranks['m']).toHaveLength(30 - (s.state.lost ?? 0))
+    expect(method.result(s.state)?.lost).toBe(s.state.lost)
+    expect(method.result(s.state)?.replications).toBe(30 - (s.state.lost ?? 0))
   })
 
   it('stops at the tenth replication when the fit never gives a number', () => {

@@ -399,6 +399,9 @@ Behaviour changes from the code review of December 2026 (pass 4, agents, search,
 Behaviour changes from the code review of December 2026 (pass 5, probprog: simulation-based inference, validation and the new distributions):
 - `betaNegativeBinomial`'s log pmf and entropy are exact at any count (P5-01): the log of the binomial coefficient is `-lbeta(n, k + 1) - log(n + k)`. Before: `betaNegativeBinomial(0.5, 0.5, 2).logProb(1e20)` was -46.91 (truth -69.94) and its entropy 113,119.65 (truth 3.34643). After: -69.9376 and 3.34643.
 - The `zipf` sampler follows its law near a = 1 (P5-02): Devroye's acceptance test is taken in `expm1`/`log1p` form, so draws past 2^53 are no longer all accepted. Before: `zipf(1.05)` with 4,000 draws had a Kolmogorov statistic of 8.5 to 10.1 (times sqrt n). After: below 1.95 (the 0.001 level) on the same keys.
+- `sbcMethod` leaves the ranks of a lost replication (a true value or posterior draw that is not a finite number) out of its state, and `result(state)` reports `lost` and needs ten replications that gave numbers (P5-03). Before: with 5 of 30 fits failing, `state.ranks` held 30 ranks, 6 of them zeros from the NaN comparisons, the status was `diverged` and `result(state).passes` was true. After: 25 ranks, `result(state).lost` is 5 and `replications` 25.
+- Exact leave-future-out no longer warns (P5-04): `warning` is raised only by the approximation, when Pareto k forced a refit at more than half of the origins, as ArviZ's `lfo_cv`. Before: `method: 'exact'` always gave `warning: true`. `LfoState` carries `method`.
+- Leave-future-out draws each refit from the key of the step that makes it (P5-16): the first fits from `init`'s key, a refit at an origin from that step's key. Before: every refit drew from the key `make` received, so `fork(t, { seed })` gave the parent's elpd exactly. After: a fork on a new seed refits anew; the same seed repeats. The one-call `key` option's doc no longer says `key(0)`.
 
 ## 0.1.17
 

@@ -22,12 +22,20 @@ import {
 import { withAnytime } from '../inference/method.ts'
 import { type SbcOptions, type SbcResult, sbcReplication, sbcSummary } from './sbc.ts'
 
-/** The state of a calibration run: the ranks of each quantity so far, one per replication done. */
+/** The state of a calibration run: the ranks of each quantity so far, one per replication that gave numbers. */
 export interface SbcState {
   readonly ranks: Record<string, number[]>
   readonly done: number
-  /** The replications with a true value or a posterior draw that is not a finite number: their ranks mean nothing. */
+  /**
+   * The replications with a true value or a posterior draw that is not a finite number: their ranks mean nothing, so
+   * they are left out of `ranks`.
+   */
   readonly lost?: number
+}
+
+/** The tests of the ranks so far, and how many replications were lost (left out of the ranks). */
+export interface SbcMethodResult extends SbcResult {
+  readonly lost: number
 }
 
 /** What {@link sbcMethod} takes: the simulator and the fit of {@link sbc}, and how many replications it may take. */
@@ -54,8 +62,11 @@ const sbcChannels: ChannelTable<SbcChannels> = {
 /** A calibration method, with a reading of its state as the tests of the ranks so far. */
 export type SbcMethod = ObservableMethod<
   Method<SbcState, Config, SbcPath> & {
-    /** The tests of the ranks of a state (a snapshot's, say), or `undefined` before the tenth replication. */
-    result(state: SbcState): SbcResult | undefined
+    /**
+     * The tests of the ranks of a state (a snapshot's, say), or `undefined` before the tenth replication that gave
+     * numbers.
+     */
+    result(state: SbcState): SbcMethodResult | undefined
   },
   SbcChannels
 >
@@ -89,15 +100,17 @@ export type SbcMethod = ObservableMethod<
 export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
   const total = options.replications ?? 1000
   const name = options.name ?? 'sbc'
-  const result = (state: SbcState): SbcResult | undefined =>
-    state.done < 10
-      ? undefined
-      : sbcSummary(state.ranks, {
-          numRanks: options.numRanks,
-          nullSimulations: options.nullSimulations ?? 400,
-          ...(options.bins === undefined ? {} : { bins: options.bins }),
-          ...(options.alpha === undefined ? {} : { alpha: options.alpha }),
-        })
+  const result = (state: SbcState): SbcMethodResult | undefined => {
+    const lost = state.lost ?? 0
+    if (state.done - lost < 10) return undefined
+    const summary = sbcSummary(state.ranks, {
+      numRanks: options.numRanks,
+      nullSimulations: options.nullSimulations ?? 400,
+      ...(options.bins === undefined ? {} : { bins: options.bins }),
+      ...(options.alpha === undefined ? {} : { alpha: options.alpha }),
+    })
+    return { ...summary, lost }
+  }
   const method = defineMethod<SbcState, Config, SbcPath>({
     name,
     config: withAnytime(dict({})),
@@ -118,10 +131,9 @@ export function sbcMethod<D>(options: SbcMethodOptions<D>): SbcMethod {
           bad ||= !Object.values(draws).every((d) => Array.prototype.every.call(d, Number.isFinite))
           return draws
         }
-        for (const [q, rank] of Object.entries(
-          sbcReplication({ simulate, fit, numRanks: options.numRanks, key: ctx.key }, 0),
-        ))
-          ranks[q] = [...(ranks[q] ?? []), rank]
+        const replication = sbcReplication({ simulate, fit, numRanks: options.numRanks, key: ctx.key }, 0)
+        // The rank of a comparison with a NaN is 0: a lost replication's ranks would pile up at the left edge.
+        if (!bad) for (const [q, rank] of Object.entries(replication)) ranks[q] = [...(ranks[q] ?? []), rank]
         ctx.log('sbc/replications', state.done + 1)
         const lost = (state.lost ?? 0) + (bad ? 1 : 0)
         return { ranks, done: state.done + 1, ...(lost > 0 ? { lost } : {}) }

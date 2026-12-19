@@ -83,6 +83,9 @@ describe('checks of a fitted model', () => {
     expect(approx.refits.length).toBeGreaterThan(0)
     expect(approx.refits.length).toBeLessThan(exact.refits.length / 2)
     expect(Math.abs(approx.elpd - exact.elpd)).toBeLessThan(0.5)
+    // Only the approximation warns, as ArviZ does: the exact method refits at every origin by design.
+    expect(exact.warning).toBe(false)
+    expect(approx.warning).toBe(false)
     const wide = leaveFutureOut({ ...options, refit: refitOf(4) })
     const table = compareModels({ unit: approx, wide })
     expect(table.map((r) => r.name)).toHaveLength(2)
@@ -105,5 +108,21 @@ describe('checks of a fitted model', () => {
     const saved = stateFromJson(stateToJson(half.state)) as LfoState
     const rest = session(method, { mode: 'eager', steps: 100, start: { state: saved, t: 10 } })
     expect(leaveFutureOutResult(rest.state).elpd).toBe(whole.elpd)
+  })
+
+  it('refits from the key of the step, so a fork on a new seed refits anew', () => {
+    // A refit whose draws come from its key.
+    const keyed = (cutoff: number, k: ReturnType<typeof key>): Tensor => {
+      const draws = add(noise(k, [200, 1]), cutoff / 10) as Tensor
+      return normal(draws, 1).logProb(series) as Tensor
+    }
+    const method = leaveFutureOutMethod({ observations: T, minObservations: 8, refit: keyed, method: 'exact' })
+    const s = session(method, { mode: 'eager', steps: 100 })
+    const same = s.fork(6)
+    const other = s.fork(6, { seed: 9 })
+    same.advance()
+    other.advance()
+    expect(leaveFutureOutResult(same.state).elpd).toBe(leaveFutureOutResult(s.state).elpd)
+    expect(leaveFutureOutResult(other.state).elpd).not.toBe(leaveFutureOutResult(s.state).elpd)
   })
 })
