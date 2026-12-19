@@ -60,6 +60,7 @@ import {
   type Tensor,
   type TensorLike,
   take,
+  toArray,
   toFlat,
   toVector,
   where,
@@ -110,8 +111,7 @@ export function countProblemOf(data: LearnData, inflation: Inflation, who: strin
   const y = targetVector(data.y ?? [], who, m.n)
   for (const v of y)
     if (!(v >= 0) || !Number.isInteger(v)) throw new OmaiError('value', `${who}: counts must be non-negative integers`)
-  const zeroFeatures =
-    inflation === 'constant' ? [] : inflation === 'all' ? Array.from({ length: m.d }, (_, j) => j) : [...inflation]
+  const zeroFeatures = inflation === 'constant' ? [] : inflation === 'all' ? toFlat(arange(m.d)) : [...inflation]
   for (const j of zeroFeatures)
     if (!Number.isInteger(j) || j < 0 || j >= m.d)
       throw new OmaiError('value', `${who}: inflation feature ${j} is not a column`)
@@ -632,7 +632,7 @@ function paramsOf(
       info[j * m + i] = v
     }
   const chol = dpotrf(info, m)
-  const covariance = Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
+  const covariance = toArray(full([m, m], Number.NaN)) as number[][]
   if (chol.info === 0)
     for (let c = 0; c < m; c++) {
       const e = new Float64Array(m)

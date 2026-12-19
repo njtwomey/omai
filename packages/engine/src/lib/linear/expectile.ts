@@ -15,7 +15,7 @@ import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { type TensorLike, toVector } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -155,7 +155,7 @@ export function expectileSmoothProblem(problem: ExpectileProblem): SmoothProblem
   const total = problem.w.reduce((x, y) => x + y, 0)
   let mean = 0
   for (let i = 0; i < problem.n; i++) mean += ((problem.w[i] ?? 0) * (problem.y[i] ?? 0)) / total
-  const x0 = new Array<number>(problem.p).fill(0)
+  const x0 = toFlat(zeros([problem.p]))
   if (problem.fitIntercept) x0[problem.p - 1] = mean
   return {
     objective: analyticObjective({

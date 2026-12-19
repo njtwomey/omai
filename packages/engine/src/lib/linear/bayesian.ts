@@ -12,7 +12,7 @@ import { type MatrixView, matrixView } from '../estimator/index.ts'
 import { type MinMaxScalerParams, minMaxScaler, polynomialFeatures } from '../learn/preprocessing/index.ts'
 import { cholesky, choleskyLogdet, choSolve, ddot, dgemv, eigvalsh, weightedGram } from '../numerics/linalg/index.ts'
 import type { SpaceValue } from '../space/index.ts'
-import { eye, fromStorage, item, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { eye, fromStorage, item, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -111,10 +111,10 @@ export function priorPosterior(p: number, prior: BayesianPrior): BayesianPosteri
     Array.from({ length: p }, (_, i) => Array.from({ length: p }, (_, j) => (i === j ? v : 0)))
   return {
     n: 0,
-    mean: new Array<number>(p).fill(0),
+    mean: toFlat(zeros([p])),
     precision: eyeScaled(prior.alpha),
     covariance: eyeScaled(1 / prior.alpha),
-    information: new Array<number>(p).fill(0),
+    information: toFlat(zeros([p])),
     logEvidence: 0,
   }
 }
@@ -583,7 +583,7 @@ export function polynomialBasisOf(degree: number, scaler: MinMaxScalerParams): P
   if (!(Number.isInteger(degree) && degree >= 0)) throw new OmaiError('value', 'polynomialBasis: degree must be >= 0')
   const d = scaler.scale.length
   const scale = minMaxScaler({ featureRange: [-1, 1] }).revive(scaler)
-  const powers = polynomialFeatures({ degree, includeBias: true }).fit({ x: [new Array<number>(d).fill(0)] })
+  const powers = polynomialFeatures({ degree, includeBias: true }).fit({ x: [toFlat(zeros([d]))] })
   return {
     degree,
     scaler,

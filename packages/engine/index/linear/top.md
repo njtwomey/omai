@@ -41,10 +41,10 @@ Part of [linear](../linear.md).
 - estimator `deming`: Deming regression with noise in both variables. `src/lib/linear/errors-in-variables.ts:152` `omai-engine/linear`
 - estimator `expectileRegressor`: Linear expectile regression. `src/lib/linear/expectile.ts:368` `omai-engine/linear`
 - estimator `forwardStagewise`: Forward stagewise regression, stopped early as regularisation. `src/lib/linear/stagewise.ts:285` `omai-engine/linear`
-- estimator `gls`: Generalised least squares with a known error covariance. `src/lib/linear/gls.ts:247` `omai-engine/linear`
-- estimator `glsar`: Regression with autoregressive errors. `src/lib/linear/gls.ts:465` `omai-engine/linear`
-- estimator `groupLasso`: Group lasso over blocks of coefficients. `src/lib/linear/group-lasso.ts:561` `omai-engine/linear`
-- estimator `heteroscedasticRegressor`: Regression that also models the noise variance. `src/lib/linear/gls.ts:826` `omai-engine/linear`
+- estimator `gls`: Generalised least squares with a known error covariance. `src/lib/linear/gls.ts:248` `omai-engine/linear`
+- estimator `glsar`: Regression with autoregressive errors. `src/lib/linear/gls.ts:466` `omai-engine/linear`
+- estimator `groupLasso`: Group lasso over blocks of coefficients. `src/lib/linear/group-lasso.ts:550` `omai-engine/linear`
+- estimator `heteroscedasticRegressor`: Regression that also models the noise variance. `src/lib/linear/gls.ts:827` `omai-engine/linear`
 - estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:533` `omai-engine/linear`
 - estimator `hurdle`: Hurdle regression for counts with excess zeros. `src/lib/linear/zero-inflated.ts:887` `omai-engine/linear`
 - estimator `kernelPerceptron`: Perceptron with a kernel boundary, over a smooth solver. `src/lib/linear/online.ts:624` `omai-engine/linear`
@@ -55,11 +55,11 @@ Part of [linear](../linear.md).
 - estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:644` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:684` `omai-engine/linear`
 - estimator `mmEstimator`: MM estimator of regression: S start, 95% efficient biweight M-step, breakdown 0.5. `src/lib/linear/mm.ts:666` `omai-engine/linear`
-- estimator `multiTaskLasso`: Multi-task lasso across several responses. `src/lib/linear/group-lasso.ts:1006` `omai-engine/linear`
+- estimator `multiTaskLasso`: Multi-task lasso across several responses. `src/lib/linear/group-lasso.ts:995` `omai-engine/linear`
 - estimator `multiTaskRidge`: Soft-sharing multi-task ridge: shared coefficients plus penalised per-task deviations. `src/lib/linear/multi-task-ridge.ts:390` `omai-engine/linear`
-- estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:503` `omai-engine/linear`
+- estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:506` `omai-engine/linear`
 - estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:114` `omai-engine/linear`
-- estimator `ordinal`: Ordinal regression with cumulative-link families. `src/lib/linear/ordinal.ts:715` `omai-engine/linear`
+- estimator `ordinal`: Ordinal regression with cumulative-link families. `src/lib/linear/ordinal.ts:717` `omai-engine/linear`
 - estimator `passiveAggressive`: Online passive-aggressive linear classifier. `src/lib/linear/online.ts:856` `omai-engine/linear`
 - estimator `passiveAggressiveRegressor`: Online passive-aggressive regression. `src/lib/linear/online.ts:941` `omai-engine/linear`
 - estimator `perceptron`: Perceptron family of online linear classifiers. `src/lib/linear/online.ts:389` `omai-engine/linear`
@@ -70,7 +70,7 @@ Part of [linear](../linear.md).
 - estimator `sEstimator`: S estimator of regression: minimum M-scale, breakdown up to 0.5, fast-S search. `src/lib/linear/mm.ts:430` `omai-engine/linear`
 - estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:369` `omai-engine/linear`
 - estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:347` `omai-engine/linear`
-- estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:295` `omai-engine/linear`
+- estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:293` `omai-engine/linear`
 - estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:282` `omai-engine/linear`
 - estimator `tobit`: Censored (Tobit) regression. `src/lib/linear/tobit.ts:478` `omai-engine/linear`
 - estimator `totalLeastSquares`: Total least squares (errors in variables). `src/lib/linear/errors-in-variables.ts:67` `omai-engine/linear`

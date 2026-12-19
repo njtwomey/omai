@@ -14,7 +14,7 @@ import { OmaiError, type TestResult } from '../base/index.ts'
 import { type LearnData, matrixView, sampleWeightsOf } from '../estimator/index.ts'
 import { chdtrc, stdtr } from '../numerics/special/index.ts'
 import { durbinWatson, testResult } from '../stats/tests/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, item, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import { type Design, designOf, withIntercept } from './design.ts'
 import { svdOf } from './solvers.ts'
 
@@ -91,7 +91,7 @@ function core(design: Design, fitIntercept: boolean): Core {
 
 /** The leverages (squared row norms of the active left singular vectors). */
 function hatDiagonal(c: Core): number[] {
-  const h = new Array<number>(c.n).fill(0)
+  const h = toFlat(zeros([c.n]))
   for (let i = 0; i < c.n; i++) {
     let t = 0
     for (let q = 0; q < c.k; q++) if (c.keep[q] === true) t += (c.u[i * c.k + q] ?? 0) ** 2
@@ -114,7 +114,7 @@ function influenceOf(data: LearnData, options: DiagnosticsOptions, who: string):
     for (let i = 0; i < n; i++) t += (c.u[i * k + q] ?? 0) * (c.yw[i] ?? 0)
     uty[q] = t
   }
-  const residuals = new Array<number>(n).fill(0)
+  const residuals = toFlat(zeros([n]))
   let rss = 0
   for (let i = 0; i < n; i++) {
     let fit = 0

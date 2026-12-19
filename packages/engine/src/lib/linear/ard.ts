@@ -12,7 +12,7 @@ import { checkOptions } from '../estimator/options.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, full, item, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
@@ -144,7 +144,7 @@ function posteriorMean(
 ): number[] {
   const xty = dgemv(xk, n, m, y, true)
   const mu = dgemv(sigma, m, m, xty)
-  const coef = new Array<number>(keep.length).fill(0)
+  const coef = toFlat(zeros([keep.length]))
   let c = 0
   for (const [j, k] of keep.entries()) if (k) coef[j] = alpha * (mu[c++] ?? 0)
   return coef
@@ -187,11 +187,11 @@ export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorith
     schema: channelSchema(ardChannels),
     config: { alpha1, alpha2, lambda1, lambda2, thresholdLambda, tol, fitIntercept },
     init: () => ({
-      coef: new Array<number>(d).fill(0),
+      coef: toFlat(zeros([d])),
       alpha: 1 / (variance + Number.EPSILON),
-      lambda: new Array<number>(d).fill(1),
+      lambda: toFlat(full([d], 1)),
       keep: new Array<boolean>(d).fill(true),
-      previous: new Array<number>(d).fill(0),
+      previous: toFlat(zeros([d])),
       change: Number.MAX_VALUE,
       score: Number.NEGATIVE_INFINITY,
       iteration: 0,

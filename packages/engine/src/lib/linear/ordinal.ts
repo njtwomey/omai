@@ -42,6 +42,7 @@ import {
   expm1,
   flip,
   fromStorage,
+  full,
   greater,
   item,
   log,
@@ -60,6 +61,7 @@ import {
   type Tensor,
   type TensorLike,
   takeAlongAxis,
+  toArray,
   toFlat,
   toVector,
   type Value,
@@ -397,7 +399,7 @@ function startOf(problem: OrdinalProblem, link: OrdinalLink, mode: OrdinalMode):
     mode !== 'cumulative'
       ? theta
       : theta.map((t, k) => (k === 0 ? t : Math.log(Math.max(t - (theta[k - 1] ?? 0), 1e-3))))
-  return [...new Array<number>(problem.x.d).fill(0), ...delta]
+  return [...toFlat(zeros([problem.x.d])), ...delta]
 }
 
 /** Read an ordinal problem from learn data (class labels are ordered by their value). */
@@ -630,8 +632,8 @@ function covarianceAt(
     }
   }
   const { factor, info: status } = dpotrf(info, m)
-  if (status !== 0) return Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
-  const cov = Array.from({ length: m }, () => new Array<number>(m).fill(0))
+  if (status !== 0) return toArray(full([m, m], Number.NaN)) as number[][]
+  const cov = toArray(zeros([m, m])) as number[][]
   for (let c = 0; c < m; c++) {
     const e = new Float64Array(m)
     e[c] = 1

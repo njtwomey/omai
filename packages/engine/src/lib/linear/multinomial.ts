@@ -28,6 +28,7 @@ import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import {
   add,
+  arange,
   concat,
   div,
   exp,
@@ -48,6 +49,8 @@ import {
   type Tensor,
   type TensorLike,
   tile,
+  toArray,
+  toFlat,
   toVector,
   transpose,
   type Value,
@@ -114,7 +117,7 @@ export type MultinomialState = SlotState & {
 
 /** The classes whose coefficients are free: all of them with a penalty, all but the first without. */
 const freeClasses = (nClasses: number, alpha: number): number[] =>
-  Array.from({ length: nClasses }, (_, c) => c).filter((c) => alpha > 0 || c > 0)
+  toFlat(arange(nClasses)).filter((c) => alpha > 0 || c > 0)
 
 /**
  * The softmax probabilities `[n, C]` for logits `[n, C]` (row-wise, shifted by the row maximum).
@@ -374,8 +377,8 @@ function paramsOf(
   const r = d + (h.fitIntercept ? 1 : 0)
   const free = freeClasses(C, h.alpha)
   const m = free.length * r
-  const coef = Array.from({ length: C }, () => new Array<number>(d).fill(0))
-  const intercept = new Array<number>(C).fill(0)
+  const coef = toArray(zeros([C, d])) as number[][]
+  const intercept = toFlat(zeros([C]))
   free.forEach((c, f) => {
     for (let k = 0; k < d; k++) (coef[c] as number[])[k] = s.theta[f * r + k] ?? 0
     if (h.fitIntercept) intercept[c] = s.theta[f * r + d] ?? 0

@@ -17,7 +17,7 @@ import { logNdtr, ndtr, normalLogPdf, normalPdf } from '../numerics/special/inde
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { primalOf, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -206,7 +206,7 @@ export function tobitSmoothProblem(problem: TobitProblem): SmoothProblem {
     sw += problem.w[i] ?? 0
   }
   const gamma = 1 / Math.max(Math.sqrt(rss / sw), 1e-8)
-  const x0 = new Array<number>(p + 1).fill(0)
+  const x0 = toFlat(zeros([p + 1]))
   for (let j = 0; j < d; j++) x0[j] = (ols.coef[j] ?? 0) * gamma
   if (problem.fitIntercept) x0[d] = ols.intercept * gamma
   x0[p] = gamma
