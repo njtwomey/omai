@@ -607,6 +607,58 @@ export function policyEvaluation(
   return Array.from(run.state.V)
 }
 
+/** How far a policy is from the optimum, on the initial-state distribution of an environment with a model. */
+export interface Suboptimality {
+  /** The optimal value of the start. */
+  readonly optimal: number
+  /** The policy's exact value of the start. */
+  readonly value: number
+  /** `optimal - value`: zero for an optimal policy (up to the solver's tolerance). */
+  readonly gap: number
+}
+
+/**
+ * The suboptimality of a deterministic policy: its distance from the optimum of an environment that has a model: the optimal value of the
+ * start (value iteration to 1e-12) less the policy's exact value (`policyEvaluation`), each averaged over the initial
+ * states. The policy is asked about the observation of every model state (`env.observe`).
+ *
+ * @param env - An environment with a tabular model.
+ * @param policy - The policy, from an observation to an action.
+ * @param options - The discount (default 0.99) and the optimal state values when they are known already.
+ * @returns The optimal value, the policy's value and the gap.
+ * @throws OmaiError with code `value` when the environment has no model, or the policy never terminates at discount 1.
+ * @concept policy-evaluation
+ * @example
+ * ```ts
+ * import { suboptimality } from 'omai-engine/rl'
+ * import { frozenLake } from 'omai-engine/environments'
+ * const env = frozenLake.create({ isSlippery: false })
+ * suboptimality(env, () => 0, { gamma: 0.9 }).gap > 0.5 // => true
+ * ```
+ */
+export function suboptimality<S, O, A>(
+  env: Env<S, O, A>,
+  policy: (observation: O) => A,
+  options: { readonly gamma?: number; readonly optimal?: readonly number[] } = {},
+): Suboptimality {
+  const model = env.model
+  if (model === undefined) throw new OmaiError('value', `suboptimality: ${env.spec.id} has no model`)
+  const gamma = options.gamma ?? 0.99
+  const mdp = mdpFromModel(model, gamma)
+  const optimal = options.optimal ?? valueIteration(mdp, { tol: 1e-12 }).V
+  const observe = env.observe ?? ((s: S) => s as unknown as O)
+  const table = model.states.map((s) => model.actionIndex(policy(observe(s))))
+  const values = policyEvaluation(mdp, table)
+  let start = 0
+  let best = 0
+  for (const { probability, state } of model.initial) {
+    const i = model.stateIndex(state)
+    start += probability * (values[i] ?? 0)
+    best += probability * (optimal[i] ?? 0)
+  }
+  return { optimal: best, value: start, gap: best - start }
+}
+
 /** The state of {@link policyIterationAlgorithm}. */
 export interface PolicyIterationState {
   readonly policy: readonly number[]

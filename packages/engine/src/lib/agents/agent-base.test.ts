@@ -7,7 +7,7 @@ import { toFlat } from '../tensor/index.ts'
 import { Log, messages, metricSeries, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { agentSession, defineAgentMethod } from './agent-base.ts'
 import { ucb1 } from './bandits.ts'
-import { valueIterationAgent } from './planning.ts'
+import { mctsAgent, valueIterationAgent } from './planning.ts'
 import { ppo, reinforce } from './policy-gradient.ts'
 import { greedyTable, qLearning } from './tabular.ts'
 import { dqn } from './value-based.ts'
@@ -60,6 +60,28 @@ describe('the agent base with agents that are not tabular', () => {
     expect(map.grids[0]?.values[0]).toHaveLength(16)
     expect(Math.max(...(map.grids[0]?.values[0] ?? []))).toBeGreaterThan(0)
     expect(s.probe(10, 'agent/action-map')).toBeDefined()
+  })
+})
+
+describe('the agent base over environments that keep their truth', () => {
+  it('hosts a planner over a registered environment and shows the distance to the optimum', () => {
+    const planner = defineAgentMethod({
+      name: 'value-iteration/frozen-lake',
+      defaults: {},
+      environment: () => 'frozenLake',
+      agent: (env) => valueIterationAgent(env, { gamma: 0.9 }),
+      schedule: () => ({ episodes: 3, maxEpisodeSteps: 50 }),
+    })
+    const s = planner.session({ seed: 1, logs: 'all' })
+    s.advance()
+    expect(s.probe(s.t, 'eval/optimality-gap') as number).toBeCloseTo(0, 9)
+    const q = agentSession(make(frozenLake), qLearning(make(frozenLake), { gamma: 0.9 }), { maxSteps: 5, seed: 1 })
+    expect(q.probe(0, 'eval/optimality-gap') as number).toBeGreaterThan(0.01)
+  })
+
+  it('runs Monte Carlo tree search on a made environment', () => {
+    const env = make(frozenLake)
+    expect(() => trainAgent(env, mctsAgent(env, { simulations: 8 }), { maxSteps: 5, seed: 1 })).not.toThrow()
   })
 })
 

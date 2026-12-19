@@ -26,7 +26,10 @@ function mapped<S, O, A, O2, A2>(
   const lift = (r: Reset<S, O>): Reset<S, O2> => ({ ...r, observation: obs(r.observation) })
   const inner = env.observe
   const resetFrom = env.resetFrom
-  const keepModel = parts.action === undefined && parts.reward === undefined
+  // A reward map rewrites the model's rewards exactly; the oracle's expected rewards it cannot (E f(r) is not f(E r)).
+  const keepModel = parts.action === undefined
+  const keepOracle = keepModel && parts.reward === undefined
+  const model = env.model
   return {
     spec: env.spec,
     observationSpace: parts.observationSpace ?? env.observationSpace,
@@ -39,9 +42,18 @@ function mapped<S, O, A, O2, A2>(
     },
     render: (s) => env.render(s),
     ...(inner === undefined ? {} : { observe: (s: S) => obs(inner(s)) }),
-    // Without action or reward maps the model and oracle still describe the wrapped environment exactly.
-    ...(keepModel && env.model !== undefined ? { model: env.model as unknown as EnvModel<S, A2> } : {}),
-    ...(keepModel && env.oracle !== undefined ? { oracle: env.oracle as unknown as EnvOracle<S, A2> } : {}),
+    // Without an action map the model still describes the wrapped environment exactly, its rewards mapped.
+    ...(keepModel && model !== undefined
+      ? {
+          model: (parts.reward === undefined
+            ? model
+            : {
+                ...model,
+                transitions: (s: S, a: A) => model.transitions(s, a).map((o) => ({ ...o, reward: rew(o.reward) })),
+              }) as unknown as EnvModel<S, A2>,
+        }
+      : {}),
+    ...(keepOracle && env.oracle !== undefined ? { oracle: env.oracle as unknown as EnvOracle<S, A2> } : {}),
     wrapped: env as Env<unknown, unknown, unknown>,
   }
 }
@@ -53,7 +65,47 @@ export interface TimeLimitState<S> {
 }
 
 /**
- * Truncate episodes after `maxSteps` steps (gymnasium's TimeLimit). The step count lives in the state.
+ * The model and oracle of an environment whose state wraps the inner one (a time limit, episode statistics): a cut
+ * episode or a counter changes no transition, so the model is the inner one over wrapped states (each listed state
+ * fresh, each outcome the next of the state it leaves) and the oracle reads the inner state.
+ */
+function wrappedTruth<S, W, A>(
+  env: Env<S, unknown, A>,
+  inner: (w: W) => S,
+  fresh: (s: S) => W,
+  next: (from: W, s: S) => W,
+): { readonly model?: EnvModel<W, A>; readonly oracle?: EnvOracle<W, A> } {
+  const { model, oracle } = env
+  const optimalAction = oracle?.optimalAction
+  return {
+    ...(model === undefined
+      ? {}
+      : {
+          model: {
+            states: model.states.map(fresh),
+            actions: model.actions,
+            stateIndex: (w: W) => model.stateIndex(inner(w)),
+            actionIndex: (a: A) => model.actionIndex(a),
+            initial: model.initial.map((i) => ({ probability: i.probability, state: fresh(i.state) })),
+            transitions: (w: W, a: A) => model.transitions(inner(w), a).map((o) => ({ ...o, state: next(w, o.state) })),
+          },
+        }),
+    ...(oracle === undefined
+      ? {}
+      : {
+          oracle: {
+            expectedReward: (w: W, a: A) => oracle.expectedReward(inner(w), a),
+            optimalExpectedReward: (w: W) => oracle.optimalExpectedReward(inner(w)),
+            ...(optimalAction === undefined ? {} : { optimalAction: (w: W) => optimalAction(inner(w)) }),
+          },
+        }),
+  }
+}
+
+/**
+ * Truncate episodes after `maxSteps` steps (gymnasium's TimeLimit). The step count lives in the state. The model and
+ * oracle of the environment are kept, over the limited states: truncation changes no transition, so the model is the
+ * inner one (its outcomes count the step; it never truncates) and the oracle reads the inner state.
  *
  * @param env - The environment.
  * @param maxSteps - The time limit.
@@ -84,6 +136,12 @@ export function timeLimit<S, O, A>(env: Env<S, O, A>, maxSteps: number): Env<Tim
     },
     render: (s) => env.render(s.inner),
     ...(inner === undefined ? {} : { observe: (s: TimeLimitState<S>) => inner(s.inner) }),
+    ...wrappedTruth<S, TimeLimitState<S>, A>(
+      env as Env<S, unknown, A>,
+      (w) => w.inner,
+      (s) => ({ inner: s, t: 0 }),
+      (w, s) => ({ inner: s, t: w.t + 1 }),
+    ),
     wrapped: env as Env<unknown, unknown, unknown>,
   }
 }
@@ -162,6 +220,12 @@ export function episodeStatistics<S, O, A>(
     },
     render: (s) => env.render(s.inner),
     ...(inner === undefined ? {} : { observe: (s: EpisodeStatisticsState<S>) => inner(s.inner) }),
+    ...wrappedTruth<S, EpisodeStatisticsState<S>, A>(
+      env as Env<S, unknown, A>,
+      (w) => w.inner,
+      (s) => ({ inner: s, episodeReturn: 0, episodeLength: 0, episodes: 0, returns: [], lengths: [] }),
+      (w, s) => ({ ...w, inner: s }),
+    ),
     wrapped: env as Env<unknown, unknown, unknown>,
   }
 }

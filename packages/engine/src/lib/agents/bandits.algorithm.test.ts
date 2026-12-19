@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bernoulliBandit, gaussianBandit } from '../environments/index.ts'
 import { foldIn, key } from '../random/index.ts'
-import { cumulativeRegret } from '../rl/index.ts'
+import { cumulativeRegret, make } from '../rl/index.ts'
 import { dict } from '../space/index.ts'
 import { defineMethod, encodeState, policies, recorder, runAlgorithm, session } from '../trace/index.ts'
 import {
@@ -127,6 +127,11 @@ describe('banditAlgorithm', () => {
     const run = (seed: number): readonly number[] =>
       runAlgorithm(banditAlgorithm(env, ucb1(env), { pulls: 30 }), { maxSteps: 30, seed }).state.actions
     expect(run(5)).toEqual(run(5))
+  })
+
+  it('runs on a made bandit, whose time limit keeps the oracle', () => {
+    const made = make(bernoulliBandit, { probs: [0.2, 0.5, 0.8] })
+    expect(runBandit(made, ucb1(made), { pulls: 20, key: key(1) }).regret).toHaveLength(20)
   })
 
   it('works on a Gaussian bandit and refuses an environment without an oracle', () => {

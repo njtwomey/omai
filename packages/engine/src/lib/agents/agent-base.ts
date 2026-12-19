@@ -27,14 +27,17 @@ import {
   type EnvDefinition,
   greedyPolicyOf,
   make,
+  mdpFromEnv,
   type Policy,
   recentEpisodes,
   runEpisode,
+  suboptimality,
   type TrainState,
   type Transition,
   timeLimit,
   trainingAlgorithm,
   trainingTransitionChannels,
+  valueIteration,
   withAllChannels,
 } from '../rl/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../space/index.ts'
@@ -113,6 +116,7 @@ export type AgentPath<K extends string = string> =
   | 'env/frame'
   | 'eval/return'
   | 'eval/episode'
+  | 'eval/optimality-gap'
   | 'train/loss'
   | `agent/${string}`
   | `learn/${string}`
@@ -366,6 +370,29 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
         return episodeRecordOf(env.spec.id, agent.name, st.episode, ep, gridMaps(st.agent, p.grid?.(h)))
       },
     })
+    // Where the environment has a model, its optimum is known: the greedy policy's distance from it, at the agent's
+    // discount (`config.gamma`, else 0.99). At discount 1 a greedy policy that never ends has no value: null.
+    const model = env.model
+    if (model !== undefined) {
+      const given = (agent.config as { readonly gamma?: unknown } | null | undefined)?.gamma
+      const gamma = typeof given === 'number' ? given : 0.99
+      let optimal: readonly number[] | undefined
+      out['eval/optimality-gap'] = derived<TrainState<G, unknown, O>>({
+        description:
+          'the optimal value of the start less the greedy policy’s exact value (an environment with a model)',
+        cost: 'dear',
+        compute: (st) => {
+          optimal ??= valueIteration(mdpFromEnv(env, gamma), { tol: 1e-12 }).V
+          const greedy = (o: O): A => agent.greedy(st.agent, o)
+          if (gamma < 1) return suboptimality(env, greedy, { gamma, optimal }).gap
+          try {
+            return suboptimality(env, greedy, { gamma, optimal }).gap
+          } catch {
+            return null
+          }
+        },
+      })
+    }
     // Only a tabular agent or a planner has maps, so only theirs declare the paths: what the agent starts from says.
     const mapsOf = (st: TrainState<G, unknown, O>): GridMaps => {
       const maps = gridMaps(st.agent, p.grid?.(h))

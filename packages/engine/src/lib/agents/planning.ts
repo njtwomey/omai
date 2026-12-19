@@ -23,6 +23,7 @@ import {
   type MctsResult,
   mcts,
   mdpFromEnv,
+  modelStateOf,
   type NoAgentChannels,
   type ObservableAgent,
   observableAgent,
@@ -72,7 +73,6 @@ import {
 } from '../trace/index.ts'
 import { gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
 
-const identity = <O, S>(o: O): S => o as unknown as S
 const GREEDY_KEY = makeKey(0x6d637473)
 
 function discreteCount(space: Space | undefined, name: string): number {
@@ -197,7 +197,7 @@ function tabularPlanner<S, O, A>(
   const model = env.model
   if (model === undefined) throw new OmaiError('value', `${name}Agent: ${env.spec.id} has no model`)
   const gamma = options.gamma ?? 0.99
-  const toState = options.toState ?? identity<O, S>
+  const toState = options.toState ?? modelStateOf(env)
   const act = (s: TabularPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A
   let built: TabularMdp | undefined
   const q = actionValues(() => {
@@ -347,7 +347,7 @@ export function sweepingPlannerAgent<S, O, A>(
   const gamma = options.gamma ?? 0.99
   const sweeps = options.sweeps ?? 1
   const every = options.every ?? 1
-  const toState = options.toState ?? identity<O, S>
+  const toState = options.toState ?? modelStateOf(env)
   const mdp = mdpFromEnv(env, gamma)
   const run = openRun({}, { name: 'sweep', seed: null, config: {} })
   const ctx = (t: number): StepContext => stepContext(t, SWEEP_KEY, run)
@@ -441,7 +441,7 @@ export function mctsAgent<S, O, A>(
   options: MctsAgentOptions<S, O, A> = {},
 ): ObservableAgent<null, O, A, NoAgentChannels, SearchActChannels> {
   const { toState, simulations, ...search } = options
-  const state = toState ?? identity<O, S>
+  const state = toState ?? modelStateOf(env)
   const plan = (o: O, k: Key): MctsResult<A> =>
     mcts(env, state(o), { ...search, simulations: simulations ?? 100, key: k })
   return observableAgent<null, O, A, NoAgentChannels, SearchActChannels>({
