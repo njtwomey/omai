@@ -127,10 +127,10 @@ omai-render/layout	37	9aaaf0fb6fd0
 omai-render/maths	31	2b97ac8b7d26
 omai-render/producer	55	9df8c1e8c529
 omai-render/react	565	872a387c74b4
-omai-render/spec	48	29cae7531849
+omai-render/spec	79	5ba6b14942e0
 omai-render/structures	25	8a36eafae87f
 omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27250	dabd4e9240de
+total	27281	21411c71642c

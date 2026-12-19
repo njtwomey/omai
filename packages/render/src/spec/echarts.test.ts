@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
+import { FAMILIES } from './_families.ts'
 import { specToChartSvg, specToECharts } from './echarts.ts'
 import { resolveFigure } from './resolve.ts'
 import { bandMark, figureSpec, lineMark, pointMark, ruleMark } from './spec.ts'
@@ -61,5 +62,36 @@ describe('specToECharts', () => {
     const svg = specToChartSvg(spec)
     expect(svg.startsWith('<svg')).toBe(true)
     expect(specToChartSvg(spec)).toBe(svg)
+  })
+})
+
+describe('specToECharts of the stage-1 marks', () => {
+  type Cat = { type?: string; data?: string[]; inverse?: boolean }
+  const of = (name: string) =>
+    specToECharts(FAMILIES[name]?.() ?? figureSpec({ figure: figure(), panels: [] })) as unknown as {
+      xAxis: Cat[]
+      yAxis: Cat[]
+      legend: { data: { name: string; icon: string }[]; orient?: string }
+      graphic?: { elements: { type: string }[] }
+      series: { type: string; name?: string }[]
+    }
+
+  it('draws band scales as category axes in the spec order, reversed when asked', () => {
+    const o = of('cells')
+    expect(o.xAxis[0]).toMatchObject({ type: 'category', data: ['cat', 'dog', 'fox'] })
+    expect(o.yAxis[0]).toMatchObject({ type: 'category', inverse: true })
+  })
+
+  it('gives bars a square icon, a second y axis to secondary marks and the legend its place', () => {
+    expect(of('bars').legend.data.map((d) => d.icon)).toEqual(['rect', 'rect'])
+    expect(of('axes').yAxis).toHaveLength(2)
+    expect(of('points').legend.orient).toBe('vertical')
+  })
+
+  it('draws colour bars and text cells as graphics, and rectangles, error bars and text as custom series', () => {
+    expect(of('fields').graphic?.elements.some((e) => e.type === 'rect')).toBe(true)
+    expect(of('layout').graphic?.elements.some((e) => e.type === 'text')).toBe(true)
+    const kinds = new Set(of('bars').series.map((s) => s.type))
+    expect(kinds.has('custom')).toBe(true)
   })
 })

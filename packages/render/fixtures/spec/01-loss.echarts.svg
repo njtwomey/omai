@@ -53,13 +53,13 @@
 <g clip-path="url(#zr0-c2)">
 <path d="" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
+<path d="M340.5 356L340.5 28" fill="none" pointer-events="visible" stroke="#0a0a0a" ecmeta_series_index="2" ecmeta_data_index="0" ecmeta_ssr_type="chart" ecmeta_silent="true" class="zr0-cls-0"></path>
+<path d="M-5 -5l94.2 0l0 23l-94.2 0Z" transform="translate(13 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:13px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" xml:space="preserve" y="6.5" transform="translate(13 9)" fill="#0a0a0a">loss at step 50</text>
 <path d="M-5 -5l117.3 0l0 21l-117.3 0Z" transform="translate(507.67 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
 <path d="M0 0L14 0ZM0 3L14 3L14 7L0 7ZM0 10L14 10Z" transform="translate(507.67 9.5)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
 <text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(507.67 9.5)" fill="#525252">mean loss ± 1 sd</text>
 <path d="M0 -0.5l107.3 0l0 11l-107.3 0Z" transform="translate(507.67 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
-<path d="M340.5 356L340.5 28" fill="none" pointer-events="visible" stroke="#0a0a0a" ecmeta_series_index="2" ecmeta_data_index="0" ecmeta_ssr_type="chart" ecmeta_silent="true" class="zr0-cls-0"></path>
-<path d="M-5 -5l94.2 0l0 23l-94.2 0Z" transform="translate(13 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:13px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" xml:space="preserve" y="6.5" transform="translate(13 9)" fill="#0a0a0a">loss at step 50</text>
 <defs >
 <clipPath id="zr0-c0">
 <path d="M56 28l564 0l0 328l-564 0Z" fill="#000" class="zr0-cls-0"></path>
