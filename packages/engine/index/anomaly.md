@@ -22,7 +22,7 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - estimator `deepSvdd`: Deep SVDD: distance to a centre under a learnt map. `src/lib/anomaly/deep-svdd.ts:333` `omai-engine/anomaly`
 - estimator `ecod`: ECOD: outlier score from per-feature empirical tail probabilities. `src/lib/anomaly/marginal-scores.ts:384` `omai-engine/anomaly`
 - estimator `extendedIsolationForest`: Extended isolation forest with random hyperplane cuts. `src/lib/anomaly/isolation.ts:621` `omai-engine/anomaly`
-- estimator `forecastResidualDetector`: Anomalies in a series from forecast or filter errors. `src/lib/anomaly/forecast-detector.ts:276` `omai-engine/anomaly`
+- estimator `forecastResidualDetector`: Anomalies in a series from forecast or filter errors. `src/lib/anomaly/forecast-detector.ts:280` `omai-engine/anomaly`
 - estimator `halfSpaceTrees`: Half-space trees anomaly detector for streams. `src/lib/anomaly/half-space-trees.ts:485` `omai-engine/anomaly`
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:198` `omai-engine/anomaly`
 - estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:486` `omai-engine/anomaly`

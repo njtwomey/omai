@@ -4,7 +4,7 @@
 
 The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
 
-247 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+244 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -112,7 +112,6 @@ Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbala
 Files in `src/lib/learn/preprocessing/`; import from `omai-engine/learn/preprocessing`. One line per name: [learn/preprocessing.md](learn/preprocessing.md).
 
 - `channels.ts`: The typed channels of the preprocessing transformers.
-- `resampler.ts`: The resampler protocol and its bases, with typed channels. Names: `defineResampler`, `observableResampler`
 - `combined.ts`: `smoteEnn`, `smoteTomek`
 - `encoders.ts`: `labelBinarizer`, `labelEncoder`, `oneHotEncoder`, `ordinalEncoder`, `targetEncoder`
 - `features.ts`: `binarizer`, `functionTransformer`, `interactionFeatures`, `kBinsDiscretizer`, `polynomialFeatures`, `splineFeatures`

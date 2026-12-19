@@ -78,17 +78,17 @@ Part of [timeseries](../timeseries.md).
 
 - estimator `arimaForecaster`: ARIMA and seasonal ARIMA as a forecaster. `src/lib/timeseries/forecasters.ts:391` `omai-engine/timeseries`
 - estimator `autoArimaForecaster`: ARIMA with automatically chosen orders, as a forecaster. `src/lib/timeseries/auto.ts:536` `omai-engine/timeseries`
-- estimator `autoEtsForecaster`: Exponential smoothing with an automatically chosen structure. `src/lib/timeseries/auto.ts:642` `omai-engine/timeseries`
-- estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:166` `omai-engine/timeseries`
+- estimator `autoEtsForecaster`: Exponential smoothing with an automatically chosen structure. `src/lib/timeseries/auto.ts:648` `omai-engine/timeseries`
+- estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:167` `omai-engine/timeseries`
 - estimator `crostonForecaster`: Croston, SBA and TSB forecasts of intermittent demand. `src/lib/timeseries/intermittent.ts:246` `omai-engine/timeseries`
 - estimator `decomposableForecaster`: Forecast by trend changes, seasons and holidays (Prophet-like). `src/lib/timeseries/decomposable.ts:678` `omai-engine/timeseries`
-- estimator `dtwKMeans`: k-means of time series under DTW (DBA). `src/lib/timeseries/dtw-kmeans.ts:311` `omai-engine/timeseries`
+- estimator `dtwKMeans`: k-means of time series under DTW (DBA). `src/lib/timeseries/dtw-kmeans.ts:312` `omai-engine/timeseries`
 - estimator `dtwNeighboursClassifier`: Nearest neighbours of time series under DTW. `src/lib/timeseries/dtw-neighbours.ts:224` `omai-engine/timeseries`
 - estimator `etsForecaster`: Exponential smoothing (ETS) as a forecaster. `src/lib/timeseries/forecasters.ts:282` `omai-engine/timeseries`
 - estimator `lagForecaster`: Forecaster that regresses on lagged values, with conformal intervals. `src/lib/timeseries/lag-forecaster.ts:217` `omai-engine/timeseries`
 - estimator `markovSwitchingForecaster`: Markov-switching autoregression: regimes, their probabilities and forecasts. `src/lib/timeseries/markov-switching.ts:701` `omai-engine/timeseries`
-- estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:176` `omai-engine/timeseries`
-- estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:281` `omai-engine/timeseries`
+- estimator `nonlinearFilter`: Extended or unscented Kalman filter over a state-space model. `src/lib/timeseries/state-filters.ts:177` `omai-engine/timeseries`
+- estimator `particleFilter`: Particle filter over a state-space model. `src/lib/timeseries/state-filters.ts:286` `omai-engine/timeseries`
 - estimator `rocket`: ROCKET random convolution features of time series. `src/lib/timeseries/rocket.ts:292` `omai-engine/timeseries`
 - estimator `seasonalNaive`: Seasonal naive forecast, the baseline for a series. `src/lib/timeseries/forecasters.ts:157` `omai-engine/timeseries`
 - estimator `structuralForecaster`: Structural time series: level, slope and season on the Kalman filter. `src/lib/timeseries/structural.ts:598` `omai-engine/timeseries`
@@ -102,7 +102,7 @@ Part of [timeseries](../timeseries.md).
 - algorithm `cusumAlgorithm`: CUSUM change detection. `src/lib/timeseries/online-detection.ts:100` `omai-engine/timeseries`
 - algorithm `decomposableAlgorithm`: Trend, season and holiday model fitted step by step. `src/lib/timeseries/decomposable.ts:489` `omai-engine/timeseries`
 - algorithm `dtwBarycentreAlgorithm`: DTW barycentre averaging, one realignment a step. `src/lib/timeseries/barycentre.ts:181` `omai-engine/timeseries`
-- algorithm `dtwKMeansAlgorithm`: DTW k-means with barycentre averages, stepped. `src/lib/timeseries/dtw-kmeans.ts:155` `omai-engine/timeseries`
+- algorithm `dtwKMeansAlgorithm`: DTW k-means with barycentre averages, stepped. `src/lib/timeseries/dtw-kmeans.ts:156` `omai-engine/timeseries`
 - algorithm `etsAlgorithm`: Exponential smoothing (ETS) filtering. `src/lib/timeseries/smoothing.ts:305` `omai-engine/timeseries`
 - algorithm `flossAlgorithm`: FLOSS streaming segmentation. `src/lib/timeseries/segmentation.ts:352` `omai-engine/timeseries`
 - algorithm `garchFilterAlgorithm`: GARCH variance recursion. `src/lib/timeseries/volatility.ts:221` `omai-engine/timeseries`

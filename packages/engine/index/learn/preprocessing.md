@@ -7,12 +7,9 @@ Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbala
 Part of [learn](../learn.md).
 
 - structure `channels.ts` (file): The typed channels of the preprocessing transformers. `src/lib/learn/preprocessing/channels.ts:1` `omai-engine/learn/preprocessing`
-- structure `resampler.ts` (file): The resampler protocol and its bases, with typed channels. `src/lib/learn/preprocessing/resampler.ts:1` `omai-engine/learn/preprocessing`
 
-- function `defineResampler`: Build a resampler with nothing to observe from a spec. `src/lib/learn/preprocessing/resampler.ts:177` `omai-engine/learn/preprocessing`
 - function `epochDays`: Parse ISO dates into days since 1970. `src/lib/learn/preprocessing/time-features.ts:153` `omai-engine/learn/preprocessing`
 - function `hartCondensing`: Hart's condensed nearest neighbour: a consistent store and the walk that built it. `src/lib/learn/preprocessing/hart-condensing.ts:222` `omai-engine/learn/preprocessing`
-- function `observableResampler`: Build a resampler with typed, opt-in observables. `src/lib/learn/preprocessing/resampler.ts:124` `omai-engine/learn/preprocessing`
 - function `orderedTargetStatistics`: CatBoost's ordered target statistics: encode a category from the earlier rows only. `src/lib/learn/preprocessing/ordered-target.ts:80` `omai-engine/learn/preprocessing`
 
 - estimator `binarizer`: Threshold features to 0 or 1. `src/lib/learn/preprocessing/features.ts:659` `omai-engine/learn/preprocessing`
@@ -40,8 +37,8 @@ Part of [learn](../learn.md).
 - estimator `quantileTransformer`: Map features to uniform or normal through their ranks. `src/lib/learn/preprocessing/scalers.ts:625` `omai-engine/learn/preprocessing`
 - estimator `robustScaler`: Centre by the median and scale by quantiles. `src/lib/learn/preprocessing/scalers.ts:389` `omai-engine/learn/preprocessing`
 - estimator `simpleImputer`: Fill missing values by mean, median or most frequent. `src/lib/learn/preprocessing/imputation.ts:293` `omai-engine/learn/preprocessing`
-- estimator `smoteEnn`: SMOTE then edited nearest neighbours. `src/lib/learn/preprocessing/combined.ts:94` `omai-engine/learn/preprocessing`
-- estimator `smoteTomek`: SMOTE then Tomek link removal. `src/lib/learn/preprocessing/combined.ts:125` `omai-engine/learn/preprocessing`
+- estimator `smoteEnn`: SMOTE then edited nearest neighbours. `src/lib/learn/preprocessing/combined.ts:99` `omai-engine/learn/preprocessing`
+- estimator `smoteTomek`: SMOTE then Tomek link removal. `src/lib/learn/preprocessing/combined.ts:130` `omai-engine/learn/preprocessing`
 - estimator `smoten`: SMOTE for categorical features, by the value difference metric. `src/lib/learn/preprocessing/oversampling.ts:179` `omai-engine/learn/preprocessing`
 - estimator `smotenc`: SMOTE for mixed continuous and categorical features. `src/lib/learn/preprocessing/oversampling.ts:241` `omai-engine/learn/preprocessing`
 - estimator `splineFeatures`: B-spline basis expansion of each feature. `src/lib/learn/preprocessing/features.ts:254` `omai-engine/learn/preprocessing`

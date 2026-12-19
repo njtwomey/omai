@@ -11,19 +11,19 @@ Gaussian processes: regression over any kernel with the exact log marginal likel
 - function `svgpElbo`: The evidence lower bound of a variational Gaussian process at given parameters. `src/lib/gp/svgp-bound.ts:334` `omai-engine/gp`
 - function `svgpViFitter`: Fit the variational GP to a suite target: marginals of the function values. `src/lib/gp/svgp-vi-fit.ts:38` `omai-engine/gp`
 
-- estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:405` `omai-engine/gp`
-- estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:382` `omai-engine/gp`
-- estimator `heteroscedasticGp`: Gaussian process regression with input-dependent noise. `src/lib/gp/heteroscedastic.ts:421` `omai-engine/gp`
-- estimator `multiFidelityGp`: Gaussian process regression from a cheap and an expensive source. `src/lib/gp/multi-fidelity.ts:508` `omai-engine/gp`
-- estimator `relevanceVectorMachine`: Relevance vector machine: sparse Bayesian kernel regression. `src/lib/gp/relevance-vector.ts:350` `omai-engine/gp`
-- estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:453` `omai-engine/gp`
-- estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:711` `omai-engine/gp`
+- estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:406` `omai-engine/gp`
+- estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:383` `omai-engine/gp`
+- estimator `heteroscedasticGp`: Gaussian process regression with input-dependent noise. `src/lib/gp/heteroscedastic.ts:422` `omai-engine/gp`
+- estimator `multiFidelityGp`: Gaussian process regression from a cheap and an expensive source. `src/lib/gp/multi-fidelity.ts:509` `omai-engine/gp`
+- estimator `relevanceVectorMachine`: Relevance vector machine: sparse Bayesian kernel regression. `src/lib/gp/relevance-vector.ts:351` `omai-engine/gp`
+- estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:454` `omai-engine/gp`
+- estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:712` `omai-engine/gp`
 
 - algorithm `epAlgorithm`: GP classification by expectation propagation. `src/lib/gp/approximations.ts:492` `omai-engine/gp`
-- algorithm `heteroscedasticGpAlgorithm`: Heteroscedastic Gaussian process: EM for the input-dependent noise. `src/lib/gp/heteroscedastic.ts:229` `omai-engine/gp`
+- algorithm `heteroscedasticGpAlgorithm`: Heteroscedastic Gaussian process: EM for the input-dependent noise. `src/lib/gp/heteroscedastic.ts:230` `omai-engine/gp`
 - algorithm `laplaceAlgorithm`: GP classification by the Laplace approximation. `src/lib/gp/approximations.ts:192` `omai-engine/gp`
-- algorithm `multiFidelityGpAlgorithm`: Two-fidelity Gaussian process: fit the autoregressive model's hyperparameters. `src/lib/gp/multi-fidelity.ts:270` `omai-engine/gp`
-- algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:349` `omai-engine/gp`
+- algorithm `multiFidelityGpAlgorithm`: Two-fidelity Gaussian process: fit the autoregressive model's hyperparameters. `src/lib/gp/multi-fidelity.ts:271` `omai-engine/gp`
+- algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:350` `omai-engine/gp`
 
 - table `svgpLikelihoods`: Likelihoods of the variational GP: Gaussian, Bernoulli, Poisson, Student-t, ordinal. `src/lib/gp/svgp-likelihood.ts:317` `omai-engine/gp`
-- table `tippingRvm`: Tipping's flat-hyperprior settings for the relevance vector machine. `src/lib/gp/relevance-vector.ts:318` `omai-engine/gp`
+- table `tippingRvm`: Tipping's flat-hyperprior settings for the relevance vector machine. `src/lib/gp/relevance-vector.ts:319` `omai-engine/gp`

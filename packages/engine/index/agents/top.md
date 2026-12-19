@@ -8,7 +8,7 @@ Part of [agents](../agents.md).
 
 - structure `agent-base.ts` (file): Agent base: an RL agent learning in an environment, as a session. `src/lib/agents/agent-base.ts:1` `omai-engine/agents`
 
-- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/agents/agent-base.ts:508` `omai-engine/agents`
+- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/agents/agent-base.ts:509` `omai-engine/agents`
 - function `bestOfN`: Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:177` `omai-engine/agents`
 - function `bestOfNKlBound`: KL divergence of best-of-n sampling from the base distribution. `src/lib/agents/best-of-n.ts:148` `omai-engine/agents`
 - function `bestOfNRankWeights`: Probability that the best of n candidates has each rank. `src/lib/agents/best-of-n.ts:112` `omai-engine/agents`
@@ -33,7 +33,7 @@ Part of [agents](../agents.md).
 - function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:588` `omai-engine/agents`
 
 - estimator `dynamicsEnsemble`: Ensemble of dynamics networks fitted to transitions, giving a control model. `src/lib/agents/learned-dynamics.ts:459` `omai-engine/agents`
-- estimator `preferencePolicy`: Reply policy tuned by DPO, IPO or GRPO, watched step by step. `src/lib/agents/preference-policy.ts:788` `omai-engine/agents`
+- estimator `preferencePolicy`: Reply policy tuned by DPO, IPO or GRPO, watched step by step. `src/lib/agents/preference-policy.ts:789` `omai-engine/agents`
 - estimator `preferenceRewardModel`: Linear Bradley-Terry reward model fitted to pairwise preferences. `src/lib/agents/preference-reward.ts:228` `omai-engine/agents`
 
 - algorithm `alphaZeroAlgorithm`: AlphaZero self-play training. `src/lib/agents/planning.ts:975` `omai-engine/agents`
@@ -53,7 +53,7 @@ Part of [agents](../agents.md).
 - algorithm `trackAndStopAlgorithm`: Track-and-stop best-arm identification. `src/lib/agents/best-arm.ts:806` `omai-engine/agents`
 
 - table `banditStrategies`: Bandit strategies as one slot. `src/lib/agents/bandits.ts:1517` `omai-engine/agents`
-- table `preferenceObjectives`: Objectives for tuning a policy from preferences or a verifier. `src/lib/agents/preference-policy.ts:197` `omai-engine/agents`
+- table `preferenceObjectives`: Objectives for tuning a policy from preferences or a verifier. `src/lib/agents/preference-policy.ts:198` `omai-engine/agents`
 
 - agent `a2c`: Advantage actor-critic (A2C). `src/lib/agents/policy-gradient.ts:470` `omai-engine/agents`
 - agent `alphaZeroAgent`: Game agent from trained AlphaZero networks. `src/lib/agents/planning.ts:1162` `omai-engine/agents`
