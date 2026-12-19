@@ -1,6 +1,6 @@
 /**
  * The figure spec: render's own description of a figure as plain data, independent of any drawing library. A figure is
- * panels (and text cells) on a grid; a panel draws marks (lines, areas, bands, points, bars, rectangles, error bars,
+ * panels (and text and scene cells) on a grid; a panel draws marks (lines, areas, bands, points, bars, rectangles, error bars,
  * text, fields, contours, vectors, rules and spans) against named scales; scales are owned by the figure, so panels that
  * name the same scale share it (one range, one set of ticks), and colours, the legend, colour bars and padding are
  * decided once for the whole figure. Backends (`specToECharts`, `specToScene`) draw a spec; the clock (`clock.ts`)
@@ -9,6 +9,7 @@
  * @index structure Open first: the figure spec, its marks and scales, built with `figureSpec`.
  */
 
+import type { Scene } from 'omai-engine/scene'
 import type { TensorLike } from 'omai-engine/tensor'
 import type { RampSpec } from '../charts/matrices.ts'
 import type { DataAspect, Range } from '../figure/aspect.ts'
@@ -129,6 +130,13 @@ export interface MarkBase {
   readonly colour?: string
   /** Draw against the panel's secondary y scale (`y2`), on the right. */
   readonly secondary?: boolean
+  /**
+   * An id per datum (a point of a line or a point mark, a bar, a rectangle, an interval): linked figures name data by
+   * it, so hovering or selecting a datum here marks the datum or scene node of the same id in every figure on a store.
+   */
+  readonly ids?: readonly (string | number)[]
+  /** A line of tooltip text per datum, shown when the pointer is on it (default the datum's values). */
+  readonly tooltip?: readonly string[]
 }
 
 /** A curve through points, with gaps where y is not finite. */
@@ -403,6 +411,19 @@ export interface TextCellSpec extends CellPlace {
 }
 
 /**
+ * A scene on the figure's grid: a graph, a tree, a gridworld, a diagram (any engine `Scene`), drawn in its cell at its
+ * own aspect, centred (or at its own size, top left, with `fit: 'none'`). A chart and a scene so compose in one figure,
+ * share its legend, colours and size, and play on one clock. Nodes with an `id` take part in linked hover and
+ * selection: a datum of the same id in any figure on the store marks the node, and the node marks the datum.
+ */
+export interface SceneCellSpec extends CellPlace {
+  readonly scene: Scene
+  readonly title?: string
+  /** `contain` (default): the scene's aspect, as large as fits, centred; `none`: its own size at the top left. */
+  readonly fit?: 'contain' | 'none'
+}
+
+/**
  * The legend of keyed marks: shown or not, and where: above the panels (`top`, default), right of them (`right`),
  * below them (`bottom`), or inside a panel's top right corner (`inside`, the first panel unless `panel` names one).
  */
@@ -432,6 +453,8 @@ export interface FigureSpec {
   readonly panels: readonly PanelSpec[]
   /** Cells of text on the grid. */
   readonly texts?: readonly TextCellSpec[]
+  /** Scenes on the grid (graphs, trees, worlds, diagrams). */
+  readonly scenes?: readonly SceneCellSpec[]
   /** The legend of keyed marks (default shown, above, when there is at least one key). */
   readonly legend?: boolean | LegendSpec
   /** What the live backend answers: the tooltip's trigger (default `item`) and wheel and drag zoom (default off). */

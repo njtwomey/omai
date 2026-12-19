@@ -11,7 +11,8 @@ import { dashType } from '../charts/_data.ts'
 import { imageSeries } from '../charts/matrices.ts'
 import { type AxisSpec, chartFrame, type Layer, layer, panelParts } from '../charts/plot.ts'
 import { SYMBOLS } from '../charts/symbols.ts'
-import { chartToSvg } from '../svg/export.ts'
+import { chartToSvg, svgDataUrl } from '../svg/export.ts'
+import { sceneToSvg } from '../svg/svg.ts'
 import { formatNumber } from '../theme/format.ts'
 import { tokens } from '../theme/tokens.ts'
 import {
@@ -584,6 +585,29 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
       },
       silent: true,
     })
+  }
+  // Scenes: drawn by the SVG writer into an image in their boxes, under a title like a panel's.
+  for (const c of r.scenes) {
+    graphic.push({
+      type: 'image',
+      x: c.box.x,
+      y: c.box.y,
+      style: {
+        image: svgDataUrl(sceneToSvg(c.scene, { mode, width: c.box.width, height: c.box.height })),
+        x: 0,
+        y: 0,
+        width: c.box.width,
+        height: c.box.height,
+      },
+      silent: true,
+    })
+    if (c.title !== undefined)
+      titles.push({
+        text: c.title,
+        left: c.box.x,
+        top: Math.max(0, c.box.y - r.fontSize - 8),
+        textStyle: { fontSize: r.fontSize + 1, fontWeight: 600, color: t.fg },
+      })
   }
   const tooltip = options.tooltip ?? r.interaction.tooltip
   const frame = chartFrame(

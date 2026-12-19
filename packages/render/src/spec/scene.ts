@@ -599,10 +599,37 @@ function textCellNodes(fig: ResolvedFigure): SceneNode[] {
   })
 }
 
+// Each scene cell: the scene's nodes, scaled into its box (its background first), and its title above it.
+function sceneCellNodes(fig: ResolvedFigure): SceneNode[] {
+  const t = tokens(fig.mode)
+  return fig.scenes.flatMap((c): SceneNode[] => {
+    const s = c.scene
+    const back: SceneNode[] =
+      s.background === undefined || s.background === 'none'
+        ? []
+        : [{ kind: 'rect', x: 0, y: 0, width: s.width, height: s.height, fill: s.background }]
+    const nodes: SceneNode[] = [
+      { kind: 'group', translate: [c.box.x, c.box.y], scale: c.scale, children: [...back, ...s.children] },
+    ]
+    if (c.title !== undefined)
+      nodes.push({
+        kind: 'text',
+        x: c.box.x,
+        y: c.box.y - 8,
+        text: c.title,
+        size: fig.fontSize + 1,
+        fill: t.fg as Paint,
+        weight: 'bold',
+        baseline: 'bottom',
+      })
+    return nodes
+  })
+}
+
 /**
  * A figure spec (or a resolved one) drawn as a scene: grid lines, marks clipped to their panels, axes with the spec's
- * ticks (a secondary axis on the right), axis names, panel titles, text cells, colour bars, the figure's title and its
- * legend, on the theme's background. The headless backend: write it with `sceneToSvg`, rasterise it for GIF frames, or
+ * ticks (a secondary axis on the right), axis names, panel titles, text cells, scene cells (scaled into their boxes),
+ * colour bars, the figure's title and its legend, on the theme's background. The headless backend: write it with `sceneToSvg`, rasterise it for GIF frames, or
  * place it inside another scene.
  *
  * @param spec - The figure spec, or the figure already resolved.
@@ -622,6 +649,7 @@ export function specToScene(spec: FigureSpec | ResolvedFigure): Scene {
   const children: SceneNode[] = [
     ...r.panels.flatMap((p) => panelNodes(p, r)),
     ...textCellNodes(r),
+    ...sceneCellNodes(r),
     ...colourBarNodes(r),
     ...legendNodes(r),
     ...(r.title === undefined

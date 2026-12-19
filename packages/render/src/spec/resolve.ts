@@ -10,7 +10,7 @@
  */
 
 import { contourLevels, contourLines } from 'omai-engine/numerics/geometry'
-import type { Paint, Pixels } from 'omai-engine/scene'
+import type { Paint, Pixels, Scene } from 'omai-engine/scene'
 import { linspace, toFlat } from 'omai-engine/tensor'
 import { grid2d, gridRows, numbers } from '../charts/_data.ts'
 import { headerLayout, legendRows, textWidth } from '../charts/_header.ts'
@@ -76,9 +76,13 @@ export interface ResolvedAxis {
   readonly categories?: readonly string[]
 }
 
-/** Where a mark is drawn: against the panel's secondary y axis when set. */
+/** Where a mark is drawn (against the panel's secondary y axis when set), and its data's ids and tooltip text. */
 interface Placed {
   readonly secondary?: boolean
+  /** An id per datum, for linked hover and selection. */
+  readonly ids?: readonly (string | number)[]
+  /** A line of tooltip text per datum. */
+  readonly tooltip?: readonly string[]
 }
 
 /** A mark with its colour decided and its numbers read, in data coordinates (positions as numbers). */
@@ -251,6 +255,18 @@ export interface ResolvedText {
   readonly size: number
 }
 
+/** A scene cell placed on the grid: its cell, the box the scene is drawn in, and the scene's scale into it. */
+export interface ResolvedSceneCell {
+  readonly id: string
+  readonly rect: Rect
+  /** Where the scene is drawn: its own aspect, centred in the cell (or its own size at the cell's top left). */
+  readonly box: Rect
+  /** Pixels per scene unit. */
+  readonly scale: number
+  readonly scene: Scene
+  readonly title?: string
+}
+
 /** A figure spec resolved: sizes, theme, header, legend, colour bars, text cells and panels, in no backend's terms. */
 export interface ResolvedFigure {
   readonly width: number
@@ -264,6 +280,8 @@ export interface ResolvedFigure {
   readonly panels: readonly ResolvedPanel[]
   readonly colourBars: readonly ResolvedColourBar[]
   readonly texts: readonly ResolvedText[]
+  /** The scenes on the grid. */
+  readonly scenes: readonly ResolvedSceneCell[]
   /** What the live backend answers to. */
   readonly interaction: { readonly tooltip: 'axis' | 'item' | false; readonly zoom: boolean }
 }
@@ -693,6 +711,14 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
   const sec = (m: Mark): Placed => (m.secondary === true ? { secondary: true } : {})
   const keyed = (key: string | undefined): { readonly key?: string } => (key === undefined ? {} : { key })
   const colourOf = (m: Mark): string => ctx.plan.colour.get(m) ?? fg
+  // The ids and tooltip text of a mark's data (of the data kept, for a mark split by class).
+  const datum = (m: Mark, keep?: readonly number[]): Pick<Placed, 'ids' | 'tooltip'> => {
+    const pick = <T>(xs: readonly T[] | undefined): T[] | undefined =>
+      xs === undefined ? undefined : keep === undefined ? [...xs] : keep.map((k) => xs[k] as T)
+    const ids = pick(m.ids)
+    const tooltip = pick(m.tooltip)
+    return { ...(ids === undefined ? {} : { ids }), ...(tooltip === undefined ? {} : { tooltip }) }
+  }
   // Bars on one position scale and orientation share their bands: a slot per stack, or per unstacked mark.
   const groups = new Map<string, (string | Mark)[]>()
   for (const m of panel.marks)
@@ -720,6 +746,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           opacity: m.opacity ?? 1,
           ...keyed(m.key),
           ...sec(m),
+          ...(m.step === undefined ? datum(m) : {}),
         })
         if (m.markers === true)
           out.push({
@@ -809,6 +836,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
               ...(s === undefined ? {} : { sizes: s }),
               ...(sh === undefined ? {} : { shapes: sh }),
               key: scale.names?.[String(c)] ?? String(c),
+              ...datum(m, keep),
             })
           })
           break
@@ -827,6 +855,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           ...(sizes === undefined ? {} : { sizes }),
           ...(shapes === undefined ? {} : { shapes }),
           ...keyed(m.key),
+          ...datum(m),
         })
         break
       }
@@ -867,6 +896,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           gap: 0,
           ...keyed(m.key),
           ...sec(m),
+          ...datum(m),
         })
         if (m.errors !== undefined)
           out.push({
@@ -927,6 +957,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           gap: m.gap ?? 0,
           ...keyed(m.key),
           ...sec(m),
+          ...datum(m),
         })
         if (m.labels !== undefined) {
           // Each label in the middle of its rectangle, dark on a light fill and light on a dark one.
@@ -962,6 +993,7 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
           width: m.width ?? 1.25,
           ...keyed(m.key),
           ...sec(m),
+          ...datum(m),
         })
         break
       case 'text':
@@ -1173,7 +1205,7 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
     }
   } else if (title !== undefined) headerBottom = headerLayout(fig, title, []).top
   // Panel titles on the top row sit between the header and their panels.
-  const topTitled = spec.panels.some((p) => (p.row ?? 0) === 0 && p.title !== undefined)
+  const topTitled = [...spec.panels, ...(spec.scenes ?? [])].some((p) => (p.row ?? 0) === 0 && p.title !== undefined)
   if (topTitled && headerBottom > 0) padding = { ...padding, top: Math.max(padding.top, headerBottom + fontSize + 10) }
   const bottomRoom = show && position === 'bottom' ? legendRows(fig, labels) * (fontSize + 9) + 6 : 0
   padding = { ...padding, bottom: padding.bottom + bottomRoom }
@@ -1213,7 +1245,8 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
   const inner: Rect = { ...area, width: Math.max(0, area.width - figureRoom - legendRoom) }
   // The grid: as many rows and columns as the cells reach, gaps small where a scale is shared and labels hide.
   const texts = spec.texts ?? []
-  const places = [...spec.panels, ...texts]
+  const sceneCells = spec.scenes ?? []
+  const places = [...spec.panels, ...texts, ...sceneCells]
   const rows = spec.rows ?? Math.max(1, ...places.map((p) => (p.row ?? 0) + (p.rowSpan ?? 1)))
   const cols = spec.cols ?? Math.max(1, ...places.map((p) => (p.col ?? 0) + (p.colSpan ?? 1)))
   const uses = usesOf(spec)
@@ -1233,7 +1266,11 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
     hspace: spec.hspace ?? (sharedAll('x') ? (titled ? fontSize + 16 : 16) : 52),
     ...(spec.widths === undefined ? {} : { widthRatios: spec.widths }),
     ...(spec.heights === undefined ? {} : { heightRatios: spec.heights }),
-    cells: [...spec.panels.map((p) => cell(p, 'axes')), ...texts.map((t) => cell(t, 'text'))],
+    cells: [
+      ...spec.panels.map((p) => cell(p, 'axes')),
+      ...texts.map((t) => cell(t, 'text')),
+      ...sceneCells.map((s) => cell(s, 'text')),
+    ],
   })
   const cells = layoutGrid(grid, inner)
   // Room right of a panel, taken from every panel that ends in its column so the column stays aligned: its secondary
@@ -1394,6 +1431,23 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
       size: t.size ?? fontSize + 1,
     }),
   )
+  // Scenes keep their aspect, centred in their cells (or their own size at the top left).
+  const resolvedScenes = sceneCells.map((s): ResolvedSceneCell => {
+    const rect = cells[s.id] ?? inner
+    const w = Math.max(1e-9, s.scene.width)
+    const h = Math.max(1e-9, s.scene.height)
+    const scale = s.fit === 'none' ? 1 : Math.min(rect.width / w, rect.height / h)
+    const box =
+      s.fit === 'none'
+        ? { x: rect.x, y: rect.y, width: w, height: h }
+        : {
+            x: rect.x + (rect.width - w * scale) / 2,
+            y: rect.y + (rect.height - h * scale) / 2,
+            width: w * scale,
+            height: h * scale,
+          }
+    return { id: s.id, rect, box, scale, scene: s.scene, ...(s.title === undefined ? {} : { title: s.title }) }
+  })
   return {
     width: fig.width,
     height: fig.height,
@@ -1405,6 +1459,7 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
     panels,
     colourBars,
     texts: resolvedTexts,
+    scenes: resolvedScenes,
     interaction: { tooltip: spec.interaction?.tooltip ?? 'item', zoom: spec.interaction?.zoom === true },
   }
 }
