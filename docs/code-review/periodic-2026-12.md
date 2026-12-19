@@ -175,3 +175,11 @@ with them. One agent at a time, each in its own worktree, local tests only; the 
 | 6     | D6         | one contract for every estimator: a session, one end-status rule, one label dtype, one way to construct                               | later                                                                                                    |
 
 After stage 6 the review continues with area 2 (the models), in the same form: design and detail.
+
+## After this round: the apps (owner, 2026-12-19)
+
+The owner asked that once the design stages and review pass 2 are done, the apps (`apps/site` and `apps/pocs`) be reviewed and
+updated: they are out of date with the library, and should be set up properly and improved. That covers the proof-of-concept pages
+too, so their edits are by the owner's request. The first change is the `calibration-sbc` page, which still passes a key to
+`sbcMethod` (removed by D1) and blocks the merge of stages 2 to 6; then the pages that use the deprecated `with` on the
+estimators that stage 6 made factories. Order: a review of both apps (design and detail, as for the engine), then the updates.
