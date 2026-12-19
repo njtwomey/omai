@@ -10,6 +10,7 @@ import {
   type PredictChain,
 } from '../estimator/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { featureNamesOf } from '../estimator/explained.ts'
 import {
   encodeLabels,
   fromView,
@@ -57,7 +58,7 @@ import {
 import { interactionGroups, monotoneValues, monotonicOf } from '../trees/constraints.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData } from '../trees/grow.ts'
 import { type TreeAccount, treeContributions } from '../trees/shap.ts'
-import { applyTree, ensembleFeatureImportances, type FittedTree } from '../trees/tree.ts'
+import { applyTree, ensembleFeatureImportances, type FittedTree, fittedTreeRecord } from '../trees/tree.ts'
 import { stagesFromRun, stagesOf } from './_stages.ts'
 import {
   aftErrorOf,
@@ -911,6 +912,8 @@ export function boostingAlgorithm(
     ...(groups === undefined ? {} : { groups }),
   })
   const early = h.nIterNoChange !== undefined && h.validationFraction > 0
+  // The stage's trees go on the tape as tree records, regression trees on the negative gradient.
+  const treeNames = { criterion: 'friedman_mse', features: featureNamesOf(data, m.d) }
   return {
     name,
     config: { nEstimators: h.nEstimators, learningRate: h.learningRate, loss: h.loss, leaves: h.leaves },
@@ -1006,6 +1009,7 @@ export function boostingAlgorithm(
         write('boost/refused', () => refused)
         write('boost/clipped', () => clipped)
       }
+      write('boost/trees', () => stage.map((tree) => fittedTreeRecord(tree, treeNames)))
       if (stopped) ctx.emit('boost/stopped', { round, validLoss: valid, bestValid: Math.min(s.bestValid, valid) })
       return {
         f,
@@ -1056,6 +1060,7 @@ export type BoostingPath =
   | 'boost/leafValues'
   | 'boost/stopped'
   | 'boost/splitFeatures'
+  | 'boost/trees'
   | 'boost/categorySplits'
   | 'boost/refused'
   | 'boost/clipped'
@@ -1146,6 +1151,8 @@ export function boostingEstimator<H extends object>(spec: BoostingEstimatorSpec<
   >(
     {
       channels: { fit: BOOSTING_FIT, predict: BOOSTING_PREDICT },
+      // A tree record per stage is large: the run's header declares it only when it is switched on.
+      onRequest: ['boost/trees'],
       name,
       kind: classifier ? 'classifier' : 'regressor',
       defaults,

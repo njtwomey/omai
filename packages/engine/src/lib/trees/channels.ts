@@ -7,6 +7,7 @@
  * @index structure The channels of the decision trees.
  */
 
+import type { TreeRecord } from '../exposition/index.ts'
 import { type SolverChannels, solverChannels } from '../optim/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
@@ -21,6 +22,7 @@ import {
   stepChannel,
   stepChannels,
   type TensorSteps,
+  type ValueTypeFor,
   valueTypes,
   withRole,
 } from '../trace/index.ts'
@@ -137,6 +139,82 @@ export function treeAccountChannels(of: string, outputs?: string): ChannelTable<
     'query/baseline': onceChannel(`${of} before any feature is known`, valueTypes.float64([outputs ?? 'outputs'])),
   }
 }
+
+const CANDIDATE_TYPE = valueTypes.record({
+  feature: valueTypes.integer('the feature'),
+  threshold: valueTypes.real('the threshold'),
+  impurityLeft: valueTypes.real('impurity of the left child'),
+  impurityRight: valueTypes.real('impurity of the right child'),
+  decrease: valueTypes.real('the weighted decrease of impurity'),
+  categories: valueTypes.optional(valueTypes.list(valueTypes.integer(), 'the category codes sent left')),
+  missingLeft: valueTypes.optional(valueTypes.flag('whether a missing value goes left')),
+  score: valueTypes.optional(valueTypes.real('the score the split was ranked by')),
+})
+
+const SPLIT_TYPE = valueTypes.record({
+  feature: valueTypes.integer('the feature tested'),
+  threshold: valueTypes.real('the threshold (rows at or below it go left)'),
+  left: valueTypes.integer('the left child'),
+  right: valueTypes.integer('the right child'),
+  categories: valueTypes.optional(valueTypes.list(valueTypes.integer(), 'the category codes sent left')),
+  missingLeft: valueTypes.optional(valueTypes.flag('whether a missing value goes left')),
+  surrogates: valueTypes.optional(
+    valueTypes.list(
+      valueTypes.record({
+        feature: valueTypes.integer('the feature of the surrogate'),
+        threshold: valueTypes.real('its threshold'),
+        flip: valueTypes.flag('whether the test is reversed'),
+        agreement: valueTypes.real('the share of rows it sends the way the split does'),
+        association: valueTypes.real("Breiman's measure of association"),
+      }),
+      'the surrogate splits, best first',
+    ),
+  ),
+  branches: valueTypes.optional(
+    valueTypes.list(
+      valueTypes.record({
+        child: valueTypes.integer('the child'),
+        categories: valueTypes.list(valueTypes.integer(), 'the category codes it takes'),
+      }),
+      'the branches of a multiway split',
+    ),
+  ),
+})
+
+/**
+ * The value type of a tree's exposition record (`TreeRecord`), for a channel that carries a whole tree: its criterion,
+ * features and classes, and every node with its parent, depth, training rows, value, impurity, candidates and split.
+ *
+ * @example
+ * ```ts
+ * import { TREE_RECORD_TYPE } from 'omai-engine/trees'
+ * TREE_RECORD_TYPE.kind // => 'record'
+ * ```
+ */
+export const TREE_RECORD_TYPE: ValueTypeFor<TreeRecord> = valueTypes.record(
+  {
+    kind: valueTypes.text('always tree'),
+    criterion: valueTypes.text('the impurity the splits minimised'),
+    features: valueTypes.list(valueTypes.text(), 'the feature names'),
+    classes: valueTypes.optional(valueTypes.list(valueTypes.text(), 'the class names of a classifier')),
+    nodes: valueTypes.list(
+      valueTypes.record({
+        id: valueTypes.integer('node id'),
+        parent: valueTypes.nullable(valueTypes.integer('the parent node'), 'the parent node, null at the root'),
+        depth: valueTypes.integer('depth of the node'),
+        samples: valueTypes.integer('training rows at the node'),
+        rows: valueTypes.optional(valueTypes.list(valueTypes.integer(), 'the training rows at the node')),
+        value: valueTypes.list(valueTypes.real(), 'class counts, or the mean target'),
+        impurity: valueTypes.real('impurity of the node'),
+        candidates: valueTypes.list(CANDIDATE_TYPE, 'the candidate splits kept'),
+        split: valueTypes.optional(SPLIT_TYPE),
+        order: valueTypes.integer('when the node was grown'),
+      }),
+      'every node, root first',
+    ),
+  },
+  'a tree record',
+)
 
 /** What a query of a tree can report. */
 export interface TreePredictChannels extends TreeWalkChannels, TreeAccountChannels {}

@@ -313,7 +313,7 @@
     "extraTreesClassifier": "139711b095f13837",
     "extraTreesRegressor": "ba87dd5469ecc0c0",
     "randomTreesEmbedding": "240492ca893aa8ca",
-    "quantileForest": "9b7ecce04ef0ae85",
+    "quantileForest": "71bb891c1c5a1f42",
     "explainableBoostingRegressor": "439129ca872f198d",
     "explainableBoostingClassifier": "1314db6afab0a16c",
     "gradientBoostingRegressor": "08f4a411f7401d0d",

@@ -18,6 +18,7 @@ import {
   type TransformerAnswers,
 } from '../estimator/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { matrixView, sampleWeightsOf, takeRows } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
@@ -27,6 +28,7 @@ import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   channelSources,
   channels,
@@ -44,7 +46,14 @@ import {
 } from '../trees/criteria.ts'
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData, treeData } from '../trees/grow.ts'
 import { treeContributions } from '../trees/shap.ts'
-import { applyTree, ensembleFeatureImportances, type FittedTree, leafCount, treeOutputs } from '../trees/tree.ts'
+import {
+  applyTree,
+  ensembleFeatureImportances,
+  type FittedTree,
+  fittedTreeRecord,
+  leafCount,
+  treeOutputs,
+} from '../trees/tree.ts'
 import { forestOptions } from './_forest-options.ts'
 import { stagesFromRun } from './_stages.ts'
 import {
@@ -131,7 +140,12 @@ export interface ForestVerbs extends Verbs, FittedFacts {
  * path // => 'model/proximity'
  * ```
  */
-export type ForestPath = AveragingPath | 'ensemble/importances' | 'model/proximity' | 'model/importances'
+export type ForestPath =
+  | AveragingPath
+  | 'ensemble/importances'
+  | 'ensemble/tree'
+  | 'model/proximity'
+  | 'model/importances'
 
 /** A forest estimator of either task. */
 export type ForestEstimator = ObservableEstimator<
@@ -278,6 +292,135 @@ function proximityOf(trees: readonly FittedTree[], x: TensorLike): number[][] {
   )
 }
 
+/** The fit of a forest apart from its estimator, for an estimator that reads the forest otherwise (the quantile forest). */
+export interface ForestFit {
+  /** The fit channels. */
+  readonly channels: ChannelTable<ForestFitChannels>
+  /** The forest grown one tree a step. */
+  readonly algorithm: (learn: LearnData, h: ForestHyper) => Algorithm<AveragingState<FittedTree>, ForestPath>
+  /** The forest's parameters at a state. */
+  readonly params: (state: AveragingState<FittedTree>, learn: LearnData) => ForestParams
+  /** What is computed from the state when asked for: `model/proximity` and `model/importances`. */
+  readonly contract: (learn: LearnData) => Contract<AveragingState<FittedTree>, ForestPath>
+}
+
+/**
+ * The fit of a forest under a name, one tree a step: its channels, its algorithm, its parameters at a state and what is
+ * computed from the state. {@link forestEstimator} and the quantile forest are built on it.
+ *
+ * @param name - The estimator's name.
+ * @param classifier - Classification or regression.
+ * @returns The parts of the fit.
+ * @example
+ * ```ts
+ * import { forestFit } from 'omai-engine/ensembles'
+ * Object.keys(forestFit('my-forest', false).channels).includes('ensemble/tree') // => true
+ * ```
+ */
+export function forestFit(name: string, classifier: boolean): ForestFit {
+  const prepare = (learn: LearnData): TreeData => treeData(learn, classifier, name)
+  const growOf = (h: ForestHyper): GrowOptions => ({
+    criterion: h.criterion,
+    splitter: h.splitter,
+    growth: 'depth',
+    ...(h.maxDepth === undefined ? {} : { maxDepth: h.maxDepth }),
+    minSamplesSplit: h.minSamplesSplit,
+    minSamplesLeaf: h.minSamplesLeaf,
+    minWeightFractionLeaf: 0,
+    maxFeatures: h.maxFeatures,
+    ...(h.maxLeafNodes === undefined ? {} : { maxLeafNodes: h.maxLeafNodes }),
+    minImpurityDecrease: h.minImpurityDecrease,
+    ...(h.missing === undefined ? {} : { missing: h.missing }),
+    ...(h.maxSurrogates === undefined ? {} : { maxSurrogates: h.maxSurrogates }),
+    ...(h.monotonic === undefined ? {} : { monotonic: h.monotonic }),
+    ...(h.interactions === undefined ? {} : { interactions: h.interactions }),
+    record: 0,
+  })
+  const fitChannels = forestChannels(classifier)
+  const algorithm = (learn: LearnData, h: ForestHyper): Algorithm<AveragingState<FittedTree>, ForestPath> => {
+    const data = prepare(learn)
+    const n = data.x.n
+    if (!(h.nEstimators >= 1)) throw new OmaiError('value', `${name}: nEstimators must be at least 1`)
+    const options = growOf(h)
+    const names = {
+      criterion: h.criterion,
+      features: featureNamesOf(learn, data.x.d),
+      ...(classifier ? { classes: classNamesOf(learn, data.classes) } : {}),
+    }
+    const member: AveragingMember<FittedTree, 'ensemble/importances' | 'ensemble/tree'> = {
+      fit: (counts, key) => {
+        const rows = Array.from({ length: n }, (_, i) => i).filter((i) => (counts[i] ?? 0) > 0)
+        const sub: TreeData =
+          rows.length === n && counts.every((c) => c === 1)
+            ? data
+            : {
+                x: takeRows(data.x, rows),
+                y: Float64Array.from(rows, (r) => data.y[r] ?? 0),
+                w: Float64Array.from(rows, (r) => (data.w[r] ?? 0) * (counts[r] ?? 0)),
+                classes: data.classes,
+              }
+        return growTree(sub, options, { key, categorical: h.categorical }).tree
+      },
+      outputs: (tree) =>
+        Float64Array.from(toFlat(treeOutputs(tree, fromStorage(data.x.data, [n, data.x.d], 'float64')))),
+      after: (trees, ctx) => {
+        const write = channelWriter(ctx, fitChannels)
+        write('ensemble/importances', () => tensor(ensembleFeatureImportances(trees, data.x.d, 'normalised')))
+        const added = trees.at(-1)
+        if (added !== undefined) write('ensemble/tree', () => fittedTreeRecord(added, names))
+      },
+    }
+    // The estimator declares what a step writes by its typed channels, not by the algorithm's schema.
+    const { schema: _declared, ...steps } = averagingAlgorithm(
+      name,
+      { y: data.y, k: data.classes.length },
+      {
+        nEstimators: h.nEstimators,
+        bootstrap: h.bootstrap,
+        ...(h.maxSamples === undefined ? {} : { maxSamples: h.maxSamples <= 1 ? h.maxSamples * n : h.maxSamples }),
+        ...(h.balance === undefined
+          ? {}
+          : {
+              balance: (counts, key) =>
+                balancedBag(
+                  Array.from(data.y, (code) => data.classes[code] ?? code),
+                  counts,
+                  h.balance as BalancedBagOptions,
+                  key,
+                ),
+            }),
+      },
+      member,
+    )
+    return steps
+  }
+  const params = (state: AveragingState<FittedTree>, learn: LearnData): ForestParams => {
+    const data = prepare(learn)
+    return {
+      trees: [...state.members],
+      classes: [...data.classes],
+      nFeatures: data.x.d,
+      oobScore: Number.isFinite(state.oobScores.at(-1)) ? (state.oobScores.at(-1) as number) : null,
+      bags: state.bags.map((b) => Array.from(b)),
+    }
+  }
+  const contract = (learn: LearnData): Contract<AveragingState<FittedTree>, ForestPath> =>
+    // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
+    defineContract({
+      'model/proximity': derived<AveragingState<FittedTree>>({
+        description: 'the fraction of trees in which each pair of training rows share a leaf',
+        cost: 'dear',
+        compute: (state) => proximityOf(state.members, learn.x),
+      }),
+      'model/importances': derived<AveragingState<FittedTree>>({
+        description: 'the impurity importance of each feature over the trees so far',
+        compute: (state) =>
+          ensembleFeatureImportances(state.members, matrixView(learn.x, name, { allowNaN: true }).d, 'normalised'),
+      }),
+    }) as unknown as Contract<AveragingState<FittedTree>, ForestPath>
+  return { channels: fitChannels, algorithm, params, contract }
+}
+
 /**
  * The forest estimator under a name: the engine of the random forests, the extra trees and the balanced forest.
  *
@@ -303,25 +446,8 @@ function proximityOf(trees: readonly FittedTree[], x: TensorLike): number[][] {
  * ```
  */
 export function forestEstimator(name: string, classifier: boolean, defaults: ForestHyper): ForestEstimator {
-  const prepare = (learn: LearnData): TreeData => treeData(learn, classifier, name)
-  const growOf = (h: ForestHyper): GrowOptions => ({
-    criterion: h.criterion,
-    splitter: h.splitter,
-    growth: 'depth',
-    ...(h.maxDepth === undefined ? {} : { maxDepth: h.maxDepth }),
-    minSamplesSplit: h.minSamplesSplit,
-    minSamplesLeaf: h.minSamplesLeaf,
-    minWeightFractionLeaf: 0,
-    maxFeatures: h.maxFeatures,
-    ...(h.maxLeafNodes === undefined ? {} : { maxLeafNodes: h.maxLeafNodes }),
-    minImpurityDecrease: h.minImpurityDecrease,
-    ...(h.missing === undefined ? {} : { missing: h.missing }),
-    ...(h.maxSurrogates === undefined ? {} : { maxSurrogates: h.maxSurrogates }),
-    ...(h.monotonic === undefined ? {} : { monotonic: h.monotonic }),
-    ...(h.interactions === undefined ? {} : { interactions: h.interactions }),
-    record: 0,
-  })
-  const fitChannels = forestChannels(classifier)
+  const fit = forestFit(name, classifier)
+  const fitChannels = fit.channels
   return observable<
     ForestHyper,
     AveragingState<FittedTree>,
@@ -356,84 +482,14 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
             ? {}
             : { maxDepth: int(1, Math.max(30, h.maxDepth), { default: h.maxDepth, label: 'maximum depth' }) }),
         }),
-      algorithm: (learn, h): Algorithm<AveragingState<FittedTree>, ForestPath> => {
-        const data = prepare(learn)
-        const n = data.x.n
-        if (!(h.nEstimators >= 1)) throw new OmaiError('value', `${name}: nEstimators must be at least 1`)
-        const options = growOf(h)
-        const member: AveragingMember<FittedTree, 'ensemble/importances'> = {
-          fit: (counts, key) => {
-            const rows = Array.from({ length: n }, (_, i) => i).filter((i) => (counts[i] ?? 0) > 0)
-            const sub: TreeData =
-              rows.length === n && counts.every((c) => c === 1)
-                ? data
-                : {
-                    x: takeRows(data.x, rows),
-                    y: Float64Array.from(rows, (r) => data.y[r] ?? 0),
-                    w: Float64Array.from(rows, (r) => (data.w[r] ?? 0) * (counts[r] ?? 0)),
-                    classes: data.classes,
-                  }
-            return growTree(sub, options, { key, categorical: h.categorical }).tree
-          },
-          outputs: (tree) =>
-            Float64Array.from(toFlat(treeOutputs(tree, fromStorage(data.x.data, [n, data.x.d], 'float64')))),
-          after: (trees, ctx) => {
-            channelWriter(ctx, fitChannels)('ensemble/importances', () =>
-              tensor(ensembleFeatureImportances(trees, data.x.d, 'normalised')),
-            )
-          },
-        }
-        // The estimator declares what a step writes by its typed channels, not by the algorithm's schema.
-        const { schema: _declared, ...steps } = averagingAlgorithm(
-          name,
-          { y: data.y, k: data.classes.length },
-          {
-            nEstimators: h.nEstimators,
-            bootstrap: h.bootstrap,
-            ...(h.maxSamples === undefined ? {} : { maxSamples: h.maxSamples <= 1 ? h.maxSamples * n : h.maxSamples }),
-            ...(h.balance === undefined
-              ? {}
-              : {
-                  balance: (counts, key) =>
-                    balancedBag(
-                      Array.from(data.y, (code) => data.classes[code] ?? code),
-                      counts,
-                      h.balance as BalancedBagOptions,
-                      key,
-                    ),
-                }),
-          },
-          member,
-        )
-        return steps
-      },
-      params: (state, learn) => {
-        const data = prepare(learn)
-        return {
-          trees: [...state.members],
-          classes: [...data.classes],
-          nFeatures: data.x.d,
-          oobScore: Number.isFinite(state.oobScores.at(-1)) ? (state.oobScores.at(-1) as number) : null,
-          bags: state.bags.map((b) => Array.from(b)),
-        }
-      },
+      algorithm: fit.algorithm,
+      params: (state, learn) => fit.params(state, learn),
       chain: (p) => forestChain(p),
       verbs: (p, _h, chain) => forestVerbs(p, chain),
       maxSteps: (h) => h.nEstimators,
-      contract: (learn): Contract<AveragingState<FittedTree>, ForestPath> =>
-        // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
-        defineContract({
-          'model/proximity': derived<AveragingState<FittedTree>>({
-            description: 'the fraction of trees in which each pair of training rows share a leaf',
-            cost: 'dear',
-            compute: (state) => proximityOf(state.members, learn.x),
-          }),
-          'model/importances': derived<AveragingState<FittedTree>>({
-            description: 'the impurity importance of each feature over the trees so far',
-            compute: (state) =>
-              ensembleFeatureImportances(state.members, matrixView(learn.x, name, { allowNaN: true }).d, 'normalised'),
-          }),
-        }) as unknown as Contract<AveragingState<FittedTree>, ForestPath>,
+      contract: fit.contract,
+      // A tree record per step is large: the run's header declares it only when it is switched on.
+      onRequest: ['ensemble/tree'],
       projections: {
         'ensemble/stages': (run, _data, _h, state) =>
           (state === undefined

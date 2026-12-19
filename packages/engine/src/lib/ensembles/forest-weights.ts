@@ -8,16 +8,11 @@
 import { argsortOf, OmaiError } from '../base/index.ts'
 import {
   type Chain,
-  NO_CHANNELS,
-  type NoChannels,
+  type ObservableEstimator,
+  observable,
   type PredictChain,
   type RegressorAnswers,
 } from '../estimator/bases/observable.ts'
-import {
-  type DirectValue,
-  type ObservableDirectEstimator,
-  observableEstimator,
-} from '../estimator/bases/observable-direct.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
@@ -25,8 +20,15 @@ import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/ind
 import { REGRESSION_CRITERIA } from '../trees/criteria.ts'
 import { applyTree, type FittedTree, treeOutputs } from '../trees/tree.ts'
 import { forestOptions } from './_forest-options.ts'
-import { QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'
-import { type ForestHyper, type ForestParams, randomForestRegressor } from './forest.ts'
+import type { AveragingState } from './averaging.ts'
+import { type ForestFitChannels, QUANTILE_FOREST_PREDICT, type QuantileForestPredictChannels } from './channels.ts'
+import {
+  type ForestHyper,
+  type ForestParams,
+  type ForestPath,
+  forestFit,
+  type randomForestRegressor,
+} from './forest.ts'
 
 /** How the rows of a leaf share its weight: by the times the bootstrap drew them, or all rows in the leaf alike. */
 export type ForestLeafWeights = 'bootstrap' | 'leaf'
@@ -292,12 +294,21 @@ export interface QuantileForestVerbs {
   readonly score: (data: LearnData) => number
 }
 
-/** A quantile regression forest: the direct observable base over its forest and training rows. */
-export type QuantileForestEstimator = ObservableDirectEstimator<
-  QuantileForestHyper,
-  DirectValue<QuantileForestParams, QuantileForestVerbs>,
+/** The hyperparameters of a quantile forest in full: the forest's and `weights`. */
+export type QuantileForestSettings = ForestHyper & { readonly weights: ForestLeafWeights }
+
+/**
+ * A quantile regression forest: the observable base over its forest, one tree a step, with the forest's fit channels
+ * and the training rows its weights refer to.
+ */
+export type QuantileForestEstimator = ObservableEstimator<
+  QuantileForestSettings,
+  AveragingState<FittedTree>,
+  QuantileForestParams,
+  QuantileForestVerbs,
+  ForestPath,
   RegressorAnswers,
-  NoChannels,
+  ForestFitChannels,
   QuantileForestPredictChannels
 >
 
@@ -380,7 +391,8 @@ function quantileForestVerbs(
  * The quantile regression forest (Meinshausen 2006): a random forest regressor whose leaves keep all their training
  * responses, so that the prediction at a point is the whole conditional distribution `sum_j w_j(x) 1{y_j <= y}` and not
  * only its mean. Quantiles come from it directly, with no new fit per level and no crossing. The defaults are the
- * forest's, with leaves of at least 5 rows as in the paper.
+ * forest's, with leaves of at least 5 rows as in the paper. The fit grows the forest one tree a step, with the forest's
+ * channels (`session` steps through it, and `fittedAt(t)` reads quantiles from the first t trees).
  *
  * @param hyper - The forest's hyperparameters (`nEstimators`, `minSamplesLeaf`, `maxFeatures`, ...) and `weights`.
  * @returns The estimator; `fit(data, { key })` gives a fitted forest with `predictQuantiles(x, levels)`.
@@ -410,29 +422,34 @@ export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestE
       },
     ),
   )
-  return observableEstimator<
-    QuantileForestHyper,
+  const fit = forestFit('quantile-forest', false)
+  // The rows the weights refer to: missing values are the forest's to place, and the weights need only the leaves.
+  const rowsOf = (data: LearnData) => {
+    const x = matrixView(data.x, 'quantileForest', { allowNaN: true })
+    const y = targetVector(data.y ?? [], 'quantileForest', x.n)
+    return { x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y) }
+  }
+  return observable<
+    QuantileForestSettings,
+    AveragingState<FittedTree>,
     QuantileForestParams,
     QuantileForestVerbs,
+    ForestPath,
     RegressorAnswers,
-    NoChannels,
+    ForestFitChannels,
     QuantileForestPredictChannels
   >(
     {
       name: 'quantile-forest',
       kind: 'regressor',
       defaults: QUANTILE_FOREST_DEFAULTS,
-      channels: { fit: NO_CHANNELS, predict: QUANTILE_FOREST_PREDICT },
-      fit: (data, h, options) => {
-        // The forest is fitted under this fit's own run.
-
-        // Missing values are the forest's to place; the weights need only the leaves.
-        const x = matrixView(data.x, 'quantileForest', { allowNaN: true })
-        const y = targetVector(data.y ?? [], 'quantileForest', x.n)
-        const { weights = 'bootstrap', ...grow } = h
-        const forest = randomForestRegressor(grow).fit(data, options)
-        return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y), weights }
-      },
+      channels: { fit: fit.channels, predict: QUANTILE_FOREST_PREDICT },
+      // A tree record per step is large: the run's header declares it only when it is switched on.
+      onRequest: ['ensemble/tree'],
+      algorithm: (data, h) => fit.algorithm(data, h),
+      params: (state, data, h) => ({ forest: fit.params(state, data), ...rowsOf(data), weights: h.weights }),
+      maxSteps: (h) => h.nEstimators,
+      contract: fit.contract,
       chain: (p) => quantileForestChain(p),
       verbs: (p, _h, chain) => quantileForestVerbs(p, chain),
     },

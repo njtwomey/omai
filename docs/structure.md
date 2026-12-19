@@ -7386,7 +7386,9 @@ following the tree, and `channels.ts` declares what the CART trees can report. `
 (ids in preorder, as scikit-learn), breadth-first or best-first under a leaf limit, with depth, samples, minimum impurity
 decrease and a per-split feature subset (`maxFeatures`, for forests); a state, even a partial one, gives a `FittedTree`
 (`treeOfState`) and a `TreeRecord` (`treeRecordOf`) with every node's candidates, the best five per feature unless
-`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. The logs that read the whole tree
+`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. `tree.ts` turns a fitted tree into
+a record too (`fittedTreeRecord`, no candidates) and tells one from other parameters (`isFittedTree`); `channels.ts` has
+the value type of a record (`TREE_RECORD_TYPE`) for the ensembles' channels that carry whole trees. The logs that read the whole tree
 (`tree/leaves`, `tree/depth`, `tree/impurity`, `eval/accuracy` or `eval/r2`) come from figures kept from step to step
 (`_running.ts`: the sums over the leaves in node order, bit for bit what a rescan of the nodes gives, and the leaves' rows held
 flat for the R squared), so a step does not rescan the nodes. `prune.ts` has
@@ -7434,11 +7436,13 @@ Every ensemble is a stepped algorithm on the iterative base, one member or stage
 bagging and forests: members on bootstrap samples (or samples without replacement), the running sum of outputs, the
 out-of-bag sum and the training and out-of-bag scores after each member; logs `ensemble/member`, `ensemble/oobError`,
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
-estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
-trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding; the fitted
-params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
+estimator of the library as the member (random subspaces and pasting as modes; with tree members, `ensemble/tree` on
+request). `forest.ts` has random forests and extra trees (`ensemble/importances`, each step's tree `ensemble/tree` on
+request, probes `model/proximity` and `model/importances`; `forestFit` is the fit apart from the estimator) and the random
+trees embedding; the fitted params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
 at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
-after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest).
+after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest, a session
+over its forest, one tree a step, with the forest's channels).
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression; the classifier's members read one feature
 matrix, so tree members share one split index) with the weighted stump search
 `bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
@@ -7446,7 +7450,8 @@ methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stump
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
-`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`; the staged verbs
+`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, the stage's trees `boost/trees` on request, probe
+`model/stagedPrediction`; the staged verbs
 (`stagedDecisionFunction`, `stagedPredict`, `stagedPredictProba`) add the stages to one running sum, so they cost one pass
 over the stages (not one per stage).
 `gradientBoostingSurvival` is the same loop on targets `[time, event]` with the Cox partial likelihood or an AFT
