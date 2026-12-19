@@ -486,6 +486,11 @@ export interface LinkHandlerOptions {
   readonly seekScale?: string
   /** The steps a seek may reach (default any). */
   readonly steps?: { readonly start: number; readonly end: () => number }
+  /**
+   * The step a click at a value of the seek scale goes to (default the value rounded; `undefined` seeks nowhere): the
+   * step of the nearest trial of a sweep whose x is a knob, say.
+   */
+  readonly seekStep?: (value: number) => number | undefined
   /** A drag on a panel brushes a region (default false). */
   readonly brush?: boolean
   /** The wheel zooms the x scale of the panel under it, about the pointer; a double click resets it (default false). */
@@ -603,7 +608,8 @@ export function linkHandlers(
       if (seek !== undefined && hit.panel !== undefined && hit.panel.xScale === seek && hit.id === undefined) {
         const lo = options.steps?.start ?? Number.NEGATIVE_INFINITY
         const hi = options.steps?.end() ?? Number.POSITIVE_INFINITY
-        link.set({ step: Math.min(Math.max(Math.round(hit.panel.x), lo), hi) })
+        const target = options.seekStep === undefined ? Math.round(hit.panel.x) : options.seekStep(hit.panel.x)
+        if (target !== undefined && Number.isFinite(target)) link.set({ step: Math.min(Math.max(target, lo), hi) })
         return
       }
       const id = hit.id

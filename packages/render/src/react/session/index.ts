@@ -2,7 +2,8 @@
  * Sessions in React. `useSession` runs a method live (`useSessions` runs several variants of it in step under one
  * producer, `variantsOfSlot` makes one variant per option of a slot) and gives a live handle; `SessionPlayer` plays
  * it; a layout (`Panel`, in `layout.ts`) declares what to draw and `SessionPanels` draws it over the tape
- * (overlaying the variants of a comparison on curves and sweeps, and drawing the rest side by side), with `NarrativeView`
+ * (overlaying the variants of a comparison on curves and sweeps, and drawing the rest side by side; the generic `figure`
+ * panel draws a figure the page registers by name, `figures.ts`, and the kinds of one record are frozen), with `NarrativeView`
  * for a session told in pages and `TapeView` for the generic viewer of everything a tape holds. All share one step
  * cursor (`useStepCursor`) that charts of the tape move on click. `SessionExport` exports a page and `useTape` replays
  * a saved tape. The rows panel's channels (values, sizes, marks, regions, a focus), the curve families (many runs,
@@ -16,6 +17,7 @@ export * from './NarrativeView.tsx'
 export * from './RecordPanels.tsx'
 export * from './RowsPanel.tsx'
 export * from './SessionExport.tsx'
+export * from './SessionFigurePanel.tsx'
 export * from './SessionPanels.tsx'
 export * from './SessionPlayer.tsx'
 export * from './SpecialisedPanels.tsx'
@@ -26,6 +28,7 @@ export * from './cursor.tsx'
 export * from './export.ts'
 export * from './facets.ts'
 export * from './families.ts'
+export * from './figures.ts'
 export * from './layout.ts'
 export * from './narrative.ts'
 export * from './overlays.ts'

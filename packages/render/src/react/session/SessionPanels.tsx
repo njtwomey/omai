@@ -30,11 +30,13 @@ import { leaf, overlayCurves, sweepTrials } from './compare.ts'
 import { StepCursorProvider } from './cursor.tsx'
 import { FieldPanel } from './FieldPanel.tsx'
 import { type FamilyOptions, familyOption, hasFamily, intervalOption, logAxes, sweepFamily } from './families.ts'
+import type { PanelFigure } from './figures.ts'
 import { InnerPanel, type InnerSessionSpec } from './InnerPanel.tsx'
 import type { Panel } from './layout.ts'
 import { Multiples } from './Multiples.tsx'
 import { GraphPanel, ImagesPanel, PointsPanel, ScenePanel, StripPanel, TablePanel } from './RecordPanels.tsx'
 import { Note, PanelFigureProvider, RowsPanel, usePanelFigure, useProbe, useRun } from './RowsPanel.tsx'
+import { SessionFigurePanel } from './SessionFigurePanel.tsx'
 import { SpecialisedPanel } from './SpecialisedPanels.tsx'
 import { recordedSteps, stepMarker, useScrubClick } from './scrub.ts'
 import { TapeChannels } from './TapeView.tsx'
@@ -57,6 +59,11 @@ export interface PanelContext {
   readonly y?: Tensor
   /** The inner sessions the layout's `inner` panels draw, by name (see `InnerSessionSpec`). */
   readonly inner?: Readonly<Record<string, InnerSessionSpec>>
+  /**
+   * The figures the layout's `figure` panels draw, by name: a builder from what the viewed step shows to a figure spec
+   * or a scene, or a clock of the page's own (see `PanelFigure`).
+   */
+  readonly figures?: Readonly<Record<string, PanelFigure>>
   /**
    * The store the page's figures share (`useStepLink` gives `at`, `onScrub` and this from one store): figures inside
    * the panels (a `SpecChart`, a `SceneView`) read it from the step cursor, so they play with the session.
@@ -282,6 +289,21 @@ function PanelView(
         />
       )
     }
+    case 'figure': {
+      const title = panel.title ?? panel.name
+      return (
+        <SessionFigurePanel
+          live={live}
+          panel={panel}
+          entry={props.figures?.[panel.name]}
+          title={titled(title)}
+          filename={file(title)}
+          {...(props.x === undefined ? {} : { x: props.x })}
+          {...(props.y === undefined ? {} : { y: props.y })}
+          {...(label === undefined ? {} : { label })}
+        />
+      )
+    }
     case 'probe':
       return <ProbeView {...props} panel={panel} t={t} file={file} titled={titled} />
     case 'series': {
@@ -353,6 +375,7 @@ function PanelView(
               at={innerAt}
               onScrub={panel.follow === 'outer' ? (onScrub ?? scrub) : scrub}
               layout={panel.layout}
+              {...(props.figures === undefined ? {} : { figures: props.figures })}
               {...(props.x === undefined ? {} : { x: props.x })}
               {...(props.y === undefined ? {} : { y: props.y })}
             />

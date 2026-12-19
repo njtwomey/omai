@@ -9,7 +9,7 @@ import type { Json } from 'omai-engine/base'
 import { maxOf } from 'omai-engine/base'
 import { covarianceEllipse } from 'omai-engine/numerics/geometry'
 import { type Tensor, toFlat } from 'omai-engine/tensor'
-import type { Derived, Run, Session } from 'omai-engine/trace'
+import type { Derived, Run } from 'omai-engine/trace'
 import { createContext, type ReactElement, type ReactNode, useContext, useMemo } from 'react'
 import { band, lines } from '../../charts/lines.ts'
 import { cartesian, type Layer } from '../../charts/plot.ts'
@@ -22,6 +22,7 @@ import { Chart } from '../Chart.tsx'
 import { FigureChromeProvider, FigureFrame } from '../FigureFrame.tsx'
 import { useColourMode } from '../theme.tsx'
 import { ExpositionView } from '../views/ExpositionView.tsx'
+import { remembered } from './_probe.ts'
 import type { Panel, RowSource } from './layout.ts'
 import {
   channelFocus,
@@ -109,34 +110,6 @@ export function reshaped(base: Figure, shape: { readonly height?: number; readon
 
 /** The outcome of a probe: its value, or the message of the error it threw. */
 export type Probed = { readonly value?: unknown; readonly error?: string }
-
-// The answers of a session's probes at steps the tape already has (a probe there never changes), the most recent kept
-// per session: scrubbing back to a step, or looping over a run, does not compute its grid again. Held by the session,
-// so they go with it. Answers are not copied: a reader must not change what a probe returned.
-const PROBES_KEPT = 48
-const answers = new WeakMap<object, Map<string, unknown>>()
-
-function remembered(
-  // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
-  session: Session<any, any>,
-  t: number,
-  key: string,
-  compute: () => unknown,
-): unknown {
-  if (t > session.t) return compute()
-  const kept = answers.get(session) ?? new Map<string, unknown>()
-  answers.set(session, kept)
-  if (kept.has(key)) {
-    const hit = kept.get(key)
-    kept.delete(key)
-    kept.set(key, hit)
-    return hit
-  }
-  const value = compute()
-  kept.set(key, value)
-  if (kept.size > PROBES_KEPT) kept.delete(kept.keys().next().value as string)
-  return value
-}
 
 /**
  * One probe of the session at a step, computed once per (session, step) and never throwing: a failure is returned as
