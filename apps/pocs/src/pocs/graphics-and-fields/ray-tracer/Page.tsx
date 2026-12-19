@@ -171,7 +171,7 @@ export default function RayTracerPage(): ReactNode {
           width: '100%',
           maxWidth: 960,
           aspectRatio: '16 / 9',
-          background: '#000',
+          background: 'var(--wb-surface)',
           borderRadius: 6,
           imageRendering: 'pixelated',
         }}

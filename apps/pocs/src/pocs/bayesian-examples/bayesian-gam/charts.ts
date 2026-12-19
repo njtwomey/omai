@@ -6,8 +6,9 @@ import type { CurveData } from '../../../shared/curve-data.ts'
 
 export const WIDE = figure({ width: 640, height: 380 })
 export const NARROW = figure({ width: 420, height: 380 })
-export const FG = '#e6edf3'
-export const ORANGE = '#e8743b'
+// Theme tokens, resolved in the mode each chart is built in, so the lines read on the light and the dark page.
+export const FG = 'fg'
+export const ORANGE = 'tab1'
 /** The curves of the posterior drawn with their parts. */
 const SHOWN = 4
 

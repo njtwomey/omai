@@ -163,16 +163,16 @@ function Contract(props: { readonly data: Contraction; readonly seen: number }):
       [
         lines(
           [
-            { x: n, y: hi, name: 'upper 95%', width: 1.5, colour: '#4e79a7' },
-            { x: n, y: lo, name: 'lower 95%', width: 1.5, colour: '#4e79a7' },
-            { x: n, y: data.points.map((p) => p.mean), name: 'exact posterior mean', width: 2.5, colour: '#f28e2b' },
+            { x: n, y: hi, name: 'upper 95%', width: 1.5, colour: 'tab0' },
+            { x: n, y: lo, name: 'lower 95%', width: 1.5, colour: 'tab0' },
+            { x: n, y: data.points.map((p) => p.mean), name: 'exact posterior mean', width: 2.5, colour: 'tab1' },
             {
               x: n,
               y: data.points.map((p) => p.running),
               name: 'proportion so far',
               width: 1,
               dash: 'dotted',
-              colour: '#9a9a9a',
+              colour: 'muted',
             },
             {
               x: [0, last],
@@ -180,9 +180,9 @@ function Contract(props: { readonly data: Contraction; readonly seen: number }):
               name: 'true value',
               width: 1.5,
               dash: 'dashed',
-              colour: '#59a14f',
+              colour: 'tab2',
             },
-            { x: [seen, seen], y: [0, top], name: 'seen', width: 1, dash: 'dashed', colour: '#bab0ac' },
+            { x: [seen, seen], y: [0, top], name: 'seen', width: 1, dash: 'dashed', colour: 'muted' },
           ],
           { mode },
         ),

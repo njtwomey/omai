@@ -32,8 +32,9 @@ const GRID = 301
 const FIRST = (): DatasetSelection => selectEntry(DATA, 'sineCurve')
 const WIDE = figure({ width: 640, height: 380 })
 const NARROW = figure({ width: 420, height: 380 })
-const FG = '#e6edf3'
-const ORANGE = '#e8743b'
+// Theme tokens, resolved in the mode each chart is built in, so the lines read on the light and the dark page.
+const FG = 'fg'
+const ORANGE = 'tab1'
 
 const SPACE = dict({
   term: choice(['spline', 'net'], {

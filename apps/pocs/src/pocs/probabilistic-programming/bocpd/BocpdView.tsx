@@ -6,11 +6,12 @@ import { type ReactNode, useMemo } from 'react'
 
 const LEFT = figure({ width: 900, height: 300 })
 const RIGHT = figure({ width: 300, height: 300 })
-const FG = '#e6edf3'
-const ORANGE = '#e8743b'
-const BLUE = '#4a7fd8'
-const GREY = '#7d8590'
-const GREEN = '#3fb27f'
+// Theme tokens, resolved in the mode each chart is built in, so the lines read on the light and the dark page.
+const FG = 'fg'
+const ORANGE = 'tab1'
+const BLUE = 'tab0'
+const GREY = 'muted'
+const GREEN = 'tab2'
 
 /** What the view needs of a series: the observations and where its segments truly start. */
 export interface BocpdViewProps {
@@ -135,7 +136,8 @@ export function BocpdView(props: BocpdViewProps): ReactNode {
           x,
           y: Array.from({ length: runMax }, (_, i) => i),
           smooth: 'cells',
-          ramp: ['#0d1117', '#17306b', '#2457b8', '#4a86e8', '#9cc4ff'],
+          // From the page's background to blue in either mode.
+          ramp: 'blues',
           range: [0, 1],
           colourBar: false,
           mode,
