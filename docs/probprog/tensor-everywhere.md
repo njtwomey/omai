@@ -141,11 +141,43 @@ So these stay native, unconverted:
 - Unchanged from before this pass: the grid and quadrature kernels of message passing (the study above), the algorithm
   states the optim review kept native (`GlmState`, `BoxQpState`, `QpArrays`), and the tensor backend.
 
-## 4. What is left
+## 4. Hand-built arrays converted in function bodies
 
-- The hand-built arrays inside function bodies (class b in the inventory: value containers in ordinary code), domain by
-  domain, largest first: learn, optim, numerics, signal, dynamics, pgm, datasets, stats, explain, linear. The ratchet keeps
-  each domain from growing meanwhile.
+The mechanical part of class b, domain by domain, largest first (learn, optim, numerics, signal, dynamics, pgm, datasets,
+stats, explain, linear, graph, vision; one commit each): `new Array(n).fill(c)` and `Array.from({ length: n }, () => c)`
+become `toFlat(zeros([n]))` or `toFlat(full([n], c))`, a matrix of them `toArray(zeros([k, d]))`, and
+`Array.from({ length: n }, (_, i) => i)` becomes `toFlat(arange(n))`. Only sites at the top of a function or in its
+`init`, `fit` or `build` parts were converted; sites inside loops, per-step closures and private modules were left.
+
+What these cost against what they replace (same micro-benchmark, ns per call):
+
+| n | `new Array(n).fill(0)` | `toFlat(zeros([n]))` | `Array.from({ length: n }, (_, i) => i)` | `toFlat(arange(n))` |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 43 | 434 | 399 | 466 |
+| 100 | 111 | 621 | 3098 | 642 |
+| 1000 | 1002 | 1796 | 30187 | 2590 |
+| 10000 | 8575 | 23590 | 302623 | 22053 |
+
+`toFlat(zeros([n]))` pays a fixed few hundred nanoseconds and about one more nanosecond per element (a typed array, then a
+list); `toFlat(arange(n))` is ten times faster than the callback it replaces. So a site at setup costs nothing measurable,
+and a site in a routine called on every step can. Each domain's commit says which of its sites run per step and how they
+were timed (against the tree before the commit, median of nine, two runs each): learn's naive Bayes, tree-augmented naive
+Bayes, Dawid-Skene and confidentJoint, numerics' multigrid, pgm's Baum-Welch and semi-Markov CRF marginals were within
+noise, except the two below.
+
+Kept native after timing (over or at the 10% line):
+
+- `numerics/sparse/multigrid.ts`: multigridAlgorithm x0 and cycleFrom coarse correction (per cycle). multigridSolve poisson1d(255), 5 levels: 1294/1280 us before, 1383/1413 us after (+7 to 10%); poisson2d(31) and one cycle unchanged.
+- `dynamics/ode/multistep.ts`: nordsieckAdamsL (called per step of the Adams/Nordsieck integrators). nordsieckAdamsL(2): 135/136 ns before, 148/147 ns after (+8 to 10%); nordsieckAdamsL(5) unchanged.
+
+Ratchet total 14523 -> 13968. Per domain (start -> now): datasets 579 -> 545, dynamics 748 -> 719, explain 419 -> 362, graph 454 -> 440, learn 920 -> 790, linear 474 -> 403, numerics 770 -> 727, optim 1069 -> 1039, pgm 710 -> 649, signal 702 -> 666, stats 490 -> 478, vision 326 -> 288.
+
+## 5. What is left
+
+- The rest of class b: typed-array buffers filled by loops (`new Float64Array(n)` then a loop, then `fromStorage`), which
+  need the loop itself written as tensor operations, one algorithm at a time and timed; sites in per-step closures and in
+  loops; the domains not yet passed (nn, games, cluster, agents, information, sampling, probprog and the smaller ones), and
+  trees, ensembles and timeseries. The ratchet keeps every domain from growing meanwhile.
 - Native returns of public functions (a `number[]` result where a tensor is the natural answer), and the records,
   options and results that hold native arrays.
 - The parked functions above, each with its own timing when it is taken up (a tensor kernel for the cheap one-pass
