@@ -131,7 +131,7 @@ function Training(props: { readonly controls: Controls; readonly reset: () => vo
   }, [controls.function, controls.noise])
   const method = useMemo(() => {
     const family = { ...(defaults(kanBases.space.options[controls.basis] as never) as object), kind: controls.basis }
-    const model = kanRegressor.with({
+    const model = kanRegressor({
       hidden: [controls.hidden],
       grid: controls.grid,
       degree: controls.degree,

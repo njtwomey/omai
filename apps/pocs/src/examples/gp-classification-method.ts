@@ -661,9 +661,10 @@ function domainFits(problem: GpClassificationProblem): DomainFit[] {
   const methods: ('laplace' | 'ep')[] = problem.link === 'probit' ? ['laplace', 'ep'] : ['laplace']
   for (const method of methods) {
     try {
-      const fitted = gpClassifier
-        .with({ kernel: scaled, method, likelihood, optimise: false })
-        .fit({ x: problem.x as number[][], y: problem.y as number[] }, { explain: false })
+      const fitted = gpClassifier({ kernel: scaled, method, likelihood, optimise: false }).fit(
+        { x: problem.x as number[][], y: problem.y as number[] },
+        { explain: false },
+      )
       const { mean, variance } = fitted.latent(problem.x as number[][])
       const proba = fitted.predictProba(problem.x as number[][])
       out.push({

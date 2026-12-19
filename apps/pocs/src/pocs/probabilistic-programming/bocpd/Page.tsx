@@ -59,7 +59,7 @@ function Page(props: {
   // The paths the view reads are what is switched on here: nothing is recorded otherwise.
   const method = useMemo(
     () =>
-      bocpdDetector
+      bocpdDetector()
         .withObservables({
           fit: {
             'bocpd/run-length': true,
