@@ -10,7 +10,7 @@ import { circle, scene } from 'omai-engine/scene'
 import { describe, expect, it } from 'vitest'
 import { complexPlaneLayers, complexPlaneLimits, complexPlaneView } from './complex-plane.ts'
 import { imageGridFigure } from './images.ts'
-import { cellShapes, matrixMarkLayers, matrixMarksView } from './matrix-marks.ts'
+import { matrixMarkLines, matrixMarksSpec, matrixMarksView } from './matrix-marks.ts'
 import { pointsStepsLimits, pointsStepsScene, pointsStepsScene3d, pointsStepsView } from './points-steps.ts'
 import { reachabilityClusters, reachabilityPlot } from './reachability.ts'
 import { stillOf, viewFor } from './registry.ts'
@@ -249,50 +249,45 @@ describe('the registry of the second set of kinds', () => {
 })
 
 describe('the matrix marks', () => {
-  type Item = { renderItem: (p: { dataIndex: number }, api: unknown) => Record<string, unknown>; data: number[][] }
-  // A fake axis: column c centres at 100 + 20 c, row index y (bottom-up) at 200 - 10 y, cells 20 by 10.
-  const api = {
-    coord: (p: number[]): number[] => [100 + 20 * (p[0] ?? 0), 200 - 10 * (p[1] ?? 0)],
-    size: (): number[] => [20, 10],
-    value: (): number => 0,
-  }
-
-  it('draws a box on the cell edges in pixels, and a dashed boundary as a line', () => {
-    // A 3 by 4 matrix: row 1, and the boundary left of column 2.
-    const layers = matrixMarkLayers([{ row: 1 }, { cell: [0, 3] }, { colEdge: 2 }, { rowEdge: 2 }], 3, 4, 'light')
-    expect(layers).toHaveLength(1)
-    const series = layers[0]?.series[0] as unknown as Item
-    expect(series.data).toHaveLength(4)
-    // Row 1 of 3 is index 1 from the bottom: its top edge is at y = 1.5, its left edge at x = -0.5, 4 cells wide.
-    expect(series.renderItem({ dataIndex: 0 }, api)).toMatchObject({
-      type: 'rect',
-      shape: { x: 90, y: 185, width: 80, height: 10 },
-    })
-    expect(series.renderItem({ dataIndex: 1 }, api)).toMatchObject({ shape: { x: 150, y: 175, width: 20, height: 10 } })
-    expect(series.renderItem({ dataIndex: 2 }, api)).toMatchObject({
-      type: 'line',
-      shape: { x1: 130, x2: 130 },
-      style: { lineDash: [6, 4] },
-    })
-    expect(series.renderItem({ dataIndex: 3 }, api)).toMatchObject({ type: 'line', shape: { y1: 195, y2: 195 } })
+  it('outlines a cell, a row or a column on its edges and dashes a boundary, row 0 at the top', () => {
+    // A 3 by 4 matrix: row 1, cell (0, 3), the boundary left of column 2 and the one above row 2.
+    const [row, cell, col, edge] = matrixMarkLines([{ row: 1 }, { cell: [0, 3] }, { colEdge: 2 }, { rowEdge: 2 }], 3, 4)
+    expect([row?.x, row?.y]).toEqual([
+      [-0.5, 3.5, 3.5, -0.5, -0.5],
+      [0.5, 0.5, 1.5, 1.5, 0.5],
+    ])
+    expect([cell?.x, cell?.y, cell?.colour]).toEqual([
+      [2.5, 3.5, 3.5, 2.5, 2.5],
+      [-0.5, -0.5, 0.5, 0.5, -0.5],
+      'accent',
+    ])
+    expect([col?.x, col?.y, col?.dash, col?.colour]).toEqual([[1.5, 1.5], [-0.5, 2.5], 'dashed', 'fg'])
+    expect([edge?.x, edge?.y]).toEqual([
+      [-0.5, 3.5],
+      [1.5, 1.5],
+    ])
   })
 
-  it('drops marks outside the matrix and has no layer when nothing is left', () => {
-    expect(matrixMarkLayers([{ row: 5 }, { cell: [0, -1] }, { colEdge: 0 }], 3, 3, 'light')).toEqual([])
-    expect(cellShapes([], 2, 2, 'light').series).toEqual([])
+  it('drops marks outside the matrix', () => {
+    expect(matrixMarkLines([{ row: 5 }, { cell: [0, -1] }, { colEdge: 0 }, { rowEdge: 3 }], 3, 3)).toEqual([])
   })
 
   it('writes the labels, names every column and puts the marks over the cells', () => {
-    const option = matrixMarksView(
-      [
-        [1, 2],
-        [3, 4],
-      ],
-      { rowLabels: ['u1', 'u2'], colLabels: ['a', 'b'], marks: [{ cell: [1, 0] }] },
-    ) as { xAxis: { data: string[]; axisLabel: { interval: number } }[]; series: { name?: string }[] }
+    const values = [
+      [1, 2],
+      [3, 4],
+    ]
+    const options = { rowLabels: ['u1', 'u2'], colLabels: ['a', 'b'], marks: [{ cell: [1, 0] as const }] }
+    const spec = matrixMarksSpec(values, options)
+    expect(spec.panels[0]?.marks.map((m) => m.kind)).toEqual(['rects', 'line'])
+    const option = matrixMarksView(values, options) as {
+      xAxis: { data: string[]; axisLabel: { interval: number } }[]
+      yAxis: { data: string[]; inverse: boolean }[]
+    }
     expect(option.xAxis[0]?.data).toEqual(['a', 'b'])
     expect(option.xAxis[0]?.axisLabel.interval).toBe(0)
-    expect(option.series.map((s) => s.name)).toEqual(['__matrix', '__colourbar', '__cellShapes'])
+    // Row 0 at the top: the rows in order on a reversed axis.
+    expect(option.yAxis[0]?.data).toEqual(['u1', 'u2'])
   })
 })
 

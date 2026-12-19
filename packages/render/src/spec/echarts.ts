@@ -149,8 +149,47 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
   const placed = (l: Layer): Layer => (secondary ? { ...l, secondary: true } : l)
   const at = pixelOf(panel, secondary)
   switch (mark.kind) {
-    case 'line':
-      return placed(layer([curve(mark.key ?? '__line', mark.x, mark.y, mark)]))
+    case 'line': {
+      // A line off a category's centre on a band axis (the edge of a cell) is drawn in pixels, one polyline per run of
+      // finite points: an ECharts line series would snap it to the nearest category.
+      const ya = secondary && panel.y2 !== undefined ? panel.y2 : panel.y
+      const offCentre = (vs: readonly number[], kind: string): boolean =>
+        kind === 'band' && vs.some((v) => Number.isFinite(v) && v !== Math.round(v))
+      if (!offCentre(mark.x, panel.x.kind) && !offCentre(mark.y, ya.kind))
+        return placed(layer([curve(mark.key ?? '__line', mark.x, mark.y, mark)]))
+      const runs = mark.x
+        .map((x, i): [number, number] => [x, mark.y[i] ?? Number.NaN])
+        .reduce<[number, number][][]>(
+          (acc, p) => {
+            const ok = Number.isFinite(p[0]) && Number.isFinite(p[1])
+            if (!ok) acc.push([])
+            else acc[acc.length - 1]?.push(p)
+            return acc
+          },
+          [[]],
+        )
+        .filter((run) => run.length > 1)
+      return placed(
+        layer([
+          custom(
+            mark.key ?? '__line',
+            runs.map((_, k) => [k]),
+            (p, api) => ({
+              type: 'polyline',
+              shape: { points: (runs[p.dataIndex] ?? []).map(([x, y]) => at(api, x, y)) },
+              style: {
+                stroke: mark.colour,
+                lineWidth: mark.width,
+                opacity: mark.opacity,
+                fill: 'none',
+                lineDash: dashType(mark.dash),
+              },
+            }),
+            { color: mark.colour },
+          ),
+        ]),
+      )
+    }
     case 'band': {
       const polygons = bandPolygons(mark.x, mark.lower, mark.upper)
       return placed(

@@ -175,4 +175,15 @@ describe('series, trajectories and tensors', () => {
     expect(spec?.scales['y']).toMatchObject({ reverse: true, domain: ['0'] })
     expect(tensorSpec(r, { kind: 'tensor', path: 'missing' }, view)).toBeUndefined()
   })
+
+  it('draws a marked tensor as labelled cells with its own marks and the probed ones over them', () => {
+    const panel = { kind: 'tensor' as const, path: 'w', colLabels: ['a', 'b'], marks: [{ col: 0 }] }
+    const spec = tensorSpec(r, panel, view, [{ colEdge: 1 }])
+    expect(marks(spec ?? ({ panels: [] } as unknown as FigureSpec)).map((m) => m.kind)).toEqual([
+      'rects',
+      'line',
+      'line',
+    ])
+    expect(spec?.scales['x']).toMatchObject({ domain: ['a', 'b'] })
+  })
 })

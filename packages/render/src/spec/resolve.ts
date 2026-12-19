@@ -1258,7 +1258,8 @@ function everyOf(
 ): Pick<ResolvedAxis, 'every'> {
   const every = scale.ticks?.every
   if (scale.kind !== 'band' || every === undefined) return {}
-  if (every !== 'auto') return every > 1 ? { every: Math.round(every) } : {}
+  // An explicit 1 is kept: every label shown, not left to the backend to thin out.
+  if (every !== 'auto') return every >= 1 ? { every: Math.max(1, Math.round(every)) } : {}
   const size = scale.ticks?.size ?? 11
   const turned = scale.ticks?.rotate !== undefined && scale.ticks.rotate !== 0
   const need = axis === 'y' || turned ? size * 1.4 : Math.max(...labels.map((l) => textWidth(l, size)), 0) + 8

@@ -10338,9 +10338,10 @@ programme, design in `docs/design/figure-spec.md`)
   `NeighbourRecord`, `SearchTrials`), `margins.ts`, `anomaly.ts`, `components.ts`, `episodes.ts`, `boards.ts`
   (`BoardSteps` and `PopulationSteps` as players), `images.ts` (`ImageSteps` as a mosaic of image rows per step),
   `fields.ts` (`VectorField`: arrows or streamlines, nullclines, fixed points by class; `FIXED_POINT_LOOK`), `strips.ts`
-  (`Strip`), `marked-tables.ts` (`MarkedTable` as a scene), `structure-steps.ts` (`StructureSteps` as a scene at a step),
-  `matrix-marks.ts` (a labelled matrix with outlined cells, rows, columns and dashed boundaries, and `cellShapes`, the
-  pixel-exact outlines the strip uses too), `points-steps.ts` (`PointsSteps`: a scatter on fixed axes, a 3-D scene to
+  (`Strip`, a figure spec: `stripSpec`), `marked-tables.ts` (`MarkedTable` as a scene), `structure-steps.ts` (`StructureSteps` as a scene at a step),
+  `matrix-marks.ts` (a labelled matrix with outlined cells, rows, columns and dashed boundaries, a figure spec:
+  `matrixMarksSpec`, and `matrixMarkLines`, the marks as line marks on the cells' edges that the strip uses too),
+  `points-steps.ts` (`PointsSteps`: a scatter on fixed axes, a 3-D scene to
   orbit, a projected still; colour by a value channel, a fading trail, camera presets), `complex-plane.ts`, `simplex.ts`,
   `reachability.ts` (`Reachability` bars by cluster, `reachabilityClusters`), `scene-steps.ts`, `zoom.ts` (viewport
   maths and the raster of a grid), `landscape-slice.ts` (curve, contours, surface), `stability-region.ts`, `equation-fit.ts`
@@ -10577,7 +10578,8 @@ programme, design in `docs/design/figure-spec.md`)
   tape panels (`curves`, `sweep`, `series`, `trajectory`, `tensor`) are figure specs at a step in `channels.ts`
   (`curvesSpec`: runs overlaid or a family faint with its mean in bold, bands, a truth, reference slopes, events and the
   step marker; `sweepSpec`; `intervalStripSpec`: intervals as bars against a truth, the misses in red; `seriesSpec`,
-  `trajectorySpec`, `tensorSpec`), played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
+  `trajectorySpec`, `tensorSpec`: cells, or labelled with marks over them, fixed and probed at the step, `tensorMarked`),
+  played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
   slot (`variantsOfSlot`: one `Variant` per option of a union of a method's configuration, each with its knobs, for
   `useSessions`). The gallery's `pages/linear-classifier` is the template of a method page (a dataset picker, the
   objective's controls with validity greying, `SlotVariants` for the solvers, one player, curves overlaid and the

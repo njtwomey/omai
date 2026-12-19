@@ -12,7 +12,7 @@ import type { EChartsOption } from 'echarts'
 import type { Json } from 'omai-engine/base'
 import { isExposition } from 'omai-engine/exposition'
 import type { Scene } from 'omai-engine/scene'
-import { arange, type Tensor, toFlat } from 'omai-engine/tensor'
+import type { Tensor } from 'omai-engine/tensor'
 import {
   episodes,
   frames,
@@ -33,7 +33,7 @@ import { escapeXml, sceneToSvg } from '../../svg/svg.ts'
 import { tokens } from '../../theme/tokens.ts'
 import { episodeCurves } from '../../trace/episodes.ts'
 import { metricGroups, metricNames } from '../../trace/metrics.ts'
-import { matrixMarksView } from '../../views/matrix-marks.ts'
+import type { MatrixMark } from '../../views/matrix-marks.ts'
 import { stillOf } from '../../views/registry.ts'
 import {
   type ChannelView,
@@ -50,7 +50,6 @@ import { type PanelFigure, panelFigureClock } from './figures.ts'
 import { type InnerSessionSpec, innerCursor } from './InnerPanel.tsx'
 import type { Narrative, Panel } from './layout.ts'
 import { readRowsProbes, rowsFigure } from './rows.ts'
-import { tensorAt } from './trajectory.ts'
 
 /** What a layout is drawn from: the sessions (one, or the variants of a comparison), their head, the figure and more. */
 export interface LayoutStillContext {
@@ -266,33 +265,12 @@ export function layoutParts(layout: readonly Panel[] | Narrative, ctx: LayoutSti
               )
             }
             case 'tensor': {
-              const marked =
-                panel.rowLabels !== undefined ||
-                panel.colLabels !== undefined ||
-                panel.marks !== undefined ||
-                panel.marksPath !== undefined
-              if (!marked) return part(title(panel.title ?? leafOf(panel.path)), tensorSpec(run, panel, view))
-              const at = tensorAt(run, panel.path, step)
-              if (at?.values === undefined) return []
-              const values = at.values
-              const width = at.shape.length >= 2 ? (at.shape[at.shape.length - 1] ?? 1) : values.length
-              const z = toFlat(arange(Math.ceil(values.length / width))).map((r) => [
-                ...values.slice(r * width, (r + 1) * width),
-              ])
+              // Marks a probe gives at the step join the panel's own (a probe that fails leaves them out).
               const marksPath = panel.marksPath
               const probed =
                 marksPath === undefined ? [] : attempt(() => session.probe(step, marksPath, panel.marksArgs))
-              const marks = [...(panel.marks ?? []), ...(Array.isArray(probed) ? probed : [])]
-              return part(
-                title(panel.title ?? leafOf(panel.path)),
-                matrixMarksView(z, {
-                  mode: ctx.figure.mode,
-                  figure: ctx.figure,
-                  marks,
-                  ...(panel.rowLabels === undefined ? {} : { rowLabels: panel.rowLabels }),
-                  ...(panel.colLabels === undefined ? {} : { colLabels: panel.colLabels }),
-                }),
-              )
+              const marks = Array.isArray(probed) ? (probed as MatrixMark[]) : []
+              return part(title(panel.title ?? leafOf(panel.path)), tensorSpec(run, panel, view, marks))
             }
             case 'rows': {
               if (ctx.x === undefined) return []
