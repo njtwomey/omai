@@ -20,9 +20,9 @@ Part of [react](../react.md).
 - function `RowsPanel`: React component: training rows with the model overlay. `src/react/session/RowsPanel.tsx:257` `omai-render/react`
 - function `SamplesPanel`: React component: generated samples over training. `src/react/session/RecordPanels.tsx:426` `omai-render/react`
 - function `ScenePanel`: React component: scene at the viewed step. `src/react/session/RecordPanels.tsx:249` `omai-render/react`
-- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:75` `omai-render/react`
-- function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:96` `omai-render/react`
-- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:51` `omai-render/react`
+- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:90` `omai-render/react`
+- function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:102` `omai-render/react`
+- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:52` `omai-render/react`
 - function `SessionPreferencesProvider`: React component: a store of session preferences for a subtree: `<SessionPreferencesProvider defaults={{ fps: 30 }} storage={false}>` `src/react/session/preferences.ts:183` `omai-render/react`
 - function `SpecialisedPanel`: React component: one specialised panel of a session. `src/react/session/SpecialisedPanels.tsx:33` `omai-render/react`
 - function `StabilityPanel`: React component: stability region at the viewed step. `src/react/session/RecordPanels.tsx:310` `omai-render/react`
@@ -38,7 +38,8 @@ Part of [react](../react.md).
 - function `useSessionPreferences`: React hook: the reader's live or eager mode, hold and rate: `useSessionPreferences().mode` `src/react/session/preferences.ts:147` `omai-render/react`
 - function `useSessions`: React hook: run variants of one method in step: `useSessions(method, options, variants, deps)` `src/react/session/useSession.ts:307` `omai-render/react`
 - function `useSettled`: React hook: a value once it has stopped changing, for heavy work. `src/react/session/parts.tsx:63` `omai-render/react`
-- function `useStepCursor`: React hook: the viewed step inside a panel: `useStepCursor()` `src/react/session/cursor.tsx:33` `omai-render/react`
+- function `useStepCursor`: React hook: the viewed step inside a panel: `useStepCursor()` `src/react/session/cursor.tsx:39` `omai-render/react`
+- function `useStepLink`: React hook: a link store's step as a session page's scrubbed step: `useStepLink(link)` `src/react/session/cursor.tsx:52` `omai-render/react`
 - function `useTape`: React hook: replay a loaded tape file as a live handle: `useTape(file, registry)` `src/react/session/useTape.ts:74` `omai-render/react`
 - function `variantsOfSlot`: Make one comparison variant per option of a slot: `variantsOfSlot(method.config, 'solver')` `src/react/session/slots.ts:57` `omai-render/react`
 

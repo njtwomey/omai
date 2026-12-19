@@ -5,7 +5,7 @@
 Part of [react](../react.md).
 
 - function `ActiveProvider`: React component: switch computing and playback of everything below on or off: `<ActiveProvider active={shown}>` `src/react/active.tsx:28` `omai-render/react`
-- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:153` `omai-render/react`
+- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:247` `omai-render/react`
 - function `ContingencyTable`: React component: confusion matrix with margins and rates: `<ContingencyTable table={cm} positive={1} />` `src/react/ContingencyTable.tsx:86` `omai-render/react`
 - function `Controls`: React component: a wrapping row of controls: `<Controls><NumberField .../><Toggle .../></Controls>` `src/react/FigureParts.tsx:186` `omai-render/react`
 - function `Derivation`: React component: aligned derivation steps with notes: `<Derivation steps={steps} />` `src/react/MathView.tsx:112` `omai-render/react`
@@ -19,7 +19,7 @@ Part of [react](../react.md).
 - function `ResponsiveChart`: React component: chart built for its container's width: `<ResponsiveChart build={(fig) => option} />` `src/react/ResponsiveChart.tsx:111` `omai-render/react`
 - function `Scene3DView`: React component: a 3-D scene you orbit by dragging: `<Scene3DView scene={scene3d} />` `src/react/Scene3DView.tsx:35` `omai-render/react`
 - function `SceneFrame`: React component: a Scene in a frame with expand and export: `<SceneFrame scene={scene} />` `src/react/SceneFrame.tsx:55` `omai-render/react`
-- function `SceneView`: React component: draw a Scene as SVG with click and hover: `<SceneView scene={scene} />` `src/react/SceneView.tsx:276` `omai-render/react`
+- function `SceneView`: React component: draw a Scene as SVG with click and hover: `<SceneView scene={scene} />` `src/react/SceneView.tsx:291` `omai-render/react`
 - function `StructureView`: React component: draw an engine Structure as a diagram: `<StructureView structure={s} />` `src/react/StructureView.tsx:57` `omai-render/react`
 - function `Tex`: React component: typeset TeX with the shared macros: `<Tex display>{source}</Tex>` `src/react/MathView.tsx:47` `omai-render/react`
 - function `ThemeProvider`: React component: set the colour mode, token overrides and host CSS variables below: `<ThemeProvider mode="light">` `src/react/theme.tsx:189` `omai-render/react`
@@ -32,19 +32,19 @@ Part of [react](../react.md).
 - function `useFrameSize`: React hook: size of the enclosing figure frame. `src/react/FigureFrame.tsx:60` `omai-render/react`
 - function `useHeldRange`: React hook: an axis range that holds still while the data change. `src/react/held.ts:55` `omai-render/react`
 - function `useJob`: React hook: a staged heavy computation with progress, started when active: `useJob({ stages, inputs, active })` `src/react/useJob.ts:258` `omai-render/react`
-- function `useLiveRun`: React hook: step an Algorithm live while it plays: `useLiveRun(algorithm, { maxSteps: 200 })` `src/react/usePlayback.ts:346` `omai-render/react`
+- function `useLiveRun`: React hook: step an Algorithm live while it plays: `useLiveRun(algorithm, { maxSteps: 200 })` `src/react/usePlayback.ts:221` `omai-render/react`
 - function `usePageColourMode`: React hook: the page's light or dark mode. `src/react/theme.tsx:133` `omai-render/react`
 - function `usePixelRatio`: React hook: the ambient pixel ratio magnification, if a host set one: `usePixelRatio()` `src/react/pixel-ratio.tsx:38` `omai-render/react`
-- function `usePlayback`: React hook: drive n precomputed frames with play, step and seek: `usePlayback(n)` `src/react/usePlayback.ts:120` `omai-render/react`
+- function `usePlayback`: React hook: drive n precomputed frames with play, step and seek: `usePlayback(n)` `src/react/usePlayback.ts:38` `omai-render/react`
 - function `useThemeVariables`: React hook: CSS variables for elements outside the theme providers. `src/react/theme.tsx:266` `omai-render/react`
-- function `useTicker`: React hook: frame ticks from the animation clock while playing. `src/react/usePlayback.ts:70` `omai-render/react`
-- function `useTimelinePlayback`: React hook: play a Timeline, giving the frame to draw: `useTimelinePlayback(timeline)` `src/react/usePlayback.ts:186` `omai-render/react`
+- function `useTicker`: React hook: frame ticks from the animation clock while playing. `src/react/ticker.ts:21` `omai-render/react`
+- function `useTimelinePlayback`: React hook: play a Timeline, giving the frame to draw: `useTimelinePlayback(timeline)` `src/react/usePlayback.ts:53` `omai-render/react`
 - function `useTokens`: React hook: design tokens of the current colour mode. `src/react/theme.tsx:251` `omai-render/react`
 - function `waitForSettled`: Wait until every `data-omai-state` figure under an element is ready, idle or failed: `await waitForSettled(root)` `src/react/settled.ts:202` `omai-render/react`
 
 - structure `OmaiState`: Where a live figure is: 'preparing', 'idle', 'ready' or 'failed' (`data-omai-state`) `src/react/settled.ts:38` `omai-render/react`
 - structure `PlayStatus`: Where a session is: 'preparing', 'ready' or 'running' (`live.status`) `src/react/start.ts:31` `omai-render/react`
-- structure `PlaybackController`: The state and verbs of a playback: `c.frame`, `c.seek(n)`, `c.toggle()` `src/react/usePlayback.ts:24` `omai-render/react`
+- structure `PlaybackController`: The state and verbs of a playback: `c.frame`, `c.seek(n)`, `c.toggle()` `src/react/controller.ts:14` `omai-render/react`
 - structure `RingBuffer`: The latest n items, the oldest dropped: `new RingBuffer(2000)`, `ring.push(x)`, `ring.at(0)` `src/react/ring.ts:12` `omai-render/react`
 - structure `SettledResult`: What `live.settled` resolves with: `{ ok: true }` or `{ ok: false, error }` `src/react/settled.ts:47` `omai-render/react`
 - structure `StartPolicy`: When a session computes and where its cursor starts: 'play' (live), 'first' (primed), 'end' (eager) `src/react/start.ts:21` `omai-render/react`

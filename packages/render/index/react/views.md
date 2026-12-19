@@ -64,8 +64,8 @@ Part of [react](../react.md).
 - function `PointsStepsView`: React component: points at a step, latest highlighted. `src/react/views/points-steps.tsx:60` `omai-render/react`
 - function `PopulationPlayer`: React component: play an evolving population. `src/react/views/boards.tsx:57` `omai-render/react`
 - function `PosteriorComparisonView`: React component: methods' posteriors over the oracle's, and the agreement table. `src/react/views/posterior-comparison.tsx:27` `omai-render/react`
-- function `PosteriorPairsPlayer`: React component: the posterior corner plot with a player, optionally driven by a page's cursor. `src/react/views/posterior-pairs.tsx:248` `omai-render/react`
-- function `PosteriorPairsView`: React component: methods' posterior draws as a corner plot at a step. `src/react/views/posterior-pairs.tsx:87` `omai-render/react`
+- function `PosteriorPairsPlayer`: React component: the posterior corner plot with a player, optionally driven by a page's cursor. `src/react/views/posterior-pairs.tsx:249` `omai-render/react`
+- function `PosteriorPairsView`: React component: methods' posterior draws as a corner plot at a step. `src/react/views/posterior-pairs.tsx:88` `omai-render/react`
 - function `PosteriorView`: React component: predictive mean with uncertainty bands. `src/react/views/surfaces.tsx:72` `omai-render/react`
 - function `PrototypeView`: React component: prototypes and criticisms. `src/react/views/examples.tsx:44` `omai-render/react`
 - function `PruningPathView`: React component: tree pruning path. `src/react/views/paths.tsx:86` `omai-render/react`
@@ -91,4 +91,4 @@ Part of [react](../react.md).
 - function `VectorFieldView`: React component: phase plane with nullclines and fixed points. `src/react/views/fields.tsx:27` `omai-render/react`
 - function `WaterfallView`: React component: one prediction's attributions as a waterfall. `src/react/views/attributions.tsx:45` `omai-render/react`
 - function `useClipPlayback`: React hook: play an audio clip and report its time. `src/react/views/audio.tsx:35` `omai-render/react`
-- function `usePairsCursor`: React hook: play a pair plot's cursor, in step with a page's. `src/react/views/posterior-pairs.tsx:188` `omai-render/react`
+- function `usePairsCursor`: React hook: play a pair plot's cursor, in step with a page's. `src/react/views/posterior-pairs.tsx:189` `omai-render/react`
