@@ -24,6 +24,7 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
+import { fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
 import { fromView, matrixView, takeData } from '../estimator/validation.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
@@ -1678,6 +1679,8 @@ export type ElkanNotoState = {
   readonly model: Json
   readonly labelFrequency: number
   readonly prior: number
+  /** How the fit of the base ended (`null` before it, or when its fit has no tape). */
+  readonly end: MemberEnd | null
 }
 
 /** What a fitted Elkan-Noto classifier offers. */
@@ -1817,6 +1820,7 @@ export function elkanNoto<E extends Estimator>(
                 model: null,
                 labelFrequency: 0,
                 prior: 0,
+                end: null,
               }
             },
             step: (s, ctx) => {
@@ -1827,11 +1831,9 @@ export function elkanNoto<E extends Estimator>(
                   [s.train.length],
                   'float64',
                 )
-                return {
-                  ...s,
-                  stage: 1,
-                  model: c.base.fit({ ...sub, y: labels }, { key: ctx.key, explain: false }).params,
-                }
+                // The base's run nests under this one, and its end is the end of this fit (the rest is closed form).
+                const fitted = c.base.fit({ ...sub, y: labels }, innerFitOptions({}, ctx.key, ctx.run))
+                return { ...s, stage: 1, model: fitted.params, end: fittedEnd(fitted) ?? null }
               }
               const f = c.base.revive(s.model)
               const pr = Float64Array.from(
@@ -1845,9 +1847,14 @@ export function elkanNoto<E extends Estimator>(
             },
             done: (s) => {
               if (s.stage !== 2) return undefined
-              return brokenFit(c.base, s.model, data.x) ? 'diverged' : 'converged'
+              if (brokenFit(c.base, s.model, data.x)) return 'diverged'
+              return membersEnd([s.end ?? undefined], 'base')?.status ?? 'completed'
             },
-            reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+            reason: (s, _t, status) =>
+              status === 'diverged'
+                ? BROKEN_BASE
+                : (membersEnd([s.end ?? undefined], 'base')?.reason ??
+                  'the base is fitted and its label frequency estimated'),
             observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
           }
         },
@@ -2454,9 +2461,11 @@ export function multipleInstanceAlgorithm(
     reason: (_s, _t, status) =>
       status === 'diverged'
         ? BROKEN_BASE
-        : status === 'completed'
-          ? `maximum number of iterations (${hyper.maxIter}) reached`
-          : undefined,
+        : status === 'converged'
+          ? 'an iteration changed no selected instance'
+          : status === 'completed'
+            ? `maximum number of iterations (${hyper.maxIter}) reached`
+            : undefined,
     observe: (s): ObservationOf<MultipleInstanceChannels> => ({
       metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
     }),

@@ -318,6 +318,19 @@ Behaviour changes from the code review of December 2026 (pass 2, `learn`):
   infinite target became a class of its own, NaN in the features was trained on, and targets of one class gave a
   two-column `predictProba`. After: each throws an `OmaiError` ("targets must be finite", "NaN at row i, column j",
   "needs targets of at least two classes").
+- omai-engine: the end status says what happened (the end-status rule of `omai-engine/estimator`). A fit that
+  ends by counting ends `completed` with its reason, where it ended `converged` with none: the neighbour learners,
+  discriminant analysis and the other row-streamed fits ("every row is read (n)"), `naiveBayes` and `aode` ("every
+  row is counted (n)"), the TAN tree ("the tree spans every feature"), `laplacianRls*` ("the linear system is solved
+  (closed form)"), and self-, co- and tri-training when every row is labelled ("every row is labelled").
+  `hartCondensing` at its pass limit ends `completed` where it ended `stopped`. The staged wrappers (`oneVsRest`,
+  `oneVsOne`, `outputCode`, `nestedDichotomies`, `binaryRelevance`, `classifierChain`, `labelPowerset`,
+  `ensembleOfChains`, `rakel`, the multi-output wrappers) and `elkanNoto` fit their members under their own run, so
+  the members' runs nest in the tape, and end as the worst of their members (`membersEnd`): before, `converged`
+  whatever the members did; after, `completed` with a member's reason when one stopped short. New in
+  `omai-engine/estimator`: `innerFitOptions`, `fittedEnd`, `membersEnd`. `Algorithm.init` is given the run being
+  recorded as a third argument. The observability check has a new part, `R4.converged`: a run that counts and declares
+  no stop quantity must not end `converged` without a reason.
 
 ## 0.1.17
 

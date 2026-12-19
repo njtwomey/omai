@@ -24,8 +24,12 @@ const multi = y.map((v, i) => [v, i % 3 === 0 ? 1 : 0, i % 5 === 0 ? 1 : 0])
 const network = mlpClassifier({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 })
 
 const endOf = (estimator: { fit: Estimator['fit'] }, data: LearnData): unknown => {
-  const fitted = estimator.fit(data, { key: key(0) }) as Fitted & { run: { events: readonly { type: string }[] } }
-  return fitted.run.events.find((e) => e.type === 'end')
+  const fitted = estimator.fit(data, { key: key(0) }) as Fitted & {
+    run: { events: readonly { type: string; runId: string }[] }
+  }
+  // The end of the wrapper's own run: its members' runs nest under it, each with an end of its own.
+  const root = fitted.run.events.find((e) => e.type === 'run')?.runId
+  return fitted.run.events.find((e) => e.type === 'end' && e.runId === root)
 }
 
 describe('a base estimator whose fit breaks down', () => {

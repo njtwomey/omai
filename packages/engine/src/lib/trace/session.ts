@@ -524,9 +524,9 @@ function openSession<S, C extends Config, K extends string>(
   let reached = startAt
   const algorithm: Algorithm<S> = {
     ...raw,
-    init: (k) => {
+    init: (k, _watching, parent) => {
       began = timing?.clock()
-      const s = raw.init(k, (path) => sched.entry(path) !== undefined)
+      const s = raw.init(k, (path) => sched.entry(path) !== undefined, parent)
       // A past is kept in checkpoints: a state the codec cannot carry fails here, not at a later seek or fork.
       if (past) expectCheckpointable(raw, s)
       if (began !== undefined) kept(0, 'init', began)

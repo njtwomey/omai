@@ -216,7 +216,9 @@ export function pavaAlgorithm(
       ctx.log('pava/error', Math.max(0, s.error))
       return s
     },
+    // The stop test: every point is pushed and no block breaks the order.
     done: (s) => (s.pushed === n && !topViolates(s) ? 'converged' : undefined),
+    reason: () => `every point is pooled and no block breaks the order (${n} points)`,
     observe: (s): ObservationOf<PavaChannels> => ({
       metrics: { blocks: s.starts.length, error: Math.max(0, s.error) },
     }),

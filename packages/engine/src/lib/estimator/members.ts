@@ -1,0 +1,111 @@
+/**
+ * The fits a composite makes of its members, and how their ends make the composite's end. A member is fitted with a key
+ * derived from the composite's and under the composite's run (`innerFitOptions`), so its run nests in the composite's
+ * tape; the end of its run is read back from what it returns (`fittedEnd`); and the composite ends as the worst of its
+ * members (`membersEnd`): a member that diverged makes it diverged, one that stopped short of converging makes it
+ * completed with that member's reason, and it converged only when every member did.
+ */
+
+import type { Key } from '../random/index.ts'
+import type { RunOptions, RunStatus } from '../trace/index.ts'
+import type { FitOptions } from './estimator.ts'
+
+/** How a run ended: its status, and why. */
+export interface MemberEnd {
+  readonly status: RunStatus
+  readonly reason?: string
+}
+
+/**
+ * Fit options for an inner fit: a derived key, nested under `parent` (or the caller's parent), and recording no training
+ * steps unless `explain` (a refit of the chosen model keeps the caller's choice).
+ *
+ * @param options - The caller's fit options.
+ * @param key - The key of the inner fit.
+ * @param parent - The run to nest under (default the caller's parent).
+ * @param explain - Whether the inner fit keeps the caller's `explain` (default `false`: it records no steps).
+ * @returns The options of the inner fit.
+ * @example
+ * ```ts
+ * import { innerFitOptions } from 'omai-engine/estimator'
+ * import { key } from 'omai-engine/random'
+ * innerFitOptions({ explain: true }, key(1)).explain // => false
+ * innerFitOptions({ explain: true }, key(1), undefined, true).explain // => true
+ * ```
+ */
+export function innerFitOptions(
+  options: FitOptions,
+  key: Key,
+  parent: RunOptions['parent'] = options.parent,
+  explain = false,
+): FitOptions {
+  return {
+    key,
+    ...(explain ? (options.explain === undefined ? {} : { explain: options.explain }) : { explain: false }),
+    ...(options.ctx === undefined ? {} : { ctx: options.ctx }),
+    ...(parent === undefined ? {} : { parent }),
+  }
+}
+
+/**
+ * How the fit of a model ended: the end of the root run on the tape it returns (`fitted.run`), or `undefined` when it
+ * carries no tape (a hand-built fitted value).
+ *
+ * @param fitted - What a fit returned.
+ * @returns The status and reason of its run's end.
+ * @example
+ * ```ts
+ * import { fittedEnd } from 'omai-engine/estimator'
+ * const run = {
+ *   schema: 'omai.run/1',
+ *   events: [
+ *     { type: 'run', runId: 'm:0', name: 'm', seed: 0, config: {} },
+ *     { type: 'end', runId: 'm:0', status: 'completed', steps: 3, summary: {}, reason: 'the budget is spent' },
+ *   ],
+ * }
+ * fittedEnd({ run }) // => { status: 'completed', reason: 'the budget is spent' }
+ * fittedEnd({ params: {} }) // => undefined
+ * ```
+ */
+export function fittedEnd(fitted: unknown): MemberEnd | undefined {
+  if (typeof fitted !== 'object' || fitted === null) return undefined
+  const run = (fitted as { readonly run?: { readonly events?: unknown } }).run
+  if (run === undefined || !Array.isArray(run.events)) return undefined
+  const events = run.events as readonly { readonly type: string; readonly runId: string }[]
+  const root = events.find((e) => e.type === 'run')?.runId
+  const end = events.find((e) => e.type === 'end' && e.runId === root) as
+    | { readonly status: RunStatus; readonly reason?: string }
+    | undefined
+  if (end === undefined) return undefined
+  return end.reason === undefined ? { status: end.status } : { status: end.status, reason: end.reason }
+}
+
+// The order of the statuses from best to worst, for the worst of a composite's members.
+const RANK: Readonly<Record<RunStatus, number>> = { converged: 0, completed: 1, stopped: 2, diverged: 3, failed: 4 }
+
+/**
+ * The end of a composite from the ends of its members, by the end-status rule: the worst of them (converged, then
+ * completed, stopped, diverged, failed), with a reason that counts the members that ended so and gives the reason of the
+ * first. Members with no end (a problem answered without a fit) are left out; with none left there is nothing to say.
+ *
+ * @param ends - The members' ends (`undefined` for a member with none).
+ * @param what - What a member is called in the reason (default `member`).
+ * @returns The composite's end, or `undefined` when no member has an end.
+ * @example
+ * ```ts
+ * import { membersEnd } from 'omai-engine/estimator'
+ * membersEnd([{ status: 'converged' }, { status: 'converged' }]) // => { status: 'converged', reason: 'every member converged (2)' }
+ * membersEnd([{ status: 'converged' }, { status: 'completed', reason: 'the budget is spent' }]).status // => 'completed'
+ * membersEnd([undefined]) // => undefined
+ * ```
+ */
+export function membersEnd(ends: readonly (MemberEnd | undefined)[], what = 'member'): MemberEnd | undefined {
+  const known = ends.filter((e): e is MemberEnd => e !== undefined)
+  const first = known[0]
+  if (first === undefined) return undefined
+  const worst = known.reduce((a, b) => (RANK[b.status] > RANK[a.status] ? b : a), first)
+  if (worst.status === 'converged') return { status: 'converged', reason: `every ${what} converged (${known.length})` }
+  const count = known.filter((e) => e.status === worst.status).length
+  const why = worst.reason === undefined ? '' : `: ${worst.reason}`
+  return { status: worst.status, reason: `${count} of ${known.length} ${what}s ended ${worst.status}${why}` }
+}

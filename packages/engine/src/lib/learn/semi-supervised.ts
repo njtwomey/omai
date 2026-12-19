@@ -218,8 +218,19 @@ export interface PseudoLabelVerbs {
 /** Why a wrapper stopped. */
 export type PseudoLabelStop = 'running' | 'all-labelled' | 'no-change' | 'max-iter'
 
+// A round that adds no label is the stop test (converged); labelling every row and spending the rounds are counts
+// (completed), each with its reason.
 const doneOf = (stop: PseudoLabelStop): 'converged' | 'completed' | undefined =>
-  stop === 'running' ? undefined : stop === 'max-iter' ? 'completed' : 'converged'
+  stop === 'running' ? undefined : stop === 'no-change' ? 'converged' : 'completed'
+
+const reasonOf = (stop: PseudoLabelStop, rounds: number): string | undefined =>
+  stop === 'no-change'
+    ? 'a round added no pseudo-label'
+    : stop === 'all-labelled'
+      ? 'every row is labelled'
+      : stop === 'max-iter'
+        ? `maximum number of rounds (${rounds}) reached`
+        : undefined
 
 /** The answers of a semi-supervised classifier's query. */
 export interface PseudoLabelAnswers {
@@ -419,7 +430,7 @@ export function selfTrainingAlgorithm(
       }
     },
     done: (s) => (brokenFit(hyper.base, s.model, data.x) ? 'diverged' : doneOf(s.stop)),
-    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+    reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxIter)),
     observe: (s): ObservationOf<SelfTrainingChannels> => ({
       metrics: {
         labelled: labelledRows(s.labels).length,
@@ -691,7 +702,7 @@ export function coTrainingAlgorithm(
       brokenFit(hyper.base, s.modelA, fromView(views[0])) || brokenFit(hyper.base, s.modelB, fromView(views[1]))
         ? 'diverged'
         : doneOf(s.stop),
-    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+    reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxRounds)),
     observe: (s): ObservationOf<CoTrainingChannels> => ({
       metrics: { labelled: labelledRows(s.labels).length, added: s.added, disagreement: s.disagreement },
     }),
@@ -1008,7 +1019,7 @@ export function triTrainingAlgorithm(
       }
     },
     done: (s) => (s.models.some((model) => brokenFit(hyper.base, model, data.x)) ? 'diverged' : doneOf(s.stop)),
-    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+    reason: (s, _t, status) => (status === 'diverged' ? BROKEN_BASE : reasonOf(s.stop, hyper.maxRounds)),
     observe: (s): ObservationOf<TriTrainingChannels> => ({
       metrics: {
         updated: s.updated,
@@ -1891,7 +1902,9 @@ export function laplacianRlsAlgorithm(
       )
       return { alpha: Array.from(sol), solved: true }
     },
-    done: (s) => (s.solved ? 'converged' : undefined),
+    // One linear solve: a closed form, so the run ends completed and says so.
+    done: (s) => (s.solved ? 'completed' : undefined),
+    reason: () => 'the linear system is solved (closed form)',
     observe: (s): ObservationOf<LaplacianRlsChannels> => {
       const f = dgemm(kmat, s.alpha, n, n, outputs)
       let err = 0
@@ -2263,7 +2276,14 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
           : t >= hyper.maxSteps
             ? 'completed'
             : undefined,
-    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? BROKEN_BASE
+        : status === 'converged'
+          ? 'the unlabelled weight reached its end and no pair of labels was switched'
+          : status === 'completed'
+            ? `maximum number of steps (${hyper.maxSteps}) reached`
+            : undefined,
     observe: (s): ObservationOf<S3vmChannels> => ({
       metrics: {
         unlabelledWeight: s.weight,

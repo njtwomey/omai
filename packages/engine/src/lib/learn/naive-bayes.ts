@@ -453,7 +453,9 @@ export function naiveBayesAlgorithm(
     schema: channelSchema(naiveBayesChannels),
     init: () => absorb({ stats: empty, rows: 0, correct: 0, logLoss: 0 }, 0),
     step: (s) => absorb(s, s.rows),
-    done: (s) => (s.rows >= m.n ? 'converged' : undefined),
+    // Counting every row is a count, not a stop test: the run ends completed and says so.
+    done: (s) => (s.rows >= m.n ? 'completed' : undefined),
+    reason: () => `every row is counted (${m.n})`,
     observe: (s): ObservationOf<NaiveBayesChannels> => ({
       metrics: {
         rows: s.rows,
@@ -914,7 +916,9 @@ export function tanAlgorithm(
       }
       return best === undefined ? s : { edges: [...s.edges, best] }
     },
-    done: (s) => (s.edges.length >= d - 1 ? 'converged' : undefined),
+    // The tree is whole once it spans the features: a count, so the run ends completed and says so.
+    done: (s) => (s.edges.length >= d - 1 ? 'completed' : undefined),
+    reason: () => `the tree spans every feature (${d - 1} edges)`,
     observe: (s): ObservationOf<TanChannels> => {
       const last = s.edges[s.edges.length - 1]
       return {
@@ -1155,7 +1159,9 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
     }),
     init: () => absorb({ stats: empty, rows: 0, correct: 0, logLoss: 0 }, 0),
     step: (s) => absorb(s, s.rows),
-    done: (s) => (s.rows >= m.n ? 'converged' : undefined),
+    // Counting every row is a count, not a stop test: the run ends completed and says so.
+    done: (s) => (s.rows >= m.n ? 'completed' : undefined),
+    reason: () => `every row is counted (${m.n})`,
     observe: (s): ObservationOf<NaiveBayesChannels> => ({
       metrics: {
         rows: s.rows,

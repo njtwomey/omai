@@ -288,14 +288,15 @@ function imageQuery(
  * ```ts
  * import { imageClassifier, imageNetworkOf } from 'omai-engine/learn'
  * const est = imageClassifier({ epochs: 1 })
- * const fitted = est.fit({ x: [[0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1]], y: [0] })
+ * const rows = [[0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1], [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]]
+ * const fitted = est.fit({ x: rows, y: [0, 1] })
  * const net = imageNetworkOf(est.hyper, fitted.params)
  * net.names().slice(0, 3) // => ['input', 'conv1', 'act1']
  * net.forward([[0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1]]).shape // => [1, 2]
  * ```
  */
 export function imageNetworkOf(hyper: ImageClassifierHyper, params: TrainerParams): NamedSequential {
-  const classes = Math.max(2, params.classes?.length ?? 2)
+  const classes = params.classes?.length ?? 2
   const net = build(imageOf({ x: zeros([1, params.d]) }, hyper), hyper, classes, makeKey(0))
   net.setParams(stateFromJson(params.params) as Params)
   net.setBuffers(stateFromJson(params.buffers) as Params)

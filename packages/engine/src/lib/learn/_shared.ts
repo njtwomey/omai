@@ -1,11 +1,8 @@
 // Helpers shared by the learn modules (not exported from the domain).
 import { OmaiError } from '../base/index.ts'
-import type { FitOptions } from '../estimator/estimator.ts'
 import { fitRunOptions } from '../estimator/explained.ts'
 import type { MatrixView } from '../estimator/validation.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
-import type { Key } from '../random/index.ts'
-import type { RunOptions } from '../trace/index.ts'
 
 const EPS = Number.EPSILON
 
@@ -61,23 +58,7 @@ export function mapEntries(m: MatrixView, f: (v: number, j: number) => number): 
 /** Run options for a traced learn procedure: the caller's parent run, or the resolved tracer and policy. */
 export const runOptionsFor: typeof fitRunOptions = fitRunOptions
 
-/**
- * Fit options for an inner fit: a derived key, nested under `parent` (or the caller's parent), and recording no training
- * steps unless `explain` (a refit of the chosen model keeps the caller's choice).
- */
-export function innerFitOptions(
-  options: FitOptions,
-  key: Key,
-  parent: RunOptions['parent'] = options.parent,
-  explain = false,
-): FitOptions {
-  return {
-    key,
-    ...(explain ? (options.explain === undefined ? {} : { explain: options.explain }) : { explain: false }),
-    ...(options.ctx === undefined ? {} : { ctx: options.ctx }),
-    ...(parent === undefined ? {} : { parent }),
-  }
-}
+export { innerFitOptions } from '../estimator/members.ts'
 
 /** Numbers of a typed array as a plain array (for JSON parameters). */
 export function plain(xs: ArrayLike<number>): number[] {

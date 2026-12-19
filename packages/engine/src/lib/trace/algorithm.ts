@@ -198,9 +198,11 @@ export interface Algorithm<S, K extends string = string> {
   readonly schema?: TraceSchema
   /**
    * The first state. A session says through `watching` which paths are subscribed, for an algorithm that must keep more
-   * from its first state for a report it makes when the run ends (`conclude`).
+   * from its first state for a report it makes when the run ends (`conclude`). `run` is the run being recorded, for an
+   * algorithm whose first state fits something that nests its own run under it (a member of a composite), as `ctx.run`
+   * is for a step.
    */
-  init(key: Key, watching?: (path: string) => boolean): S
+  init(key: Key, watching?: (path: string) => boolean, run?: RunHandle): S
   step(state: S, ctx: StepContext<K>): S
   /**
    * Log what is reported once per run, with the state it ended in: a session calls it before the `end` event of a run
@@ -423,7 +425,7 @@ function stepper<S>(
     init: () => {
       // What the first state builds without a key of its own (an nn module) takes one from the init key.
       const key = foldIn(root, keyTags.init)
-      return withBuildKey(key, () => algorithm.init(key))
+      return withBuildKey(key, () => algorithm.init(key, undefined, run))
     },
     verdict: (state, t) => {
       const own = algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined)

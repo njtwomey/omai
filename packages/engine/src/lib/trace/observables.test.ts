@@ -111,6 +111,39 @@ describe('the observability check', () => {
     ])
   })
 
+  it('R4 wants a run that counts to end completed: converged needs a stop quantity or a reason', () => {
+    // A run that counts rows and declares no stop test: converged with no reason is what the end-status rule refuses.
+    const counting = (end: Partial<Algorithm<number>>): Algorithm<number> => ({
+      name: 'counting',
+      config: {},
+      schema: channels({
+        metrics: {
+          loss: { description: 'the loss', direction: 'lower', quantity: 'objective' },
+          rows: { description: 'rows read so far', direction: 'higher', quantity: 'progress' },
+        },
+      }),
+      init: () => 0,
+      step: (n) => n + 1,
+      observe: (n) => ({ metrics: { loss: 1 / (n + 1), rows: n } }),
+      ...end,
+    })
+    const skip = { skip: { 'R3.stop': 'it reads rows' } }
+    const converged = solverCase('counting', () => counting({ done: (n) => (n >= 3 ? 'converged' : undefined) }), skip)
+    expect(failing(converged)).toEqual(['R4.converged'])
+    const completed = solverCase(
+      'counting',
+      () => counting({ done: (n) => (n >= 3 ? 'completed' : undefined), reason: () => 'every row is read (3)' }),
+      skip,
+    )
+    expect(failing(completed)).toEqual([])
+    const explained = solverCase(
+      'counting',
+      () => counting({ done: (n) => (n >= 3 ? 'converged' : undefined), reason: () => 'every member converged (3)' }),
+      skip,
+    )
+    expect(failing(explained)).toEqual([])
+  })
+
   it('R3 wants an objective and a stop test, accepts evidence from a Bayesian method, and a case can say why not', () => {
     const none = solverCase('halving', () =>
       halving({

@@ -21,6 +21,7 @@
 export * from './estimator.ts'
 export * from './explained.ts'
 export * from './labels.ts'
+export * from './members.ts'
 export * from './options.ts'
 export * from './stepped.ts'
 export * from './validation.ts'

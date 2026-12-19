@@ -96,7 +96,8 @@ describe('self-training', () => {
     const run = traced(alg, 12)
     expect(metricSeries(run.run, 'added').values.slice(1)).toEqual([3, 3, 2])
     expect(run.state.stop).toBe('all-labelled')
-    expect(run.status).toBe('converged')
+    // Labelling every row is a count, which ends completed with its reason (the end-status rule, review P2-D3).
+    expect(run.status).toBe('completed')
   })
 
   it('stops with no change when nothing clears the threshold, and keeps unlabelled rows labelled -1', () => {

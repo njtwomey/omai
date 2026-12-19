@@ -137,7 +137,9 @@ export function rowsAlgorithm(
     schema: channelSchema(rowsCounterChannels),
     init: () => ({ n: Math.min(1, total) }),
     step: (s) => ({ n: s.n + 1 }),
-    done: (s) => (s.n >= total ? 'converged' : undefined),
+    // Reading every row is a count, not a stop test: the run ends completed and says so.
+    done: (s) => (s.n >= total ? 'completed' : undefined),
+    reason: () => `every row is read (${total})`,
     observe: (s) => ({ metrics: { rows: s.n } }),
   }
 }
