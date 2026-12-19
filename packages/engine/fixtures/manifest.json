@@ -2074,9 +2074,10 @@
       "fixture": "learn/conformal.json",
       "source": "oracle/cases/learn/conformal.py",
       "reference": {
-        "mapie": "1.6.0"
+        "mapie": "1.6.0",
+        "numpy": "2.5.4"
       },
-      "cases": 11
+      "cases": 14
     },
     {
       "fixture": "learn/coupling.json",
@@ -2341,9 +2342,10 @@
       "fixture": "learn/weak_supervision.json",
       "source": "oracle/cases/learn/weak_supervision.py",
       "reference": {
-        "numpy": "2.5.4"
+        "numpy": "2.5.4",
+        "sklearn": "1.9.1"
       },
-      "cases": 7
+      "cases": 8
     },
     {
       "fixture": "linear/ard.json",

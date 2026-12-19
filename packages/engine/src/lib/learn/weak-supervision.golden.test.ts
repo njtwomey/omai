@@ -1,7 +1,7 @@
-import { learnGolden, num, str } from '../../testing/learn.ts'
+import { gaussianNB, learnGolden, num, str } from '../../testing/learn.ts'
 import type { Tensor } from '../tensor/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { confidentJoint, dawidSkene, estimateNoiseTransition, findLabelIssues } from './weak-supervision.ts'
+import { confidentJoint, dawidSkene, elkanNoto, estimateNoiseTransition, findLabelIssues } from './weak-supervision.ts'
 
 learnGolden('weak supervision against numpy references written from the papers', 'learn/weak_supervision', {
   dawid_skene: ([votes], p) => {
@@ -28,5 +28,12 @@ learnGolden('weak supervision against numpy references written from the papers',
       issues: findLabelIssues(proba as Tensor, y, 'prune_by_noise_rate'),
       anchor: estimateNoiseTransition(proba as Tensor, y, { percentile: 97 }),
     }
+  },
+  elkan_noto: ([x, y, held, z]) => {
+    const f = elkanNoto({ estimator: gaussianNB(), holdoutRows: Array.from(toFlat(held as Tensor)) }).fit({
+      x: x as Tensor,
+      y: y as Tensor,
+    })
+    return { labelFrequency: [f.labelFrequency], prior: [f.prior], proba: f.predictProba(z as Tensor) }
   },
 })

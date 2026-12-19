@@ -1844,7 +1844,7 @@ function elkanNotoChain(p: ElkanNotoParams, base: Estimator): Chain<ClassifierAn
 
 /** `elkanNoto` with typed observables: nothing is recorded unless switched on. */
 export type ElkanNotoEstimator = ObservableEstimator<
-  { readonly estimator: Estimator; readonly holdout: number },
+  { readonly estimator: Estimator; readonly holdout: number; readonly holdoutRows?: readonly number[] },
   ElkanNotoState,
   ElkanNotoParams,
   ElkanNotoVerbs,
@@ -1860,7 +1860,8 @@ export type ElkanNotoEstimator = ObservableEstimator<
  * `P(positive | x) = g(x) / c`. The prior follows as `P(labelled) / c`. Two steps: the base fit, then `c` and the prior.
  *
  * @param base - The base classifier (it must offer `predictProba`), e.g. logistic regression.
- * @param hyper - `holdout`: the fraction of all rows kept out of the base fit to estimate `c` on their labelled positives (default 0.2).
+ * @param hyper - `holdout`: the fraction of all rows kept out of the base fit to estimate `c` on their labelled positives
+ *   (default 0.2), drawn from the fit's key; or `holdoutRows`, the rows themselves (to reproduce a reference).
  * @returns The estimator; targets are 1 for a labelled positive and 0 for an unlabelled row.
  * @index estimator Positive-unlabelled learning by the Elkan-Noto method.
  * @example
@@ -1875,9 +1876,17 @@ export type ElkanNotoEstimator = ObservableEstimator<
 export function elkanNoto<E extends Estimator>({
   estimator: base,
   ...hyper
-}: { readonly holdout?: number } & { readonly estimator: E }): Holding<ElkanNotoEstimator, E, 'estimator'> {
-  checkOptions('elkan-noto', { ...hyper, estimator: base }, { holdout: 'number', estimator: 'any' })
-  const h = { estimator: base, holdout: hyper.holdout ?? 0.2 }
+}: { readonly holdout?: number; readonly holdoutRows?: readonly number[] } & { readonly estimator: E }): Holding<
+  ElkanNotoEstimator,
+  E,
+  'estimator'
+> {
+  checkOptions('elkan-noto', { ...hyper, estimator: base }, { holdout: 'number', holdoutRows: 'any', estimator: 'any' })
+  const h: { estimator: Estimator; holdout: number; holdoutRows?: readonly number[] } = {
+    estimator: base,
+    holdout: hyper.holdout ?? 0.2,
+    ...(hyper.holdoutRows === undefined ? {} : { holdoutRows: hyper.holdoutRows }),
+  }
   type H = typeof h
   return holding(
     observable<
@@ -1912,8 +1921,18 @@ export function elkanNoto<E extends Estimator>({
               if (y.reduce((a, v) => a + (v === 1 ? 1 : 0), 0) < 2)
                 throw new OmaiError('value', 'elkanNoto: needs at least two labelled positives')
               // A validation subset of all rows (so the labelling rate is the same in both parts), kept out of the base fit.
-              const order = Array.from(permutation(foldIn(key, 0), n).data)
-              const validation = order.slice(0, Math.max(1, Math.min(n - 1, Math.round(c.holdout * n))))
+              const validation =
+                c.holdoutRows === undefined
+                  ? Array.from(permutation(foldIn(key, 0), n).data).slice(
+                      0,
+                      Math.max(1, Math.min(n - 1, Math.round(c.holdout * n))),
+                    )
+                  : [...c.holdoutRows]
+              if (validation.some((i) => !Number.isInteger(i) || i < 0 || i >= n) || validation.length >= n)
+                throw new OmaiError(
+                  'value',
+                  `elkanNoto: holdoutRows must be row indices below ${n}, leaving rows to fit on`,
+                )
               const kept = new Set(validation)
               const held = validation.filter((i) => y[i] === 1)
               if (held.length === 0)

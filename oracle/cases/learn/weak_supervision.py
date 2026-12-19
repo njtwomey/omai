@@ -1,13 +1,16 @@
 """Weak supervision against numpy references written from the papers (no oracle library implements them):
 Dawid-Skene EM with full confusion matrices and with the one-coin model, from the majority-vote start for a fixed number
-of iterations; and confident learning's thresholds, confident joint, calibrated joint, noise-transition anchors and the
-prune-by-noise-rate / prune-by-class / confident-joint issue sets."""
+of iterations; confident learning's thresholds, confident joint, calibrated joint, noise-transition anchors and the
+prune-by-noise-rate / prune-by-class / confident-joint issue sets; and Elkan and Noto's positive-unlabelled classifier
+composed from scikit-learn's GaussianNB on the same held-out rows."""
 
 import numpy as np
+import sklearn
 from omai_oracle.fixture import Case, case
 from omai_oracle.helpers import FloatArray, rng
+from sklearn.naive_bayes import GaussianNB
 
-REFERENCE: dict[str, str] = {"numpy": np.__version__}
+REFERENCE: dict[str, str] = {"numpy": np.__version__, "sklearn": sklearn.__version__}
 
 
 def votes_matrix(g: np.random.Generator, n: int, k: int, accuracies: list[float], coverage: float) -> FloatArray:
@@ -110,6 +113,31 @@ def anchors(p: FloatArray, percentile: float) -> FloatArray:
     return t
 
 
+def elkan_noto_case() -> Case:
+    """Elkan and Noto (2008): GaussianNB told labelled from unlabelled rows on all but the held-out rows, c the mean
+    score of the held-out labelled positives, P(positive | x) = min(1, g(x) / c) and the prior P(labelled) / c."""
+    g = rng(5202612)
+    n = 200
+    positive = g.uniform(size=n) < 0.4
+    x = np.where(positive[:, None], g.normal(loc=1.5, size=(n, 2)), g.normal(loc=-1.0, size=(n, 2)))
+    y = (positive & (g.uniform(size=n) < 0.5)).astype(np.float64)
+    held = np.sort(g.permutation(n)[:40])
+    train = np.setdiff1d(np.arange(n), held)
+    base = GaussianNB().fit(x[train], y[train])
+    c = float(base.predict_proba(x[held][y[held] == 1])[:, 1].mean())
+    prior = min(1.0, float(y.mean()) / c)
+    xt = g.normal(size=(10, 2)) * 1.5
+    q = np.minimum(1.0, base.predict_proba(xt)[:, 1] / c)
+    return case(
+        "elkan-noto",
+        "elkan_noto",
+        [x, y, held.astype(np.float64), xt],
+        {"labelFrequency": np.array([c]), "prior": np.array([prior]), "proba": np.column_stack([1 - q, q])},
+        rtol=1e-9,
+        atol=1e-12,
+    )
+
+
 def cases() -> list[Case]:
     g = rng(31102026)
     out: list[Case] = []
@@ -160,4 +188,5 @@ def cases() -> list[Case]:
                 atol=1e-12,
             )
         )
+    out.append(elkan_noto_case())
     return out
