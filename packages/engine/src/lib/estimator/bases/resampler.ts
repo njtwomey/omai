@@ -7,8 +7,26 @@
  * @index structure The resampler protocol and its bases, with typed channels.
  */
 
-import { fitChoice, fitTape } from '../../estimator/bases/_observed.ts'
-import type { NothingToObserve } from '../../estimator/bases/defined.ts'
+import type { Json } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
+import { type Tensor, tensor, toArray, toFlat } from '../../tensor/index.ts'
+import {
+  type ChannelChoices,
+  type ChannelTable,
+  type Chosen,
+  type Config,
+  channelInfo,
+  type Method,
+  observedOn,
+  type Run,
+  type StandardChannels,
+  standardChannels,
+} from '../../trace/index.ts'
+import type { AnyChannels, FitOptions, LearnData } from '../estimator.ts'
+import { fitChoice, fitTape } from './_observed.ts'
+import { type OneCallFit, type OneCallSession, type OneCallState, oneCallMethod, oneCallSession } from './_one-call.ts'
+import type { NothingToObserve } from './defined.ts'
+import type { IterativeSessionOptions } from './iterative.ts'
 import {
   type ChannelListing,
   type FitReport,
@@ -16,19 +34,7 @@ import {
   type NoChannels,
   type ObservableFitOptions,
   type WrittenChoices,
-} from '../../estimator/bases/observable.ts'
-import type { AnyChannels, FitOptions, LearnData } from '../../estimator/estimator.ts'
-import type { Tensor } from '../../tensor/index.ts'
-import {
-  type ChannelChoices,
-  type ChannelTable,
-  type Chosen,
-  channelInfo,
-  observedOn,
-  type Run,
-  type StandardChannels,
-  standardChannels,
-} from '../../trace/index.ts'
+} from './observable.ts'
 
 /** The result of resampling: new rows and labels, and for each row the original row it copies (-1 if synthetic). */
 export interface Resampled {
@@ -54,6 +60,10 @@ export interface Resampler {
   readonly channels: AnyChannels
   /** The same resampler with these channels switched on and every other off: a new one. */
   withObservables(choices: { readonly fit?: 'all' | object }): Resampler
+  /** The method of the resampling on a dataset: one step, as for a one-call estimator. */
+  method(data: LearnData): Method<OneCallState, Config, string>
+  /** A session of the resampling: one step, which is `fitResample`; `fittedAt(1)` is what it returns. */
+  session(data: LearnData, options?: IterativeSessionOptions): OneCallSession<Resampled>
 }
 
 /**
@@ -63,7 +73,8 @@ export interface Resampler {
  * @returns `true` for resamplers.
  * @example
  * ```ts
- * import { isResampler, randomUnderSampler } from 'omai-engine/learn/preprocessing'
+ * import { isResampler } from 'omai-engine/estimator'
+ * import { randomUnderSampler } from 'omai-engine/learn/preprocessing'
  * isResampler(randomUnderSampler()) // => true
  * ```
  */
@@ -84,6 +95,54 @@ export interface ObservableResampler<F, FC = NoChannels> extends Resampler {
     data: LearnData,
     options?: ObservableFitOptions<F, never>,
   ): Resampled & { readonly observed: Chosen<F & StandardChannels, FC>; readonly run: Run }
+  session(
+    data: LearnData,
+    options?: IterativeSessionOptions,
+  ): OneCallSession<Resampled & { readonly observed: Chosen<F & StandardChannels, FC>; readonly run: Run }>
+}
+
+// The rows of a resampling as plain JSON, the state of its session, and back.
+function resampledJson(r: Resampled): Json {
+  return {
+    x: toArray(r.x) as Json,
+    y: toFlat(r.y),
+    indices: Array.from(r.indices),
+    ...(r.synthetic === undefined
+      ? {}
+      : {
+          synthetic: {
+            base: Array.from(r.synthetic.base),
+            neighbour: Array.from(r.synthetic.neighbour),
+            gap: Array.from(r.synthetic.gap),
+          },
+        }),
+  }
+}
+
+interface ResampledJson {
+  readonly x: number[][]
+  readonly y: number[]
+  readonly indices: number[]
+  readonly synthetic?: { readonly base: number[]; readonly neighbour: number[]; readonly gap: number[] }
+}
+
+function resampledOf(json: Json, like: { readonly x: Tensor; readonly y: Tensor } | undefined): Resampled {
+  const j = json as unknown as ResampledJson
+  const s = j.synthetic
+  return {
+    x: tensor(j.x, like === undefined ? {} : { dtype: like.x.dtype }),
+    y: tensor(j.y, like === undefined ? {} : { dtype: like.y.dtype }),
+    indices: Int32Array.from(j.indices),
+    ...(s === undefined
+      ? {}
+      : {
+          synthetic: {
+            base: Int32Array.from(s.base),
+            neighbour: Int32Array.from(s.neighbour),
+            gap: Float64Array.from(s.gap),
+          },
+        }),
+  }
 }
 
 /** What a resampler with channels declares. */
@@ -105,7 +164,7 @@ export interface ResamplerParticular<F> {
  * @index function Build a resampler with typed, opt-in observables.
  * @example
  * ```ts
- * import { observableResampler } from 'omai-engine/learn/preprocessing'
+ * import { observableResampler } from 'omai-engine/estimator'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * import { onceChannel, valueTypes } from 'omai-engine/trace'
  * const firstTwo = observableResampler({
@@ -127,21 +186,47 @@ export function observableResampler<F, FC = NoChannels>(
 ): ObservableResampler<F, FC> {
   const table = { ...p.channels, ...standardChannels } as unknown as ChannelTable<F & StandardChannels>
   const chosen = fitChoice(table, choices.fit as ChannelChoices<F & StandardChannels> | undefined, p.name)
+  const fitResample = (
+    data: LearnData,
+    options: FitOptions = {},
+  ): Resampled & { readonly observed: unknown; readonly run: Run } => {
+    const logs = options.logs ?? chosen.logs
+    let made: Resampled | undefined
+    const run = fitTape<F>(p.name, table, logs, chosen, options, (report, given) => {
+      made = p.fitResample(data, given, report)
+      return made
+    })
+    const observed = observedOn(run, table, chosen.names, chosen.readUnder(logs))
+    return { ...(made as Resampled), observed, run }
+  }
+  // The dtypes of the rows a session rebuilds from its state are those the resampling returned.
+  let like: Resampled | undefined
+  const spec: OneCallFit<Resampled> = {
+    name: p.name,
+    kind: 'other',
+    table: table as unknown as ChannelTable<StandardChannels>,
+    defaults: chosen.logs,
+    fit: (data, options) => {
+      const value = fitResample(data, options)
+      like = value
+      return { value, params: resampledJson(value), run: value.run }
+    },
+    rebuild: (params, run) => ({
+      ...resampledOf(params, like),
+      observed: observedOn(run, table, chosen.names, chosen.readUnder(chosen.logs)),
+      run,
+    }),
+  }
   return {
     name: p.name,
     kind: 'resampler',
     channels: { fit: channelInfo('fit', table), predict: channelInfo('predict', NO_CHANNELS) },
     withObservables: (next: object) => observableResampler(p, next),
-    fitResample: (data: LearnData, options: FitOptions = {}) => {
-      const logs = options.logs ?? chosen.logs
-      let made: Resampled | undefined
-      const run = fitTape<F>(p.name, table, logs, chosen, options, (report, given) => {
-        made = p.fitResample(data, given, report)
-        return made
-      })
-      const observed = observedOn(run, table, chosen.names, chosen.readUnder(logs))
-      return { ...(made as Resampled), observed, run }
-    },
+    fitResample,
+    method: (data: LearnData) =>
+      oneCallMethod(spec, data, { key: resolveKey({}, p.name), logs: chosen.logs }, new WeakMap()),
+    session: (data: LearnData, options: IterativeSessionOptions = {}) =>
+      oneCallSession(spec, data, { ...options, key: resolveKey(options, p.name) }),
   } as unknown as ObservableResampler<F, FC>
 }
 
@@ -163,8 +248,7 @@ export interface DefinedResamplerSpec {
  * @index function Build a resampler with nothing to observe from a spec.
  * @example
  * ```ts
- * import { NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
- * import { defineResampler } from 'omai-engine/learn/preprocessing'
+ * import { defineResampler, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
  * import { tensor, toFlat } from 'omai-engine/tensor'
  * const first = defineResampler({
  *   name: 'first',

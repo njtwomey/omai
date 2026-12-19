@@ -432,7 +432,6 @@ export const cases: readonly ObservableCase[] = [
         ['b', 'a'],
       ],
     ),
-    { plain: 'a direct estimator: it has fit, no method or session' },
   ),
 
   estimatorCase(
@@ -443,7 +442,6 @@ export const cases: readonly ObservableCase[] = [
       words.map((w) => w.y),
     ),
     {
-      plain: 'counting in one pass: it has fit, no method or session',
       skip: {
         'R4.end':
           'a count in one call: the one-call base writes its channels to fitted.run, nothing to the tracer (O-F04)',

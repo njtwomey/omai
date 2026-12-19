@@ -8,6 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import type { NoChannels } from '../../estimator/bases/observable.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
 import type { LearnData } from '../../estimator/estimator.ts'
 import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { beta, choice as drawChoice, foldIn, type Key, randint } from '../../random/index.ts'
@@ -30,7 +31,6 @@ import {
   NEAR_MISS_FIT,
   type NearMissChannels,
 } from './channels.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 
 /**
  * Which classes to resample and to how many samples: imbalanced-learn's `sampling_strategy` as `'auto'` (all but the

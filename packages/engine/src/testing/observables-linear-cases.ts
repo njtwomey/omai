@@ -86,7 +86,6 @@ const greedy = 'a greedy path or subset search: it ends when the path is complet
 const sequential =
   'a sequential posterior: each observation is one conjugate update, with no objective and no convergence'
 const medianSlope = 'the median of the slopes between pairs of points: no objective is minimised and nothing converges'
-const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
 const noStop = (why: string): Record<string, string> => ({ 'R3.stop': why })
 
 /** The cases of linear. */
@@ -373,65 +372,46 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: sequential },
   }),
   // estimators with only a fit: the tape of the fit under the tracer it is given
-  estimatorCase('adaptiveLasso', () => Lin.adaptiveLasso({ alpha: 0.05 }), regression, { plain: plainFit }),
-  estimatorCase('relaxedLasso', () => Lin.relaxedLasso({ alpha: 0.05, phi: 0 }), regression, { plain: plainFit }),
+  estimatorCase('adaptiveLasso', () => Lin.adaptiveLasso({ alpha: 0.05 }), regression),
+  estimatorCase('relaxedLasso', () => Lin.relaxedLasso({ alpha: 0.05, phi: 0 }), regression),
   estimatorCase('bayesianLogistic', () => Lin.bayesianLogistic({ priorVariance: 4 }), binaryOne, {
     kind: 'bayesian',
-    plain: plainFit,
   }),
-  estimatorCase('deming', () => Lin.deming({ delta: 1 }), regressionOne, { plain: plainFit }),
-  estimatorCase('totalLeastSquares', () => Lin.totalLeastSquares(), regressionOne, { plain: plainFit }),
-  estimatorCase('gls', () => Lin.gls({ sigma: Lin.ar1Covariance(40, 0.5) }), regressionOne, { plain: plainFit }),
-  estimatorCase('negativeBinomialRegression', () => Lin.negativeBinomialRegression(), counts, { plain: plainFit }),
-  estimatorCase('quantileRegressor', () => Lin.quantileRegressor({ quantile: 0.5 }), outliers, { plain: plainFit }),
+  estimatorCase('deming', () => Lin.deming({ delta: 1 }), regressionOne),
+  estimatorCase('totalLeastSquares', () => Lin.totalLeastSquares(), regressionOne),
+  estimatorCase('gls', () => Lin.gls({ sigma: Lin.ar1Covariance(40, 0.5) }), regressionOne),
+  estimatorCase('negativeBinomialRegression', () => Lin.negativeBinomialRegression(), counts),
+  estimatorCase('quantileRegressor', () => Lin.quantileRegressor({ quantile: 0.5 }), outliers),
   // linearModel: one row for each of the solvers and families a hyperparameter can choose
-  estimatorCase('linearModel:ols', () => Lin.linearModel({ family: 'gaussian' }), regression, { plain: plainFit }),
-  estimatorCase(
-    'linearModel:ridge',
-    () => Lin.linearModel({ family: 'gaussian', alpha: 0.1, l1Ratio: 0 }),
-    regression,
-    {
-      plain: plainFit,
-    },
-  ),
+  estimatorCase('linearModel:ols', () => Lin.linearModel({ family: 'gaussian' }), regression),
+  estimatorCase('linearModel:ridge', () => Lin.linearModel({ family: 'gaussian', alpha: 0.1, l1Ratio: 0 }), regression),
   estimatorCase(
     'linearModel:lasso',
     () => Lin.linearModel({ family: 'gaussian', alpha: 0.05, l1Ratio: 1 }),
     regression,
-    {
-      plain: plainFit,
-    },
   ),
   estimatorCase(
     'linearModel:elasticNet',
     () => Lin.linearModel({ family: 'gaussian', alpha: 0.05, l1Ratio: 0.5 }),
     regression,
-    { plain: plainFit },
   ),
-  estimatorCase('linearModel:logistic', () => Lin.linearModel({ family: 'binomial', alpha: 0.01 }), binary, {
-    plain: plainFit,
-  }),
+  estimatorCase('linearModel:logistic', () => Lin.linearModel({ family: 'binomial', alpha: 0.01 }), binary),
   estimatorCase(
     'linearModel:logistic-lbfgs',
     () => Lin.linearModel({ family: 'binomial', alpha: 0.01, solver: { kind: 'lbfgs' } }),
     binary,
-    { plain: plainFit },
   ),
   estimatorCase(
     'linearModel:logistic-newton',
     () => Lin.linearModel({ family: 'binomial', alpha: 0.01, solver: { kind: 'newton' } }),
     binary,
-    { plain: plainFit },
   ),
   estimatorCase(
     'linearModel:logistic-gradient',
     () => Lin.linearModel({ family: 'binomial', alpha: 0.01, solver: { kind: 'gradient' }, maxIter: 50 }),
     binary,
-    { plain: plainFit },
   ),
-  estimatorCase('linearModel:poisson', () => Lin.linearModel({ family: 'poisson', alpha: 0.01 }), counts, {
-    plain: plainFit,
-  }),
+  estimatorCase('linearModel:poisson', () => Lin.linearModel({ family: 'poisson', alpha: 0.01 }), counts),
   // paths: functions that return a grid of fits
   pathCase('glmPath', (tracer, policy) => Lin.glmPath(regression, { family: 'gaussian', nAlphas: 8, tracer, policy })),
   pathCase('cvGlmPath', (tracer, policy) =>

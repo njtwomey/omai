@@ -199,7 +199,6 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase('quantileForest', () => E.quantileForest({ nEstimators: 5 }), regression, {
     skip: independent,
-    plain: 'one forest fitted and kept with its training targets: it has no steps of its own',
   }),
   estimatorCase('explainableBoostingRegressor', () => E.explainableBoostingRegressor({ rounds: 5 }), regression, {
     skip: count,

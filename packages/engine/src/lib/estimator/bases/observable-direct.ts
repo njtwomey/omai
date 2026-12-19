@@ -7,12 +7,16 @@
  */
 
 import type { Json } from '../../base/index.ts'
+import { resolveKey } from '../../context/index.ts'
 import type { Explained } from '../../exposition/index.ts'
 import type { Space } from '../../space/index.ts'
 import type { Tensor, TensorLike } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
+  type ChannelTable,
+  type Config,
   channelLogs,
+  type Method,
   observedOn,
   type Run,
   type StandardChannels,
@@ -30,6 +34,12 @@ import type {
   Verbs,
 } from '../estimator.ts'
 import { type ExplainedFit, withInputRows } from '../explained.ts'
+import type { OneCallState } from './_one-call.ts'
+import { type OneCallFit, type OneCallPath, type OneCallSession, oneCallMethod, oneCallSession } from './_one-call.ts'
+import type { IterativeSessionOptions } from './iterative.ts'
+
+export type { OneCallPath, OneCallSession, OneCallState } from './_one-call.ts'
+
 import { answering, cached, EMPTY_RUN, fitChoice, fitTape, listing, withStandard } from './_observed.ts'
 import type {
   Chain,
@@ -111,6 +121,33 @@ export interface ObservableDirectEstimator<
   fit(data: LearnData, options?: ObservableFitOptions<F, never>): ObservableValue<B, A, F, Q, FC, C, O>
   revive(params: Json): ObservableValue<B, A, F, Q, FC, C, O>
   with(changes: Readonly<Record<string, unknown>>): ObservableDirectEstimator<H, B, A, F, Q, FC, C, O>
+  /**
+   * The method of the fit on a dataset: one step, the fit, drawing from the key a fit given no options would use (to
+   * drive as a session, or to read its contract).
+   */
+  method(data: LearnData): Method<OneCallState, Config, OneCallPath<F & StandardChannels>>
+  /**
+   * A session of the fit: one step, which is the fit, its tape under the session's run. Advanced, it ends as the fit
+   * ends, and `fittedAt(1)` is the value `fit(data)` gives with the same key.
+   */
+  session(
+    data: LearnData,
+    options?: IterativeSessionOptions<OneCallPath<F & StandardChannels>>,
+  ): OneCallSession<ObservableValue<B, A, F, Q, FC, C, O>, OneCallPath<F & StandardChannels>>
+}
+
+/**
+ * The method and the session of a one-call fit, from its fit and the rebuilding of a fitted value: what every direct
+ * base gives its estimators.
+ */
+function oneCallVerbs<V>(spec: OneCallFit<V>): {
+  method(data: LearnData): Method<OneCallState, Config, string>
+  session(data: LearnData, options?: IterativeSessionOptions): OneCallSession<V>
+} {
+  return {
+    method: (data) => oneCallMethod(spec, data, { key: resolveKey({}, spec.name), logs: spec.defaults }, new WeakMap()),
+    session: (data, options = {}) => oneCallSession(spec, data, { ...options, key: resolveKey(options, spec.name) }),
+  }
 }
 
 /** The parts both kinds of direct estimator share. */
@@ -168,7 +205,26 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
     return finish(params, run, observed, { exposition: records })
   }
   const crossFit = p.fitTransform
+  const rebuild = (params: Json, run: Run): unknown =>
+    finish(
+      params as P,
+      run,
+      observedOn(run, tables.fit, chosen.names, chosen.readUnder(chosen.logs)),
+      explained ? { exposition: [] } : {},
+    )
+  const stepped = oneCallVerbs<unknown>({
+    name: p.name,
+    kind: p.kind,
+    table: tables.fit as unknown as ChannelTable<StandardChannels>,
+    defaults: chosen.logs,
+    fit: (data, options) => {
+      const value = fit(data, options) as Fitted & { readonly run: Run }
+      return { value, params: value.params, run: value.run }
+    },
+    rebuild,
+  })
   return {
+    ...stepped,
     name: base.name,
     kind: base.kind,
     hyper,
@@ -319,7 +375,29 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
     const verbs = p.verbs(built, (x) => chain(x, steps()))
     return answering({ ...built, ...verbs, run }, observed, p.name, tables.predict, predictChosen, chain)
   }
+  const fit = (data: LearnData, options: FitOptions = {}): unknown => {
+    const logs = options.logs ?? chosen.logs
+    let built: B | undefined
+    const run = fitTape<F>(p.name, tables.fit, logs, chosen, options, (report, given) => {
+      built = p.fit(data, given, report)
+      return built
+    })
+    return finish(built as B, run, observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs)))
+  }
+  const stepped = oneCallVerbs<unknown>({
+    name: p.name,
+    kind: p.kind,
+    table: tables.fit as unknown as ChannelTable<StandardChannels>,
+    defaults: chosen.logs,
+    fit: (data, options) => {
+      const value = fit(data, options) as Fitted & { readonly run: Run }
+      return { value, params: value.params, run: value.run }
+    },
+    rebuild: (params, run) =>
+      finish(p.revive(params), run, observedOn(run, tables.fit, chosen.names, chosen.readUnder(chosen.logs))),
+  })
   return {
+    ...stepped,
     name: p.name,
     kind: p.kind,
     hyper: p.hyper,
@@ -327,15 +405,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
     channels: listing(tables),
     withObservables: (next: object) => observableComposite(p, next),
     with: (changes: Readonly<Record<string, unknown>>) => observableComposite(p.with(changes), choices),
-    fit: (data: LearnData, options: FitOptions = {}) => {
-      const logs = options.logs ?? chosen.logs
-      let built: B | undefined
-      const run = fitTape<F>(p.name, tables.fit, logs, chosen, options, (report, given) => {
-        built = p.fit(data, given, report)
-        return built
-      })
-      return finish(built as B, run, observedOn(run, tables.fit, chosen.names, chosen.readUnder(logs)))
-    },
+    fit,
     revive: (params: Json) =>
       finish(p.revive(params), EMPTY_RUN, observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
   } as unknown as ObservableDirectEstimator<H, B & { readonly run: Run }, A, F, Q>

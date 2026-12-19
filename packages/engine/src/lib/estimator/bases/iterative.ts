@@ -27,11 +27,8 @@ import type {
   TracePolicy,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
-import { extendSession } from './_session.ts'
-
-export type { SessionForkOptions } from './_session.ts'
-
 import type { KindPath } from './kinds.ts'
+import { extendSession } from './session-verbs.ts'
 
 /**
  * The paths of a session of the iterative base: the particular's own (`K`), the base's (`fit/iteration/end`,

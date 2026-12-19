@@ -119,20 +119,16 @@ export const cases: readonly ObservableCase[] = [
     () => M.isomap({ nNeighbors: 14 }),
     { x: toArray(mul(x, 1)) as number[][] },
     {
-      plain: 'a shortest-path matrix and one eigendecomposition: it has no steps of its own',
       skip: { R3: 'a closed form: nothing is optimised step by step' },
     },
   ),
   estimatorCase('locallyLinearEmbedding', () => M.locallyLinearEmbedding({ nNeighbors: 6 }), data, {
-    plain: 'local weights and one eigendecomposition: it has no steps of its own',
     skip: { R3: 'a closed form: nothing is optimised step by step' },
   }),
   estimatorCase('spectralEmbedding', () => M.spectralEmbedding(), data, {
-    plain: 'one eigendecomposition of the graph Laplacian: it has no steps of its own',
     skip: { R3: 'a closed form: nothing is optimised step by step' },
   }),
   estimatorCase('diffusionMap', () => M.diffusionMap(), data, {
-    plain: 'one eigendecomposition of the diffusion operator: it has no steps of its own',
     skip: { R3: 'a closed form: nothing is optimised step by step' },
   }),
 ]

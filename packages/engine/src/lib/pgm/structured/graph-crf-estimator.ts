@@ -16,11 +16,15 @@ import {
   type Chain,
   type ChannelListing,
   type DirectValue,
+  extendSession,
   type FitOptions,
+  type IterativeSessionOptions,
   type LearnData,
   NO_CHANNELS,
   type NoChannels,
   type ObservableDirectEstimator,
+  type OneCallSession,
+  type OneCallState,
   observableEstimator,
   type Query,
   type SerialisedFitted,
@@ -32,6 +36,8 @@ import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tenso
 import {
   type ChannelChoices,
   type Chosen,
+  type Config,
+  type Method,
   type Run,
   type StandardChannels,
   steps,
@@ -164,6 +170,10 @@ export interface GraphCrfEstimator<FC = NoChannels, C = NoChannels> {
   ): GraphCrfFitted<FC, C>
   revive(params: Json): GraphCrfFitted<FC, C>
   with(changes: Partial<GraphCrfHyper>): GraphCrfEstimator<FC, C>
+  /** The fit as a method of one step on the graphs. */
+  method(data: GraphCrfData): Method<OneCallState, Config, string>
+  /** A session of the fit: one step, after which `fittedAt(1)` is the fitted model (the solver's run is under it). */
+  session(data: GraphCrfData, options?: IterativeSessionOptions): OneCallSession<GraphCrfFitted<FC, C>>
 }
 
 const cliqueTypesOf = (model: GraphCrf): Record<string, number> =>
@@ -425,6 +435,11 @@ function estimatorOf<FC, C>(base: GraphCrfBase<FC, C>, h: GraphCrfHyper): GraphC
     fitGraphs: (graphs, labels, options = {}) => estimator.fit(graphCrfData(graphs, labels), options),
     revive: (params) => reached(base.revive(params)),
     with: (changes) => estimatorOf(base.with(changes), { ...h, ...changes }),
+    method: (data) => base.method(data as unknown as LearnData) as unknown as Method<OneCallState, Config, string>,
+    session: (data, options) =>
+      extendSession(base.session(data as unknown as LearnData, options as never), (s) => ({
+        fittedAt: (t: number) => reached((s as unknown as OneCallSession<unknown>).fittedAt(t)),
+      })) as unknown as OneCallSession<GraphCrfFitted<FC, C>>,
   }
   return estimator
 }

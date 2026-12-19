@@ -79,7 +79,6 @@ const range = { c: choice([1, 2, 3, 4]) }
 
 // A search descends nothing and has no stop test: it ends with its trials, its sampler or a lack of improvement.
 const searching = { 'R3.stop': 'it ends with its trials, its sampler or a lack of improvement: no stop measure' }
-const direct = 'a search is a direct estimator: fitting it runs its studies'
 const sweeping = {
   'R3.objective': 'it reports one score per candidate, a step each: no iterate to take the value of',
   'R3.stop': 'it fits every candidate: there is no stop test',
@@ -159,19 +158,15 @@ const algorithms: ObservableCase[] = [
 
 const searches: ObservableCase[] = [
   estimatorCase('gridSearchCv', () => tune.gridSearchCv(constant, values, scoring), data, {
-    plain: direct,
     skip: sweeping,
   }),
   estimatorCase('randomizedSearchCv', () => tune.randomizedSearchCv(constant, range, { ...scoring, nIter: 3 }), data, {
-    plain: direct,
     skip: sweeping,
   }),
   estimatorCase('halvingGridSearchCv', () => tune.halvingGridSearchCv(constant, values, scoring), data, {
-    plain: direct,
     skip: sweeping,
   }),
   estimatorCase('halvingRandomSearchCv', () => tune.halvingRandomSearchCv(constant, range, scoring), data, {
-    plain: direct,
     skip: sweeping,
   }),
 ]

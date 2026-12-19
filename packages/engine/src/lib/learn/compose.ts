@@ -14,6 +14,7 @@ import {
   type ObservableDirectEstimator,
   observableComposite,
 } from '../estimator/bases/observable-direct.ts'
+import { isResampler, type Resampler } from '../estimator/bases/resampler.ts'
 import {
   type Estimator,
   type EstimatorKind,
@@ -60,7 +61,6 @@ import {
   TARGET_PREDICT,
   type TargetPredictChannels,
 } from './channels.ts'
-import { isResampler, type Resampler } from './preprocessing/resampler.ts'
 
 /** A pipeline step: an estimator, a resampler (applied only in fit), or `'passthrough'`. */
 export type Step = Estimator | Resampler | 'passthrough'

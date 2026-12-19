@@ -11,6 +11,7 @@ import { OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import type { NoChannels } from '../../estimator/bases/observable.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
 import type { Estimator } from '../../estimator/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
@@ -29,7 +30,6 @@ import {
   syntheticRows,
 } from './_sampling.ts'
 import { KMEANS_SMOTE_FIT, type KMeansSmoteChannels, SVM_SMOTE_FIT, type SvmSmoteChannels } from './channels.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 
 /** Options shared by the SMOTE variants. */

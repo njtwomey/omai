@@ -253,7 +253,9 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
         // A saved tape gives the same records back, with their types.
         expect(readChannel(parseRun(exportRun(run)), standardChannels, 'timing').values).toEqual(spans)
       }
-      if (model.session !== undefined)
+      // An iterative fit times its init and steps; a fit of one call (its session has one step, the fit) times the fit.
+      const oneCall = (model as { method?: (d: unknown) => { readonly oneCall?: boolean } }).method?.(data).oneCall
+      if (model.session !== undefined && oneCall !== true)
         expect(spansOf(fitted.observed).map((s) => s.label)).toEqual(
           expect.arrayContaining(row.atOnce === true ? ['init'] : ['init', 'step']),
         )

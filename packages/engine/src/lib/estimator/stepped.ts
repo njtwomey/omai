@@ -85,7 +85,10 @@ export interface SteppedEstimator<
   FC = NoChannels,
   C = NoChannels,
   O = never,
-> extends Omit<ObservableDirectEstimator<H, DirectValue<P, V>, A, F, Q, FC, C, O>, 'with' | 'withObservables'> {
+> extends Omit<
+    ObservableDirectEstimator<H, DirectValue<P, V>, A, F, Q, FC, C, O>,
+    'with' | 'withObservables' | 'method' | 'session'
+  > {
   /** The method of the fit on a dataset, with the keys a fit given no options would use. */
   method(data: LearnData): Method<unknown, Config, string>
   /** A session of the fit on a dataset, with the fitted value at any reached step. */

@@ -20,13 +20,47 @@ import type { Config, ForkOptions, Session } from '../../trace/index.ts'
  */
 export type SessionForkOptions<S = unknown, K extends string = string> = ForkOptions<S, K>
 
-/** A session with extra verbs, which its forks keep. The last parameter is the type of the session's paths. */
+/**
+ * A session with extra verbs, which its forks keep. The last parameter is the type of the session's paths.
+ *
+ * @example
+ * ```ts
+ * import type { SessionWith } from 'omai-engine/estimator'
+ * type Counting = SessionWith<{ readonly i: number }, { readonly doubled: (t: number) => number }>
+ * const doubled: Counting['doubled'] = (t) => 2 * t
+ * doubled(3) // => 6
+ * ```
+ */
 export type SessionWith<S, X, K extends string = string> = Omit<Session<S, Config, K>, 'fork'> &
   X & {
     fork(t: number, options?: ForkOptions<S, K>): SessionWith<S, X, K>
   }
 
-/** The session `s` with the verbs `extra` builds from it, on its forks too. */
+/**
+ * The session `s` with the verbs `extra` builds from it, on its forks too: `extra` is called again on each fork, so
+ * the verbs read the fork's own steps. The estimator bases add `fittedAt` this way and the agent base `agentAt`; a
+ * domain that wraps an estimator's fitted value wraps its session's `fittedAt` the same way.
+ *
+ * @param s - The session.
+ * @param extra - The verbs to add, built from the session (or a fork of it).
+ * @returns A session with the verbs of `s` and those of `extra`.
+ * @example
+ * ```ts
+ * import { extendSession } from 'omai-engine/estimator'
+ * import { defineMethod, scalar, session } from 'omai-engine/trace'
+ * import { dict } from 'omai-engine/space'
+ * const count = defineMethod({
+ *   name: 'count', config: dict({}),
+ *   make: () => ({ name: 'count', config: {}, init: () => 0, step: (s: number, ctx) => { ctx.log('n', s); return s + 1 } }),
+ *   contract: { n: scalar() },
+ * })
+ * const s = extendSession(session(count, { mode: 'eager', steps: 3 }), (inner) => ({
+ *   doubled: (t: number) => 2 * inner.stateAt(t),
+ * }))
+ * s.doubled(3) // => 6
+ * s.fork(1).doubled(1) // => 2
+ * ```
+ */
 export function extendSession<S, X extends object, K extends string = string>(
   s: Session<S, Config, K>,
   extra: (s: Session<S, Config, K>) => X,

@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	180	209e85ee1972
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	228	884e5879d9ef
 omai-engine/environments	283	3df653c9a9ca
-omai-engine/estimator	128	96461e82a07f
+omai-engine/estimator	140	a7a3c689f55a
 omai-engine/explain	452	3e7c7310f527
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	f9cf1d45abdc
@@ -43,7 +43,7 @@ omai-engine/kernel-methods	181	824d28cf271d
 omai-engine/kernels	143	a9a0d5bdcdc7
 omai-engine/learn	1518	ba2d88e89803
 omai-engine/learn/model-selection	186	5f38ddf1b1b0
-omai-engine/learn/preprocessing	227	9e4eb8858399
+omai-engine/learn/preprocessing	219	1bd28f9790e8
 omai-engine/linear	592	8d251e3ce289
 omai-engine/logic	506	1a0a7c593c8f
 omai-engine/logic/ilp	81	356b28056dbe
@@ -70,7 +70,7 @@ omai-engine/numerics/spatial	72	89ca0574a7ce
 omai-engine/numerics/special	83	5b3c8d74e240
 omai-engine/optim	1065	0f89c9111791
 omai-engine/patterns	79	6629cabede65
-omai-engine/pgm	714	6e59ef4978d7
+omai-engine/pgm	714	14dabae9799c
 omai-engine/pgm/causal	68	865bbaa7b9af
 omai-engine/pgm/learning	149	69607b168fe9
 omai-engine/problems	58	d6f204689005
@@ -108,7 +108,7 @@ omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	402	10d269eef389
 omai-engine/text/subword	41	c420f53cffed
 omai-engine/timeseries	562	cb2f23bcf096
-omai-engine/trace	308	2bdc7ab7d239
+omai-engine/trace	308	597b8108e992
 omai-engine/trees	309	51498ba48fd5
 omai-engine/tune	240	387aff67fe01
 omai-engine/vision	457	1b46dbc2d5ef
@@ -132,4 +132,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27161	d8171a0d2c92
+total	27165	3bb9457c0d73

@@ -17,7 +17,7 @@
 import { lookup, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { environmentRegistry } from '../environments/index.ts'
-import { extendSession, type SessionWith } from '../estimator/bases/_session.ts'
+import { extendSession, type SessionWith } from '../estimator/bases/session-verbs.ts'
 import { type Exposition, valueGrids } from '../exposition/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
@@ -65,7 +65,7 @@ import {
 } from '../trace/index.ts'
 import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent-base.ts'
 
-export type { SessionWith } from '../estimator/bases/_session.ts'
+export type { SessionWith } from '../estimator/bases/session-verbs.ts'
 export type { GridLayout } from './_agent-base.ts'
 
 /** Where an environment comes from: a registry name (with options), a definition, or an environment already made. */

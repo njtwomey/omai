@@ -11,9 +11,13 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import {
   type Chain,
   type ChannelListing,
+  extendSession,
   type FitOptions,
+  type IterativeSessionOptions,
   type LearnData,
   type NoChannels,
+  type OneCallSession,
+  type OneCallState,
   observableEstimator,
   type Query,
   type SerialisedFitted,
@@ -49,7 +53,9 @@ import {
   type ChannelChoices,
   type ChannelTable,
   type Chosen,
+  type Config,
   type CountSteps,
+  type Method,
   onceChannel,
   type Run,
   type StandardChannels,
@@ -387,6 +393,10 @@ export interface HmmTaggerEstimator<FC = NoChannels, C = NoChannels> {
   revive(params: Json): HmmTaggerFitted<FC, C>
   /** A copy with some hyperparameters changed. */
   with(changes: Partial<HmmTaggerHyper>): HmmTaggerEstimator<FC, C>
+  /** The counting as a method of one step on the tagged sentences. */
+  method(data: CrfData<readonly string[]>): Method<OneCallState, Config, string>
+  /** A session of the counting: one step, after which `fittedAt(1)` is the fitted tagger. */
+  session(data: CrfData<readonly string[]>, options?: IterativeSessionOptions): OneCallSession<HmmTaggerFitted<FC, C>>
 }
 
 const space = dict({
@@ -499,6 +509,11 @@ function estimatorOf<FC, C>(base: Base, h: HmmTaggerHyper): HmmTaggerEstimator<F
     fit: (data, options) => wrap(base.fit(data, options as never)),
     revive: (params) => wrap(base.revive(params)),
     with: (changes) => estimatorOf<FC, C>(base.with(changes) as unknown as Base, { ...h, ...changes }),
+    method: (data) => base.method(data as unknown as LearnData) as unknown as Method<OneCallState, Config, string>,
+    session: (data, options) =>
+      extendSession(base.session(data as unknown as LearnData, options as never), (s) => ({
+        fittedAt: (t: number) => wrap((s as unknown as OneCallSession<unknown>).fittedAt(t)),
+      })) as unknown as OneCallSession<HmmTaggerFitted<FC, C>>,
   }
 }
 

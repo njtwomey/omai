@@ -4897,8 +4897,11 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   `withObservables`, `observed` on a fitted model and `query(x)`, prediction described once as a chain of memoised steps;
   `docs/observability/channels.md`). The neighbour
   learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
-  estimators fitted in one call (`observableEstimator`, `observableExplained`); `_observed.ts` (private) is what the two
-  share. Every estimator lists its typed channels: every base that makes one requires the declaration
+  estimators fitted in one call (`observableEstimator`, `observableExplained`), each with a `method` and a `session` of
+  one step whose step is the fit (`OneCallSession`, `OneCallState`; the machinery is the private `_one-call.ts`, the
+  method says `oneCall`); `_observed.ts` (private) is what the two share. `resampler.ts`: the protocol of the samplers
+  that change the rows (`Resampler`, `fitResample`, `observableResampler`, `defineResampler`, `isResampler`), with a
+  one-step session as a one-call fit has; the resamplers themselves are in `learn/preprocessing`. Every estimator lists its typed channels: every base that makes one requires the declaration
   (`mandate.test-d.ts`). `iterative.ts`: the iterative base
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
@@ -4909,8 +4912,8 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   (`kindProbes`: the standard derived paths of classifiers and regressors, clusterers, transformers and outlier
   detectors; `KindPath`, their paths as a type); `defined.ts`: the bases for a model with nothing to
   observe (`defineEstimator`, `defineExplainedEstimator`, `channels: NOTHING_TO_OBSERVE`). Private: `_iterative.ts` (the
-  loop of the iterative base) and `_session.ts` (`extendSession`, a session with extra verbs that its forks keep, behind
-  `fittedSession` and the agent session). **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
+  loop of the iterative base). `session-verbs.ts`: `extendSession`, a session with extra verbs that its forks keep, behind
+  `fittedAt` of every base and the agent session (`SessionWith`, `SessionForkOptions`). **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
   `string`, so every estimator written before stays as it was): `iterative<H, S, P, V, K>`, `IterativeParticular<..., K>`,
   `IterativeEstimator<..., K>`, `defineTrainer<H, K>`, `TrainerEstimator<H, K>`, `defineAgentMethod<H, G, O, A, K>`,
   `AgentMethod<..., K>`, and the sessions (`IterativeSession<S, P, V, K>`, `TrainerSession<K>`, `AgentSession<G, O, A, K>`

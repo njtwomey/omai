@@ -74,11 +74,13 @@ function written(c: ObservableCase): { readonly runs: readonly string[]; readonl
     }
     case 'estimator': {
       const estimator = subject.make()
-      if (estimator.session !== undefined) {
-        const options = { logs: 'all' as const, mode: 'eager' as const, steps, past: false, key: makeKey(0) }
-        const s = estimator.session(subject.data, options) as unknown as Session
+      const options = { logs: 'all' as const, mode: 'eager' as const, steps, past: false, key: makeKey(0) }
+      const s = estimator.session?.(subject.data, options) as unknown as
+        | (Session & { readonly method: Method<unknown, Config, string> })
+        | undefined
+      if (s !== undefined && s.method.oneCall !== true)
         return { runs: runsOf(s.run().events), contract: plain(s.contract) }
-      }
+      // A fit of one call: the runs are those of the fit's own tape, which its session's one step holds.
       const fitted = estimator.fit(subject.data, { logs: 'all', inner: observablePolicy, key: makeKey(0) })
       return { runs: runsOf((fitted as { readonly run?: Run }).run?.events ?? []) }
     }

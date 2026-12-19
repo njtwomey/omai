@@ -112,7 +112,6 @@ const fixedPasses = 'a fixed number of passes by design: there is no stop test'
 const designOnly = { x: x4 }
 const regression = { x: x4, y: y1 }
 const twoResponses = { x: x3, y: y2 }
-const plainFit = 'the fit is one call that has no session: the tape is what the tracer it is given receives'
 
 /** The cases of decomposition. */
 const standardised = 'the columns are standardised first, so large values cannot overflow the network'
@@ -186,7 +185,7 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => D.factorAnalysisAlgorithm(flat, 2)),
   }),
   estimatorCase('robustPca', () => D.robustPca.with({ maxIter: 30 }), { x: spiked }, { steps: 30 }),
-  estimatorCase('randomProjection', () => D.randomProjection({ nComponents: 4 }), { x: wide }, { plain: plainFit }),
+  estimatorCase('randomProjection', () => D.randomProjection({ nComponents: 4 }), { x: wide }),
   // estimators: independent components, non-negative factors and topics
   estimatorCase('fastIca', () => D.fastIca.with({ nComponents: 2 }), { x: mixed }, { randomSteps: true, steps: 40 }),
   estimatorCase(
@@ -223,14 +222,7 @@ export const cases: readonly ObservableCase[] = [
     designOnly,
     { startOnly: true, steps: 10 },
   ),
-  estimatorCase(
-    'sparseCoder',
-    () => D.sparseCoder({ dictionary: identity2, transformNonzeroCoefs: 1 }),
-    { x: x3 },
-    {
-      plain: plainFit,
-    },
-  ),
+  estimatorCase('sparseCoder', () => D.sparseCoder({ dictionary: identity2, transformNonzeroCoefs: 1 }), { x: x3 }),
   methodCase('solver', 'convolutionalDictionaryMethod', () => D.convolutionalDictionaryMethod, {
     startOnly: true,
     steps: 4,
@@ -271,10 +263,10 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: perComponent },
   }),
   estimatorCase('cca', () => D.cca.with({ nComponents: 2 }), twoResponses, { steps: 4, skip: { R3: perComponent } }),
-  estimatorCase('plsSvd', () => D.plsSvd({ nComponents: 2 }), twoResponses, { plain: plainFit }),
-  estimatorCase('pcr', () => D.pcr({ nComponents: 2 }), regression, { plain: plainFit }),
-  estimatorCase('reducedRankRegression', () => D.reducedRankRegression({ rank: 1 }), twoResponses, { plain: plainFit }),
-  estimatorCase('regularisedCca', () => D.regularisedCca({ nComponents: 2 }), twoResponses, { plain: plainFit }),
+  estimatorCase('plsSvd', () => D.plsSvd({ nComponents: 2 }), twoResponses),
+  estimatorCase('pcr', () => D.pcr({ nComponents: 2 }), regression),
+  estimatorCase('reducedRankRegression', () => D.reducedRankRegression({ rank: 1 }), twoResponses),
+  estimatorCase('regularisedCca', () => D.regularisedCca({ nComponents: 2 }), twoResponses),
 ]
 
 /** The indexed algorithms and estimators with no case, each with why. */

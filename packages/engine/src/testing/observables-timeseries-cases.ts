@@ -107,7 +107,6 @@ export const cases: readonly ObservableCase[] = [
     () => ts.seasonalNaive({ period: 12 }),
     { x: wave },
     {
-      plain: 'the fit is one call that has no session: the tape is what the tracer it is given receives',
       skip: {
         'R4.end': 'a closed form: the one-call base writes its channel to fitted.run and nothing to the tracer (O-F04)',
       },
@@ -118,7 +117,6 @@ export const cases: readonly ObservableCase[] = [
     () => ts.lagForecaster({ lags: [1, 12] }),
     { x: wave },
     {
-      plain: 'the fit is one call that has no session: the tape is what the tracer it is given receives',
       skip: {
         'R4.end': 'a closed form: the one-call base writes its channel to fitted.run and nothing to the tracer (O-F04)',
       },
@@ -174,7 +172,6 @@ export const cases: readonly ObservableCase[] = [
     () => ts.dtwNeighboursClassifier(),
     { x: bumps, y: classes },
     {
-      plain: 'nothing to step through: it keeps the training series',
       skip: {
         'R3.objective': 'it keeps the training series: there is no objective',
         'R3.stop': 'it keeps the training series: there is no distance to its end',
@@ -188,7 +185,6 @@ export const cases: readonly ObservableCase[] = [
     () => ts.rocket({ nKernels: 5 }),
     { x: bumps },
     {
-      plain: 'nothing to step through: the kernels are drawn once',
       skip: {
         'R3.objective': 'it draws random kernels: there is no objective',
         'R3.stop': 'it draws random kernels: there is no distance to its end',

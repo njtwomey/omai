@@ -8,7 +8,7 @@ import { toArray, toFlat } from '../../tensor/index.ts'
 import type { Config, Run, Session } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 import { upTo } from './_observed.ts'
-import { extendSession, type SessionForkOptions } from './_session.ts'
+import { extendSession, type SessionForkOptions } from './session-verbs.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]
 const y = x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0))

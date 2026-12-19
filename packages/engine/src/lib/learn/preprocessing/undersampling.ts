@@ -12,6 +12,7 @@ import { minOf, OmaiError, quantileOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import type { NoChannels } from '../../estimator/bases/observable.ts'
+import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
 import type { Estimator } from '../../estimator/estimator.ts'
 import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
@@ -42,7 +43,6 @@ import {
   NEIGHBOURHOOD_CLEANING_FIT,
   type NeighbourhoodCleaningChannels,
 } from './channels.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from './resampler.ts'
 import { type SamplingStrategy, samplingTargets } from './resampling.ts'
 
 /**

@@ -299,7 +299,6 @@ export const cases: readonly ObservableCase[] = [
       ],
     },
     {
-      plain: 'one call fits every member: no session',
       skip: { 'R3.stop': 'each member runs a fixed number of steps' },
     },
   ),

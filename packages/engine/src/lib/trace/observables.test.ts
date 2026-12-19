@@ -463,14 +463,11 @@ describe('the observability check', () => {
     expect(failing(contractCase('solver', 'fake', () => algorithm, bare, { steps: 20 }))).toEqual(['R2.description'])
   })
 
-  it('asks a plain estimator for a reason, and takes it as the reason for having no method', () => {
+  it('wants every estimator to have a method and a session: one with only fit fails R8', () => {
     const plain = { fit: () => ({}) }
-    expect(checkObservables(estimatorCase('plain', () => plain, null))).toContain(
-      'R8.method: the estimator has no method and session, and the case does not say it is plain',
-    )
-    expect(checkObservables(estimatorCase('plain', () => plain, null, { plain: 'closed form' }))).toEqual([
-      'R4.end: the root run has no end event on the tape',
-    ])
+    const problems = checkObservables(estimatorCase('plain', () => plain, null))
+    expect(problems).toContain('R8.method: the estimator has no method and session')
+    expect(problems).toContain('R4.end: the root run has no end event on the tape')
   })
 
   it('wants a path function to leave a tape: with no tracer taken, R4 reports the empty tape', () => {
@@ -478,7 +475,7 @@ describe('the observability check', () => {
   })
 
   it('rejects a case whose subject does not fit its kind', () => {
-    const wrong = estimatorCase('plain', () => ({ fit: () => ({}) }), null, { plain: 'x' })
+    const wrong = estimatorCase('plain', () => ({ fit: () => ({}) }), null)
     expect(inspectObservables({ ...wrong, kind: 'solver', subject: { type: 'call', call: () => 1 } }).problems).toEqual(
       ['R0.case: only a case of kind path takes a call subject'],
     )

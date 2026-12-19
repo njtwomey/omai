@@ -75,6 +75,13 @@ export interface Method<S, C extends Config = Config, K extends string = string>
   readonly projections?: Readonly<Record<string, (run: Run, options?: Json) => Derived | undefined>>
   /** The data the method was built over, for its sessions' run events (see {@link dataCard}). */
   readonly data?: DataCard
+  /**
+   * The run is one call, a fit with no iterations of its own: its one step is the whole of it, and the call's own run
+   * (its channels at its own steps, its solvers under it) is held under that step. Its contract lists every channel the
+   * call may write, some only for some configurations. A reader that steps through runs (a player, the observability
+   * check) reads such a run through the call's own.
+   */
+  readonly oneCall?: boolean
 }
 
 /** The methods declared with a contract that is a function, whose first session checks it. */
@@ -502,7 +509,9 @@ function openSession<S, C extends Config, K extends string>(
     const logs = logContext(run, resolved, sched, t, control)
     for (const l of resolved.logs) {
       if (l.source.kind !== 'derived' || !logs.wants(l.path)) continue
-      logs.log(l.path, l.source.compute(state, l.spec.args))
+      // A derived path with nothing at this step (a model before its fit) writes nothing.
+      const value = l.source.compute(state, l.spec.args)
+      if (value !== undefined) logs.log(l.path, value)
     }
   }
   // The spans of `init`, `conclude` and the whole run are kept whatever the steps' schedule.

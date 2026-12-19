@@ -31,8 +31,8 @@ import {
   untimed,
 } from '../../trace/index.ts'
 import type { FitOptions } from '../estimator.ts'
-import { extendSession } from './_session.ts'
 import type { ChannelListing, FitReport, ModelChannels, PredictChain, Query } from './observable.ts'
+import { extendSession } from './session-verbs.ts'
 
 export const EMPTY_RUN: Run = { schema: 'omai.run/1', events: [] }
 
