@@ -17,13 +17,10 @@ import type { PositionScale } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import { categoricalColour, colourScale, sequentialRamp } from '../theme/palettes.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
-import { modeOf } from './_data.ts'
 import { type Header, headerLayout } from './_header.ts'
-import { plainPlot } from './_spec.ts'
 import { histogram } from './bars.ts'
 import { type Panel, subplotRects, subplots } from './compose.ts'
-import { matrix } from './matrices.ts'
-import { cartesian, chartFrame, type PlotOptions } from './plot.ts'
+import { chartFrame, type PlotOptions } from './plot.ts'
 import { points } from './points.ts'
 
 /**
@@ -727,11 +724,6 @@ export function correlationChart(
 ): EChartsOption {
   const x = { ...options.x, scale: 'category' as const }
   const y = { ...options.y, scale: 'category' as const }
-  if (!plainPlot({ ...options, x, y }))
-    return cartesian(
-      [matrix(corr, { rowLabels: labels, colLabels: labels, range: [-1, 1], centre: 0, mode: modeOf(options) })],
-      options,
-    )
   // Drawn through the figure spec: cells on two band scales of the names, the first at the top.
   return plotChart([cellMark(corr)], options, {
     x: { ...axisScale(x), domain: [...labels] } as PositionScale,

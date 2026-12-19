@@ -7,11 +7,12 @@
  */
 
 import type { Scene, SceneNode } from 'omai-engine/scene'
+import type { Range } from '../figure/aspect.ts'
 import type { LinkState } from '../figure/linking.ts'
 import { formatNumber } from '../theme/format.ts'
 import { fraction, valueAt } from './_scales.ts'
-import type { ResolvedFigure, ResolvedPanel } from './resolve.ts'
-import { type FigureSpec, type PointMark, ruleMark, type ScaleSpec, spanMark } from './spec.ts'
+import type { ResolvedColourBar, ResolvedFigure, ResolvedPanel } from './resolve.ts'
+import { type FieldMark, type FigureSpec, type PointMark, ruleMark, type ScaleSpec, spanMark } from './spec.ts'
 
 /** A pixel read as data: the panel under it, the data position and the names of the panel's scales. */
 export interface PanelHit {
@@ -394,6 +395,18 @@ function zoomed(s: ScaleSpec, range: readonly [number, number]): ScaleSpec {
   return s.kind === 'linear' || s.kind === 'log' || s.kind === 'time' ? { ...s, domain: [range[0], range[1]] } : s
 }
 
+// A field with a colour-bar selection, kept per field and range: the same object while the range holds, so a field
+// is painted again only when its selection changes, not at every hover.
+const CHOSEN = new WeakMap<FieldMark, { readonly range: Range; readonly mark: FieldMark }>()
+function chosen(m: FieldMark, pick: NonNullable<LinkState['colourRange']>): FieldMark {
+  if ((m.colourScale ?? 'colour') !== pick.scale) return m
+  const known = CHOSEN.get(m)
+  if (known !== undefined && known.range[0] === pick.range[0] && known.range[1] === pick.range[1]) return known.mark
+  const mark = { ...m, selected: pick.range }
+  CHOSEN.set(m, { range: pick.range, mark })
+  return mark
+}
+
 /**
  * A spec with the shared state of linked figures drawn on it: a dotted rule at the pointer's x on every panel whose x
  * scale is the one the pointer is on (hover in one figure shows in every figure on the same scale); the zoomed range
@@ -422,7 +435,9 @@ export function withLinks(spec: FigureSpec, state: LinkState): FigureSpec {
   const brush = state.brush
   const zoom = state.zoom
   const marked = new Set<string | number>([...selection, ...(hover === undefined ? [] : [hover])])
-  if (at === undefined && marked.size === 0 && brush === undefined && zoom === undefined) return spec
+  const range = state.colourRange
+  if (at === undefined && marked.size === 0 && brush === undefined && zoom === undefined && range === undefined)
+    return spec
   const zoomName = state.zoomScale ?? 'x'
   const scales =
     zoom === undefined || spec.scales[zoomName] === undefined
@@ -472,7 +487,9 @@ export function withLinks(spec: FigureSpec, state: LinkState): FigureSpec {
           ? [ruleMark({ x: at, dash: 'dotted', colour: 'fgSecondary' })]
           : []),
       ]
-      return extra.length === 0 ? p : { ...p, marks: [...p.marks, ...extra] }
+      // The fields of a colour scale with a selection on its bar dim the values outside it.
+      const own = range === undefined ? p.marks : p.marks.map((m) => (m.kind === 'field' ? chosen(m, range) : m))
+      return extra.length === 0 && own === p.marks ? p : { ...p, marks: [...own, ...extra] }
     }),
     ...(spec.scenes === undefined || marked.size === 0
       ? {}
@@ -486,10 +503,20 @@ export interface LinkHandlerOptions {
   readonly seekScale?: string
   /** The steps a seek may reach (default any). */
   readonly steps?: { readonly start: number; readonly end: () => number }
+  /**
+   * The step a click at a value of the seek scale goes to (default the value rounded; `undefined` seeks nowhere): the
+   * step of the nearest trial of a sweep whose x is a knob, say.
+   */
+  readonly seekStep?: (value: number) => number | undefined
   /** A drag on a panel brushes a region (default false). */
   readonly brush?: boolean
   /** The wheel zooms the x scale of the panel under it, about the pointer; a double click resets it (default false). */
   readonly zoom?: boolean
+  /**
+   * A drag along a colour bar selects a range of its values (`colourRange`, which dims the fields of its scale); a
+   * click on the bar clears it (default true).
+   */
+  readonly colourRange?: boolean
   /** Called with the tooltip at the pointer (`undefined` off the marks) and the pixel. */
   readonly onTooltip?: (tooltip: Tooltip | undefined, px: number, py: number) => void
 }
@@ -508,8 +535,9 @@ export interface LinkHandlers {
 /**
  * The pointer of a figure spec on a link store: moving writes the data position (`pointer`, with its scale) and the
  * datum or scene node under it (`hover`, by id); leaving clears both; a click seeks the run on `seekScale`, or toggles
- * the datum under it in the selection; a drag brushes a region (`brush`); the wheel zooms the panel's x scale
- * (`zoom`), and a double click resets it. What every figure on the store reads back is drawn by {@link withLinks}, so
+ * the datum under it in the selection; a drag brushes a region (`brush`); a drag along a colour bar selects a range
+ * of its values and a click on the bar clears it (`colourRange`); the wheel zooms the panel's x scale (`zoom`), and a
+ * double click resets it. What every figure on the store reads back is drawn by {@link withLinks}, so
  * a chart, a scene cell and any other figure on the store hover, select, brush and zoom together. No browser needed:
  * the React figure (`SpecChart`) feeds it pointer events.
  *
@@ -536,6 +564,13 @@ export function linkHandlers(
   options: LinkHandlerOptions = {},
 ): LinkHandlers {
   let drag: { readonly panel: PanelHit; moved: boolean } | undefined
+  // A drag along a colour bar: the bar's scale and the value it started at.
+  let barDrag: { readonly scale: string; readonly from: number; moved: boolean } | undefined
+  const bars = options.colourRange ?? true
+  const rangeTo = (scale: string, to: number): void => {
+    const from = barDrag?.from ?? to
+    link.set({ colourRange: { scale, range: [Math.min(from, to), Math.max(from, to)] } })
+  }
   const clear = (s: LinkState): LinkState => {
     if (s.pointer === undefined && s.hover === undefined) return s
     const { pointer: _p, hover: _h, ...rest } = s
@@ -550,6 +585,14 @@ export function linkHandlers(
   return {
     move: (px, py) => {
       const r = figure()
+      if (barDrag !== undefined) {
+        const bar = r.colourBars.find((b) => b.scale === barDrag?.scale)
+        if (bar !== undefined) {
+          barDrag.moved = true
+          rangeTo(bar.scale, barValue(bar, py))
+        }
+        return
+      }
       const hit = linkHit(r, px, py)
       options.onTooltip?.(tooltipAt(r, px, py), px, py)
       if (drag !== undefined && hit.panel !== undefined && hit.panel.panel === drag.panel.panel) {
@@ -571,15 +614,31 @@ export function linkHandlers(
     },
     leave: () => {
       drag = undefined
+      barDrag = undefined
       options.onTooltip?.(undefined, 0, 0)
       link.set(clear)
     },
     down: (px, py) => {
+      const bar = bars ? colourBarAt(figure(), px, py) : undefined
+      if (bar !== undefined) {
+        barDrag = { scale: bar.scale, from: barValue(bar, py), moved: false }
+        return
+      }
       if (options.brush !== true) return
       const hit = panelAt(figure(), px, py)
       drag = hit === undefined ? undefined : { panel: hit, moved: false }
     },
     up: (px, py) => {
+      const b = barDrag
+      barDrag = undefined
+      // A click on a bar (no drag) clears its selection.
+      if (b !== undefined && !b.moved)
+        link.set((s) => {
+          if (s.colourRange?.scale !== b.scale) return s
+          const { colourRange: _r, ...rest } = s
+          return rest as LinkState
+        })
+      if (b !== undefined) return
       const d = drag
       drag = undefined
       if (d === undefined || !d.moved) return
@@ -591,6 +650,7 @@ export function linkHandlers(
       }
     },
     click: (px, py) => {
+      if (bars && colourBarAt(figure(), px, py) !== undefined) return
       const hit = linkHit(figure(), px, py)
       // A click (not a drag) clears a brush.
       if (options.brush === true && link.get().brush !== undefined) {
@@ -603,7 +663,8 @@ export function linkHandlers(
       if (seek !== undefined && hit.panel !== undefined && hit.panel.xScale === seek && hit.id === undefined) {
         const lo = options.steps?.start ?? Number.NEGATIVE_INFINITY
         const hi = options.steps?.end() ?? Number.POSITIVE_INFINITY
-        link.set({ step: Math.min(Math.max(Math.round(hit.panel.x), lo), hi) })
+        const target = options.seekStep === undefined ? Math.round(hit.panel.x) : options.seekStep(hit.panel.x)
+        if (target !== undefined && Number.isFinite(target)) link.set({ step: Math.min(Math.max(target, lo), hi) })
         return
       }
       const id = hit.id
@@ -634,6 +695,23 @@ export function linkHandlers(
       })
     },
   }
+}
+
+// The colour bar under a pixel, with a few pixels of slack round it.
+function colourBarAt(figure: ResolvedFigure, px: number, py: number): ResolvedColourBar | undefined {
+  return figure.colourBars.find(
+    (b) =>
+      px >= b.rect.x - 4 &&
+      px <= b.rect.x + b.rect.width + 4 &&
+      py >= b.rect.y - 4 &&
+      py <= b.rect.y + b.rect.height + 4,
+  )
+}
+
+// The value of a colour bar at a height (high values at the top), held to the bar's range.
+function barValue(bar: ResolvedColourBar, py: number): number {
+  const f = Math.min(1, Math.max(0, (bar.rect.y + bar.rect.height - py) / Math.max(1, bar.rect.height)))
+  return bar.min + f * (bar.max - bar.min)
 }
 
 /** What {@link linkHandlers} needs of a store: read it and write it. */

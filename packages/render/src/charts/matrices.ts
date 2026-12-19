@@ -739,24 +739,3 @@ export function maskMatrix(
     ...(marks === undefined ? {} : { marks: (v: number, r: number, c: number) => marks(v !== 0, r, c) }),
   })
 }
-
-/**
- * A heatmap chart of a gridded field (smooth by default) with its colour bar.
- *
- * @param z - Values `[rows, cols]`.
- * @param heat - Heatmap options (coordinates, smoothing, ramp, range, colour bar).
- * @param options - Plot options.
- * @returns The ECharts option.
- * @index function A heatmap of a 2-D array: `heatmapChart(z)`.
- * @example
- * ```ts
- * import { heatmapChart } from 'omai-render/charts'
- * heatmapChart([[0, 1], [2, 3]], { smooth: 'cells' }).xAxis[0].min // => -0.5
- * ```
- */
-export function heatmapChart(z: TensorLike, heat: HeatmapOptions = {}, options: PlotOptions = {}): EChartsOption {
-  // The layer path: its colour bar is an ECharts visual map whose range selection repaints the image with the values
-  // outside dimmed. The figure spec paints the same smoothing modes and a fixed selection (`fieldMark`'s `smooth`,
-  // `levels` and `selected`); the builder moves when a spec colour bar takes a live selection.
-  return cartesian([heatmap(z, { mode: modeOf(options), ...heat })], options)
-}

@@ -42,6 +42,69 @@ export function stepPositions(run: Run, name: string, x?: string): { readonly st
   return { steps, xs }
 }
 
+/** One element of a tensor channel over training: its positions along x, its values and its name. */
+export interface ParameterCurve {
+  readonly x: number[]
+  readonly y: number[]
+  readonly name: string
+  /** Set thin when many are drawn together. */
+  readonly width?: number
+  readonly opacity?: number
+}
+
+/**
+ * The curves of chosen elements of a recorded tensor channel against steps (or a metric channel's value at each step):
+ * the data of {@link parameterTrajectories}, for builders that draw it themselves (a figure spec).
+ *
+ * @param run - The trace.
+ * @param name - The tensor channel.
+ * @param options - Flat element indices to follow (default the first `max`, itself default eight), their names
+ *   (default `name[index]`) and a metric channel for the x axis.
+ * @returns One curve per element; more than eight are marked thin.
+ * @example
+ * ```ts
+ * import { parameterCurves } from 'omai-render/trace'
+ * const ev = (step: number, values: number[]) => ({ type: 'tensor' as const, runId: 'r', step, name: 'w', role: 'param' as const, shape: [2], values })
+ * const run = { schema: 'omai.run/1' as const, events: [ev(0, [0, 1]), ev(1, [1, 2])] }
+ * parameterCurves(run, 'w').map((c) => c.y) // => [[0, 1], [1, 2]]
+ * ```
+ */
+export function parameterCurves(
+  run: Run,
+  name: string,
+  options: {
+    readonly indices?: readonly number[]
+    readonly max?: number
+    readonly names?: readonly string[]
+    readonly x?: string
+  } = {},
+): ParameterCurve[] {
+  const events = tensorSeries(run, name).filter((e) => e.values !== undefined)
+  const first = events[0]
+  const available = first?.indices ?? first?.values?.map((_, i) => i) ?? []
+  const wanted = options.indices ?? available.slice(0, options.max ?? 8)
+  const positions = options.x === undefined ? undefined : stepPositions(run, name, options.x).xs
+  const many = wanted.length > 8
+  return wanted.map((flat, k): ParameterCurve => {
+    const steps: number[] = []
+    const values: number[] = []
+    events.forEach((e, i) => {
+      const pos = e.indices === undefined ? flat : e.indices.indexOf(flat)
+      const v = pos >= 0 ? e.values?.[pos] : undefined
+      if (v !== undefined) {
+        steps.push(positions === undefined ? e.step : (positions[i] ?? Number.NaN))
+        values.push(v)
+      }
+    })
+    return {
+      x: steps,
+      y: values,
+      name: options.names?.[k] ?? `${name}[${flat}]`,
+      ...(many ? { width: 1, opacity: 0.8 } : {}),
+    }
+  })
+}
+
 /**
  * Parameter trajectories: chosen elements of a recorded tensor channel against steps (from full values, or from the
  * recorded subsample's positions), or against a metric channel's value at each step (`x`).
@@ -72,31 +135,7 @@ export function parameterTrajectories(
     readonly mode?: ColourMode
   } = {},
 ): Layer {
-  const events = tensorSeries(run, name).filter((e) => e.values !== undefined)
-  const first = events[0]
-  const available = first?.indices ?? first?.values?.map((_, i) => i) ?? []
-  const wanted = options.indices ?? available.slice(0, options.max ?? 8)
-  const positions = options.x === undefined ? undefined : stepPositions(run, name, options.x).xs
-  const many = wanted.length > 8
-  const curves = wanted.map((flat, k) => {
-    const steps: number[] = []
-    const values: number[] = []
-    events.forEach((e, i) => {
-      const pos = e.indices === undefined ? flat : e.indices.indexOf(flat)
-      const v = pos >= 0 ? e.values?.[pos] : undefined
-      if (v !== undefined) {
-        steps.push(positions === undefined ? e.step : (positions[i] ?? Number.NaN))
-        values.push(v)
-      }
-    })
-    return {
-      x: steps,
-      y: values,
-      name: options.names?.[k] ?? `${name}[${flat}]`,
-      ...(many ? { width: 1, opacity: 0.8 } : {}),
-    }
-  })
-  return lines(curves, { mode: options.mode ?? 'light' })
+  return lines(parameterCurves(run, name, options), { mode: options.mode ?? 'light' })
 }
 
 /**
