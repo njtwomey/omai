@@ -10107,9 +10107,11 @@ Design rules:
 
 `theme/`
 - `tokens.ts`: light and dark design tokens (`fg`, `bg`, `surface`, `muted`, `grid`, `accent`, semantic colours,
-  `tab0`..`tab9`), `tokens(mode)`, `cssVariables(mode)`, and a host's restyling: `TokenOverride` (`tokensWith`,
+  `tab0`..`tab9`, tab1, tab6, tab8 and tab9 darkened in light to reach 3:1), `tokens(mode)`, `cssVariables(mode)`,
+  `defaultMode` (`'dark'`, what every optional mode falls back to), and a host's restyling: `TokenOverride` (`tokensWith`,
   `resolveTokenOverride`, `tokenVariant`), `tokenVariables`, `mappedVariables` (token name to the host's CSS variable).
-- `palettes.ts`: tab10, sequential and diverging ramps, colour interpolation, colour-blind checks.
+- `palettes.ts`: tab10 and the categorical palette of a mode (`categoricalPalette`, `categoricalColour`), sequential
+  and diverging ramps, colour interpolation, colour-blind checks.
 - `echarts.ts`: `echartsTheme(mode, tokens?)` (registered light and dark themes with tab10, or a theme made from
   overridden tokens), `themeName(mode, variant?)`, `baseOption`.
 - `format.ts`: number formatting, nice ticks, log ticks, time formatting.
@@ -10226,7 +10228,9 @@ programme, design in `docs/design/figure-spec.md`)
 - `_acceptance.ts` (internal, unpublished): the acceptance figures 01 (loss with a band and a playhead), 03 (a live
   decision boundary), 04 (a tree growing beside its size), 06 (a gridworld episode beside its return), 07 (small
   multiples with one playhead) and 08 (a synchronised pair from one link state) as clocks over toy runs; their reference SVGs, from both
-  backends, are `packages/render/fixtures/spec/` (`references.test.ts`).
+  backends, are `packages/render/fixtures/spec/` (`references.test.ts`, with every mark family in dark mode too).
+  The views on the spec have theirs in `packages/render/fixtures/views/` (`views/references.test.ts`), and the site's
+  `gallery/render.test.tsx` renders every recipe headless.
 
 `layout/` (positions only; no layout dependency)
 - `graph.ts`: the shared shapes: a graph to lay out (nodes with sizes and groups, edges with optional waypoints) and a
@@ -10284,7 +10288,8 @@ programme, design in `docs/design/figure-spec.md`)
   the `TreeRecord` view in `views/`.
 
 `trace/` (figures from runs)
-- `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees).
+- `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees), `metricGroups` (metric names grouped
+  by their prefix).
 - `tensors.ts`: parameter trajectories, gradient and weight histograms over time, per-layer norm heatmaps.
 - `messages.ts`: message-passing timelines and convergence plots; frames for animating structures from `message` events.
 - `episodes.ts`: return, length and regret curves with intervals.
@@ -10568,7 +10573,8 @@ programme, design in `docs/design/figure-spec.md`)
   hook computes in a worker; `SessionExport.tsx` (the player's `pageExport` menu: the whole page as PNG or SVG, a recording from step
   a to b as GIF or WebM, the tape as JSON in and out; every panel drawn headless from the session, no cursor moved) over
   `export.ts` (`probeRequestsOf` a layout, `framesBetween`, `pageSvg`) and `stills.ts` (`layoutParts`: each panel of a
-  layout at a step as SVG, from the session alone; `partsPage`); `rows.ts` and `field.ts` (the rows and field panels'
+  layout at a step as SVG, from the session alone, inner sessions included; `tapeParts`: the tape panel as what it
+  holds; `partsPage`); `rows.ts` and `field.ts` (the rows and field panels'
   pictures as pure functions, shared by the panels and the export); `figures.ts` (`panelFigureClock`, `drawableSpec`)
   and `SessionFigurePanel.tsx` (`PlayedFigure`: a clock in a figure frame on the page's step);
   `useTape.ts` (`useTape(file, registry, onError?)`: a tape file as the live handle, or `undefined` with the reason
