@@ -14,6 +14,7 @@ import { extentOf, padRange } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
 import { lineMark } from '../spec/spec.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { colourFor, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { band, lines } from './lines.ts'
@@ -106,7 +107,7 @@ function curveLayer(x: readonly number[], y: readonly number[], options: Distrib
         ...(options.fill === undefined ? {} : { area: options.fill }),
       },
     ],
-    { mode: options.mode ?? 'light', colourOffset: options.colourOffset ?? 0 },
+    { mode: options.mode ?? defaultMode, colourOffset: options.colourOffset ?? 0 },
   )
   return { ...l, extent: { ...l.extent, baseline: 'y' } }
 }
@@ -176,7 +177,7 @@ export function ecdfCurve(samples: TensorLike | readonly number[], options: Dist
         ...(options.colour === undefined ? {} : { colour: options.colour }),
       },
     ],
-    { mode: options.mode ?? 'light', colourOffset: options.colourOffset ?? 0 },
+    { mode: options.mode ?? defaultMode, colourOffset: options.colourOffset ?? 0 },
   )
   return { ...l, extent: { ...l.extent, y: [0, 1] } }
 }
@@ -197,7 +198,7 @@ export function ecdfCurve(samples: TensorLike | readonly number[], options: Dist
  */
 export function pmf(dist: Distribution, options: DistributionLayerOptions & { readonly range?: Range } = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => pmf(dist, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const s = dist.support
   const [lo, hi] =
     options.range ??
@@ -315,7 +316,7 @@ export function boxPlot(
   options: { readonly mode?: ColourMode; readonly colour?: string } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => boxPlot(groups, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const stats = groups.map((g) => boxStats(g.values))
   const colour = colourFor(options.colour, mode, 0)
   const series: SeriesOption[] = [
@@ -371,7 +372,7 @@ export function violinPlot(
   } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => violinPlot(groups, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const width = options.width ?? 0.8
   const shapes = groups.map((g) => {
     const v = numbers(g.values).filter(Number.isFinite)
@@ -446,7 +447,7 @@ export function qqPlot(
   options: { readonly reference?: Distribution; readonly mode?: ColourMode; readonly colour?: string } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => qqPlot(samples, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const ref = options.reference ?? normal(0, 1)
   const v = numbers(samples)
     .filter(Number.isFinite)
@@ -503,7 +504,7 @@ export function priorPosterior(
   } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => priorPosterior(prior, posterior, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const a = distributionRange(prior)
   const b = distributionRange(posterior)
   const range: Range = options.range ?? [Math.min(a[0], b[0]), Math.max(a[1], b[1])]
@@ -597,7 +598,7 @@ export function meanBand(
   } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => meanBand(x, mean, lower, upper, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const colour = options.colour ?? 'tab0'
   const b = band(
     [{ x, lower, upper, colour, ...(options.opacity === undefined ? {} : { opacity: options.opacity }) }],
@@ -631,7 +632,7 @@ export function ridgeline(
   options: { readonly range?: Range; readonly n?: number; readonly overlap?: number; readonly mode?: ColourMode } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => ridgeline(groups, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const all = groups.flatMap((g) => [...g.values])
   const range = options.range ?? padRange([minOf(all), maxOf(all)], 0.08)
   const n = Math.max(2, options.n ?? 200)

@@ -10,7 +10,7 @@ import { vectorField as arrows, type FieldArrow } from '../charts/fields.ts'
 import { lines } from '../charts/lines.ts'
 import { cartesian, type Layer, layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
-import { tokens } from '../theme/tokens.ts'
+import { defaultMode, tokens } from '../theme/tokens.ts'
 import { ariaOf, type ViewOptions, viewFigure } from './_view.ts'
 import { FIXED_POINT_LOOK } from './fields.ts'
 
@@ -63,7 +63,7 @@ function simplexDirection(shape: Simplex['shape'], d: readonly number[]): [numbe
  * ```
  */
 export function simplexLayers(record: Simplex, options: ViewOptions = {}): Layer[] {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const shape = record.shape
   const corners: readonly (readonly [number, number])[] =
     shape === 'triangle'

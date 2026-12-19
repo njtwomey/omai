@@ -5,7 +5,7 @@
  */
 
 import { scene as makeScene, type Scene, type SceneNode } from 'omai-engine/scene'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { asScene, type Drawable } from './animate.ts'
 import { type ClockOfClocksOptions, clockOfClocks, type FigureClock, mapClock } from './clock.ts'
 
@@ -66,7 +66,7 @@ export interface PageOptions {
 export function pageScene(figures: readonly Drawable[], options: PageOptions = {}): Scene {
   const scenes = figures.map(asScene)
   const first = figures.find((f) => f.kind === 'figure-spec')
-  const mode = options.mode ?? (first !== undefined && first.kind === 'figure-spec' ? first.figure.mode : 'light')
+  const mode = options.mode ?? (first !== undefined && first.kind === 'figure-spec' ? first.figure.mode : defaultMode)
   const t = tokens(mode)
   const gap = options.gap ?? 16
   const columns = Math.max(1, Math.round(options.columns ?? (scenes.length > 1 ? 2 : 1)))

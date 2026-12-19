@@ -11,6 +11,7 @@ import { band, lines } from '../charts/lines.ts'
 import { cartesian, type Layer, type PlotOptions } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /**
  * A trailing rolling mean and standard deviation over a window (shorter at the start).
@@ -55,7 +56,7 @@ export function episodeCurves(
   runs: Run | readonly { readonly name: string; readonly run: Run }[],
   options: { readonly quantity?: 'return' | 'length'; readonly window?: number; readonly mode?: ColourMode } = {},
 ): Layer[] {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const list = Array.isArray(runs) ? runs : [{ name: options.quantity ?? 'return', run: runs as Run }]
   return list.flatMap((r, i) => {
     const eps = episodes(r.run)

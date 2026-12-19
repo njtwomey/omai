@@ -10,7 +10,7 @@ import type { Range } from '../figure/aspect.ts'
 import { type Figure, figure as makeFigure, plotArea, type Rect } from '../figure/figure.ts'
 import { type CellSpec, type GridSpec, layoutGrid, linkedGroups, sharedGroups } from '../figure/grid.ts'
 import { legibleRange, padRange, resolveLimits, unionRange } from '../figure/limits.ts'
-import { tokens } from '../theme/tokens.ts'
+import { defaultMode, tokens } from '../theme/tokens.ts'
 import { legendWidth, textWidth } from './_header.ts'
 import { positiveExtent } from './_positive.ts'
 import { chartFrame, colourBarWidth, type Layer, logRange, type PlotOptions, panelParts } from './plot.ts'
@@ -115,7 +115,7 @@ export function subplots(
   panels: Readonly<Record<string, Panel>>,
   options: SubplotOptions = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const cells = new Map(grid.cells.map((c) => [c.id, c]))

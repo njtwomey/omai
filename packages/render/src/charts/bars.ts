@@ -13,6 +13,7 @@ import { plotChart } from '../spec/plot.ts'
 import { barMark, lineMark } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { colourFor, numbers } from './_data.ts'
 import { deferMode, deferModes, isModeless } from './_mode.ts'
 import { type Layer, layer, type PlotOptions } from './plot.ts'
@@ -99,7 +100,7 @@ export function bars(
   options: BarOptions = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => bars(categories, groups, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const list: readonly BarGroup[] =
     Array.isArray(groups) && groups.length > 0 && typeof groups[0] === 'object' && !Array.isArray(groups[0])
       ? (groups as readonly BarGroup[])
@@ -266,7 +267,7 @@ interface RectApi {
  */
 export function histogram(values: TensorLike | readonly number[], options: HistogramLayerOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => histogram(values, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const { density = false, cumulative = false } = options
   const horizontal = options.horizontal === true
   const h = histogramOf(values as TensorLike, {
@@ -368,7 +369,7 @@ export interface ColumnOptions {
  */
 export function columns(series: readonly ColumnSeries[], options: ColumnOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => columns(series, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const horizontal = options.horizontal === true
   const across: number[] = []
   const along: number[] = []
@@ -434,7 +435,7 @@ export function pareto(
   options: { readonly mode?: ColourMode } = {},
 ): Layer[] {
   if (isModeless(options)) return deferModes((mode) => pareto(categories, values, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0])
   const sorted = order.map(([, i]) => categories[i] ?? String(i))
   const v = order.map(([x]) => x)

@@ -20,7 +20,7 @@ import { cartesian, type Layer, layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { gridSpec } from '../figure/grid.ts'
 import { categoricalColour, mixColours, parseColour, relativeLuminance } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { outlined, short, type ViewFrames, type ViewOptions, viewFigure, wantsLog } from './_view.ts'
 
 // Well-known category names and the colours they get, so every search, solver and automaton reads alike.
@@ -116,7 +116,7 @@ function knownColour(name: string, mode: ColourMode): string | undefined {
  * boardColours(['frontier', 'type A'])[1] // => '#1f77b4'
  * ```
  */
-export function boardColours(categories: readonly string[], mode: ColourMode = 'light'): string[] {
+export function boardColours(categories: readonly string[], mode: ColourMode = defaultMode): string[] {
   let next = 0
   return categories.map((name) => knownColour(name, mode) ?? categoricalColour(next++))
 }

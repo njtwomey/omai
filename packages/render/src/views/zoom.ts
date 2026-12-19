@@ -9,6 +9,7 @@ import type { DecisionSurface } from 'omai-engine/exposition'
 import type { Pixels } from 'omai-engine/scene'
 import { parseColour, sampleRamp, sequentialRamp } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /** A rectangle of data coordinates: `x` from left to right, `y` from bottom to top. */
 export interface Viewport {
@@ -276,7 +277,7 @@ export function surfaceRaster(
   const rows = values.length
   const cols = surface.x.length
   const [lo, hi] = options.range ?? gridRange(values)
-  const stops = options.ramp ?? sequentialRamp('viridis', options.mode ?? 'light')
+  const stops = options.ramp ?? sequentialRamp('viridis', options.mode ?? defaultMode)
   const lut = sampleRamp(stops, 256).map(parseColour)
   const rgba = new Uint8ClampedArray(rows * cols * 4)
   const span = hi > lo ? hi - lo : 1

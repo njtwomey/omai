@@ -546,7 +546,7 @@ interface Palette {
 
 function paletteOf(scales: Readonly<Record<string, ScaleSpec>>, mode: ColourMode): Palette {
   let next = 0
-  const take = (): string => categoricalColour(next++)
+  const take = (): string => categoricalColour(next++, mode)
   const paint = (c: string): string => resolvePaint(c as Paint, mode)
   // Categorical scales take their colours first, in domain order, so classes keep their colours whatever else is drawn.
   const classes = new Map<string, readonly string[]>()
@@ -1205,7 +1205,7 @@ function paintField(m: FieldMark, ctx: Context): ResolvedMark[] {
   if (painted !== undefined && painted.signature === signature) return painted.marks
   const marks: ResolvedMark[] = []
   if (m.classes !== undefined) {
-    const colours = ctx.palette.classes.get(cname) ?? m.classes.map((_, i) => categoricalColour(i))
+    const colours = ctx.palette.classes.get(cname) ?? m.classes.map((_, i) => categoricalColour(i, ctx.mode))
     const image = regionImage(m.classes, { x: [...m.x], y: [...m.y], colours, mode: ctx.mode })
     marks.push({ kind: 'image', x: image.x, y: image.y, pixels: image.pixels, opacity })
     if ((m.boundaries ?? true) && m.classes.length > 1) {

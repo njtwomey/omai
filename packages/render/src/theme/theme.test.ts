@@ -18,6 +18,7 @@ import {
 } from './format.ts'
 import {
   categoricalColour,
+  categoricalPalette,
   colourBlindCheck,
   colourDistance,
   colourScale,
@@ -57,7 +58,8 @@ describe('tokens', () => {
     expect(resolvePaint('accent', 'dark')).toBe(palettes.dark.accent)
     expect(resolvePaint('none')).toBe('none')
     expect(cssVariables('dark')['--wb-fg-secondary']).toBe(tokens('dark').fgSecondary)
-    expect(cssText('light')).toContain('--wb-tab9: #17becf;')
+    expect(cssText('dark')).toContain('--wb-tab9: #17becf;')
+    expect(cssText('light')).toContain('--wb-tab9: #14a2b1;')
     expect(isThemeToken('grid')).toBe(true)
     expect(isThemeToken('toString')).toBe(false)
     expect(paintRgba('none')).toBeUndefined()
@@ -72,6 +74,17 @@ describe('tokens', () => {
 })
 
 describe('palettes', () => {
+  it('reach 3:1 against the background in both modes, and stay as far apart under colour blindness', () => {
+    for (const mode of ['light', 'dark'] as const)
+      for (const c of categoricalPalette(mode)) expect(contrastRatio(c, tokens(mode).bg)).toBeGreaterThanOrEqual(3)
+    const light = colourBlindCheck(categoricalPalette('light'))
+    const dark = colourBlindCheck(categoricalPalette('dark'))
+    const least = (r: typeof light): number => Math.min(r.normal, r.protanopia, r.deuteranopia, r.tritanopia)
+    expect(least(light)).toBeGreaterThanOrEqual(least(dark) - 1e-9)
+    expect(light.tritanopia).toBeGreaterThanOrEqual(10)
+    expect(categoricalColour(1, 'light')).toBe('#e7730d')
+    expect(categoricalColour(1)).toBe('#ff7f0e')
+  })
   it('cycle tab10', () => {
     expect(tab10).toHaveLength(10)
     expect(categoricalColour(10)).toBe(tab10[0])
@@ -153,7 +166,8 @@ describe('echarts theme', () => {
     expect(themeName('light')).toBe('omai-light')
     expect(echartsTheme('dark').backgroundColor).toBe('transparent')
     expect(axisStyle('dark', 14).nameTextStyle.fontSize).toBe(14)
-    expect(baseOption('light').color).toEqual(tab10)
+    expect(baseOption('dark').color).toEqual(tab10)
+    expect(baseOption('light').color).toEqual(categoricalPalette('light'))
     // ECharts describes every chart to a screen reader unless a view gives its own text.
     expect(echartsTheme('light')['aria']).toEqual({ enabled: true })
   })

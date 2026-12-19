@@ -88,7 +88,7 @@ export function lossClock(): FigureClock {
   const sd = toFlat(std(values, 0))
   const lower = toFlat(sub(tensor(m), tensor(sd)))
   const upper = toFlat(add(tensor(m), tensor(sd)))
-  const fig = figure({ width: 640, aspect: 1.6 })
+  const fig = figure({ width: 640, aspect: 1.6, mode: 'light' })
   const clock = figureClock(steps[steps.length - 1] ?? 0, (t) => {
     const cut = seriesUpTo({ steps, values: m }, t).steps.length
     const x = steps.slice(0, cut)
@@ -163,7 +163,7 @@ export function decisionClock(): FigureClock {
   const xs = toFlat(sliceAxis(data.x, 1, 0, 1))
   const ys = toFlat(sliceAxis(data.x, 1, 1, 2))
   const classes = toFlat(data.y)
-  const fig = squarePlot(figure({ width: 480 }))
+  const fig = squarePlot(figure({ width: 480, mode: 'light' }))
   const clock = sessionClock(s, (v) => {
     const p1 = reshape(sigmoid(matmul(grid, tensor([...v.state().w]))), [40, 40]) as Tensor
     return figureSpec({
@@ -196,7 +196,7 @@ export function multiplesClock(): FigureClock {
     toFlat(add(exp(mul(steps, -1 / (10 + 8 * k))), mul(sin(add(steps, k)), 0.02))),
   )
   const x = toFlat(steps)
-  const fig = figure({ width: 860, height: 480 })
+  const fig = figure({ width: 860, height: 480, mode: 'light' })
   const clock = figureClock(99, (t) =>
     figureSpec({
       figure: fig,
@@ -246,7 +246,7 @@ export function treeClock(): FigureClock {
   const steps = toFlat(arange(n))
   return figureClock(n - 1, (t) =>
     figureSpec({
-      figure: figure({ width: 760, height: 340 }),
+      figure: figure({ width: 760, height: 340, mode: 'light' }),
       title: `A tree growing, step ${t}`,
       scales: {
         step: { kind: 'linear', domain: [0, n - 1], label: 'step' },
@@ -281,7 +281,7 @@ export function gridClock(): FigureClock {
   const returns = reward.map((_, k) => reward.slice(0, k + 1).reduce((a, b) => a + b, 0))
   return figureClock(path.length - 1, (t) =>
     figureSpec({
-      figure: figure({ width: 760, height: 320 }),
+      figure: figure({ width: 760, height: 320, mode: 'light' }),
       title: `A gridworld episode, step ${t}`,
       scales: {
         step: { kind: 'linear', domain: [0, path.length - 1], label: 'step' },
@@ -324,7 +324,7 @@ export function pairSpecs(state: LinkState): readonly [FigureSpec, FigureSpec] {
   const accuracy = steps.map((s) => 1 - 0.5 * Math.exp(-s / 6) - 0.03 * Math.cos(1.7 * s))
   const one = (title: string, y: readonly number[], label: string, points: boolean): FigureSpec =>
     figureSpec({
-      figure: figure({ width: 380, height: 260 }),
+      figure: figure({ width: 380, height: 260, mode: 'light' }),
       title,
       scales: { step: { kind: 'linear', domain: [0, 29], label: 'step' }, y: { kind: 'linear', label } },
       panels: [

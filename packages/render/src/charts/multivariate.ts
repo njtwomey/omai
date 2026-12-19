@@ -16,7 +16,7 @@ import { axisScale, plotChart } from '../spec/plot.ts'
 import type { PositionScale } from '../spec/spec.ts'
 import { formatNumber } from '../theme/format.ts'
 import { categoricalColour, colourScale, sequentialRamp } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { type Header, headerLayout } from './_header.ts'
 import { histogram } from './bars.ts'
 import { type Panel, subplotRects, subplots } from './compose.ts'
@@ -241,7 +241,7 @@ export function parallelCoordinates(table: Table, options: ParallelOptions = {})
   check(table, 'parallelCoordinates')
   const data = options.order === undefined ? table : reorderColumns(table, options.order)
   const inverted = new Set(options.inverted ?? [])
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const layout = parallelLayout(data, { ...options, figure: fig })
@@ -284,7 +284,7 @@ export function parallelCoordinates(table: Table, options: ParallelOptions = {})
         type: 'parallel',
         name,
         data: data.rows.flatMap((r, i) => (kept.has(i) && (g === '__all' || data.groups?.[i] === g) ? [[...r]] : [])),
-        lineStyle: { color: categoricalColour(k), opacity, width: lineWidth },
+        lineStyle: { color: categoricalColour(k, mode), opacity, width: lineWidth },
         z: 2,
       } as SeriesOption)
     })
@@ -396,7 +396,7 @@ export interface RadarOptions {
  * ```
  */
 export function radarChart(series: readonly RadarSeries[], options: RadarOptions): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const k = options.indicators.length
@@ -440,7 +440,7 @@ export function radarChart(series: readonly RadarSeries[], options: RadarOptions
         symbol: 'circle',
         symbolSize: 5,
         data: series.map((s, i) => {
-          const colour = s.colour ?? categoricalColour(i)
+          const colour = s.colour ?? categoricalColour(i, mode)
           const dim = options.highlight !== undefined && options.highlight !== s.name
           return {
             name: s.name,
@@ -491,7 +491,7 @@ export interface ScatterMatrixCell {
 function matrixFigure(options: ScatterMatrixOptions): Figure {
   return (
     options.figure ??
-    makeFigure({ mode: options.mode ?? 'light', aspect: 1, width: 520, padding: { top: 28, right: 16 } })
+    makeFigure({ mode: options.mode ?? defaultMode, aspect: 1, width: 520, padding: { top: 28, right: 16 } })
   )
 }
 
@@ -597,7 +597,7 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
                 {
                   ...hist,
                   name: g === '__all' ? '__hist' : groupName(data, g),
-                  colour: categoricalColour(k),
+                  colour: categoricalColour(k, mode),
                   opacity: order.length > 1 ? 0.45 : 0.7,
                 },
               ),
@@ -615,7 +615,7 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
                       histogram(v, {
                         ...hist,
                         name: g === '__all' ? '__selected' : groupName(data, g),
-                        colour: categoricalColour(k),
+                        colour: categoricalColour(k, mode),
                         opacity: order.length > 1 ? 0.6 : 0.8,
                       }),
                     ]
@@ -643,7 +643,7 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
       ...order.map((g, k) => ({
         ...set((i) => (selected === undefined || selected.has(i)) && inGroup(i, g)),
         name: g === '__all' ? '__points' : groupName(data, g),
-        colour: categoricalColour(k),
+        colour: categoricalColour(k, mode),
         size,
         opacity: 0.85,
       })),

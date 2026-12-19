@@ -60,7 +60,7 @@ describe('colours owned by the figure', () => {
     )
     const marks = r.panels[0]?.marks ?? []
     const colours = marks.map((m) => ('colour' in m ? m.colour : undefined))
-    expect(colours).toEqual(['#123456', '#1f77b4', '#ff7f0e', '#2ca02c', '#737373'])
+    expect(colours).toEqual(['#123456', '#1f77b4', '#ff7f0e', '#2ca02c', '#a3a3a3'])
     expect(r.legend.entries.map((e) => [e.label, e.icon])).toEqual([
       ['own', 'line'],
       ['x', 'points'],

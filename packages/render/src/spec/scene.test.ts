@@ -38,7 +38,7 @@ describe('specToScene', () => {
     x >= rect.x - 1e-6 && x <= rect.x + rect.width + 1e-6 && y >= rect.y - 1e-6 && y <= rect.y + rect.height + 1e-6
 
   it('is the figure size on the theme background', () => {
-    expect([s.width, s.height, s.background]).toEqual([400, 300, '#ffffff'])
+    expect([s.width, s.height, s.background]).toEqual([400, 300, '#0a0a0a'])
   })
 
   it('clips lines and bands to the plot and drops points outside it', () => {

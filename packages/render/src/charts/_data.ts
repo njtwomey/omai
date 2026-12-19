@@ -3,7 +3,7 @@ import { OmaiError } from 'omai-engine/base'
 import type { Paint } from 'omai-engine/scene'
 import { asTensor, type TensorLike, toFlat } from 'omai-engine/tensor'
 import { categoricalColour } from '../theme/palettes.ts'
-import { type ColourMode, resolvePaint } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, resolvePaint } from '../theme/tokens.ts'
 
 /** Numbers from any array input (a tensor, a typed array or nested arrays, flattened). */
 export function numbers(x: TensorLike | readonly number[]): number[] {
@@ -33,7 +33,7 @@ export function gridRows(g: Grid2D): number[][] {
 
 /** A CSS colour for a paint (tokens resolved for the mode), or the categorical colour of `index` when unset. */
 export function colourFor(paint: string | undefined, mode: ColourMode, index = 0): string {
-  return paint === undefined ? categoricalColour(index) : resolvePaint(paint as Paint, mode)
+  return paint === undefined ? categoricalColour(index, mode) : resolvePaint(paint as Paint, mode)
 }
 
 /** ECharts line type for a dash option. */
@@ -58,5 +58,5 @@ export function modeOf(options: {
   readonly mode?: ColourMode
   readonly figure?: { readonly mode: ColourMode }
 }): ColourMode {
-  return options.mode ?? options.figure?.mode ?? 'light'
+  return options.mode ?? options.figure?.mode ?? defaultMode
 }

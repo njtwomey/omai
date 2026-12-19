@@ -32,6 +32,7 @@ import {
 } from '../spec/spec.ts'
 import { formatNumber, formatPercent } from '../theme/format.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { deferModes, isModeless } from './_mode.ts'
 import { lines } from './lines.ts'
 import type { AxisSpec, Layer, PlotOptions } from './plot.ts'
@@ -72,7 +73,7 @@ const objectiveLabel = (study: Study, options: StudyChartOptions): string =>
  */
 export function historyLayers(study: Study, options: Pick<StudyChartOptions, 'objective' | 'mode'> = {}): Layer[] {
   if (isModeless(options)) return deferModes((mode) => historyLayers(study, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const h = optimisationHistory(study, options.objective)
   const done = h.number.flatMap((n, i) => (Number.isNaN(h.value[i] ?? Number.NaN) ? [] : [[n, h.value[i] as number]]))
   const best = h.number.flatMap((n, i) => (Number.isNaN(h.best[i] ?? Number.NaN) ? [] : [[n, h.best[i] as number]]))
@@ -220,7 +221,7 @@ export function sliceChart(
   study: Study,
   options: StudyChartOptions & { readonly params?: readonly string[] } = {},
 ): EChartsOption {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const fig = options.figure ?? makeFigure({ mode, aspect: 2.6 })
   const slices = sliceData(study, options.objective).filter(
     (s) => options.params === undefined || options.params.includes(s.path),
@@ -286,7 +287,7 @@ export function contourChart(
   yPath: string,
   options: StudyChartOptions & { readonly gridSize?: number; readonly levels?: number } = {},
 ): EChartsOption {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const c = contourData(study, xPath, yPath, {
     gridSize: options.gridSize ?? 24,
     ...(options.objective === undefined ? {} : { objective: options.objective }),

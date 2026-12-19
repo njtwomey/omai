@@ -7,7 +7,7 @@ import type { EChartsOption } from 'echarts'
 import { type Figure, figure as makeFigure } from '../figure/figure.ts'
 import { formatNumber } from '../theme/format.ts'
 import { categoricalColour } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { chartFrame } from './plot.ts'
 
 /** Options of the parts charts. */
@@ -34,7 +34,7 @@ export function pieChart(
   parts: readonly { readonly name: string; readonly value: number }[],
   options: PartsOptions & { readonly inner?: number } = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const inner = Math.max(0, Math.min(0.9, options.inner ?? 0))
@@ -50,7 +50,7 @@ export function pieChart(
         center: ['50%', '54%'],
         data: parts.map((p, i) => ({
           ...p,
-          itemStyle: { color: categoricalColour(i), borderColor: t.bg, borderWidth: 2 },
+          itemStyle: { color: categoricalColour(i, mode), borderColor: t.bg, borderWidth: 2 },
         })),
         label: { color: t.fg, fontFamily: t.font, formatter: '{b}\n{d}%' },
         labelLine: { lineStyle: { color: t.grid } },
@@ -76,7 +76,7 @@ export function funnelChart(
   stages: readonly { readonly name: string; readonly value: number }[],
   options: PartsOptions = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const first = stages[0]?.value ?? 1
@@ -94,7 +94,7 @@ export function funnelChart(
         width: '76%',
         sort: 'none',
         gap: 2,
-        data: stages.map((s, i) => ({ ...s, itemStyle: { color: categoricalColour(i), borderColor: t.bg } })),
+        data: stages.map((s, i) => ({ ...s, itemStyle: { color: categoricalColour(i, mode), borderColor: t.bg } })),
         label: {
           color: '#fff',
           fontFamily: t.font,
@@ -127,7 +127,7 @@ export function gaugeChart(
     readonly unit?: string
   } = {},
 ): EChartsOption {
-  const fig = options.figure ?? makeFigure({ mode: options.mode ?? 'light' })
+  const fig = options.figure ?? makeFigure({ mode: options.mode ?? defaultMode })
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const [min, max] = options.range ?? [0, 100]
@@ -147,9 +147,9 @@ export function gaugeChart(
           lineStyle: {
             width: 14,
             color: [
-              [0.6, categoricalColour(2)],
-              [0.85, categoricalColour(1)],
-              [1, categoricalColour(3)],
+              [0.6, categoricalColour(2, mode)],
+              [0.85, categoricalColour(1, mode)],
+              [1, categoricalColour(3, mode)],
             ],
           },
         },

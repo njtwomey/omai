@@ -4,6 +4,7 @@
  */
 
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { band } from './lines.ts'
 import type { Layer } from './plot.ts'
@@ -51,5 +52,5 @@ export function stackedAreas(
     for (let j = 0; j < n; j++) lower[j] = (lower[j] ?? 0) + value(k, j)
     return { x, lower: lo, upper: [...lower], name: ser.name, opacity: options.opacity ?? 0.85, edges: false }
   })
-  return band(bands, { mode: options.mode ?? 'light' })
+  return band(bands, { mode: options.mode ?? defaultMode })
 }

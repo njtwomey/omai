@@ -27,7 +27,7 @@ import {
   sequentialRamp,
   toHex,
 } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { axisCoords, colourFor, type Grid2D, grid2d, modeOf } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { type Resampling, repeatCells, resample } from './_resample.ts'
@@ -303,7 +303,7 @@ function paintGrid(
 // What a heatmap paints: the grid, its coordinates, the colour domain and ramp, and `paint`, which draws the image with
 // the values outside a selection dimmed. Shared by `heatmap` and `fieldImage`.
 function paintedField(z: TensorLike, options: HeatmapOptions) {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const g = grid2d(z, 'heatmap')
   if (g.rows < 1 || g.cols < 1) throw new OmaiError('shape', 'heatmap: the grid is empty')
   const smooth = options.smooth ?? 'bicubic'
@@ -547,7 +547,7 @@ interface CellApi {
  */
 export function matrix(z: TensorLike, options: MatrixOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => matrix(z, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const g: Grid2D = grid2d(z, 'matrix')
   const rows = options.rowLabels ?? Array.from({ length: g.rows }, (_, i) => String(i))
   const cols = options.colLabels ?? Array.from({ length: g.cols }, (_, j) => String(j))
@@ -692,7 +692,7 @@ export function maskMatrix(
   options: MaskOptions = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => maskMatrix(mask, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const t = tokens(mode)
   const rows =
     Array.isArray(mask) && Array.isArray(mask[0]) ? (mask as readonly (readonly (boolean | number)[])[]) : undefined

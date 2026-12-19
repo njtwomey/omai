@@ -11,6 +11,7 @@ import { lines } from '../charts/lines.ts'
 import { cartesian, type Layer, type PlotOptions } from '../charts/plot.ts'
 import { categoricalColour } from '../theme/palettes.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { defaultMode } from '../theme/tokens.ts'
 
 /**
  * The names of the metrics a run recorded, in order of first appearance.
@@ -85,12 +86,12 @@ export interface MetricCurveOptions {
  * ```
  */
 export function metricCurves(run: Run, names?: readonly string[], options: MetricCurveOptions = {}): Layer {
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const list = names ?? metricNames(run)
   const smoothing = options.smoothing ?? 0
   const curves = list.flatMap((name, i) => {
     const s = metricSeries(run, name, options.runId)
-    const colour = categoricalColour((options.colourOffset ?? 0) + i)
+    const colour = categoricalColour((options.colourOffset ?? 0) + i, mode)
     const label = options.name ?? name
     return smoothing > 0
       ? [

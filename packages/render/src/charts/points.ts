@@ -11,7 +11,7 @@ import { extentOf } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
 import { type Mark, type MarkShape, type PointLabelStyle, pointMark, type TextMark, textMark } from '../spec/spec.ts'
 import { colourScale, sequentialRamp } from '../theme/palettes.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
@@ -102,7 +102,7 @@ export function points(
   options: { readonly mode?: ColourMode; readonly colourOffset?: number } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => points(sets, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const bg = tokens(mode).bg
   let slot = options.colourOffset ?? 0
   const allX: number[] = []
@@ -229,7 +229,7 @@ export function rug(
   const v = numbers(values).filter(Number.isFinite)
   const axis = options.axis ?? 'x'
   const length = options.length ?? 8
-  const colour = colourFor(options.colour ?? 'fg', options.mode ?? 'light')
+  const colour = colourFor(options.colour ?? 'fg', options.mode ?? defaultMode)
   const series = {
     type: 'custom',
     name: options.name ?? '__rug',
@@ -439,7 +439,7 @@ export function errorBars(
   options: { readonly mode?: ColourMode; readonly name?: string; readonly colour?: string; readonly cap?: number } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => errorBars(data, { ...options, mode }))
-  const mode = options.mode ?? 'light'
+  const mode = options.mode ?? defaultMode
   const colour = colourFor(options.colour, mode, 0)
   const xs = data.flatMap((d) => [d.x - (d.xErr ?? 0), d.x + (d.xErr ?? 0)])
   const ys = data.flatMap((d) => [d.y - (d.yErr ?? 0), d.y + (d.yErr ?? 0)])

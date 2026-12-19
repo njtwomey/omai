@@ -11,6 +11,7 @@ import { lines } from '../charts/lines.ts'
 import { cartesian, type Layer } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { SYMBOLS } from '../charts/symbols.ts'
+import { defaultMode } from '../theme/tokens.ts'
 import { ariaOf, spanOf, type ViewOptions, viewFigure } from './_view.ts'
 
 // A filled cross (an x), the marker of a pole: a path symbol is a filled shape, so strokes alone would not show.
@@ -55,7 +56,7 @@ export function complexPlaneLimits(record: ComplexPlane): { real: [number, numbe
  * ```
  */
 export function complexPlaneLayers(record: ComplexPlane, options: ViewOptions = {}): Layer[] {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   const { imaginary } = complexPlaneLimits(record)
   const layers: Layer[] = []
   if (record.domain === 'z') {

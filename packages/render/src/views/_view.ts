@@ -5,7 +5,7 @@ import { type Figure, type FigureOptions, figure as makeFigure } from '../figure
 import { type GridSpec, gridSpec } from '../figure/grid.ts'
 import { type FigureClock, framesClock } from '../spec/clock.ts'
 import { formatNumber } from '../theme/format.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 
 /** Options every view takes: the colour mode and the figure it fills. */
 export interface ViewOptions {
@@ -37,13 +37,13 @@ export function viewClock(frames: ViewFrames): FigureClock<EChartsOption> {
 
 /** The figure of a view: the one given, else the view's default size, in the given mode. */
 export function viewFigure(options: ViewOptions, defaults: FigureOptions): Figure {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
+  const mode = options.mode ?? options.figure?.mode ?? defaultMode
   return options.figure === undefined ? makeFigure({ ...defaults, mode }) : { ...options.figure, mode }
 }
 
 /** The colour mode of a view's options. */
 export function viewMode(options: ViewOptions): ColourMode {
-  return options.mode ?? options.figure?.mode ?? 'light'
+  return options.mode ?? options.figure?.mode ?? defaultMode
 }
 
 /** Whether values are best shown on a log axis: all positive and spanning more than a decade and a half. */
