@@ -1,4 +1,4 @@
-omai-engine/agents	648	38f807743743
+omai-engine/agents	660	5e73c40b4c3c
 omai-engine/anomaly	219	4c87696ed35e
 omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	92	aa64a72abb1c
@@ -27,6 +27,7 @@ omai-engine/dynamics/pde	180	209e85ee1972
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	228	884e5879d9ef
 omai-engine/environments	283	3df653c9a9ca
+omai-engine/estimator	128	96461e82a07f
 omai-engine/explain	452	3e7c7310f527
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	f9cf1d45abdc
@@ -40,7 +41,7 @@ omai-engine/graphics	195	e8381240a48e
 omai-engine/information	312	da299098c62c
 omai-engine/kernel-methods	181	824d28cf271d
 omai-engine/kernels	143	a9a0d5bdcdc7
-omai-engine/learn	1681	e5ad0e6fb7a0
+omai-engine/learn	1518	ba2d88e89803
 omai-engine/learn/model-selection	186	5f38ddf1b1b0
 omai-engine/learn/preprocessing	227	9e4eb8858399
 omai-engine/linear	592	8d251e3ce289
@@ -51,7 +52,7 @@ omai-engine/manifold	124	4941109300fa
 omai-engine/message-passing	448	d31bf2ad8448
 omai-engine/metrics	357	b2610e66f9f0
 omai-engine/mixture	110	abc80bbe23ab
-omai-engine/nn	1201	ceb26d864c61
+omai-engine/nn	1224	1af58907393b
 omai-engine/nn/blocks	325	ecde5b5a4a1d
 omai-engine/numerics/approximation	45	ec06b0db5b55
 omai-engine/numerics/convolution	22	b55fba6d51e6
@@ -131,4 +132,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27161	3bbcad4a7c22
+total	27161	d8171a0d2c92

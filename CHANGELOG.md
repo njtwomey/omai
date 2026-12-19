@@ -258,6 +258,28 @@ Behaviour changes from the design review of December 2026 (D4, one declaration p
 - `defineContract` stays: it declares what a table cannot (derived, event, frame and tap sources) and the paths of
   methods with no table; `channelSources(table)` is the contract a table gives.
 
+Behaviour changes from the design review of December 2026 (D5, the estimator contract out of `learn`):
+- omai-engine: a new entry point, `omai-engine/estimator`, holds the estimator protocol: `Estimator`, `Fitted`,
+  `FitOptions`, `LearnData`, `Verbs`, `FittedFacts`, `cloneEstimator`, `can`, `requireVerb`, `serialiseFitted`,
+  `revive` (`estimator.ts`), the input checks and views (`matrixView`, `targetVector`, `encodeLabels` and the rest of
+  `validation.ts`), the explained fits (`explained.ts`), `steppedEstimator` (`stepped.ts`) and the bases
+  (`observable`, `observableEstimator`, `observableExplained`, `observableComposite`, `defineEstimator`,
+  `NOTHING_TO_OBSERVE`, the iterative base and `kindProbes`). It imports nothing from `learn`. Before:
+  `import { type LearnData, matrixView, observable } from 'omai-engine/learn'`. After:
+  `import { type LearnData, matrixView, observable } from 'omai-engine/estimator'`.
+- omai-engine: the trainer base moved to `omai-engine/nn` and the agent base to `omai-engine/agents`. Before:
+  `import { observableTrainer, TRAINER_FIT } from 'omai-engine/learn'` and
+  `import { agentSession, defineAgentMethod } from 'omai-engine/learn'`. After:
+  `import { observableTrainer, TRAINER_FIT } from 'omai-engine/nn'` and
+  `import { agentSession, defineAgentMethod } from 'omai-engine/agents'`. The sweep base (`sweep`, `sweepMethod`,
+  `race`) stays in `omai-engine/learn`; the entry point `omai-engine/learn/bases` is gone.
+- `omai-engine/learn` no longer exports the moved names, and keeps no re-exports: nothing in the repository outside the
+  engine imports them from `learn` (the proofs of concept import only `kanRegressor` from it). The models, preprocessing,
+  model selection and the rest of `learn` keep their import paths. Inside the engine, the domains that need only the
+  contract (cluster, trees, gp, kernel-methods, rules, fairness, embedding, vision, gam, agents, pgm, nn) no longer import
+  `learn`, and those that need one of its models import its file, so k-means loads 864 files instead of 1,529 and svm,
+  linear, trees, ensembles and rules no longer load `nn`. No numbers, tapes or schemas change.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

@@ -434,7 +434,7 @@ Everything in the library is written against these contracts. A reader who knows
 |   4 | `Space`                                                                                                           | `lib/space`                                       | hyperparameters, dataset knobs, action and observation spaces, search spaces, figure controls |
 |   5 | `Distribution`, `ConditionalDistribution`, `Bijector`                                                             | `lib/dists`                                       | priors, likelihoods, every predictive output                                                  |
 |   6 | `Model` (probabilistic program), `InferenceEngine`, `Posterior`; `ModelSpec`, `InferenceMethod`, `FactorOperator` | `lib/probprog`, `lib/message-passing`             | every probabilistic model and how it is solved                                                |
-|   7 | `Estimator`, `Fitted`                                                                                             | `lib/learn`                                       | every learner: linear, kernel, tree, neural, Bayesian                                         |
+|   7 | `Estimator`, `Fitted`                                                                                             | `lib/estimator`                                   | every learner: linear, kernel, tree, neural, Bayesian                                         |
 |   8 | data schemas, `DatasetGenerator`, `Truth`                                                                         | `lib/data`                                        | datasets, estimators, splitters, metrics                                                      |
 |   9 | `MetricSpec`, `MetricResult`, `TestResult`, `Estimate`                                                            | `lib/base/results.ts`, `lib/metrics`, `lib/stats` | every metric and every statistical test                                                       |
 |  10 | `StudyObjective`, `Study`, `Trial`, `StudySampler`                                                                | `lib/tune`                                        | every selection problem                                                                       |
@@ -652,7 +652,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `games`           | normal-form, extensive-form and cooperative games, equilibria, learning in games, mechanisms                                                                                                                                                                                                                                                                                                                                                                                            |
 | `message-passing` | message passing on factor graphs of exponential families: EP and VMP as settings of one engine (sum-product rules for four operators), 69 factor operators, variations (power, alpha, numerical, stochastic, regions, expectation consistent, AMP), anytime runs                                                                                                                                                                                                                        |
 | `probprog`        | probabilistic programs and model specs, model analysis and structure reports, inference engines and the planner, a method per engine, validation and benchmark models, posteriors                                                                                                                                                                                                                                                                                                       |
-| `learn`           | estimator protocol, preprocessing, composition, model selection, calibration, conformal, active learning, privacy                                                                                                                                                                                                                                                                                                                                                                       |
+| `estimator`       | the estimator protocol: estimator and fitted interfaces, fit options, input checks, explained fits, the bases                                                                                                                                                                                                                                                                                                                                                                           |
+| `learn`           | preprocessing, composition, model selection, calibration, conformal, active learning, privacy, the models                                                                                                                                                                                                                                                                                                                                                                               |
 | `nn`              | neural networks: functional layers, modules, blocks, description, training, decoding                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `tune`            | studies, objectives, samplers, pruners, multi-fidelity schedules                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `datasets`        | dataset generators with exact truths, vendored real datasets, themed dataset collections                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -674,7 +675,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `causal`          | causal inference from data: treatment-effect estimators (regression adjustment, propensity scores, matching, entropy balancing, AIPW, TMLE, double machine learning), quasi-experimental designs, heterogeneous effects and uplift, sensitivity analysis                                                                                                                                                                                                                                |
 | `embedding`       | embeddings learned from data: word2vec (skip-gram, CBOW, negative sampling, hierarchical softmax), fastText subwords, GloVe, PPMI with SVD, knowledge-graph embeddings (TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, TuckER) with filtered ranking, graph embeddings (NetMF, node2vec), hyperbolic embeddings (Poincare and Lorentz, Sarkar's tree construction), and analogy and similarity evaluation, each loss a smooth problem with the optimiser a slot |
 | `patterns`        | pattern mining: Apriori, FP-growth and Eclat (identical itemsets and counts), closed and maximal itemsets, association rules with their measures, PrefixSpan and GSP with gap constraints, subgroup discovery by quality function with beam, exhaustive, CN2-SD and Apriori-SD search                                                                                                                                                                                                   |
-| `rules`           | rule learning on the `learn` contract: CN2 (ordered and unordered), PRISM, RIPPER and IREP, OneR and decision tables, CORELS-style certifiably optimal and Bayesian rule lists, the rule, coverage and quality-measure representation, rules from tree paths                                                                                                                                                                                                                            |
+| `rules`           | rule learning on the estimator contract: CN2 (ordered and unordered), PRISM, RIPPER and IREP, OneR and decision tables, CORELS-style certifiably optimal and Bayesian rule lists, the rule, coverage and quality-measure representation, rules from tree paths                                                                                                                                                                                                                          |
 | `fields`          | neural fields: a signal as a network of its coordinates (image, signed distance, radiance), fitted with the optimiser a slot; coordinate encodings and SIREN are in `nn`                                                                                                                                                                                                                                                                                                                |
 
 ### 4.1 `base/`
@@ -1104,7 +1105,7 @@ oracle: jax and torch for derivative values; finite differences in property test
   migration recipe is in `defineContract`'s TSDoc. A path union may hold template literals (`solver/${string}`,
   `layer${number}/weights`): `SubscriptionMap` keeps the literal members as optional keys and the template members as
   index signatures, so that a method or session typed with them is still assignable to the untyped `Method<S, C>` and
-  `Session<S, C>` that the render layer takes. The estimator bases (`learn/bases`) carry the same parameter: see 4.33.
+  `Session<S, C>` that the render layer takes. The estimator bases (`estimator/bases`) carry the same parameter: see 4.32b.
   **Backstop:** a session's log context throws
   `OmaiError('value', "log: the contract has no path '...'")` when an algorithm logs to or emits a
   path the resolved contract (`Resolved.paths`) does not hold, as opposed to one that is merely unsubscribed (`wants`
@@ -4868,9 +4869,30 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   expanded (`plates: 'expand'` forces it everywhere). What cannot be mapped is reported with the node and the reason,
   never dropped silently.
 
-### 4.33 `learn/`: the toolkit around models (scikit-learn's non-model modules)
+### 4.32b `estimator/`: the estimator protocol and its bases (scikit-learn's base and utils.validation)
 
-- `bases/` (inlined; `docs/methods_port/bases.md`): the bases methods are built on. `observable.ts`: the iterative base
+The contract every model domain builds on. It moved out of `learn` in December 2026 (decision D5 of the design review,
+`docs/code-review/findings/periodic-2026-12-design.md`) so that a domain that only needs the contract does not load
+`learn`'s models and, through them, `nn`. It imports nothing from `learn`, `nn` or `agents`. The two bases that need
+more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the agent base in `agents/agent-base.ts`
+(4.60). The sweep base, used by model selection, is `learn/sweep.ts` (4.33).
+
+- `estimator.ts`: the estimator contract (`name`, `hyper`, `hyperSpace`, `fit`, optional `fitTransform` for cross-fitted
+  outputs), `defineEstimator`, `Fitted` (parameters as data, verbs as methods, `revive` after deserialisation,
+  `serialiseFitted`), capability guards (`can`, `requireVerb`, `isClassifier`, `isEstimator`), `cloneEstimator`,
+  `EstimatorClass` (the base of sklearn-style class wrappers).
+- `validation.ts`: input checks with clear shape errors, sample weights, `asFloatMatrix`, matrix views, label
+  encoding, `takeData`.
+- `explained.ts`: explained estimators, whose `fit` also returns exposition records (`ExplainedFit`,
+  `ExplainedEstimatorClass`), and what the bases and methods share to build records: `decisionSurfaceOf` over two
+  features, `stagedSteps`, `geometricSteps` and `onGeometricSchedule`, `collecting` (state summaries from an
+  algorithm), `inputRowsOf` and `withInputRows`, `featureNamesOf` and `classNamesOf`, and `fitRunOptions` (the run
+  options of a fit: the caller's parent run, or the resolved tracer and policy).
+- `stepped.ts`: sessions for one-call fits that iterate: `steppedEstimator` gives a fit that runs as one call a `method` and
+  a `session` on the observable base (`SteppedLoop`, `Stepping`, `SteppedEstimator`), so its state can be read, sought,
+  probed and forked at every iteration, and `timedSteps` records the time of each step.
+- `_estimator.ts` (private): `bareEstimator`, the builder of the protocol with no channels that the bases wrap.
+- `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
   with typed, opt-in channels (`observable(particular)`: `channels` listed by name, `FitKey` and `PredictKey`,
   `withObservables`, `observed` on a fitted model and `query(x)`, prediction described once as a chain of memoised steps;
   `docs/observability/channels.md`). The neighbour
@@ -4885,35 +4907,10 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   keeps no checkpoints);
   `kinds.ts`: the estimator kinds as add-ons
   (`kindProbes`: the standard derived paths of classifiers and regressors, clusterers, transformers and outlier
-  detectors; `KindPath`, their paths as a type); `trainer.ts`: the trainer base (`defineTrainer(particular)`: minibatch training of one `nn` module as an
-  `Algorithm` over `fitAlgorithm`, a session step being an optimiser step or, with `unit: 'epoch'`, an epoch; the
-  particular declares `model`, `objective`, `optimiser(learningRate)`, `settings` (learning rate, a `schedules`
-  configuration, epochs or steps, batch size, clipping, accumulation, callbacks, a validation fraction, `readouts`
-  (`TrainerReadout`: `nn`'s `Readout` and whether it reads a tensor, declared as `readout/<name>` and kept by the
-  default subscription), or `phases`:
-  `nn`'s `FitPhase` list, such as one L-BFGS phase over all the rows, a session step then being a step of a phase), an optional
-  `source` (rows, or a `LearnStream` drawn into the rows the budget needs), `validation` and `metrics`; the base logs
-  `train/loss`, `train/gradNorm`, `train/lr`, `eval/loss` and `eval/<metric>` (on validation rows, at the schedule the
-  subscription gives, by default at each `train/epoch/end`), `layer/<i>/weights`, `layer/<i>/params` and
-  `layer/<i>/activations` (layers are the parts of the network's whole module tree, in tree order: a flat `Sequential`
-  numbers its children, any other network (a sequence model, a KAN, an additive net) its leaf modules, so `layer/0` is its
-  first part and no longer the whole network, which it was while only a `Sequential`'s children were walked; a layer has
-  activations when its output can be read, and they are computed on probe rows only when due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
-  with the optimiser's moments, so `session.fittedAt(t)`, `probe` and `fork` work at any reached step, and `fit`
-  returns the verbs of the kind over the trained network, the training `curves` record and the tape); `agent.ts`: the
-  agent base (`defineAgentMethod(particular)`: an environment from the registry, a definition or already made, an `Agent` from
-  `agents`, an `AgentSchedule` of episodes or steps, steps per episode and evaluation, run by `trainingAlgorithm`, a
-  session step being an environment step or an episode; it logs `episode/return`, `episode/length`, `eval/return`,
-  `train/loss` where the agent reports one, `agent/<statistic>`, `env/frame` and the event `rl/episode/end`, and probes
-  `eval/episode` (a greedy episode as an `episodes` record, with the tables of a tabular agent as snapshots) and, for
-  tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `session(...)` adds `agentAt(t)` and
-  `policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
-  transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
-  nothing to declare, running as `trainAgent` does under the same key). Private: `_session.ts` (`extendSession`, a session with extra verbs
-  that its forks keep, behind `fittedSession` and the agent session), `_trainer.ts` (plan arithmetic, the rows of a
-  classifier with its labels as indices into the sorted training labels, layer records, evaluation, curves and the verbs
-  of a network) and `_agent.ts` (the value and action maps on a grid, an episode as a
-  record).; **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
+  detectors; `KindPath`, their paths as a type); `defined.ts`: the bases for a model with nothing to
+  observe (`defineEstimator`, `defineExplainedEstimator`, `channels: NOTHING_TO_OBSERVE`). Private: `_iterative.ts` (the
+  loop of the iterative base) and `_session.ts` (`extendSession`, a session with extra verbs that its forks keep, behind
+  `fittedSession` and the agent session). **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
   `string`, so every estimator written before stays as it was): `iterative<H, S, P, V, K>`, `IterativeParticular<..., K>`,
   `IterativeEstimator<..., K>`, `defineTrainer<H, K>`, `TrainerEstimator<H, K>`, `defineAgentMethod<H, G, O, A, K>`,
   `AgentMethod<..., K>`, and the sessions (`IterativeSession<S, P, V, K>`, `TrainerSession<K>`, `AgentSession<G, O, A, K>`
@@ -4952,7 +4949,13 @@ FooPath>` type (the recipe is in `IterativeParticular`'s TSDoc). Migrated: `svm/
   matches `\b(iterative|defineTrainer|defineAgentMethod)\s*[<(]`, `^\s*contract[:(]` or `ctx\.(log|emit)\(`, and drop
   those that also mention `Algorithm<_, K>`, `Contract<_, K>`, `Method<_, _, K>`, `StepContext<` or `defineContract(`
   (the file is the unit, so a file typed in part counts as typed); `callbacks.ts` and `vision/refinement.ts` match the
-  log rule and are typed through `TrainingHookContext<K>` and `Algorithm<_, RefinementPath>`, which the pattern does not see.; `sweep.ts`: the sweep and repeated-fit base. `sweep(spec)` is an `Algorithm` with one trial per step
+  log rule and are typed through `TrainingHookContext<K>` and `Algorithm<_, RefinementPath>`, which the pattern does not see.
+
+### 4.33 `learn/`: the toolkit around models (scikit-learn's non-model modules)
+
+- The estimator protocol and the observable, direct, defined and iterative bases are `estimator/` (4.32b), the
+  trainer base is `nn/trainer/` (4.34) and the agent base `agents/agent-base.ts` (4.60).
+- `sweep.ts`: the sweep and repeated-fit base. `sweep(spec)` is an `Algorithm` with one trial per step
   (a configuration at a repeat) that runs an inner `Method` as an eager `session` over a `grid` or `sample` of some of
   its knobs (`knobsOf` picks them), or over explicit configurations, under paired keys (repeat `r` is the same key in
   every configuration) or fresh ones; it logs `trial/<knob>`, `trial/<metric>` (the final value of each metric path
@@ -4969,12 +4972,6 @@ FooPath>` type (the recipe is in `IterativeParticular`'s TSDoc). Migrated: `svm/
 
 oracle: scikit-learn, statsmodels, imbalanced-learn, mapie for conformal, captum and shap for explanations, lime,
 modAL for active learning, diffprivlib and opacus for privacy
-- `estimator.ts`: the estimator contract (`name`, `hyper`, `hyperSpace`, `fit`, optional `fitTransform` for cross-fitted
-  outputs), `defineEstimator`, `Fitted` (parameters as data, verbs as methods, `revive` after deserialisation,
-  `serialiseFitted`), capability guards (`can`, `requireVerb`, `isClassifier`, `isEstimator`), `cloneEstimator`,
-  `EstimatorClass` (the base of sklearn-style class wrappers).
-- `validation.ts`: input checks with clear shape errors, sample weights, `asFloatMatrix`, matrix views, label
-  encoding, `takeData`.
 - `scoring.ts`: scorers (`makeScorer`, `getScorer` by sklearn name with the right response method, losses negated),
   the shared `scoring` option of model selection, inspection and feature selection.
 - `preprocessing/scalers.ts`: standard, min-max, max-abs and robust scalers, normaliser, quantile and power
@@ -5312,9 +5309,6 @@ modAL for active learning, diffprivlib and opacus for privacy
   `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
   temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
   space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
-- `stepped.ts`: sessions for one-call fits that iterate: `steppedEstimator` gives a fit that runs as one call a `method` and
-  a `session` on the observable base (`SteppedLoop`, `Stepping`, `SteppedEstimator`), so its state can be read, sought,
-  probed and forked at every iteration, and `timedSteps` records the time of each step.
 - `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
   between sets of weights.
 - `svfm.ts`: stochastic vector field mixtures (the paper's units are not built, the vector-field ones are): `svfmAlgorithm`
@@ -5343,7 +5337,7 @@ modAL for active learning, diffprivlib and opacus for privacy
   `adaptDomains`): source-only, importance weighting (the weights of `classifierDensityRatio` unless given), Deep CORAL, MMD
   and DANN (through `gradientReversal`, with `dannSchedule` for the reversal factor), minibatched alignment terms, and the
   class weights of partial domain adaptation (PADA). Logs `adapt/loss`, `adapt/sourceLoss`, `adapt/alignment`, `adapt/lambda`.
-  It sits in `learn` because the trainer bases there already depend on `nn`; the planned `transfer/` folder below is not made.
+  It sits in `learn`, which already depends on `nn` for its networks; the planned `transfer/` folder below is not made.
 - `privacy.ts`: Laplace, Gaussian (classic and analytic) and exponential mechanisms, randomised response, composition,
   RDP accounting for the subsampled Gaussian.
 - `dp-sgd.ts`: differentially private training: `perExampleGradients` (`vmap` of `valueAndGrad`), `clipPerExample`
@@ -5842,6 +5836,26 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `perplexity`, `sequenceLogProbs` (the log-probability of every token of a sequence).
 - `ngram-language-model.ts`: `ngramLanguageModel`, an n-gram model of `text/language-models.ts` (Kneser-Ney or another
   smoother) as a `LanguageModel`, so decoding, beam search, constraints and the scoring helpers run on it.
+- `trainer/` (inlined): the trainer base, which makes a network an estimator of the protocol in `estimator/` (4.32b);
+  it moved here from `learn/bases` in December 2026. `trainer.ts`: the trainer base (`defineTrainer(particular)`: minibatch training of one `nn` module as an
+  `Algorithm` over `fitAlgorithm`, a session step being an optimiser step or, with `unit: 'epoch'`, an epoch; the
+  particular declares `model`, `objective`, `optimiser(learningRate)`, `settings` (learning rate, a `schedules`
+  configuration, epochs or steps, batch size, clipping, accumulation, callbacks, a validation fraction, `readouts`
+  (`TrainerReadout`: `nn`'s `Readout` and whether it reads a tensor, declared as `readout/<name>` and kept by the
+  default subscription), or `phases`:
+  `nn`'s `FitPhase` list, such as one L-BFGS phase over all the rows, a session step then being a step of a phase), an optional
+  `source` (rows, or a `LearnStream` drawn into the rows the budget needs), `validation` and `metrics`; the base logs
+  `train/loss`, `train/gradNorm`, `train/lr`, `eval/loss` and `eval/<metric>` (on validation rows, at the schedule the
+  subscription gives, by default at each `train/epoch/end`), `layer/<i>/weights`, `layer/<i>/params` and
+  `layer/<i>/activations` (layers are the parts of the network's whole module tree, in tree order: a flat `Sequential`
+  numbers its children, any other network (a sequence model, a KAN, an additive net) its leaf modules, so `layer/0` is its
+  first part and no longer the whole network, which it was while only a `Sequential`'s children were walked; a layer has
+  activations when its output can be read, and they are computed on probe rows only when due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
+  with the optimiser's moments, so `session.fittedAt(t)`, `probe` and `fork` work at any reached step, and `fit`
+  returns the verbs of the kind over the trained network, the training `curves` record and the tape); `observable-trainer.ts`: the same with typed, opt-in channels (`observableTrainer`,
+  `TRAINER_FIT` and its forms by kind), the base of the network estimators of `learn`, `gam` and `anomaly`. Private:
+  `_define-trainer.ts` (the loop) and `_trainer.ts` (plan arithmetic, the rows of a classifier with its labels as indices
+  into the sorted training labels, layer records, evaluation, curves and the verbs of a network).
 - `decoding/` (inline): `processors.ts` (temperature, top-k, top-p, min-p, repetition, frequency and presence
   penalties, composition), `constraints.ts` (allowed-token masks from automata and tries, so regular grammars; a
   pushdown automaton fits the same interface. TODO: compiling context-free grammars to automata), `json-schema.ts`
@@ -7189,7 +7203,7 @@ built from: `signal`, `dynamics/filtering`, `optim`, `autodiff` (the custom deri
 ### 4.46 `svm/`: support vector machines (sklearn.svm, libsvm)
 
 oracle: scikit-learn (`SVC`, `NuSVC`, `SVR`, `NuSVR`, `OneClassSVM`); `optim/smo_nu` for the nu and one-class duals
-Every estimator is built on the iterative base (`learn/bases/iterative.ts`), so `.fit`, `.method(data)` and
+Every estimator is built on the iterative base (`estimator/bases/iterative.ts`), so `.fit`, `.method(data)` and
 `.session(data)` all exist. The fit is the dual solve stepped: one SMO working-pair update per step, without shrinking so
 the gradient (and with it the objective and the gap) is exact at every step. Every machine logs `solver/dual` (the dual
 objective, to be maximised), `solver/gap` (the primal-dual gap, at least zero and closing to zero), `solver/violation`,
@@ -7246,7 +7260,7 @@ resolved kernel), so `revive` rebuilds the verbs and `fittedAt(t)` gives the mod
   tests: goldens against scikit-learn on small data (support vectors, dual coefficients, intercepts, ovo and ovr decision
   values, predictions; libsvm keeps its kernel cache in single precision, so agreement is to 1e-4, and the nu forms divide
   by the margin, so 1e-3); probabilities (scikit-learn's cross-validation is random) are checked by properties.
-  built from: `optim` (SMO), `kernels`, `learn` (the iterative base, Platt scaling), `exposition`, `trace`.
+  built from: `optim` (SMO), `kernels`, `estimator` (the iterative base), `learn` (Platt scaling), `exposition`, `trace`.
 
 ### 4.47 `gp/`: Gaussian processes (sklearn.gaussian_process, GPML)
 
@@ -7300,7 +7314,7 @@ gradient, so any `optim` minimiser could use it).
   numpy forms for the sparse approximations, ARDRegression for the RVM; properties by finite differences and exact limits (one
   observation for EP, two by quadrature, m = n for the sparse bounds). Not built: multi-class and multi-output GPs, the
   stochastic variational GP, RVM classification.
-  built from: `kernels`, `optim` (L-BFGS-B), `learn`, `stochastic` (posterior sampling), `numerics`, `exposition`, `trace`.
+  built from: `kernels`, `optim` (L-BFGS-B), `estimator`, `stochastic` (posterior sampling), `numerics`, `exposition`, `trace`.
 
 ### 4.48 `trees/`: decision trees (scikit-learn tree, river)
 
@@ -7364,7 +7378,7 @@ oracle: scikit-learn trees (`trees/grow` fixture): the arrays of the grown tree 
 impurities, counts, values, missing-value directions), the pruning path and the pruned tree, importances, for Gini and
 entropy, squared, absolute and Poisson error, best-first growth with a minimum decrease, sample weights, and missing
 values. TODO: the Hoeffding tree has no reference (river is not an oracle group); its tests are behavioural.
-built from: `learn`, `linear` (the node models of the oblique tree), `metrics`, `stats/tests` (CHAID), `exposition`, `scene`
+built from: `estimator`, `linear` (the node models of the oblique tree), `metrics`, `stats/tests` (CHAID), `exposition`, `scene`
 
 ### 4.49 `ensembles/`: ensembles of learners (scikit-learn ensemble, LightGBM)
 
@@ -7412,7 +7426,7 @@ oracle: scikit-learn `ensemble`: AdaBoost SAMME (weights, errors, decision funct
 gradient boosting (squared error, L2, missing values, Poisson, coarse bins, binary and multinomial). TODO: the absolute
 error loss (tied splits), SAMME.R and R2 (scikit-learn dropped the first and resamples the second), categorical features
 in histogram boosting, LambdaMART.
-built from: `trees`, `learn`, `metrics`, `exposition`
+built from: `trees`, `estimator`, `learn` (balanced bags, stacking's folds), `metrics`, `exposition`
 
 ### 4.50 `kernel-methods/`: kernel regression, batch and online (scikit-learn kernel_ridge, KRLS, NORMA)
 
@@ -7491,7 +7505,7 @@ sigmoid kernels, one and two outputs, and the leave-one-out predictions against 
 pipelines with `Ridge` (same landmarks and draws), and the leave-one-out errors of `RidgeCV`.
 Kernel PLS with a linear kernel: `PLSRegression(scale=False)`. Kernel classifiers: `LogisticRegression` (linear kernel; RBF through `Nystroem` with every row a landmark, where the
 penalties coincide), numpy's solve of the LS-SVM system, `RidgeClassifier` and `KernelRidge` on one-versus-rest targets.
-built from: `kernels`, `learn`, `numerics`, `metrics`, `dists`, `trace`
+built from: `kernels`, `estimator`, `numerics`, `metrics`, `dists`, `trace`
 
 ### 4.51 `gam/`: generalised additive models (mgcv, pyGAM, statsmodels GLMGam)
 
@@ -7607,8 +7621,8 @@ true quantiles); the `rs` cycles choose each parameter's smoothing parameters by
 working model and record them per cycle; `quantileResiduals` (randomised for discrete responses) and `wormPlot` give the
 diagnostics.
 
-`neural.ts` is the neural counterpart of `gamlss.ts`, on the trainer base of `learn/bases` (it lives here because `nn` cannot
-import `learn`; the layers, terms and heads are `nn/additive`): `additiveRegressor` (Gaussian GAM), `additiveClassifier` (a
+`neural.ts` is the neural counterpart of `gamlss.ts`, on the trainer base of `nn/trainer` (the layers, terms and heads are
+`nn/additive`): `additiveRegressor` (Gaussian GAM), `additiveClassifier` (a
 logit predictor per class) and `additiveDistribution` (GAMLSS: every parameter of a `dists` family its own additive
 predictor and link, negative log-likelihood), each with the optimiser, schedule and batch size as slots, the P-spline
 smoothness penalty inside the loss (`lambda`, in `gam`'s `n * loss` convention, so a fixed-knot model trained to convergence
@@ -7647,7 +7661,7 @@ checked by planted truth and by the derivative tests only. Not done: estimators 
 families (they are functions: `extendedModel`, `fitExtended`, `fitGamlss`, `fitCoxGam`), smoothing-parameter-uncertainty
 corrections, simultaneous bands and deviance residuals for them, analytic third derivatives beyond the Gaussian
 location-scale, and the shape-constrained terms.
-built from: `stats/smoothing`, `dists` (families, links), `learn`, `numerics`, `optim` (Nelder-Mead, `smoothSolvers`), `survival` (`coxProblem`), `sampling`, `metrics`, `trace`
+built from: `stats/smoothing`, `dists` (families, links), `estimator`, `nn` (the trainer base), `numerics`, `optim` (Nelder-Mead, `smoothSolvers`), `survival` (`coxProblem`), `sampling`, `metrics`, `trace`
 
 ### 4.52 `covariance/`: covariance and precision matrices (scikit-learn covariance)
 
@@ -7751,7 +7765,7 @@ goldens guard the implementation against transcription errors, not the formulas 
 tested in TypeScript against the sample and Ledoit-Wolf covariances on data with known truth). TODO: Higham's weighted
 and Newton (Qi and Sun) variants of the nearest correlation matrix, the nearest factor-structured correlation matrix,
 Gavish-Donoho optimal singular-value shrinkers, the Tracy-Widom edge correction as a default margin.
-built from: `stats` (covariance, ranks), `anomaly` (outlier verbs), `learn` (model-selection splitters), `numerics` (linalg,
+built from: `stats` (covariance, ranks), `anomaly` (outlier verbs), `estimator`, `learn` (model-selection splitters), `numerics` (linalg,
 special), `optim` (lasso, simplex), `dists` (chi-squared, Marchenko-Pastur, Kendall's tau matrix), `exposition`, `random`, `trace`
 
 ### 4.53 `anomaly/`: anomaly and outlier detection (scikit-learn ensemble and neighbors, PyOD ideas)
@@ -7820,7 +7834,7 @@ a series are checked on planted spikes, a stretch of another rhythm and level sh
 `precisionRecallCurve`. TODO:
 the remaining statistical detectors (z-scores) and the one-class methods, which the chapter
 README lists.
-built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
+built from: `estimator` (iterative base), `learn` (neighbours, autoencoders), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
 `trace`, `exposition`
 
 ### 4.54 `sketches/`: probabilistic data structures for streams (datasketch, Redis Bloom, Apache DataSketches)
@@ -7997,7 +8011,7 @@ formulas, which are written out in numpy beside them, and its nearest neighbours
 entropy-balancing dual; a search over every pair of splits (policy trees) and statsmodels OLS with HC1 errors (the
 calibration test), with the group effects, targeting curve and rule value written from their definitions. Planted truth (the effect of the generators, with the naive estimator shown biased) checks
 recovery.
-built from: `learn` (the estimator contract, neighbour search, splitters), `linear` (default nuisance models), `trees`
+built from: `estimator` (the estimator contract), `learn` (neighbour search, splitters), `linear` (default nuisance models), `trees`
 (causal forests), `pgm` (graph queries), `optim` (`smoothSolvers`, `quadprog`), `numerics`, `random`, `trace`, `space`, `tensor`
 
 ### 4.57 `embedding/`: embeddings learned from data (word2vec, fastText, GloVe, knowledge-graph embeddings)
@@ -8079,7 +8093,7 @@ exact agreement with exhaustive enumeration and by the worked examples of the Ap
 planted sequences, SD-Map, interval selectors for numeric columns, exceptional model mining, frequent subgraphs.
 built from: `search` (refinement), `trace`, `base`
 
-### 4.59 `rules/`: rule learning on the `learn` contract (Orange, imodels, CORELS, Weka)
+### 4.59 `rules/`: rule learning on the estimator contract (Orange, imodels, CORELS, Weka)
 
 `rule.ts` is the shared representation: a `Literal` (a test on one feature: `==` a category, `<=` or `>` a threshold),
 a `Rule` (literals, the class it predicts, the class counts of the rows it covered when learned) and a `RuleModel` (an
@@ -8128,7 +8142,7 @@ problem), Cendrowska's contact lenses data (PRISM's pure rules, OneR's 17 of 24 
 and description length by hand, and recovery of the planted list with generalisation to fresh draws. TODO: RuleFit
 (`explain/rules.ts` has it), Apriori-based classification (CBA, CMAR), numeric interval literals, RIPPER's exact
 Weka description-length constants, the CORELS cache and symmetry-aware bounds beyond the permutation bound.
-built from: `learn` (iterative base), `patterns` (Eclat), `logic/ilp` (`foilGain`), `trees`, `exposition` (`ruleSet`),
+built from: `estimator` (iterative base), `patterns` (Eclat), `logic/ilp` (`foilGain`), `trees`, `exposition` (`ruleSet`),
 `numerics/special`, `trace`, `random`
 
 ### 4.60 `agents/`, `environments/`, `problems/` and `search/evolutionary/`: function approximation, best-arm bandits, test beds with truth, puzzles and NEAT (Sutton and Barto, Garivier and Kaufmann, Stanley and Miikkulainen)
@@ -8178,6 +8192,17 @@ loss of every member and the members' predictions of a query) and `controlModelF
 `exactReturnDistribution` (`distributional-td.ts`: tabular return distributions with the exact distribution to test them
 against) and `tabularAdversarialImitation` with `mirrorDescentPolicyStep` (`adversarial-imitation.ts`: exact GAIL and AIRL
 on a tabular MDP).
+
+`agent-base.ts` is the agent base, a session of the estimator protocol for any agent of this domain (it moved here from
+`learn/bases` in December 2026): `defineAgentMethod(particular)`: an environment from the registry, a definition or already made, an `Agent` of
+this domain, an `AgentSchedule` of episodes or steps, steps per episode and evaluation, run by `trainingAlgorithm`, a
+session step being an environment step or an episode; it logs `episode/return`, `episode/length`, `eval/return`,
+`train/loss` where the agent reports one, `agent/<statistic>`, `env/frame` and the event `rl/episode/end`, and probes
+`eval/episode` (a greedy episode as an `episodes` record, with the tables of a tabular agent as snapshots) and, for
+tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `session(...)` adds `agentAt(t)` and
+`policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
+transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
+nothing to declare, running as `trainAgent` does under the same key. `_agent-base.ts` (private) lays the value and action maps out on a grid and makes an episode a record.
 
 In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzle`, `isSolvable` by permutation parity,
 `scrambledBoard`, `optimalMoves`) and `towersOfHanoi`; `tours.ts` has travelling-salesman instances with known optimal
@@ -8270,7 +8295,7 @@ it. Each finding names its kind, its severity, the column, the rows and the numb
 - Private parts, one per family of checks: `_frame.ts`, `_design.ts`, `_finding.ts`, `_missing.ts`, `_duplicates.ts`,
   `_leaks.ts`, `_labels.ts`, `_outliers.ts`, `_imbalance.ts`, `_drift.ts`.
 
-built from: `data`, `learn`, `covariance`, `stats`, `numerics`, `trace`, `space`, `random`, `tensor`, `base`
+built from: `data`, `estimator`, `learn`, `covariance`, `stats`, `numerics`, `trace`, `space`, `random`, `tensor`, `base`
 
 ## 5. Methods, exposition records and views
 
@@ -10847,7 +10872,7 @@ library for the same computation. They do not set a higher bar than that library
 
 | sklearn                                                     | omai                                                  |
 | ----------------------------------------------------------- | ----------------------------------------------------- |
-| `base`, estimator API                                       | `lib/learn/estimator.ts`                              |
+| `base`, estimator API                                       | `lib/estimator/estimator.ts`                          |
 | `linear_model`                                              | `methods/linear/`                                     |
 | `svm`                                                       | `methods/svm/`, `lib/optim/smo.ts`                    |
 | `tree`                                                      | `lib/trees/`                                          |
