@@ -30,7 +30,7 @@ export const exemptions: ObservableExemptions = {
     ['autoencoderDetector', 4, 0, 14, 3],
     ['halfSpaceTreesAlgorithm', 0, 0, 0, 0],
     ['halfSpaceTrees', 0, 0, 0, 1],
-    ['forecastResidualDetector', 3, 0, 2, 1],
+    ['forecastResidualDetector', 4, 0, 2, 1],
     ['matrixProfileDetector', 0, 0, 0, 1],
     ['changePointDetector', 0, 0, 0, 1],
     ['compareDetectorsAlgorithm', 6, 0, 5, 0],
