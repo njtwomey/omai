@@ -392,7 +392,7 @@ describe('label propagation and spreading on a given graph', () => {
           [0, 1],
           [0, 0],
         ],
-        y: [0, -1],
+        y: [0, Number.NaN],
       }),
     ).toThrow(/symmetric/)
   })

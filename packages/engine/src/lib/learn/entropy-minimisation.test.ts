@@ -44,6 +44,6 @@ describe('entropy minimisation', () => {
   })
 
   it('needs labelled rows of two classes', () => {
-    expect(() => entropyMinimisation().fit({ x, y: where(equal(arange(n), 0), 0, -1) })).toThrow(/two classes/)
+    expect(() => entropyMinimisation().fit({ x, y: where(equal(arange(n), 0), 0, Number.NaN) })).toThrow(/two classes/)
   })
 })

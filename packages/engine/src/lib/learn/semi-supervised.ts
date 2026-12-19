@@ -131,9 +131,11 @@ import {
 export const UNLABELLED = -1
 
 /**
- * Whether a target entry marks an unlabelled row: `-1` (scikit-learn's convention) or NaN (for regression targets).
+ * Whether a target entry marks an unlabelled row: the marker (`-1` by default, scikit-learn's convention) or NaN,
+ * which always marks one.
  *
  * @param y - A target entry.
+ * @param marker - The value that marks an unlabelled row (NaN: only NaN does).
  * @returns `true` for an unlabelled row.
  * @example
  * ```ts
@@ -141,10 +143,11 @@ export const UNLABELLED = -1
  * isUnlabelled(-1) // => true
  * isUnlabelled(Number.NaN) // => true
  * isUnlabelled(0) // => false
+ * isUnlabelled(-1, Number.NaN) // => false
  * ```
  */
-export function isUnlabelled(y: number): boolean {
-  return y === UNLABELLED || Number.isNaN(y)
+export function isUnlabelled(y: number, marker: number = UNLABELLED): boolean {
+  return y === marker || Number.isNaN(y)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -153,22 +156,48 @@ export function isUnlabelled(y: number): boolean {
 /** The training data of a semi-supervised fit: the features, the targets with the unlabelled marker, and the classes. */
 type Partial_ = { readonly m: MatrixView; readonly y: Float64Array; readonly classes: number[] }
 
-function readPartial(data: LearnData, who: string, needClasses = true): Partial_ {
+/**
+ * The targets with every unlabelled row as NaN: the rows the marker marks (and NaN rows). With the default marker -1 and
+ * a single other class, -1 is more likely a class of a fully labelled problem than a mark, so that throws.
+ */
+function partialTargets(data: LearnData, who: string, marker: number): Float64Array {
+  const y = Float64Array.from(toFlat(asTensor(requireTargets(data, who))), (v) =>
+    isUnlabelled(v, marker) ? Number.NaN : v,
+  )
+  if (marker === UNLABELLED) {
+    const given = toFlat(asTensor(requireTargets(data, who)))
+    const others = new Set(Array.from(given).filter((v) => !isUnlabelled(v)))
+    if (others.size === 1 && Array.from(given).some((v) => v === UNLABELLED))
+      throw new OmaiError(
+        'value',
+        `${who}: the targets hold -1 and one other class (${[...others][0]}). -1 marks an unlabelled row, which leaves ` +
+          'one class; if -1 is a class, mark the unlabelled rows NaN and give unlabelled: NaN',
+      )
+  }
+  return y
+}
+
+function readPartial(data: LearnData, who: string, needClasses: boolean, marker: number): Partial_ {
   const m = matrixView(data.x, who)
-  const y = Float64Array.from(toFlat(asTensor(requireTargets(data, who))))
+  const y = partialTargets(data, who, marker)
   if (y.length !== m.n) throw new OmaiError('shape', `${who}: ${m.n} rows but ${y.length} targets`)
   const seen = new Set<number>()
-  for (const v of y) if (!isUnlabelled(v)) seen.add(v)
+  for (const v of y) if (!Number.isNaN(v)) seen.add(v)
   if (seen.size === 0) throw new OmaiError('value', `${who}: needs at least one labelled row`)
   const classes = needClasses ? Array.from(seen).sort((a, b) => a - b) : []
   return { m, y, classes }
 }
 
+// The labels as the caller marks them: NaN (how the fit holds an unlabelled row) back to the marker.
+const markedLabels = (labels: readonly number[], marker: number): number[] =>
+  labels.map((v) => (Number.isNaN(v) ? marker : v))
+
+// After `readPartial` an unlabelled row's target is NaN, whatever marked it.
 const labelledRows = (labels: ArrayLike<number>): number[] =>
-  Array.from({ length: labels.length }, (_, i) => i).filter((i) => !isUnlabelled(labels[i] ?? UNLABELLED))
+  Array.from({ length: labels.length }, (_, i) => i).filter((i) => !Number.isNaN(labels[i] ?? Number.NaN))
 
 const unlabelledRows = (labels: ArrayLike<number>): number[] =>
-  Array.from({ length: labels.length }, (_, i) => i).filter((i) => isUnlabelled(labels[i] ?? UNLABELLED))
+  Array.from({ length: labels.length }, (_, i) => i).filter((i) => Number.isNaN(labels[i] ?? Number.NaN))
 
 /** The rows of the data, with the targets replaced by labels (indexed by the global row). */
 function relabelled(data: LearnData, rows: readonly number[], labels: ArrayLike<number>): LearnData {
@@ -272,6 +301,11 @@ function delegated(
 
 /** The hyperparameters of {@link selfTraining}. */
 export interface SelfTrainingHyper {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /** The base classifier: it must give class probabilities. */
   readonly estimator: Estimator
   /**
@@ -342,7 +376,7 @@ export function selfTrainingAlgorithm(
   hyper: SelfTrainingHyper,
 ): Algorithm<SelfTrainingState, keyof SelfTrainingChannels> {
   const who = 'selfTraining'
-  const { m, y } = readPartial(data, who, false)
+  const { m, y } = readPartial(data, who, false, hyper.unlabelled ?? UNLABELLED)
   const fitOn = (labels: readonly number[], key: Key): Json =>
     hyper.estimator.fit(relabelled(data, labelledRows(labels), labels), { key, explain: false }).params
   const stopOf = (labels: readonly number[], round: number, added: number): PseudoLabelStop =>
@@ -367,7 +401,7 @@ export function selfTrainingAlgorithm(
       const labels = Array.from(y)
       return {
         labels,
-        iter: labels.map((v) => (isUnlabelled(v) ? -1 : 0)),
+        iter: labels.map((v) => (Number.isNaN(v) ? -1 : 0)),
         round: 0,
         added: 0,
         meanConfidence: 0,
@@ -411,7 +445,7 @@ export function selfTrainingAlgorithm(
       let confSum = 0
       for (const row of chosen) {
         const c = best[row] ?? 0
-        labels[row] = classes[c] ?? UNLABELLED
+        labels[row] = classes[c] ?? Number.NaN
         iter[row] = round
         perClass[c] = (perClass[c] ?? 0) + 1
         confSum += top[row] ?? 0
@@ -443,6 +477,7 @@ export function selfTrainingAlgorithm(
 }
 
 const SELF_DEFAULTS = {
+  unlabelled: UNLABELLED,
   criterion: 'threshold',
   threshold: 0.75,
   kBest: 10,
@@ -492,6 +527,7 @@ export function selfTraining<E extends Estimator>({
     'self-training',
     { ...hyper, estimator: base },
     {
+      unlabelled: 'number',
       threshold: 'number',
       criterion: ['threshold', 'k_best', 'k_best_per_class'],
       maxIterations: 'number',
@@ -525,9 +561,10 @@ export function selfTraining<E extends Estimator>({
           }),
         algorithm: (data, c) => selfTrainingAlgorithm(data, c),
         maxSteps: (c) => c.maxIterations + 2,
-        params: (s, data) => ({
+        params: (s, data, c) => ({
           ...s,
-          classes: readPartial(data, 'selfTraining').classes,
+          labels: markedLabels(s.labels, c.unlabelled ?? UNLABELLED),
+          classes: readPartial(data, 'selfTraining', true, c.unlabelled ?? UNLABELLED).classes,
           d: matrixView(data.x, 'selfTraining').d,
         }),
         verbs: (p, c, chain) => delegated(c.estimator.revive(p.model), chain, p.d, p.labels, p.iter),
@@ -559,6 +596,11 @@ function selfTrainingChain(f: Fitted): PseudoChain<SelfTrainingPredictChannels> 
 
 /** The hyperparameters of {@link coTraining}. */
 export interface CoTrainingHyper {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /** The base classifier of both views (it must give class probabilities). */
   readonly estimator: Estimator
   /** The columns of the first view (default the first half of the features). */
@@ -628,7 +670,7 @@ export function coTrainingAlgorithm(
   hyper: CoTrainingHyper,
 ): Algorithm<CoTrainingState, keyof CoTrainingChannels> {
   const who = 'coTraining'
-  const { m, y } = readPartial(data, who, false)
+  const { m, y } = readPartial(data, who, false, hyper.unlabelled ?? UNLABELLED)
   const [va, vb] = viewsOf(m.d, hyper.viewA, hyper.viewB)
   const views: [MatrixView, MatrixView] = [takeColumns(m, va), takeColumns(m, vb)]
   const fitView = (v: 0 | 1, labels: readonly number[], key: Key): Json => {
@@ -655,10 +697,10 @@ export function coTrainingAlgorithm(
     schema: channelSchema(coTrainingChannels),
     init: (key) => {
       const labels = Array.from(y)
-      const order = Array.from(permutation(foldIn(key, 1), m.n).data).filter((i) => isUnlabelled(labels[i] ?? 0))
+      const order = Array.from(permutation(foldIn(key, 1), m.n).data).filter((i) => Number.isNaN(labels[i] ?? 0))
       return {
         labels,
-        iter: labels.map((v) => (isUnlabelled(v) ? -1 : 0)),
+        iter: labels.map((v) => (Number.isNaN(v) ? -1 : 0)),
         round: 0,
         added: 0,
         disagreement: 0,
@@ -670,7 +712,7 @@ export function coTrainingAlgorithm(
     },
     step: (s, ctx) => {
       const round = s.round + 1
-      const pool = s.order.filter((i) => isUnlabelled(s.labels[i] ?? 0)).slice(0, hyper.pool)
+      const pool = s.order.filter((i) => Number.isNaN(s.labels[i] ?? 0)).slice(0, hyper.pool)
       const fa = hyper.estimator.revive(s.modelA)
       const fb = hyper.estimator.revive(s.modelB)
       const pa = probaOf(fa, fromView(takeRows(views[0], pool)), who)
@@ -678,7 +720,7 @@ export function coTrainingAlgorithm(
       const classes = fa.classes ?? []
       const pick = (pr: { p: Float64Array; k: number }, r: number): { label: number; conf: number } => {
         const c = argmaxRow(pr.p, r * pr.k, pr.k)
-        return { label: classes[c] ?? UNLABELLED, conf: pr.p[r * pr.k + c] ?? 0 }
+        return { label: classes[c] ?? Number.NaN, conf: pr.p[r * pr.k + c] ?? 0 }
       }
       const answers = pool.map((_, r) => [pick(pa, r), pick(pb, r)] as const)
       const disagree = answers.filter(([a, b]) => a.label !== b.label).length
@@ -805,6 +847,7 @@ function coVerbs(
 }
 
 const CO_DEFAULTS = {
+  unlabelled: UNLABELLED,
   viewA: null,
   viewB: null,
   growth: 5,
@@ -855,6 +898,7 @@ export function coTraining<E extends Estimator>({
     'co-training',
     { ...hyper, estimator: base },
     {
+      unlabelled: 'number',
       threshold: 'number',
       maxRounds: 'number',
       viewA: 'any',
@@ -892,7 +936,14 @@ export function coTraining<E extends Estimator>({
         params: (s, data, c) => {
           const mm = matrixView(data.x, 'coTraining')
           const [va, vb] = viewsOf(mm.d, c.viewA, c.viewB)
-          return { ...s, classes: readPartial(data, 'coTraining').classes, d: mm.d, viewA: va, viewB: vb }
+          return {
+            ...s,
+            labels: markedLabels(s.labels, c.unlabelled ?? UNLABELLED),
+            classes: readPartial(data, 'coTraining', true, c.unlabelled ?? UNLABELLED).classes,
+            d: mm.d,
+            viewA: va,
+            viewB: vb,
+          }
         },
         verbs: coVerbs,
       },
@@ -908,6 +959,11 @@ export function coTraining<E extends Estimator>({
 
 /** The hyperparameters of {@link triTraining}. */
 export interface TriTrainingHyper {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /** The base classifier of all three members. */
   readonly estimator: Estimator
   readonly maxRounds: number
@@ -956,7 +1012,7 @@ export function triTrainingAlgorithm(
   hyper: TriTrainingHyper,
 ): Algorithm<TriTrainingState, keyof TriTrainingChannels> {
   const who = 'triTraining'
-  const { m, y } = readPartial(data, who, false)
+  const { m, y } = readPartial(data, who, false, hyper.unlabelled ?? UNLABELLED)
   const lab = labelledRows(y)
   const unl = unlabelledRows(y)
   const xl = tensorOfRows(m, lab)
@@ -1190,8 +1246,12 @@ export function triTraining<E extends Estimator>({
   E,
   'estimator'
 > {
-  checkOptions('tri-training', { ...hyper, estimator: base }, { maxRounds: 'number', estimator: 'any' })
-  const h: TriTrainingHyper = { estimator: base, maxRounds: 30, ...hyper }
+  checkOptions(
+    'tri-training',
+    { ...hyper, estimator: base },
+    { unlabelled: 'number', maxRounds: 'number', estimator: 'any' },
+  )
+  const h: TriTrainingHyper = { estimator: base, maxRounds: 30, unlabelled: UNLABELLED, ...hyper }
   return holding(
     observable<
       TriTrainingHyper,
@@ -1212,7 +1272,7 @@ export function triTraining<E extends Estimator>({
         algorithm: (data, c) => triTrainingAlgorithm(data, c),
         maxSteps: (c) => c.maxRounds + 2,
         params: (s, data, c) => {
-          const { m, y, classes } = readPartial(data, 'triTraining')
+          const { m, y, classes } = readPartial(data, 'triTraining', true, c.unlabelled ?? UNLABELLED)
           const voting = triVoting({ models: s.models, classes }, c)
           const all = fromView(m)
           const mean = voting.canProba ? voting.meanAt(all) : undefined
@@ -1221,7 +1281,7 @@ export function triTraining<E extends Estimator>({
             ...s,
             classes,
             d: m.d,
-            transduction: Array.from(y, (label, i) => (isUnlabelled(label) ? (v[i] ?? label) : label)),
+            transduction: Array.from(y, (label, i) => (Number.isNaN(label) ? (v[i] ?? label) : label)),
           }
         },
         verbs: triVerbs,
@@ -1238,6 +1298,11 @@ export function triTraining<E extends Estimator>({
 
 /** The hyperparameters of {@link labelPropagation} and {@link labelSpreading}. */
 export interface GraphLabelHyper {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /**
    * `rbf` weights every pair by exp(-gamma |x - y|^2); `knn` connects each row to its `nNeighbors` nearest (itself
    * included); `precomputed` takes the weights as `x` itself, the adjacency matrix `[n, n]` of a graph on the rows
@@ -1351,14 +1416,14 @@ function graphAlgorithm(
   h: GraphLabelHyper,
 ): Algorithm<GraphLabelState> {
   const who = variant === 'propagation' ? 'labelPropagation' : 'labelSpreading'
-  const { m, y, classes } = readPartial(data, who)
+  const { m, y, classes } = readPartial(data, who, true, h.unlabelled ?? UNLABELLED)
   if (variant === 'spreading' && !(h.alpha > 0 && h.alpha < 1)) {
     throw new OmaiError('value', `${who}: alpha must be in (0, 1), got ${h.alpha}`)
   }
   const k = classes.length
   const n = m.n
   const g = transitionOf(similarity(m, h), n, h, variant)
-  const labelled = Uint8Array.from(y, (v) => (isUnlabelled(v) ? 0 : 1))
+  const labelled = Uint8Array.from(y, (v) => (Number.isNaN(v) ? 0 : 1))
   const clamp = new Float64Array(n * k)
   for (let i = 0; i < n; i++) if (labelled[i] === 1) clamp[i * k + classes.indexOf(y[i] ?? 0)] = 1
   const initial = Float64Array.from(clamp)
@@ -1516,7 +1581,7 @@ function graphEstimator(
       algorithm: (data, c) => graphAlgorithm(variant, data, c),
       maxSteps: (c) => c.maxIterations + 1,
       params: (s, data, c) => {
-        const { m, classes } = readPartial(data, name)
+        const { m, classes } = readPartial(data, name, true, c.unlabelled ?? UNLABELLED)
         return {
           classes,
           x: Array.from(m.data),
@@ -1620,6 +1685,7 @@ export type GraphLabelEstimator = ObservableEstimator<
  */
 export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
   checkOptions('label-propagation', hyper, {
+    unlabelled: 'number',
     kernel: ['rbf', 'knn', 'precomputed'],
     gamma: 'number',
     nNeighbors: 'number',
@@ -1651,6 +1717,7 @@ export function labelPropagation(hyper: Partial<GraphLabelHyper> = {}): GraphLab
  */
 export function labelSpreading(hyper: Partial<GraphLabelHyper> = {}): GraphLabelEstimator {
   checkOptions('label-spreading', hyper, {
+    unlabelled: 'number',
     kernel: ['rbf', 'knn', 'precomputed'],
     gamma: 'number',
     nNeighbors: 'number',
@@ -1827,6 +1894,11 @@ export function spreadLabels(
 
 /** The hyperparameters of {@link laplacianRlsClassifier} and {@link laplacianRlsRegressor}. */
 export interface LaplacianRlsHyper extends KernelChoice {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /** The ambient (RKHS) penalty gamma_A. */
   readonly gammaA: number
   /** The intrinsic (graph smoothness) penalty gamma_I: zero gives plain kernel ridge on the labelled rows. */
@@ -1921,7 +1993,8 @@ export function laplacianRlsAlgorithm(
 ): Algorithm<LaplacianRlsState, keyof LaplacianRlsChannels> {
   const who = task === 'classification' ? 'laplacianRlsClassifier' : 'laplacianRlsRegressor'
   const m = matrixView(data.x, who)
-  const y = Float64Array.from(toFlat(asTensor(requireTargets(data, who))))
+  // A regression target of -1 is a value: only NaN marks an unlabelled row there.
+  const y = partialTargets(data, who, task === 'classification' ? (h.unlabelled ?? UNLABELLED) : Number.NaN)
   const n = m.n
   const lab = labelledRows(y)
   const classes = task === 'classification' ? Array.from(new Set(lab.map((i) => y[i] ?? 0))).sort((a, b) => a - b) : []
@@ -1935,7 +2008,7 @@ export function laplacianRlsAlgorithm(
   const a = new Float64Array(n * n)
   const nl = lab.length
   for (let i = 0; i < n; i++) {
-    const isLab = !isUnlabelled(y[i] ?? UNLABELLED)
+    const isLab = !Number.isNaN(y[i] ?? Number.NaN)
     for (let j = 0; j < n; j++) {
       a[i * n + j] = (isLab ? (kmat[i * n + j] ?? 0) : 0) + ((h.gammaI * nl) / (n * n)) * (lk[i * n + j] ?? 0)
     }
@@ -2033,6 +2106,7 @@ function laplacianRlsVerbs(
 }
 
 const LAP_DEFAULTS: LaplacianRlsHyper = {
+  unlabelled: UNLABELLED,
   kernel: 'rbf',
   gamma: 'scale',
   degree: 3,
@@ -2072,7 +2146,7 @@ function laplacianRls(task: 'classification' | 'regression', hyper: Partial<Lapl
       maxSteps: () => 2,
       params: (s, data, c) => {
         const m = matrixView(data.x, name)
-        const y = Float64Array.from(toFlat(asTensor(requireTargets(data, name))))
+        const y = partialTargets(data, name, task === 'classification' ? (c.unlabelled ?? UNLABELLED) : Number.NaN)
         const classes =
           task === 'classification'
             ? Array.from(new Set(labelledRows(y).map((i) => y[i] ?? 0))).sort((a, b) => a - b)
@@ -2125,6 +2199,7 @@ export type LaplacianRlsEstimator = ObservableEstimator<
  */
 export function laplacianRlsClassifier(hyper: Partial<LaplacianRlsHyper> = {}): LaplacianRlsEstimator {
   checkOptions('laplacian-rls-classifier', hyper, {
+    unlabelled: 'number',
     gammaA: 'number',
     gammaI: 'number',
     nNeighbors: 'number',
@@ -2156,6 +2231,7 @@ export function laplacianRlsClassifier(hyper: Partial<LaplacianRlsHyper> = {}): 
  */
 export function laplacianRlsRegressor(hyper: Partial<LaplacianRlsHyper> = {}): LaplacianRlsEstimator {
   checkOptions('laplacian-rls-regressor', hyper, {
+    unlabelled: 'number',
     gammaA: 'number',
     gammaI: 'number',
     nNeighbors: 'number',
@@ -2174,6 +2250,11 @@ export function laplacianRlsRegressor(hyper: Partial<LaplacianRlsHyper> = {}): L
 
 /** The hyperparameters of {@link s3vm}. */
 export interface S3vmHyper {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /** The base binary classifier: it must accept sample weights (the weight scales C per row) and give a decision function. */
   readonly estimator: Estimator
   /** The weight of the unlabelled rows' margin violations at the end, relative to the labelled rows' (Joachims' C*). */
@@ -2259,13 +2340,13 @@ export const s3vmChannels: ChannelTable<S3vmChannels> = {
  */
 export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vmState, keyof S3vmChannels> {
   const who = 's3vm'
-  const { m, y, classes } = readPartial(data, who)
+  const { m, y, classes } = readPartial(data, who, true, hyper.unlabelled ?? UNLABELLED)
   if (classes.length !== 2) throw new OmaiError('value', `${who}: needs exactly two classes among the labelled rows`)
   const n = m.n
   const lab = labelledRows(y)
   const unl = unlabelledRows(y)
   const xAll = fromView(m)
-  const given = Int8Array.from(y, (v) => (isUnlabelled(v) ? -1 : classes.indexOf(v)))
+  const given = Int8Array.from(y, (v) => (Number.isNaN(v) ? -1 : classes.indexOf(v)))
   const fraction = hyper.positiveFraction ?? lab.filter((i) => given[i] === 1).length / lab.length
   const fitFor = (codes: readonly number[], weight: number, key: Key): Json => {
     const labels = Float64Array.from(codes, (c) => classes[c] ?? 0)
@@ -2410,6 +2491,7 @@ export function s3vm<E extends Estimator>({
     's3vm',
     { ...hyper, estimator: base },
     {
+      unlabelled: 'number',
       maxIterations: 'number',
       unlabelledWeight: 'number',
       startWeight: 'number',
@@ -2423,6 +2505,7 @@ export function s3vm<E extends Estimator>({
     startWeight: 0.01,
     positiveFraction: null,
     maxIterations: 200,
+    unlabelled: UNLABELLED,
     ...hyper,
   }
   return holding(
@@ -2448,7 +2531,11 @@ export function s3vm<E extends Estimator>({
           }),
         algorithm: (data, c) => s3vmAlgorithm(data, c),
         maxSteps: (c) => c.maxIterations + 1,
-        params: (s, data) => ({ ...s, classes: readPartial(data, 's3vm').classes, d: matrixView(data.x, 's3vm').d }),
+        params: (s, data, c) => ({
+          ...s,
+          classes: readPartial(data, 's3vm', true, c.unlabelled ?? UNLABELLED).classes,
+          d: matrixView(data.x, 's3vm').d,
+        }),
         verbs: (p, c, chain) => {
           const f = c.estimator.revive(p.model)
           const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
@@ -2490,6 +2577,11 @@ function s3vmChain(f: Fitted): PseudoChain<S3vmPredictChannels> {
 
 /** The hyperparameters of {@link entropyMinimisation}. */
 export interface EntropyMinimisationHyper {
+  /**
+   * The target value that marks an unlabelled row (default -1, scikit-learn's convention); NaN always marks one. Give
+   * NaN when -1 is a class.
+   */
+  readonly unlabelled?: number
   /** The weight of the entropy of the unlabelled rows; 0 is logistic regression on the labelled rows. */
   readonly lambda: number
   /** The L2 penalty on the weights. */
@@ -2531,8 +2623,8 @@ export type EntropyMinimisationEstimator = ObservableEstimator<
 >
 
 /** The design, the one-hot labels of the labelled rows and each row's share of the two means. */
-function entropyProblem(data: LearnData, who: string) {
-  const { y, classes } = readPartial(data, who)
+function entropyProblem(data: LearnData, who: string, marker: number = UNLABELLED) {
+  const { y, classes } = readPartial(data, who, true, marker)
   if (classes.length < 2) throw new OmaiError('value', `${who}: needs labelled rows of two classes or more`)
   const { aug, n, d } = augmented(data.x, who)
   const k = classes.length
@@ -2573,8 +2665,13 @@ function entropyProblem(data: LearnData, who: string) {
  * ```
  */
 export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {}): EntropyMinimisationEstimator {
-  checkOptions('entropy-minimisation', hyper, { lambda: 'number', l2: 'number', maxIterations: 'number' })
-  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIterations: 300, ...hyper }
+  checkOptions('entropy-minimisation', hyper, {
+    unlabelled: 'number',
+    lambda: 'number',
+    l2: 'number',
+    maxIterations: 'number',
+  })
+  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIterations: 300, unlabelled: UNLABELLED, ...hyper }
   const who = 'entropyMinimisation'
   return observable<
     EntropyMinimisationHyper,
@@ -2597,10 +2694,10 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
           lambda: real(0, Math.max(10, c.lambda), { default: c.lambda, label: 'weight of the entropy' }),
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
         }),
-      algorithm: (data, c) => entropyAlgorithm(entropyProblem(data, who), c),
+      algorithm: (data, c) => entropyAlgorithm(entropyProblem(data, who, c.unlabelled ?? UNLABELLED), c),
       maxSteps: (c) => c.maxIterations + 2,
-      params: (s, data) => {
-        const p = entropyProblem(data, who)
+      params: (s, data, c) => {
+        const p = entropyProblem(data, who, c.unlabelled ?? UNLABELLED)
         const at = p.parts(reshape(asTensor(s.x), [p.d + 1, p.k]))
         return {
           classes: p.classes,
