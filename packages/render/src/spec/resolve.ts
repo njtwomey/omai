@@ -1245,7 +1245,10 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
       legendTop = header.legendTop ?? 4
       headerBottom = header.top
     }
-  } else if (title !== undefined) headerBottom = headerLayout(fig, title, []).top
+  } else if (title !== undefined) {
+    // A title alone: it starts at 8 and is set two pixels larger than the type, a line each.
+    headerBottom = 8 + title.split('\n').length * (fontSize + 6)
+  }
   // Panel titles on the top row sit between the header and their panels.
   const topTitled = [...spec.panels, ...(spec.scenes ?? [])].some((p) => (p.row ?? 0) === 0 && p.title !== undefined)
   if (topTitled && headerBottom > 0) padding = { ...padding, top: Math.max(padding.top, headerBottom + fontSize + 10) }
