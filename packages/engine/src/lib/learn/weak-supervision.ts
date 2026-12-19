@@ -30,9 +30,9 @@ import { fromView, matrixView, takeData } from '../estimator/validation.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
-import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
+import { type SolverReached, smoothSolvers } from '../optim/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   add,
   arange,
@@ -83,6 +83,7 @@ import {
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
+import { DEFAULT_SMOOTH_SOLVER, smoothFit } from './_shared.ts'
 import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
 import {
   type BaseScorePredictChannels,
@@ -1531,7 +1532,10 @@ export interface PuClassifierHyper {
   readonly nonNegative: boolean
   /** The L2 penalty on the weights. */
   readonly l2: number
+  /** The budget of solver iterations. */
   readonly maxIterations: number
+  /** How the risk is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
 }
 
 /** The fitted parameters of {@link puClassifier}: a linear score. */
@@ -1586,7 +1590,7 @@ function puChain(p: PuClassifierParams): Chain<Pick<ClassifierAnswers, 'predicte
 /** `puClassifier` with typed observables: nothing is recorded unless switched on. */
 export type PuClassifierEstimator = ObservableEstimator<
   PuClassifierHyper,
-  LbfgsState,
+  SolverReached,
   PuClassifierParams,
   PuClassifierVerbs,
   never,
@@ -1620,6 +1624,7 @@ export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifi
     nonNegative: 'boolean',
     l2: 'number',
     maxIterations: 'number',
+    solver: 'any',
   })
   const h: PuClassifierHyper = {
     prior: 0.5,
@@ -1627,9 +1632,14 @@ export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifi
     nonNegative: true,
     l2: 1e-3,
     maxIterations: 200,
+    solver: DEFAULT_SMOOTH_SOLVER,
     ...hyper,
   }
-  const build = (data: LearnData, c: PuClassifierHyper): { alg: Algorithm<LbfgsState>; aug: Tensor; d: number } => {
+  const build = (
+    data: LearnData,
+    c: PuClassifierHyper,
+    key: Key,
+  ): { alg: Algorithm<SolverReached>; aug: Tensor; d: number } => {
     const { aug, d } = augmented(data.x, 'puClassifier')
     const y = requireTargets(data, 'puClassifier')
     const objective = (theta: TensorLike): Value => {
@@ -1638,11 +1648,11 @@ export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifi
       const penalty = mul(sum(mul(w, w)), c.l2 / 2)
       return add(r.risk, penalty)
     }
-    return { alg: lbfgsAlgorithm(objective, new Float64Array(d + 1), { maxIterations: c.maxIterations }), aug, d }
+    return { alg: smoothFit({ objective, x0: zeros([d + 1]) }, c.solver, key), aug, d }
   }
   return observable<
     PuClassifierHyper,
-    LbfgsState,
+    SolverReached,
     PuClassifierParams,
     PuClassifierVerbs,
     never,
@@ -1661,11 +1671,12 @@ export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifi
           prior: real(0.01, 0.99, { default: c.prior, label: 'class prior' }),
           loss: choice(['logistic', 'sigmoid', 'squared'] as const, { default: c.loss, label: 'surrogate loss' }),
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+          solver: smoothSolvers.space,
         }),
-      algorithm: (data, c) => build(data, c).alg,
-      maxSteps: (c) => c.maxIterations + 2,
+      algorithm: (data, c, key) => build(data, c, key).alg,
+      maxSteps: (c) => c.maxIterations,
       params: (s, data, c) => {
-        const { aug, d } = build(data, c)
+        const { aug, d } = augmented(data.x, 'puClassifier')
         const scores = matmul(aug, fromStorage(Float64Array.from(s.x), [d + 1], 'float64'))
         const r = puRisk(scores, requireTargets(data, 'puClassifier'), c.prior, {
           loss: c.loss,
@@ -1962,7 +1973,10 @@ const bagsOf = (data: LearnData, who: string): readonly number[] => {
 export interface LabelProportionHyper {
   /** The L2 penalty on the weights. */
   readonly l2: number
+  /** The budget of solver iterations. */
   readonly maxIterations: number
+  /** How the proportion loss is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
 }
 
 /** The fitted parameters of {@link labelProportionClassifier}: a softmax-linear model. */
@@ -1987,7 +2001,7 @@ export interface LabelProportionVerbs {
 /** `labelProportionClassifier` with typed observables: nothing is recorded unless switched on. */
 export type LabelProportionEstimator = ObservableEstimator<
   LabelProportionHyper,
-  LbfgsState,
+  SolverReached,
   LabelProportionParams,
   LabelProportionVerbs,
   never,
@@ -2015,8 +2029,8 @@ export type LabelProportionEstimator = ObservableEstimator<
  * ```
  */
 export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> = {}): LabelProportionEstimator {
-  checkOptions('label-proportions', hyper, { l2: 'number', maxIterations: 'number' })
-  const h: LabelProportionHyper = { l2: 1e-3, maxIterations: 300, ...hyper }
+  checkOptions('label-proportions', hyper, { l2: 'number', maxIterations: 'number', solver: 'any' })
+  const h: LabelProportionHyper = { l2: 1e-3, maxIterations: 300, solver: DEFAULT_SMOOTH_SOLVER, ...hyper }
   const read = (
     data: LearnData,
   ): { aug: Tensor; d: number; k: number; membership: Tensor; target: Tensor; sizes: number[]; n: number } => {
@@ -2060,7 +2074,7 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
   }
   return observable<
     LabelProportionHyper,
-    LbfgsState,
+    SolverReached,
     LabelProportionParams,
     LabelProportionVerbs,
     never,
@@ -2074,13 +2088,14 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
       name: 'label-proportions',
       kind: 'classifier',
       defaults: h,
-      hyperSpace: (c) => dict({ l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }) }),
-      algorithm: (data, c) => {
+      hyperSpace: (c) =>
+        dict({ l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }), solver: smoothSolvers.space }),
+      algorithm: (data, c, key) => {
         const r = read(data)
         const objective = (theta: TensorLike): Value => lossOf(r, reshape(theta, [r.d + 1, r.k]), c.l2)
-        return lbfgsAlgorithm(objective, new Float64Array((r.d + 1) * r.k), { maxIterations: c.maxIterations })
+        return smoothFit({ objective, x0: zeros([(r.d + 1) * r.k]) }, c.solver, key)
       },
-      maxSteps: (c) => c.maxIterations + 2,
+      maxSteps: (c) => c.maxIterations,
       params: (s, data) => {
         const r = read(data)
         const w = reshape(asTensor(s.x), [r.d + 1, r.k])
@@ -2203,7 +2218,10 @@ export function meanOperator(
 export interface MeanMapHyper {
   /** The L2 penalty on the weights. */
   readonly l2: number
+  /** The budget of solver iterations. */
   readonly maxIterations: number
+  /** How the loss is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
   /** The smoothing of the Laplacian mean map, 0 for the plain mean map. */
   readonly gamma: number
   readonly graph: 'feature' | 'proportion'
@@ -2225,7 +2243,7 @@ export type MeanMapParams = {
 /** `meanMapClassifier` with typed observables: nothing is recorded unless switched on. */
 export type MeanMapEstimator = ObservableEstimator<
   MeanMapHyper,
-  LbfgsState,
+  SolverReached,
   MeanMapParams,
   LabelProportionVerbs,
   never,
@@ -2262,8 +2280,16 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
     maxIterations: 'number',
     gamma: 'number',
     graph: ['feature', 'proportion'],
+    solver: 'any',
   })
-  const h: MeanMapHyper = { l2: 1e-3, maxIterations: 300, gamma: 0, graph: 'feature', ...hyper }
+  const h: MeanMapHyper = {
+    l2: 1e-3,
+    maxIterations: 300,
+    gamma: 0,
+    graph: 'feature',
+    solver: DEFAULT_SMOOTH_SOLVER,
+    ...hyper,
+  }
   const read = (data: LearnData, c: MeanMapHyper) => {
     const { aug, d } = augmented(data.x, 'meanMap')
     const bags = bagsOf(data, 'meanMap')
@@ -2281,7 +2307,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
   }
   return observable<
     MeanMapHyper,
-    LbfgsState,
+    SolverReached,
     MeanMapParams,
     LabelProportionVerbs,
     never,
@@ -2299,15 +2325,13 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
         dict({
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
           gamma: real(0, Math.max(10, c.gamma), { default: c.gamma, label: 'smoothing over bags' }),
+          solver: smoothSolvers.space,
         }),
-      algorithm: (data, c) => {
+      algorithm: (data, c, key) => {
         const r = read(data, c)
         const shape = [r.d + 1, r.k]
-        const base = lbfgsAlgorithm(
-          (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2),
-          zeros([(r.d + 1) * r.k]),
-          { maxIterations: c.maxIterations },
-        )
+        const objective = (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2)
+        const base = smoothFit({ objective, x0: zeros([(r.d + 1) * r.k]) }, c.solver, key)
         const once = {
           classMeans: { role: 'state' as const, value: asTensor(r.map.classMeans), shape: [r.k, r.d + 1] },
           operator: { role: 'state' as const, value: r.operator, shape },
@@ -2338,7 +2362,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
           },
         }
       },
-      maxSteps: (c) => c.maxIterations + 2,
+      maxSteps: (c) => c.maxIterations,
       params: (s, data, c) => {
         const r = read(data, c)
         const w = fromStorage(Float64Array.from(s.x), [r.d + 1, r.k], 'float64')

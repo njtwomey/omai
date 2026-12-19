@@ -3,6 +3,10 @@ import { OmaiError } from '../base/index.ts'
 import { fitRunOptions } from '../estimator/explained.ts'
 import type { MatrixView } from '../estimator/validation.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
+import { type SmoothProblem, type SolverReached, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
+import type { Key } from '../random/index.ts'
+import type { SpaceValue } from '../space/index.ts'
+import type { Algorithm } from '../trace/index.ts'
 
 const EPS = Number.EPSILON
 
@@ -93,4 +97,12 @@ export function rbfGram(a: MatrixView, b: MatrixView, gamma: number): Float64Arr
   const sq = squaredDistances(a, b)
   for (let i = 0; i < sq.length; i++) sq[i] = Math.exp(-gamma * (sq[i] ?? 0))
   return sq
+}
+
+/** The solver of the models here that minimise a smooth objective, when none is given: L-BFGS at its defaults. */
+export const DEFAULT_SMOOTH_SOLVER: SpaceValue = smoothSolverConfig({ kind: 'lbfgs' })
+
+/** A model's smooth objective minimised by a solver of the slot (`smoothSolvers`, L-BFGS by default), as its algorithm. */
+export function smoothFit(problem: SmoothProblem, solver: SpaceValue | undefined, key: Key): Algorithm<SolverReached> {
+  return smoothSolvers.make(problem, solver ?? DEFAULT_SMOOTH_SOLVER, key) as Algorithm<SolverReached>
 }

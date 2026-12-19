@@ -31,9 +31,9 @@ import { fromView, type MatrixView, matrixView, takeColumns, takeData, takeRows 
 import { type KernelChoice, kernelMatrix, kernelSpace, type ResolvedKernel, resolveKernel } from '../kernels/index.ts'
 import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
-import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
-import { foldIn, type Key, permutation, randint } from '../random/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { type SolverReached, smoothSolvers } from '../optim/index.ts'
+import { foldIn, type Key, permutation, randint, key as seedKey } from '../random/index.ts'
+import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   add,
   all,
@@ -85,6 +85,7 @@ import {
 } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
 import { augmented, softmaxLinearChain } from './_linear-softmax.ts'
+import { DEFAULT_SMOOTH_SOLVER, smoothFit } from './_shared.ts'
 import { BROKEN_BASE, brokenFit, confidence, predicted } from './_staged.ts'
 import {
   CO_TRAINING_FIT,
@@ -2586,7 +2587,10 @@ export interface EntropyMinimisationHyper {
   readonly lambda: number
   /** The L2 penalty on the weights. */
   readonly l2: number
+  /** The budget of solver iterations. */
   readonly maxIterations: number
+  /** How the objective is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
 }
 
 /** The fitted parameters of {@link entropyMinimisation}: a softmax-linear model and the two parts of its objective. */
@@ -2613,7 +2617,7 @@ export interface EntropyMinimisationVerbs {
 /** The estimator {@link entropyMinimisation}. */
 export type EntropyMinimisationEstimator = ObservableEstimator<
   EntropyMinimisationHyper,
-  LbfgsState,
+  SolverReached,
   EntropyMinimisationParams,
   EntropyMinimisationVerbs,
   never,
@@ -2670,12 +2674,20 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
     lambda: 'number',
     l2: 'number',
     maxIterations: 'number',
+    solver: 'any',
   })
-  const h: EntropyMinimisationHyper = { lambda: 1, l2: 0.01, maxIterations: 300, unlabelled: UNLABELLED, ...hyper }
+  const h: EntropyMinimisationHyper = {
+    lambda: 1,
+    l2: 0.01,
+    maxIterations: 300,
+    unlabelled: UNLABELLED,
+    solver: DEFAULT_SMOOTH_SOLVER,
+    ...hyper,
+  }
   const who = 'entropyMinimisation'
   return observable<
     EntropyMinimisationHyper,
-    LbfgsState,
+    SolverReached,
     EntropyMinimisationParams,
     EntropyMinimisationVerbs,
     never,
@@ -2693,9 +2705,10 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
         dict({
           lambda: real(0, Math.max(10, c.lambda), { default: c.lambda, label: 'weight of the entropy' }),
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+          solver: smoothSolvers.space,
         }),
-      algorithm: (data, c) => entropyAlgorithm(entropyProblem(data, who, c.unlabelled ?? UNLABELLED), c),
-      maxSteps: (c) => c.maxIterations + 2,
+      algorithm: (data, c, key) => entropyAlgorithm(entropyProblem(data, who, c.unlabelled ?? UNLABELLED), c, key),
+      maxSteps: (c) => c.maxIterations,
       params: (s, data, c) => {
         const p = entropyProblem(data, who, c.unlabelled ?? UNLABELLED)
         const at = p.parts(reshape(asTensor(s.x), [p.d + 1, p.k]))
@@ -2722,12 +2735,13 @@ export function entropyMinimisation(hyper: Partial<EntropyMinimisationHyper> = {
   )
 }
 
-/** L-BFGS on the objective from `start` (zero when not given), recording its two terms at every step. */
+/** The solver of the slot on the objective from `start` (zero when not given), recording its two terms at every step. */
 function entropyAlgorithm(
   problem: ReturnType<typeof entropyProblem>,
   h: EntropyMinimisationHyper,
+  key: Key,
   start?: TensorLike,
-): Algorithm<LbfgsState> {
+): Algorithm<SolverReached> {
   const { d, k, parts } = problem
   const shape = [d + 1, k]
   const objective = (theta: TensorLike): Value => {
@@ -2735,7 +2749,7 @@ function entropyAlgorithm(
     const at = parts(w)
     return add(add(at.crossEntropy, mul(at.entropy, h.lambda)), mul(sum(mul(w, w)), h.l2 / 2))
   }
-  const base = lbfgsAlgorithm(objective, start ?? zeros([(d + 1) * k]), { maxIterations: h.maxIterations })
+  const base = smoothFit({ objective, x0: start ?? zeros([(d + 1) * k]) }, h.solver, key)
   return {
     ...base,
     name: 'entropy-minimisation',
@@ -2769,7 +2783,7 @@ export interface EntropyMinimisationStage extends EntropyMinimisationParams {
   /** `crossEntropy + lambda * entropy + l2 |w|^2 / 2`. */
   readonly objective: number
   readonly steps: number
-  /** Whether L-BFGS stopped at its tolerance rather than at the step cap. */
+  /** Whether the solver stopped at its tolerance rather than at the iteration budget. */
   readonly converged: boolean
 }
 
@@ -2791,17 +2805,28 @@ export interface EntropyMinimisationStage extends EntropyMinimisationParams {
  */
 export function entropyMinimisationPath(
   data: LearnData,
-  options: { readonly lambdas?: readonly number[]; readonly l2?: number; readonly maxIterations?: number } = {},
+  options: {
+    readonly lambdas?: readonly number[]
+    readonly l2?: number
+    readonly maxIterations?: number
+    readonly solver?: SpaceValue
+  } = {},
 ): EntropyMinimisationStage[] {
+  checkOptions('entropy-minimisation-path', options, {
+    lambdas: 'any',
+    l2: 'number',
+    maxIterations: 'number',
+    solver: 'any',
+  })
   const l2 = options.l2 ?? 0.01
   const maxIterations = options.maxIterations ?? 300
+  const solver = options.solver ?? DEFAULT_SMOOTH_SOLVER
   const lambdas = options.lambdas ?? [0, ...toFlat(mul(0.01, pow(2, arange(0, 10, 1))) as Tensor)]
   const problem = entropyProblem(data, 'entropyMinimisationPath')
   let start: Tensor | undefined
   return lambdas.map((lambda) => {
-    const run = runAlgorithm(entropyAlgorithm(problem, { lambda, l2, maxIterations }, start), {
-      maxSteps: maxIterations + 2,
-    })
+    const algorithm = entropyAlgorithm(problem, { lambda, l2, maxIterations, solver }, seedKey(0), start)
+    const run = runAlgorithm(algorithm, { maxSteps: maxIterations })
     start = asTensor(run.state.x) as Tensor
     const w = reshape(start, [problem.d + 1, problem.k])
     const at = problem.parts(w)

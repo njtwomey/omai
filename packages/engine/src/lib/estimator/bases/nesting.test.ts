@@ -98,7 +98,7 @@ describe('a composite under the caller’s run is one tree', () => {
   })
 
   it('a search has each candidate’s folds under it, and each fold’s fit under the fold', () => {
-    const root = treeUnder((options) => gridSearchCV(lr, { l2: [0.1, 1] }, data, { cv: 2, ...options }))
+    const root = treeUnder((options) => gridSearchCV(lr, { alpha: [0.1, 1] }, data, { cv: 2, ...options }))
     const search = root.children.find((c) => c.run.name === 'search') as RunNode
     expect(names(search)).toEqual(['cross-validate', 'cross-validate'])
     for (const cv of search.children) {
