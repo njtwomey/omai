@@ -21,7 +21,7 @@
             "runId": "decomposition/pca:1",
             "name": "decomposition/pca",
             "seed": 1,
-            "version": "0.1.17",
+            "version": "0.1.18",
             "config": {
               "nComponents": 4,
               "whiten": false,

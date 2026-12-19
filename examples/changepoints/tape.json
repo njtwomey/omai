@@ -30,7 +30,7 @@
             "runId": "timeseries/bocpd-detector:1",
             "name": "timeseries/bocpd-detector",
             "seed": 1,
-            "version": "0.1.17",
+            "version": "0.1.18",
             "config": {
               "model": {
                 "kind": "mean",

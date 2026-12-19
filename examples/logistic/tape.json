@@ -6,7 +6,7 @@
       "runId": "svi:2",
       "name": "svi",
       "seed": 2,
-      "version": "0.1.17",
+      "version": "0.1.18",
       "config": {
         "elbo": "traceElbo",
         "optimizer": "chain(addDecayedWeights, scaleByAdam, scaleByLearningRate)",

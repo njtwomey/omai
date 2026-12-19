@@ -6,7 +6,7 @@
       "runId": "sampleChains:none",
       "name": "sampleChains",
       "seed": null,
-      "version": "0.1.17",
+      "version": "0.1.18",
       "config": {
         "sampler": "windowAdaptation",
         "numChains": 1,
@@ -21,7 +21,7 @@
       "name": "sampling/window-adaptation",
       "seed": null,
       "key": [740722978,133767948],
-      "version": "0.1.17",
+      "version": "0.1.18",
       "config": {
         "dim": 2,
         "dense": false,
@@ -508,7 +508,7 @@
       "name": "hmc",
       "seed": null,
       "key": [447234626,1449284415],
-      "version": "0.1.17",
+      "version": "0.1.18",
       "config": {
         "dim": 2,
         "stepSize": 0.38118746240329027,

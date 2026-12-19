@@ -20,7 +20,7 @@
             "runId": "additive-regressor:1",
             "name": "additive-regressor",
             "seed": 1,
-            "version": "0.1.17",
+            "version": "0.1.18",
             "config": {
               "learningRate": 0.05,
               "lambda": 0

@@ -6,7 +6,7 @@
       "runId": "kalman-filter:none",
       "name": "kalman-filter",
       "seed": null,
-      "version": "0.1.17",
+      "version": "0.1.18",
       "config": {
         "steps": 150,
         "joseph": true

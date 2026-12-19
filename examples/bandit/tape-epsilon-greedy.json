@@ -6,7 +6,7 @@
       "runId": "bandit:epsilonGreedyBandit:2",
       "name": "bandit:epsilonGreedyBandit",
       "seed": 2,
-      "version": "0.1.17",
+      "version": "0.1.18",
       "config": {
         "env": "BernoulliBandit-v0",
         "agent": {

@@ -23,7 +23,7 @@
             "runId": "decision-tree-classifier:1",
             "name": "decision-tree-classifier",
             "seed": 1,
-            "version": "0.1.17",
+            "version": "0.1.18",
             "config": {
               "criterion": "gini",
               "growth": "depth",

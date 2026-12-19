@@ -23,7 +23,7 @@
             "runId": "manifold/tsne:1",
             "name": "manifold/tsne",
             "seed": 1,
-            "version": "0.1.17",
+            "version": "0.1.18",
             "config": {
               "perplexity": 30,
               "maxIterations": 300,
