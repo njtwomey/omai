@@ -24,6 +24,7 @@ import {
   abs,
   add,
   asTensor,
+  broadcastShapes,
   div,
   exp,
   expm1,
@@ -45,7 +46,7 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { locationScale } from '../_location-scale.ts'
-import { concreteTwin, numericEntropy, numericMode, numericMoments } from '../_numeric.ts'
+import { concreteTwin, numericEntropy, numericMode, numericMoments, polishIsf, quantileEntropy } from '../_numeric.ts'
 import { type Distribution, defineDistribution, validateParams } from '../distribution.ts'
 import { noncentralChi2 } from './sampling-distributions.ts'
 
@@ -292,7 +293,12 @@ export function rice(b: TensorLike, loc: TensorLike = 0, scale: TensorLike = 1):
       cdf: (z) => squared.cdf(square(z)),
       sf: (z) => squared.sf(square(z)),
       ppf: (q) => sqrt(squared.ppf(q)),
-      isf: (q) => sqrt(squared.isf(q)),
+      // The square root of a noncentral chi-squared quantile, polished by two Newton steps on the survival function.
+      isf: (q) => {
+        const sf = (z: Value): Value => squared.sf(square(z))
+        const logPdf = (z: Value): Value => standard().logProb(z)
+        return polishIsf(polishIsf(sqrt(squared.isf(q)), q, sf, logPdf), q, sf, logPdf)
+      },
       draw: (key, full) => {
         const x = add(normalNoise(foldIn(key, 0), full), v)
         const y = normalNoise(foldIn(key, 1), full)
@@ -301,7 +307,13 @@ export function rice(b: TensorLike, loc: TensorLike = 0, scale: TensorLike = 1):
       mean,
       variance: () => sub(add(2, b2), square(mean())),
       mode: () => numericMode(standard(), concrete, 0, add(v, 2)),
-      entropy: () => numericEntropy(standard(), { kind: 'halfLine', low: 0, scale: add(v, 1) }),
+      // Near the origin for a small b, a bell of unit width around b for a large one: each on the rule that fits it.
+      entropy: () => {
+        const std = standard()
+        const near = numericEntropy(std, { kind: 'halfLine', low: 0, scale: add(v, 1) })
+        const far = numericEntropy(std, { kind: 'real', center: mean(), scale: sqrt(std.variance()) })
+        return where(less(v, 5), near, far)
+      },
     },
     mu,
     s,
@@ -334,7 +346,8 @@ export function generalisedGamma(
 ): Distribution {
   const shape = shapeParam('generalisedGamma', 'a', a)
   const [power] = promoteFloat(c) as [Value]
-  validateParams('generalisedGamma', { c: [power, 'finite'] })
+  // c = 0 is no law (scipy requires c != 0): every power of z is 1.
+  validateParams('generalisedGamma', { c: [power, 'nonZero'] })
   const [mu, s] = spread(loc, scale, 'generalisedGamma')
   const up = greater(power, 0)
   const raised = (z: Value): Value => pow(z, power)
@@ -459,30 +472,21 @@ export function burr(c: TensorLike, d: TensorLike, loc: TensorLike = 0, scale: T
   const tail = (z: Value): Value => log1pexp(mul(neg(a), log(z)))
   const logCdf = (z: Value): Value => mul(neg(b), tail(z))
   const moment = (r: number): Value => burrMoment(b, sub(1, div(r, a)), add(b, div(r, a)))
-  const standard = (): Distribution =>
-    defineDistribution({
-      name: 'burr',
-      params: { c: a, d: b },
-      support: { kind: 'positive' },
-      batchShape: a.shape,
-      logProb: (z) => sub(sub(add(log(a), log(b)), mul(add(a, 1), log(z))), mul(add(b, 1), tail(z))),
-      mean: () => moment(1),
-      variance: () => asTensor(0),
-      mode: () => asTensor(0),
-      entropy: () => asTensor(0),
-    })
+  const logPdf = (z: Value): Value => sub(sub(add(log(a), log(b)), mul(add(a, 1), log(z))), mul(add(b, 1), tail(z)))
+  const ppf = (q: Value): Value => pow(expm1(div(neg(log(q)), b)), div(-1, a))
+  const isf = (q: Value): Value => pow(expm1(div(neg(log1p(neg(q))), b)), div(-1, a))
   return locationScale(
     {
       name: 'burr',
       params: { c: a, d: b },
       low: 0,
-      logProb: (z) => standard().logProb(z),
+      logProb: logPdf,
       cdf: (z) => exp(logCdf(z)),
       sf: (z) => neg(expm1(logCdf(z))),
       logCdf,
       logSf: (z) => log1mexp(logCdf(z)),
-      ppf: (q) => pow(expm1(div(neg(log(q)), b)), div(-1, a)),
-      isf: (q) => pow(expm1(div(neg(log1p(neg(q))), b)), div(-1, a)),
+      ppf,
+      isf,
       mean: () => moment(1),
       variance: () => sub(moment(2), square(moment(1))),
       mode: () => {
@@ -490,7 +494,7 @@ export function burr(c: TensorLike, d: TensorLike, loc: TensorLike = 0, scale: T
         const ok = greater(top, 0)
         return given(ok, pow(div(where(ok, top, 1), add(a, 1)), div(1, a)), 0)
       },
-      entropy: () => numericEntropy(standard(), { kind: 'halfLine', low: 0, scale: 1 }),
+      entropy: () => quantileEntropy(logPdf, ppf, isf, broadcastShapes(a.shape, b.shape).length),
     },
     mu,
     s,
@@ -534,18 +538,8 @@ function burrTwelve(
   const logSf = (z: Value): Value => mul(neg(b), tail(z))
   const logPdf = (z: Value): Value => sub(add(add(log(a), log(b)), mul(sub(a, 1), log(z))), mul(add(b, 1), tail(z)))
   const moment = (r: number): Value => burrMoment(b, sub(b, div(r, a)), add(1, div(r, a)))
-  const standard = (): Distribution =>
-    defineDistribution({
-      name,
-      params,
-      support: { kind: 'positive' },
-      batchShape: a.shape,
-      logProb: logPdf,
-      mean: () => moment(1),
-      variance: () => asTensor(0),
-      mode: () => asTensor(0),
-      entropy: () => asTensor(0),
-    })
+  const ppf = (q: Value): Value => pow(expm1(div(neg(log1p(neg(q))), b)), div(1, a))
+  const isf = (q: Value): Value => pow(expm1(div(neg(log(q)), b)), div(1, a))
   return locationScale(
     {
       name,
@@ -556,15 +550,15 @@ function burrTwelve(
       sf: (z) => exp(logSf(z)),
       logCdf: (z) => log1mexp(logSf(z)),
       logSf,
-      ppf: (q) => pow(expm1(div(neg(log1p(neg(q))), b)), div(1, a)),
-      isf: (q) => pow(expm1(div(neg(log(q)), b)), div(1, a)),
+      ppf,
+      isf,
       mean: () => moment(1),
       variance: () => sub(moment(2), square(moment(1))),
       mode: () => {
         const ok = greater(a, 1)
         return given(ok, pow(div(where(ok, sub(a, 1), 1), add(mul(a, b), 1)), div(1, a)), 0)
       },
-      entropy: () => numericEntropy(standard(), { kind: 'halfLine', low: 0, scale: 1 }),
+      entropy: () => quantileEntropy(logPdf, ppf, isf, broadcastShapes(a.shape, b.shape).length),
     },
     mu,
     s,

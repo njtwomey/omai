@@ -311,6 +311,53 @@ export function numericEntropy(dist: Distribution, bulk: Bulk): Value {
 }
 
 /**
+ * The differential entropy -E[log p(X)] of a univariate continuous distribution by quadrature over its probabilities:
+ * the lower half through the quantile function, the upper half through the inverse survival function, each on the
+ * double-exponential rule of a finite range, whose nodes crowd towards both ends. The nodes then follow the mass
+ * wherever it lies, however heavy the tails or far the bulk, where a fixed bulk in x misses part of it at extreme shapes.
+ *
+ * @param logProb - The log density.
+ * @param ppf - The quantile function.
+ * @param isf - The inverse survival function.
+ * @param batchRank - The rank of the batch.
+ * @returns The entropy.
+ */
+export function quantileEntropy(
+  logProb: (x: Value) => Value,
+  ppf: (q: Value) => Value,
+  isf: (q: Value) => Value,
+  batchRank: number,
+): Value {
+  const at = (x: Value): Value => {
+    const lp = logProb(x)
+    return where(isfinite(lp), lp, 0)
+  }
+  const half = { kind: 'finite', low: 0, high: 0.5 } as const
+  return neg(
+    add(
+      integrate((u) => at(ppf(u)), half, batchRank),
+      integrate((u) => at(isf(u)), half, batchRank),
+    ),
+  )
+}
+
+/**
+ * One Newton step of an inverse survival function on the survival function itself, x + (sf(x) - q) / p(x): it takes a
+ * quantile found through another route (a squared or numerical one) to the accuracy of `sf` in the far tail. Where the
+ * step is not a finite number (no density there), x is kept.
+ *
+ * @param x - The quantile to polish.
+ * @param q - The upper-tail probability.
+ * @param sf - The survival function.
+ * @param logProb - The log density.
+ * @returns The polished quantile.
+ */
+export function polishIsf(x: Value, q: Value, sf: (x: Value) => Value, logProb: (x: Value) => Value): Value {
+  const step = div(sub(sf(x), q), exp(logProb(x)))
+  return where(isfinite(step), add(x, step), x)
+}
+
+/**
  * The mode of a univariate continuous distribution: a grid search over [low, high] (concrete), refined by golden
  * sections, then one Newton step on the score d log p / dx written with traced operations, so the result
  * differentiates in the parameters as the implicit function x*(theta) does.

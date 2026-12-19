@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { det, eigh } from '../../numerics/linalg/index.ts'
+import { det, eigh, haarOrthogonal } from '../../numerics/linalg/index.ts'
 import { key } from '../../random/index.ts'
 import {
   abs,
@@ -19,6 +19,8 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
+import { bijectorForSupport } from '../bijectors/unconstrain.ts'
+import { inSupport } from '../distribution.ts'
 import { multivariateHypergeometric, normalInverseGamma } from './joint.ts'
 import { randomCorrelation, randomOrthogonal, randomRotation, randomTable, randomUnitary } from './random-matrices.ts'
 import { matrixStudentT, multivariateStudentT } from './student-t.ts'
@@ -126,5 +128,78 @@ describe('random matrices', () => {
       expect(worst(eigh(c).eigenvalues, tensor(spectrum))).toBeLessThan(1e-9)
     }
     expect(() => randomCorrelation(key(0), [1, 2])).toThrow('sum')
+  })
+})
+
+describe('the support of the normal-inverse-gamma', () => {
+  it('is a (real, positive) pair: a sampler moves the variance on its log', () => {
+    const law = normalInverseGamma(0, 1, 2, 3)
+    expect(law.support.kind).toBe('product')
+    expect(
+      toFlat(
+        inSupport(law.support, [
+          [0, 1],
+          [-4, 0.5],
+          [0, -1],
+          [0, 0],
+        ]),
+      ),
+    ).toEqual([1, 1, 0, 0])
+    expect(toFlat(law.logProb([0, -1]))).toEqual([Number.NEGATIVE_INFINITY])
+    const b = bijectorForSupport(law.support)
+    // Any unconstrained pair maps to a positive variance, and back.
+    const y = b.forward([
+      [3, -2],
+      [-1, 4],
+    ])
+    expect(toFlat(y)[1]).toBeGreaterThan(0)
+    expect(
+      worst(
+        b.inverse(y),
+        tensor([
+          [3, -2],
+          [-1, 4],
+        ]),
+      ),
+    ).toBeLessThan(1e-12)
+    // The log-determinant is that of exp on the second coordinate.
+    expect(
+      toFlat(
+        b.forwardLogDetJacobian([
+          [3, -2],
+          [-1, 4],
+        ]),
+      ),
+    ).toEqual([-2, 4])
+  })
+})
+
+describe('the random matrices share one shape and one sampler', () => {
+  it('take a sample shape, every one of them', () => {
+    expect(randomOrthogonal(key(1), 3, [2]).shape).toEqual([2, 3, 3])
+    expect(randomRotation(key(1), 3, [2]).shape).toEqual([2, 3, 3])
+    const u = randomUnitary(key(1), 3, [4, 2])
+    expect([u.re.shape, u.im.shape]).toEqual([
+      [4, 2, 3, 3],
+      [4, 2, 3, 3],
+    ])
+    const c = randomCorrelation(key(2), [2, 0.7, 0.3], [5])
+    expect(c.shape).toEqual([5, 3, 3])
+    expect(toFlat(diagonal(c, 0, -2, -1)).every((v) => Math.abs(v - 1) < 1e-12)).toBe(true)
+  })
+
+  it('draw the Haar orthogonal matrix of numerics/linalg', () => {
+    expect(worst(randomOrthogonal(key(7), 4), haarOrthogonal(key(7), 4))).toBe(0)
+  })
+})
+
+describe('the multivariate hypergeometric sampler', () => {
+  it('draws colour by colour, with the right mean and every row summing to the draws', () => {
+    const law = multivariateHypergeometric([5, 10, 3], 6)
+    const s = law.sample(key(2), [20000])
+    expect(toFlat(sum(s, -1)).every((v) => v === 6)).toBe(true)
+    expect(worst(mean(s, 0), law.mean())).toBeLessThan(0.03)
+    // A large urn costs the draws, not the balls.
+    expect(multivariateHypergeometric([1e6, 2e6], 10).sample(key(4), [100]).shape).toEqual([100, 2])
   })
 })

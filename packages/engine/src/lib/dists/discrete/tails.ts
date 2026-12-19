@@ -49,6 +49,7 @@ import {
   pow,
   promoteFloat,
   reshape,
+  searchsorted,
   sliceAxis,
   sqrt,
   square,
@@ -63,7 +64,7 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { concreteTwin, discretePpf, integrate } from '../_numeric.ts'
-import { elementwiseSample } from '../_sampling.ts'
+import { discreteSample, elementwiseSample } from '../_sampling.ts'
 import { noncentralChi2 } from '../continuous/sampling-distributions.ts'
 import { batchShapeOf, broadcastBatch, type Distribution, defineDistribution, validateParams } from '../distribution.ts'
 import { cdfBySum, countAxis, entropyBySum, isCount, largest } from './_support.ts'
@@ -76,8 +77,8 @@ const positive = (name: string, key: string, v: TensorLike): Value => {
 
 const unit = (name: string, key: string, v: TensorLike): Value => {
   const [a] = promoteFloat(v) as [Value]
-  validateParams(name, { [key]: [a, 'positive'] })
-  validateParams(name, { [key]: [a, 'unitInterval'] })
+  // Open at both ends: at 1 the law has no normaliser.
+  validateParams(name, { [key]: [a, 'openUnitInterval'] })
   return a
 }
 
@@ -92,9 +93,16 @@ function counted(x: Value, low: number): { inside: Value; k: Value } {
 
 /**
  * The entropy of a law with a power-law tail: the sum of -p log p to `terms`, and the rest as the integral of the
- * continuous extension of the pmf from half a step beyond.
+ * continuous extension of the pmf from half a step beyond. A pmf falling as k^-(1 + rate) falls as e^(-rate t) in the
+ * variable of the integral, so the rule is stretched by 1 / rate where that is above 1 (near the bound the tail is long).
  */
-function entropyWithTail(formula: (k: Value) => Value, low: number, batchRank: number, terms = 4000): Value {
+function entropyWithTail(
+  formula: (k: Value) => Value,
+  low: number,
+  batchRank: number,
+  rate: Value,
+  terms = 4000,
+): Value {
   const term = (at: Value): Value => {
     const lp = formula(at)
     return neg(mul(exp(lp), lp))
@@ -106,7 +114,7 @@ function entropyWithTail(formula: (k: Value) => Value, low: number, batchRank: n
       const x = mul(low + terms - 0.5, exp(t))
       return mul(term(x), x)
     },
-    { kind: 'halfLine', low: 0, scale: 1 },
+    { kind: 'halfLine', low: 0, scale: div(1, minimum(rate, 1)) },
     batchRank,
   )
   return add(sum(term(counts), 0), rest)
@@ -362,7 +370,8 @@ export function yuleSimon(alpha: TensorLike): Distribution {
     mean: () => given(greater(a, 1), div(a, sub(a, 1)), Number.POSITIVE_INFINITY),
     variance: () => given(greater(a, 2), div(square(a), mul(square(sub(a, 1)), sub(a, 2))), Number.POSITIVE_INFINITY),
     mode: () => broadcastBatch(asTensor(1), batchShape),
-    entropy: () => entropyWithTail(formula, 1, batchShape.length),
+    // The pmf falls as k^-(alpha + 1).
+    entropy: () => entropyWithTail(formula, 1, batchShape.length, a),
   })
 }
 
@@ -424,7 +433,8 @@ export function zipf(a: TensorLike): Distribution {
       return given(ok, sub(moment(2), square(moment(1))), Number.POSITIVE_INFINITY)
     },
     mode: () => broadcastBatch(asTensor(1), batchShape),
-    entropy: () => entropyWithTail(formula, 1, batchShape.length),
+    // The pmf falls as k^-a.
+    entropy: () => entropyWithTail(formula, 1, batchShape.length, sub(s, 1)),
   })
 }
 
@@ -466,15 +476,22 @@ export function zipfian(a: TensorLike, n: number): Distribution {
     logProb: logPmf,
     cdf,
     ppf: (q) => ppfOf(twin, q, 1, n),
-    sample: (key: Key, shape) =>
-      elementwiseSample(key, [s], shape, batchShape, (k, e = 1) => {
-        const u = uniformNoise(k, []).data[0] ?? 0
-        const weights = pow(arange(1, n + 1), -e) as Tensor
-        const running = toFlat(cumsum(weights))
-        const total = running[n - 1] ?? 1
-        const at = running.findIndex((v) => v >= u * total)
-        return at < 0 ? n : at + 1
-      }),
+    sample: (key: Key, shape) => {
+      const full = [...shape, ...batchShape]
+      return discreteSample([s], full, 'float64', ([values]) => {
+        // One running sum of the weights per exponent, and every draw of it found by a binary search.
+        const exponents = toFlat(broadcastBatch(values as Tensor, batchShape))
+        const draws = shape.reduce((a, b) => a * b, 1)
+        const u = reshape(uniformNoise(key, [draws, exponents.length]), [draws, exponents.length])
+        const columns = exponents.map((e, b) => {
+          const running = cumsum(pow(arange(1, n + 1), -e))
+          const total = sliceAxis(running, 0, n - 1, n)
+          const at = searchsorted(running, mul(sliceAxis(u, 1, b, b + 1), total), 'left')
+          return minimum(add(cast(at, 'float64'), 1), n)
+        })
+        return reshape(concat(columns, 1), full) as Tensor
+      })
+    },
     mean: () => div(harmonic(1), harmonic(0)),
     variance: () => sub(div(harmonic(2), harmonic(0)), square(div(harmonic(1), harmonic(0)))),
     mode: () => broadcastBatch(asTensor(1), batchShape),
@@ -698,7 +715,8 @@ export function betaNegativeBinomial(n: TensorLike, a: TensorLike, b: TensorLike
       return given(ok, div(top, mul(sub(alpha, 2), square(sub(alpha, 1)))), Number.POSITIVE_INFINITY)
     },
     mode: () => floor(maximum(div(mul(sub(r, 1), sub(beta, 1)), add(alpha, 1)), 0)),
-    entropy: () => entropyWithTail(formula, 0, batchShape.length),
+    // The pmf falls as k^-(a + 1).
+    entropy: () => entropyWithTail(formula, 0, batchShape.length, alpha),
   })
 }
 

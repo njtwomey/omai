@@ -16,6 +16,7 @@ import {
   asTensor,
   broadcastShapes,
   broadcastTo,
+  concat,
   diagonal,
   equal,
   exp,
@@ -52,7 +53,8 @@ import { concreteFlat } from './_validate.ts'
 
 /**
  * The set a distribution's values lie in. Elementwise kinds describe each entry; vector kinds (`simplex`, `counts`,
- * `oneHot`, `sphere`, `ordered`) describe the last axis; matrix kinds (`positiveDefinite`, `lowerCholesky`,
+ * `oneHot`, `sphere`, `ordered`, and `product`, whose j-th coordinate lies in the j-th of its elementwise `parts`)
+ * describe the last axis; matrix kinds (`positiveDefinite`, `lowerCholesky`,
  * `correlationCholesky`, `correlation`) describe the last two axes. `bijectors.bijectorForSupport` maps the real line
  * (or real vectors) onto each of them.
  */
@@ -72,6 +74,7 @@ export type Support =
   | { readonly kind: 'oneHot' }
   | { readonly kind: 'sphere' }
   | { readonly kind: 'ordered' }
+  | { readonly kind: 'product'; readonly parts: readonly Support[] }
   | { readonly kind: 'positiveDefinite' }
   | { readonly kind: 'lowerCholesky' }
   | { readonly kind: 'correlationCholesky' }
@@ -350,6 +353,7 @@ export function supportRank(support: Support): number {
     case 'oneHot':
     case 'sphere':
     case 'ordered':
+    case 'product':
       return 1
     case 'positiveDefinite':
     case 'lowerCholesky':
@@ -418,6 +422,15 @@ export function inSupport(support: Support, x: TensorLike): Value {
       const step = sub(sliceAxis(v, -1, 1, n), sliceAxis(v, -1, 0, n - 1))
       return logicalAnd(all(greater(step, 0), -1), all(finite, -1))
     }
+    case 'product': {
+      const n = v.shape[v.shape.length - 1] ?? 0
+      if (n !== support.parts.length)
+        throw new OmaiError('shape', `inSupport: a product of ${support.parts.length} needs that many coordinates`, {
+          shape: [...v.shape],
+        })
+      const each = support.parts.map((part, j) => inSupport(part, sliceAxis(v, -1, j, j + 1)))
+      return all(concat(each, -1), -1)
+    }
     case 'lowerCholesky':
     case 'correlationCholesky': {
       const lowerOk = all(all(equal(sub(v, tril(v)), 0), -1), -1)
@@ -476,6 +489,7 @@ export type ParameterConstraint =
   | 'nonNegative'
   | 'unitInterval'
   | 'openUnitInterval'
+  | 'nonZero'
   | 'integer'
   | 'nonNegativeInteger'
   | 'positiveInteger'
@@ -488,6 +502,7 @@ const CHECKS: Readonly<Record<ParameterConstraint, (v: number) => boolean>> = {
   nonNegative: (v) => v >= 0 && v < Number.POSITIVE_INFINITY,
   unitInterval: (v) => v >= 0 && v <= 1,
   openUnitInterval: (v) => v > 0 && v < 1,
+  nonZero: (v) => Number.isFinite(v) && v !== 0,
   integer: (v) => Number.isInteger(v),
   nonNegativeInteger: (v) => Number.isInteger(v) && v >= 0,
   positiveInteger: (v) => Number.isInteger(v) && v > 0,

@@ -6,16 +6,17 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Distribution, gamma } from '../dists/index.ts'
+import { type Distribution, gamma, levyStable } from '../dists/index.ts'
 import { quad } from '../numerics/quadrature/index.ts'
 import { kv, lgamma } from '../numerics/special/index.ts'
-import { exponential, foldIn, type Key, normal, poisson, uniform } from '../random/index.ts'
+import { foldIn, type Key, normal, poisson } from '../random/index.ts'
 import {
   abs,
   add,
   arctan,
   asFloat,
   asTensor,
+  broadcastTo,
   cos,
   div,
   exp,
@@ -173,27 +174,10 @@ function stableParts(p: StableParams): { alpha: Value; beta: Value; scale: Value
  * ```
  */
 export function stableSample(key: Key, shape: readonly number[], params: StableParams): Value {
-  const { alpha, beta, scale, loc, a } = stableParts(params)
-  const v = add(mul(uniform(foldIn(key, 0), shape), Math.PI), -Math.PI / 2)
-  const w = exponential(foldIn(key, 1), shape)
-  if (Math.abs(a - 1) < 1e-12) {
-    const half = add(mul(beta, v), Math.PI / 2)
-    const x = mul(
-      sub(mul(half, div(sin(v), cos(v))), mul(beta, log(div(mul(mul(w, cos(v)), Math.PI / 2), half)))),
-      2 / Math.PI,
-    )
-    return add(add(mul(scale, x), mul(mul(mul(beta, scale), log(scale)), 2 / Math.PI)), loc)
-  }
-  const t = div(sin(mul(alpha, Math.PI / 2)), cos(mul(alpha, Math.PI / 2)))
-  const bt = mul(beta, t)
-  const b = div(arctan(bt), alpha)
-  const s = pow(add(square(bt), 1), div(0.5, alpha))
-  const vb = mul(alpha, add(v, b))
-  const x = mul(
-    mul(s, div(sin(vb), pow(cos(v), div(1, alpha)))),
-    pow(div(cos(sub(v, vb)), w), div(sub(1, alpha), alpha)),
-  )
-  return add(mul(scale, x), loc)
+  const { alpha, beta, scale, loc } = stableParts(params)
+  // One Chambers-Mallows-Stuck sampler in the library: the reparameterised draw of the dists law.
+  const at = (v: Value): Value => broadcastTo(v, shape)
+  return levyStable(at(alpha), at(beta), at(loc), at(scale)).rsample(key, [])
 }
 
 /**
