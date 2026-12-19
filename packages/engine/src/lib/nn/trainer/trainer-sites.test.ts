@@ -1,9 +1,9 @@
 /** A trainer's fit records at the sites asked for by name, with no edit to any layer. */
 
 import { describe, expect, it } from 'vitest'
-import { mlpClassifier } from '../../learn/mlp.ts'
-import { sequenceModelTrainer } from '../../learn/sequence-model.ts'
 import { crossEntropy } from '../../losses/index.ts'
+import { mlpClassifier } from '../../networks/mlp.ts'
+import { sequenceModelTrainer } from '../../networks/sequence-model.ts'
 import { adam } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { full, type Tensor, toArray, toFlat } from '../../tensor/index.ts'

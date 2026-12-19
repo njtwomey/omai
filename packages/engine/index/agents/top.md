@@ -13,18 +13,18 @@ Part of [agents](../agents.md).
 - function `bestOfNKlBound`: KL divergence of best-of-n sampling from the base distribution. `src/lib/agents/best-of-n.ts:148` `omai-engine/agents`
 - function `bestOfNRankWeights`: Probability that the best of n candidates has each rank. `src/lib/agents/best-of-n.ts:112` `omai-engine/agents`
 - function `bitFlippingFeatures`: Goal-conditioned Q-learning features for the bit-flipping task. `src/lib/agents/goal-conditioned.ts:347` `omai-engine/agents`
-- function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:114` `omai-engine/agents`
+- function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:115` `omai-engine/agents`
 - function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:299` `omai-engine/agents`
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:167` `omai-engine/agents`
 - function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:635` `omai-engine/agents`
-- function `fitDynamicsEnsemble`: Fit an ensemble of dynamics networks to transitions and return a control model. `src/lib/agents/learned-dynamics.ts:231` `omai-engine/agents`
+- function `fitDynamicsEnsemble`: Fit an ensemble of dynamics networks to transitions and return a control model. `src/lib/agents/learned-dynamics.ts:232` `omai-engine/agents`
 - function `gittinsIndex`: Gittins indices of Beta-Bernoulli arms. `src/lib/agents/gittins.ts:193` `omai-engine/agents`
 - function `groupAdvantages`: Group-relative advantages of GRPO: rewards standardised within each prompt's group. `src/lib/agents/group-relative.ts:85` `omai-engine/agents`
 - function `mirrorDescentPolicyStep`: One mirror-descent policy step on the advantages of a reward. `src/lib/agents/adversarial-imitation.ts:71` `omai-engine/agents`
 - function `returnDistribution`: Learned return distribution of a state-action pair. `src/lib/agents/distributional-td.ts:229` `omai-engine/agents`
 - function `returnDistributionDistance`: 1-Wasserstein distance between two return distributions. `src/lib/agents/distributional-td.ts:127` `omai-engine/agents`
 - function `returnDistributionFrom`: Return distribution built from values and their masses. `src/lib/agents/distributional-td.ts:76` `omai-engine/agents`
-- function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:368` `omai-engine/agents`
+- function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:370` `omai-engine/agents`
 - function `subgoalValues`: Top-level subgoal values of a two-level agent. `src/lib/agents/two-level.ts:440` `omai-engine/agents`
 - function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:423` `omai-engine/agents`
 - function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:389` `omai-engine/agents`
@@ -32,9 +32,9 @@ Part of [agents](../agents.md).
 - function `timeLimitedOption`: Option that stops after at most k steps. `src/lib/agents/hierarchical.ts:83` `omai-engine/agents`
 - function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:588` `omai-engine/agents`
 
-- estimator `dynamicsEnsemble`: Ensemble of dynamics networks fitted to transitions, giving a control model. `src/lib/agents/learned-dynamics.ts:459` `omai-engine/agents`
+- estimator `dynamicsEnsemble`: Ensemble of dynamics networks fitted to transitions, giving a control model. `src/lib/agents/learned-dynamics.ts:460` `omai-engine/agents`
 - estimator `preferencePolicy`: Reply policy tuned by DPO, IPO or GRPO, watched step by step. `src/lib/agents/preference-policy.ts:789` `omai-engine/agents`
-- estimator `preferenceRewardModel`: Linear Bradley-Terry reward model fitted to pairwise preferences. `src/lib/agents/preference-reward.ts:228` `omai-engine/agents`
+- estimator `preferenceRewardModel`: Linear Bradley-Terry reward model fitted to pairwise preferences. `src/lib/agents/preference-reward.ts:229` `omai-engine/agents`
 
 - algorithm `alphaZeroAlgorithm`: AlphaZero self-play training. `src/lib/agents/planning.ts:975` `omai-engine/agents`
 - algorithm `banditAlgorithm`: A bandit agent pulling arms, one pull per step. `src/lib/agents/bandits.ts:1411` `omai-engine/agents`

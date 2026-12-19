@@ -133,7 +133,7 @@ export type SiteMeasure = 'gradNorm' | 'updateNorm' | 'updateRatio' | 'zeros'
  * @index structure Which network sites a fit records, chosen by name pattern.
  * @example
  * ```ts
- * import { mlpClassifier } from 'omai-engine/learn'
+ * import { mlpClassifier } from 'omai-engine/networks'
  * import { type SiteRequest } from 'omai-engine/nn'
  * const sites: SiteRequest = { '*.weight': ['gradNorm', 'updateRatio'], '*.relu': ['zeros'] }
  * const data = { x: [[0, 0], [1, 1], [0, 1], [1, 0]], y: [0, 1, 0, 1] }

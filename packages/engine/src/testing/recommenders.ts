@@ -5,8 +5,8 @@
 import { range } from '../lib/base/index.ts'
 import { generate, type InteractionData, take } from '../lib/data/index.ts'
 import { implicitFeedback } from '../lib/datasets/index.ts'
-import { evaluateRecommenders, type Recommender } from '../lib/learn/recommender.ts'
 import { key, permutation } from '../lib/random/index.ts'
+import { evaluateRecommenders, type Recommender } from '../lib/recommenders/recommender.ts'
 import { toFlat } from '../lib/tensor/index.ts'
 
 /** Two groups of six users and six items: a user takes their own group's items but one, the one with their number. */

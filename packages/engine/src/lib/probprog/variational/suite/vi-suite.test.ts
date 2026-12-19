@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { svgpViFitter } from '../../../gp/svgp-vi-fit.ts'
-import { bayesByBackpropViFitter } from '../../../learn/bayes-by-backprop-vi-fit.ts'
+import { bayesByBackpropViFitter } from '../../../networks/bayes-by-backprop-vi-fit.ts'
 import { methodKinds } from '../../inference/index.ts'
 import { variationalKinds } from '../methods/svi-kinds.ts'
 import { estimators } from '../registry/estimators.ts'

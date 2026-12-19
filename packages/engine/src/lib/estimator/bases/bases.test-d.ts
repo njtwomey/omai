@@ -1,7 +1,6 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import { type AgentMethod, type AgentPath, defineAgentMethod } from '../../agents/agent-base.ts'
 import { qLearning } from '../../agents/index.ts'
-import { mlpClassifier } from '../../learn/mlp.ts'
 import {
   type RacePath,
   race,
@@ -13,6 +12,7 @@ import {
   sweepMethod,
 } from '../../learn/sweep.ts'
 import { lars } from '../../linear/index.ts'
+import { mlpClassifier } from '../../networks/mlp.ts'
 import type { TrainerEstimator, TrainerPath, TrainerSession } from '../../nn/trainer/trainer.ts'
 import type { TrainState } from '../../rl/index.ts'
 import { dict } from '../../space/index.ts'

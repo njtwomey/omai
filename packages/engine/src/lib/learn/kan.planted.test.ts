@@ -3,13 +3,13 @@ import { generate } from '../data/index.ts'
 import { additiveModel, kanFunctions } from '../datasets/index.ts'
 import { additiveRegressor } from '../gam/index.ts'
 import { mse } from '../losses/index.ts'
+import { progressiveKan } from '../networks/kan-progressive.ts'
 import { mlp, observableTrainer, Tanh, TRAINER_FIT } from '../nn/index.ts'
 import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { reshape, type Tensor, toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
 import { kanRegressor } from './kan.ts'
-import { progressiveKan } from './kan-progressive.ts'
 
 const draw = (fn: string, n: number, seed: number): { x: Tensor; y: Tensor } => {
   const g = generate(kanFunctions, { key: key(seed), knobs: { function: fn, n } })

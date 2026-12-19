@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { bayesByBackpropClassifier } from '../networks/bayes-by-backprop.ts'
+import { mlpClassifier, mlpRegressor } from '../networks/mlp.ts'
+import { neuralOdeClassifier } from '../networks/neural-ode.ts'
 import { key } from '../random/index.ts'
-import { bayesByBackpropClassifier } from './bayes-by-backprop.ts'
 import { kanClassifier, kanRegressor } from './kan.ts'
-import { mlpClassifier, mlpRegressor } from './mlp.ts'
-import { neuralOdeClassifier } from './neural-ode.ts'
 
 // The trainer base checks its inputs as the classical models do (review P2-01, P2-02): a NaN or infinite target is not
 // a class, NaN in the features is refused, and one class is not a two-column classifier.

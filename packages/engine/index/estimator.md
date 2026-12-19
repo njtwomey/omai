@@ -7,6 +7,7 @@ The estimator protocol every model domain builds on: the `Estimator` and `Fitted
 - structure `estimator.ts` (file): The estimator protocol: hyperparameters, fitted values with verbs, channels, serialisation. `src/lib/estimator/estimator.ts:1` `omai-engine/estimator`
 - structure `stepped.ts` (file): Sessions for one-call fits that iterate: the fit's loop, stepped. `src/lib/estimator/stepped.ts:1` `omai-engine/estimator`
 
+- function `checkOptions`: Check a factory's options: unknown names and wrong kinds throw. `src/lib/estimator/options.ts:109` `omai-engine/estimator`
 - function `cloneEstimator`: Copy an estimator with some hyperparameters changed. `src/lib/estimator/estimator.ts:279` `omai-engine/estimator`
 - function `steppedEstimator`: Give a one-call estimator that iterates a session of its loop. `src/lib/estimator/stepped.ts:173` `omai-engine/estimator`
 
@@ -20,6 +21,7 @@ The bases estimators are built on (`docs/methods_port/bases.md`): each owns the 
 - structure `observable.ts` (file): Observable base: an estimator with typed, opt-in channels. `src/lib/estimator/bases/observable.ts:1` `omai-engine/estimator`
 - structure `resampler.ts` (file): The resampler protocol and its bases, with typed channels. `src/lib/estimator/bases/resampler.ts:1` `omai-engine/estimator`
 
+- function `configurableResampler`: Give a resampler factory hyper and with. `src/lib/estimator/bases/resampler.ts:298` `omai-engine/estimator`
 - function `defineEstimator`: Build an estimator with nothing to observe from a spec. `src/lib/estimator/bases/defined.ts:152` `omai-engine/estimator`
 - function `defineExplainedEstimator`: Build an estimator with nothing to observe whose fits carry records. `src/lib/estimator/bases/defined.ts:195` `omai-engine/estimator`
 - function `defineResampler`: Build a resampler with nothing to observe from a spec. `src/lib/estimator/bases/resampler.ts:261` `omai-engine/estimator`

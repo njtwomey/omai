@@ -5,7 +5,7 @@ import type { Json } from '../base/index.ts'
 import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
 import { BROKEN_BASE, brokenFit, fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
 import { foldIn, type Key } from '../random/index.ts'
-import { asTensor, fromStorage, sliceAxis, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type RunHandle } from '../trace/index.ts'
 import { type ProblemCounterChannels, problemCounterChannels } from './channels.ts'
 

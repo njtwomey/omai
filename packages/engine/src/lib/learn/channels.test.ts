@@ -2,6 +2,12 @@ import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm
 import { heatProblem } from '../dynamics/pde/index.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import * as Lin from '../linear/index.ts'
+import { contrastiveDualEncoderChannels } from '../networks/contrastive-dual-encoder.ts'
+import { domainAdaptationChannels } from '../networks/domain-adaptation.ts'
+import { dpSgdChannels } from '../networks/dp-sgd.ts'
+import * as Networks from '../networks/index.ts'
+import { physicsInformedChannels } from '../networks/physics-informed-network.ts'
+import { gradientLeakageChannels, modelInversionChannels } from '../networks/privacy-attacks.ts'
 import { Linear } from '../nn/index.ts'
 import { sgd } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
@@ -45,11 +51,8 @@ import {
 } from './channels.ts'
 import { dbnChannels, positionBasedChannels } from './click-models.ts'
 import { adaptiveConformalChannels, crossConformalChannels } from './conformal.ts'
-import { contrastiveDualEncoderChannels } from './contrastive-dual-encoder.ts'
 import { bayesianCoresetChannels, herdingChannels, kCenterGreedyChannels } from './coresets.ts'
 import { kliepChannels } from './density-ratio.ts'
-import { domainAdaptationChannels } from './domain-adaptation.ts'
-import { dpSgdChannels } from './dp-sgd.ts'
 import { ddmChannels } from './drift.ts'
 import { rfeChannels, rfecvChannels } from './feature-selection-wrappers.ts'
 import * as Learn from './index.ts'
@@ -68,10 +71,8 @@ import { evaluateCandidatesChannels, nestedCrossValidationChannels } from './mod
 import { mrmrChannels } from './mrmr.ts'
 import { gaussianNaiveBayes } from './naive-bayes.ts'
 import { pavaChannels } from './pava.ts'
-import { physicsInformedChannels } from './physics-informed-network.ts'
 import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
 import * as Preprocessing from './preprocessing/index.ts'
-import { gradientLeakageChannels, modelInversionChannels } from './privacy-attacks.ts'
 import { reliefChannels } from './relief.ts'
 import { selfPacedChannels } from './self-paced.ts'
 import { s3vmChannels } from './semi-supervised.ts'
@@ -227,7 +228,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () => {
       const problem = heatProblem()
-      return Learn.physicsInformedAlgorithm(problem, problem.conditions(), {
+      return Networks.physicsInformedAlgorithm(problem, problem.conditions(), {
         hidden: [4],
         points: 8,
         steps: 6,
@@ -243,7 +244,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(
     () =>
-      Learn.contrastiveDualEncoderAlgorithm(
+      Networks.contrastiveDualEncoderAlgorithm(
         {
           a: [
             [0, 0],
@@ -295,7 +296,7 @@ describeAlgorithmChannels([
   algorithmRow(() => Learn.kliepAlgorithm([[0], [1], [2]], [[1], [2], [3]], { sigma: 1 }), kliepChannels, 20),
   algorithmRow(
     () =>
-      Learn.domainAdaptationAlgorithm({
+      Networks.domainAdaptationAlgorithm({
         extractor: new Linear(3, 4, { key: key(1) }),
         head: new Linear(4, 2, { key: key(2) }),
         source: {
@@ -323,7 +324,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(
     () =>
-      Learn.dpSgdAlgorithm(
+      Networks.dpSgdAlgorithm(
         new Linear(1, 1, { key: key(1) }),
         { x: [[1], [2], [3], [4]], y: [[1], [2], [3], [4]] },
         {
@@ -395,7 +396,7 @@ describeAlgorithmChannels([
   algorithmRow(() => Learn.pavaAlgorithm(noisyRamp), pavaChannels, 40),
   algorithmRow(
     () =>
-      Learn.modelInversionAlgorithm(
+      Networks.modelInversionAlgorithm(
         (x) =>
           matmul(
             x,
@@ -414,7 +415,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () => {
       const layer = new Linear(2, 2, { key: key(3) })
-      return Learn.gradientLeakageAlgorithm((p, x) => layer.apply(p, x), layer.params, layer.params, 0, [2], {
+      return Networks.gradientLeakageAlgorithm((p, x) => layer.apply(p, x), layer.params, layer.params, 0, [2], {
         steps: 6,
       })
     },

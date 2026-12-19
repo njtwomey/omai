@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
+import { mlpClassifier, mlpRegressor } from '../networks/mlp.ts'
 import { key } from '../random/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
-import { mlpClassifier, mlpRegressor } from './mlp.ts'
 import { oneVsRest } from './multiclass.ts'
 import { classifierChain } from './multilabel.ts'
 import { rakel } from './multilabel-ensembles.ts'

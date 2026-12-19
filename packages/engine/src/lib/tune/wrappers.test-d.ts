@@ -3,7 +3,7 @@
  */
 
 import { describe, expectTypeOf, it } from 'vitest'
-import { echoStateNetwork } from '../learn/index.ts'
+import { echoStateNetwork } from '../networks/index.ts'
 import type { Reservoir } from '../nn/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import { gridSearchCv, halvingGridSearchCv, randomizedSearchCv } from './wrappers.ts'

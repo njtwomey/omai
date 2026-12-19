@@ -1,9 +1,9 @@
 // Strict hyperparameters at the edge (code review P2-D1: P2-05, P2-06, P2-08, P2-18): an unknown option, or a value of
 // the wrong kind, throws with a message that names the option, both from the factory and from `with`.
 import { describe, expect, it } from 'vitest'
+import { mlpClassifier } from '../networks/mlp.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { dummyClassifier } from './dummy.ts'
-import { mlpClassifier } from './mlp.ts'
 import { oneVsRest } from './multiclass.ts'
 import { naiveBayes } from './naive-bayes.ts'
 import { kNeighboursClassifier } from './neighbours.ts'
