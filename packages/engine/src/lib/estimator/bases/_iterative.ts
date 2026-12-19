@@ -32,7 +32,7 @@ import {
 } from '../../trace/index.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
-import { estimatorOptions } from '../options.ts'
+import { checkOptions, estimatorOptions, optionTable } from '../options.ts'
 import {
   fittedSession,
   type IterativeEstimator,
@@ -72,6 +72,8 @@ export function iterative<
   V extends Verbs & FittedFacts,
   K extends string = string,
 >(p: IterativeParticular<H, S, P, V, K>, hyper: H = p.defaults): BareIterativeEstimator<H, S, P, V, K> {
+  // Declared options are checked here and kept under the estimator's own name, which `with` reads.
+  if (p.options !== undefined) checkOptions(p.name, hyper, optionTable(p.defaults, p.options))
   const space: DictSpace = p.hyperSpace?.(hyper) ?? dict({})
   const knobs = Object.keys(space.spaces)
   const hyperOf = (c: Config): H => ({ ...hyper, ...c }) as H

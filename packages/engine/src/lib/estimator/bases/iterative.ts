@@ -28,6 +28,7 @@ import type {
   TracePolicy,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import type { OptionSpec } from '../options.ts'
 import type { KindPath, ModelProbeContext } from './kinds.ts'
 import { extendSession } from './session-verbs.ts'
 
@@ -76,6 +77,14 @@ export interface IterativeParticular<
   readonly kind: EstimatorKind
   /** The hyperparameters, with their defaults. */
   readonly defaults: H
+  /**
+   * What the options take where the defaults cannot say it (see `optionTable`: the words of an option that takes one
+   * of a list, `'any'`, the kind of an option with no default); `{}` when the defaults say it all. With it, the
+   * estimator checks the hyperparameters it is made with and keeps the table under its own `name`, so a factory, its
+   * `with` and a clone in cross-validation check the same way and the names cannot disagree. Without it, a factory
+   * calls `checkOptions` itself.
+   */
+  readonly options?: Partial<OptionSpec<H>>
   /** The knobs a demo or a search varies (the rest of `H` keeps its values). */
   readonly hyperSpace?: (hyper: H) => DictSpace
   /** The library's algorithm over the data: untouched solvers from `lib/`. */

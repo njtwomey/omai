@@ -17,6 +17,7 @@ import {
 } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
 import { iterative } from './_iterative.ts'
+import type { IterativeParticular } from './iterative.ts'
 
 interface MeanState {
   readonly i: number
@@ -49,7 +50,7 @@ const constant = (p: { readonly mean: number }): MeanVerbs => ({
   predict: (x) => full([asTensor(x).shape[0] ?? 0], p.mean),
 })
 
-const mean = iterative<{ shrink: number }, MeanState, { mean: number }, MeanVerbs>({
+const meanParticular = (): IterativeParticular<{ shrink: number }, MeanState, { mean: number }, MeanVerbs> => ({
   name: 'running-mean',
   kind: 'regressor',
   defaults: { shrink: 0 },
@@ -60,6 +61,8 @@ const mean = iterative<{ shrink: number }, MeanState, { mean: number }, MeanVerb
   contract: () => ({ 'extra/gap': scalar({ description: 'how far the mean moved' }) }),
   logs: { 'solver/mean': Log() },
 })
+
+const mean = iterative(meanParticular())
 
 const data: LearnData = {
   x: [
@@ -243,5 +246,19 @@ describe('the algorithm of a fit is built once', () => {
     three.fit(fresh(), { key: key(3) })
     expect(built).toHaveLength(3)
     expect(new Set(built).size).toBe(3)
+  })
+})
+
+describe('options declared on the particular', () => {
+  const declared = { ...meanParticular(), name: 'declared-mean', options: {} }
+  it('check the hyperparameters an estimator is made with, naming the nearest option', () => {
+    expect(() => iterative(declared, { shrink: 0, shrnk: 0.1 } as { shrink: number })).toThrow(/declared-mean.*shrink/)
+  })
+
+  it('are kept under the estimator’s own name, so with (what a clone calls) checks the same way', () => {
+    const est = iterative(declared)
+    expect(est.with({ shrink: 0.2 }).hyper.shrink).toBe(0.2)
+    expect(() => est.with(JSON.parse('{ "shrnk": 0.2 }'))).toThrow(/declared-mean.*shrink/)
+    expect(() => est.with(JSON.parse('{ "shrink": "half" }'))).toThrow(/option 'shrink' takes a number/)
   })
 })
