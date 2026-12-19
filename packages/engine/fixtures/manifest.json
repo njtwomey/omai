@@ -185,7 +185,7 @@
         "scikit-learn": "1.9.1",
         "numpy": "2.5.4"
       },
-      "cases": 6
+      "cases": 7
     },
     {
       "fixture": "cluster/kmeans_minibatch.json",
