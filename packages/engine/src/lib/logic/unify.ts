@@ -1175,7 +1175,8 @@ export function unificationAlgorithm(
     schema: MM_SCHEMA,
     init: () => ({ pending: [...equations], solved: [], status: 'running', last: null }),
     step: (s, ctx) => mmStep(s, occursCheck, (event) => ctx.emit(event.event, event)),
-    done: (s) => (s.status === 'unified' ? 'converged' : s.status === 'running' ? undefined : 'stopped'),
+    // A clash or a failed occurs check means no unifier exists: failed, with the reason (as unifyAlgorithm ends).
+    done: (s) => (s.status === 'unified' ? 'converged' : s.status === 'running' ? undefined : 'failed'),
     reason: (s) =>
       s.status === 'clash' ? 'two symbols clash' : s.status === 'occurs' ? 'the occurs check failed' : undefined,
     observe: (s): ObservationOf<UnificationChannels> => ({

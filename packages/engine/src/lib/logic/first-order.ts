@@ -781,10 +781,13 @@ function proverMachine(
       s.unprocessed = s.sos.length
       return s
     },
+    // The cap on clauses is a budget: completed, with the reason (the end-status rule).
     done: (s) =>
-      s.status !== 'running' ? 'converged' : s.usable.length + s.sos.length >= maxClauses ? 'stopped' : undefined,
-    reason: (_, __, status) =>
-      status === 'stopped' ? `the search holds ${maxClauses} clauses and no proof` : undefined,
+      s.status !== 'running' ? 'converged' : s.usable.length + s.sos.length >= maxClauses ? 'completed' : undefined,
+    reason: (s, __, status) =>
+      status === 'completed' && s.status === 'running' && s.usable.length + s.sos.length >= maxClauses
+        ? `the search holds ${maxClauses} clauses and no proof`
+        : undefined,
     observe: (s): ObservationOf<ResolutionChannels> => {
       const messages: ObservedMessage<ResolutionChannels>[] = []
       if (s.given !== null)

@@ -373,7 +373,9 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
       s.event = { kind: 'literal', best: top }
       return s
     },
-    done: (s) => (s.status === 'running' ? undefined : s.status === 'done' ? 'converged' : 'stopped'),
+    // Stuck (no literal improves the clause, or the clause budget is spent with positives uncovered) is the learner's own
+    // end short of its goal: completed, with the reason (the end-status rule).
+    done: (s) => (s.status === 'running' ? undefined : s.status === 'done' ? 'converged' : 'completed'),
     reason: (s) =>
       s.status !== 'stuck'
         ? undefined

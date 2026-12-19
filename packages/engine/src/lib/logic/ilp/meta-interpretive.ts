@@ -389,7 +389,8 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
       }
       return s
     },
-    done: (s) => (s.status === 'running' ? undefined : s.status === 'learned' ? 'converged' : 'stopped'),
+    // No program within the bound is an exhausted hypothesis space: completed, with the reason (the end-status rule).
+    done: (s) => (s.status === 'running' ? undefined : s.status === 'learned' ? 'converged' : 'completed'),
     reason: (s) =>
       s.status === 'failed' ? `no program of at most ${maxClauses} clauses covers the examples` : undefined,
     observe: (s): ObservationOf<MetagolChannels> => ({
@@ -733,14 +734,21 @@ function failureMachine(task: FailureTask, options: FailureOptions): Algorithm<F
         return s
       }
     },
+    // An exhausted hypothesis space and the hypothesis budget both end completed, with the reason (the end-status rule).
     done: (s) =>
-      s.status === 'learned' ? 'converged' : s.status === 'failed' || s.tested >= maxHypotheses ? 'stopped' : undefined,
+      s.status === 'learned'
+        ? 'converged'
+        : s.status === 'failed' || s.tested >= maxHypotheses
+          ? 'completed'
+          : undefined,
     reason: (s, _, status) =>
-      status !== 'stopped'
+      status !== 'completed' || s.status === 'learned'
         ? undefined
         : s.status === 'failed'
           ? 'every program of the hypothesis space fails'
-          : `${maxHypotheses} hypotheses tested`,
+          : s.tested >= maxHypotheses
+            ? `${maxHypotheses} hypotheses tested`
+            : undefined,
     observe: (s): ObservationOf<LearnFromFailuresChannels> => ({
       metrics: { tested: s.tested, pruned: s.pruned, constraints: s.constraints },
       messages: s.last === null ? [] : [{ kind: 'test', payload: s.last }],
