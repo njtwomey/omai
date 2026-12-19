@@ -141,8 +141,10 @@ describe('gpRegression when its line search can go no further', () => {
     expect(status).toBe('converged')
     expect(end.reason).toMatch(/within the tolerance relative to the start.*\(\S+ against \S+\)$/)
     const theta = gpRegression().fit(sine).params.theta
-    expect(theta[0]).toBeCloseTo(1.107569, 5)
-    expect(theta[1]).toBeCloseTo(2.39742, 5)
+    // The optimum of a stalled line search, to the digits that agree across platforms (the Linux CI runner gives
+    // 2.397458 for the second, macOS 2.39742).
+    expect(theta[0]).toBeCloseTo(1.107569, 3)
+    expect(theta[1]).toBeCloseTo(2.39742, 3)
   })
 
   it('is completed, with the line search’s message, when the gradient is outside the tolerance, at the same point', () => {

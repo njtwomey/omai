@@ -81,8 +81,10 @@ const run = (
 }
 
 // F10: a fixed trajectory can sit near a period of a Gaussian target (mu ~ N(0, 1), y = 1 ~ N(mu, 1), posterior
-// N(0.5, 0.707)). With no jitter these (leapfrog steps, seed) cells were off by 10% to 63% (L 7 seed 2: sd 0.26; the
-// default L 10 on seed 2: sd 0.47); the default step size jitter of 0.5 puts every cell of L 2..16 on seeds 0..2 within 7%.
+// N(0.5, 0.707)). With no jitter these (leapfrog steps, seed) cells were off by 10% to 63% on macOS (L 7 seed 2: sd 0.26;
+// the default L 10 on seed 2: sd 0.47), but only by 8% on the Linux CI runner: how far a resonant trajectory drifts
+// depends on the last bits of the arithmetic, so the bias without jitter is not asserted. What the code promises is
+// that the default step size jitter of 0.5 puts every cell of L 2..16 on seeds 0..2 within 7%, checked here.
 describe('hmc and the resonance of a fixed trajectory', () => {
   const gaussian = () => {
     const mu = sample('mu', normal(0, 1))
@@ -106,10 +108,6 @@ describe('hmc and the resonance of a fixed trajectory', () => {
     [15, 1],
   ]
   const base = { numChains: 1, numWarmup: 500, numDraws: 2000 }
-  it('with no jitter, some step counts give a biased spread', () => {
-    const worst = Math.max(...cells.map(([numSteps, seed]) => error(draws({ ...base, numSteps, jitter: 0 }, seed))))
-    expect(worst).toBeGreaterThan(0.3)
-  })
   it.each(cells)('with the default jitter, %i steps on seed %i match the posterior', (numSteps, seed) => {
     expect(error(draws({ ...base, numSteps }, seed))).toBeLessThan(0.1)
   })

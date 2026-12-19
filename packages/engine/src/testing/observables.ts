@@ -202,7 +202,8 @@ export function observableSuite(suite: ObservableSuite): void {
         active = rewritten(mode, cases, inspected, suite.exemptions)
         writeFileSync(fileURLToPath(suite.exemptionsFile), exemptionsSource(domain, active))
       }
-    })
+      // Every case of the domain runs here once; the CI runners are several times slower than a laptop.
+    }, 180_000)
 
     for (const c of cases) {
       it(c.id, () => {

@@ -205,3 +205,14 @@ Next: the apps (section above).
 The apps review (findings/apps-2026-12.md) was approved by the owner as recommended, the four rejected pocs deleted.
 Three agents: quick fixes (D1, agent-ap2-quick), the pocs (D2, D3, D8 for pocs, D10; agent-ap3-pocs), the site and render
 docs (D5, D6, D4, D7, D9; agent-ap4-site).
+
+## Open after 0.1.18
+
+- Sequential NPE (`probprog/sbi/sequential.ts`) is unreliable at small budgets: over seeds 1 to 5 with two rounds of
+  1000 simulations the posterior mean is off by up to 0.27 (0.6 sd) and the sd by up to 72%; one seed in five keeps
+  almost the whole prior in its second round. Its tests check structure and loose bounds until the method is made robust.
+- Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
+  runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
+  assertions now hold on both.
+- The apps fix pass was stopped by the owner: `agent-ap3-pocs` (the four rejected pocs deleted) and `agent-ap4-site`
+  (D5 and D6 done) are left as unmerged branches.
