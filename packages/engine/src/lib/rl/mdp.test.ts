@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { makeCliffWalking, makeNChain, makeRiverSwim, makeWindyGridWorld } from '../environments/index.ts'
 import { key } from '../random/index.ts'
 import { scene } from '../scene/index.ts'
+import { full, toFlat } from '../tensor/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
 import {
   greedyPolicy,
   mdpFromEnv,
+  modifiedPolicyIterationAlgorithm,
   occupancyMeasure,
   policyEvaluation,
   policyIteration,
@@ -14,6 +16,36 @@ import {
   valueIteration,
   valueIterationAlgorithm,
 } from './mdp.ts'
+
+describe('what the MDP solvers refuse', () => {
+  const lake = () => mdpFromEnv(makeCliffWalking(), 0.9)
+
+  it('refuses a policy of the wrong length or with an action out of range, in every solver', () => {
+    const mdp = lake()
+    expect(() => policyEvaluation(mdp, [0, 1])).toThrow(/2 entries for 48 states/)
+    expect(() => policyIteration(mdp, { policy: [0] })).toThrow(/1 entries for 48 states/)
+    const sevens = toFlat(full([mdp.nStates], 7))
+    expect(() => policyIteration(mdp, { policy: sevens })).toThrow(/action 7 of state 0/)
+    expect(() =>
+      policyEvaluation(
+        mdp,
+        sevens.map(() => [0.5, 0.5, 0, 0.1]),
+      ),
+    ).toThrow(/sum to one/)
+    expect(() =>
+      runAlgorithm(modifiedPolicyIterationAlgorithm(mdp, { m: 2, policy: sevens }), { maxSteps: 1 }),
+    ).toThrow(/action 7/)
+  })
+
+  it('refuses an MDP with no actions, a discount outside [0, 1] and an initial distribution that is not one', () => {
+    expect(() => tabularMdp({ transitions: [[], []], rewards: [[], []] })).toThrow(/at least one state and one action/)
+    const one = { transitions: [[[1]]], rewards: [[0]] }
+    expect(() => tabularMdp({ ...one, gamma: 1.5 })).toThrow(/discount must lie in \[0, 1\]/)
+    expect(() => tabularMdp({ ...one, gamma: -1 })).toThrow(/discount/)
+    expect(() => tabularMdp({ ...one, initial: [0.3] })).toThrow(/initial distribution/)
+    expect(() => valueIteration(chain(0.9), { gamma: 2 })).toThrow(/discount/)
+  })
+})
 
 // A two-state chain: from state 0, action 1 pays 1 and ends; action 0 stays for nothing.
 const chain = (gamma: number) =>
