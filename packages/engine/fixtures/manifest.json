@@ -1097,6 +1097,15 @@
       "cases": 2
     },
     {
+      "fixture": "ensembles/balanced.json",
+      "source": "oracle/cases/ensembles/balanced.py",
+      "reference": {
+        "imbalanced-learn": "0.14.2",
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "ensembles/boosting_constraints.json",
       "source": "oracle/cases/ensembles/boosting_constraints.py",
       "reference": {
@@ -1135,6 +1144,14 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 5
+    },
+    {
+      "fixture": "ensembles/stacking.json",
+      "source": "oracle/cases/ensembles/stacking.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 6
     },
     {
       "fixture": "explain/class_activation.json",
@@ -6695,6 +6712,23 @@
         "numpy": "2.5.4"
       },
       "cases": 11
+    },
+    {
+      "fixture": "timeseries/forecasters.json",
+      "source": "oracle/cases/timeseries/forecasters.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "timeseries/intermittent.json",
+      "source": "oracle/cases/timeseries/intermittent.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 3
     },
     {
       "fixture": "timeseries/learned_shapelets.json",
