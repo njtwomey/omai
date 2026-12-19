@@ -15,7 +15,7 @@
   "dists": 114,
   "dynamics": 719,
   "embedding": 99,
-  "ensembles": 221,
+  "ensembles": 212,
   "environments": 102,
   "estimator": 28,
   "explain": 362,
@@ -65,10 +65,10 @@
   "systems": 40,
   "tensor": 117,
   "text": 147,
-  "timeseries": 517,
+  "timeseries": 514,
   "trace": 9,
   "trees": 173,
   "tune": 61,
-  "vision": 288,
+  "vision": 284,
   "worlds": 75
 }
