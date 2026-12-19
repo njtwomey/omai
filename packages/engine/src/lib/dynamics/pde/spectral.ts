@@ -8,7 +8,17 @@
 import { OmaiError } from '../../base/index.ts'
 import { fft, ifft } from '../../numerics/fourier/index.ts'
 import { solve } from '../../numerics/linalg/index.ts'
-import { asTensor, fromStorage, mul, primalOf, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
+import {
+  asTensor,
+  fromStorage,
+  mul,
+  primalOf,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+  zeros,
+} from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -576,7 +586,7 @@ export function kuramotoSivashinsky(
 ): SpectralSolution {
   const { x, k, mask } = setup(options)
   const n = options.n
-  const linear = { re: Array.from(k, (q) => q * q - q ** 4), im: new Array<number>(n).fill(0) }
+  const linear = { re: Array.from(k, (q) => q * q - q ** 4), im: toFlat(zeros([n])) }
   const nonlinear = (v: Cvec): Cvec => {
     const u = ifftNumbers(v.re, v.im).re
     const sq = fftNumbers(
@@ -614,7 +624,7 @@ export function kuramotoSivashinsky(
 export function kdv(u0: ArrayLike<number> | ((x: number) => number), options: SpectralPdeOptions): SpectralSolution {
   const { x, k, mask } = setup(options)
   const n = options.n
-  const linear = { re: new Array<number>(n).fill(0), im: Array.from(k, (q) => q ** 3) }
+  const linear = { re: toFlat(zeros([n])), im: Array.from(k, (q) => q ** 3) }
   const nonlinear = (v: Cvec): Cvec => {
     const u = ifftNumbers(v.re, v.im).re
     const sq = fftNumbers(
@@ -653,7 +663,7 @@ export function allenCahn(
   const { x, k } = setup(options)
   const n = options.n
   const eps = options.epsilon ?? 0.01
-  const linear = { re: Array.from(k, (q) => 1 - eps * q * q), im: new Array<number>(n).fill(0) }
+  const linear = { re: Array.from(k, (q) => 1 - eps * q * q), im: toFlat(zeros([n])) }
   const nonlinear = (v: Cvec): Cvec => {
     const u = ifftNumbers(v.re, v.im).re
     const cube = fftNumbers(

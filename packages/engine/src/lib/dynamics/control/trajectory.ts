@@ -163,13 +163,13 @@ function backward(
   const m = model.actionSize
   const T = raw.length
   const d = stepDerivatives(model, states.slice(0, T), raw)
-  let Vx: Value = vec(new Array<number>(n).fill(0))
+  let Vx: Value = zeros([n])
   let Vxx: Value = zeros([n, n])
   if (model.terminalCost !== undefined) {
     const last = stepDerivatives(
       { ...model, cost: (x) => (model.terminalCost as (s: Value) => Value)(x) },
       [states[T] ?? []],
-      [new Array<number>(m).fill(0)],
+      [toFlat(zeros([m]))],
     )
     Vx = vec(last.lx[0] ?? [])
     Vxx = rowsTensor(last.lxx[0] ?? [], n)
@@ -240,7 +240,7 @@ function lineSearch(
   let X: number[][] = alphas.map(() => [...(states[0] ?? [])])
   const xs: number[][][] = alphas.map((_, a) => [X[a] as number[]])
   const us: number[][][] = alphas.map(() => [])
-  let total: Value = vec(new Array<number>(A).fill(0))
+  let total: Value = zeros([A])
   for (let t = 0; t < T; t++) {
     const U = X.map((x, a) => {
       const dx = daxpy(-1, states[t] ?? [], x)
@@ -327,7 +327,7 @@ export function ilqrAlgorithm(
   const delta0 = options.muFactor ?? 2
   const alphas = options.alphas ?? DEFAULT_ALPHAS
   const secondOrder = options.secondOrder ?? false
-  const rest = model.equilibrium?.action ?? new Array<number>(m).fill(0)
+  const rest = model.equilibrium?.action ?? toFlat(zeros([m]))
   const increase = (s: { mu: number; delta: number }): { mu: number; delta: number } => {
     const delta = Math.max(delta0, s.delta * delta0)
     return { delta, mu: Math.max(muMin, s.mu * delta) }
@@ -629,9 +629,7 @@ export function singleShooting(
     }
     return totalCost(model, xs, us)
   }
-  const start = f64(Array.from({ length: T }, (_, t) => options.initial?.[t] ?? new Array<number>(m).fill(0)).flat(), [
-    T * m,
-  ])
+  const start = f64(Array.from({ length: T }, (_, t) => options.initial?.[t] ?? toFlat(zeros([m]))).flat(), [T * m])
   const r = lbfgsb((w) => objective(w as Value), start, {
     bounds: actionBounds(model, options, T),
     maxIterations: options.maxIterations ?? 200,
@@ -683,7 +681,7 @@ export function multipleShooting(
     const xs = [x0, ...Array.from({ length: T }, (_, t) => sliceAxis(w, 0, T * m + t * n, T * m + (t + 1) * n))]
     return { xs, us }
   }
-  const initial = Array.from({ length: T }, (_, t) => options.initial?.[t] ?? new Array<number>(m).fill(0))
+  const initial = Array.from({ length: T }, (_, t) => options.initial?.[t] ?? toFlat(zeros([m])))
   const guess = rollout(model, state, initial).states.slice(1)
   const start = f64([...initial.flat(), ...guess.flat()], [T * (m + n)])
   const defects = (w: Value): Value => {
@@ -796,7 +794,7 @@ export function directCollocation(
   const guessX = Array.from({ length: N + 1 }, (_, k) =>
     x0Flat.map((v, i) => (final === undefined ? v : v + ((final[i] ?? v) - v) * (k / N))),
   )
-  const start = f64([...guessX.flat(), ...new Array<number>((N + 1) * m).fill(0)], [(N + 1) * (n + m)])
+  const start = f64([...guessX.flat(), ...toFlat(zeros([(N + 1) * m]))], [(N + 1) * (n + m)])
   const cost = (w: Value): Value => {
     const { xs, us } = split(w)
     const L = xs.map((x, k) => sum(problem.cost(x, us[k] as Value)))

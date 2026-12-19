@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { complexOps as C, type ComplexNumber } from '../../numerics/differentiate/index.ts'
-import { type TensorLike, toVector, type Value } from '../../tensor/index.ts'
+import { full, type TensorLike, toFlat, toVector, type Value } from '../../tensor/index.ts'
 import { floatState, numbersOf, rms } from './_vec.ts'
 import type { OdeVectorField, Stepper } from './problem.ts'
 import { type OdeMethodName, solveIvp } from './solve-ivp.ts'
@@ -75,7 +75,7 @@ export function rootedTrees(maxOrder: number): RootedTree[][] {
 function stageWeights(m: RungeKuttaCoefficients, t: RootedTree): number[] {
   // Phi_i(t) = prod over subtrees u of sum_j a_ij Phi_j(u).
   const s = m.b.length
-  const out = new Array<number>(s).fill(1)
+  const out = toFlat(full([s], 1))
   for (const u of t) {
     const inner = stageWeights(m, u)
     for (let i = 0; i < s; i++) {
