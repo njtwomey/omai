@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { blocks, meanRecall, missing } from '../../testing/recommenders.ts'
 import { generate } from '../data/index.ts'
 import { lowRankRatings } from '../datasets/index.ts'
+import { svdppAlgorithm } from '../numerics/linalg/index.ts'
 import { key } from '../random/index.ts'
-import { arange, toFlat } from '../tensor/index.ts'
+import { arange, item, tensor, toFlat } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
 import { interactionRows, popularityRecommender } from './recommender.ts'
-import { svdppRecommender } from './recommender-factors.ts'
+import { svdppProblem, svdppRecommender, svdppSolvers } from './recommender-factors.ts'
 
 describe('the SVD++ recommender', () => {
   it('predicts ratings from the values of the rows: close on the ones it was fitted to, and better than the mean', () => {
@@ -64,5 +66,53 @@ describe('the SVD++ recommender', () => {
     expect(meanRecall(svdppRecommender(), seeds, 80, 50)).toBeGreaterThan(
       meanRecall(popularityRecommender(), seeds, 80, 50),
     )
+  })
+})
+
+describe('SVD++ as an objective with a solver slot', () => {
+  const observed = { shape: [3, 3] as const, rows: [0, 0, 1, 2, 2], cols: [0, 1, 1, 0, 2], values: [5, 3, 4, 1, 2] }
+
+  it('states the objective svdppAlgorithm reports, as a mean over the entries', () => {
+    const run = runAlgorithm(svdppAlgorithm(observed, { rank: 2, lambda: 0.1 }), { maxSteps: 3, key: key(4) })
+    const s = run.state
+    const p = svdppProblem(observed, { rank: 2, lambda: 0.1, epochs: 3 }, key(0))
+    const x = tensor([...s.u, ...s.v, ...s.y, ...s.rowBias, ...s.colBias])
+    expect(p.mean).toBeCloseTo(s.mean, 14)
+    expect(item(p.objective(x) as never) * p.size).toBeCloseTo(s.objective, 10)
+  })
+
+  it('fits through L-BFGS and the stochastic gradient mode as through its own SGD', () => {
+    const rows = interactionRows(
+      generate(lowRankRatings, {
+        knobs: { users: 20, items: 12, rank: 2, density: 0.6, noise: 0.05, discrete: false },
+        key: key(5),
+      }).data,
+    )
+    const settings = { rank: 2, negatives: 0, useValues: true, lambda: 0.02 }
+    const own = svdppRecommender({ ...settings, epochs: 200 }).fit(rows)
+    const lbfgs = svdppRecommender({ ...settings, epochs: 300, solver: { kind: 'lbfgs' } })
+      .withObservables({ fit: { objective: true, gradNorm: true } })
+      .fit(rows)
+    const objective = toFlat(lbfgs.observed.objective.values)
+    expect(objective.at(-1)).toBeLessThan(0.2 * (objective[0] ?? 0))
+    // The minimum L-BFGS finds is at least as low as the end of the stochastic passes.
+    const ownEnd =
+      toFlat(
+        svdppRecommender({ ...settings, epochs: 200 })
+          .withObservables({ fit: { objective: true } })
+          .fit(rows).observed.objective.values,
+      ).at(-1) ?? 0
+    expect(objective.at(-1)).toBeLessThanOrEqual(ownEnd * (1 + 1e-6))
+    expect(lbfgs.run.events.at(-1)).toMatchObject({ type: 'end', status: 'converged' })
+    const scores = (f: typeof own) => toFlat(f.scoresFor(3))
+    const near = scores(lbfgs).map((v, j) => Math.abs(v - (scores(own)[j] ?? 0)))
+    expect(Math.max(...near)).toBeLessThan(0.5)
+    const sgd = svdppRecommender({
+      ...settings,
+      epochs: 50,
+      solver: { kind: 'gradient', batch: 16, learningRate: 0.05 },
+    }).fit(rows)
+    expect(toFlat(sgd.scoresFor(3)).every(Number.isFinite)).toBe(true)
+    expect(svdppSolvers.names).toContain('newton')
   })
 })

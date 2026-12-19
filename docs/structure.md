@@ -5420,7 +5420,10 @@ one that loads `nn`.
   `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
   descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
 - `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
-  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
+  ratings, with `useValues`). The model is its objective (`svdppProblem`, the regularised squared error over the entries as a
+  `SmoothProblem`, over batches of entries for the stochastic solver) and `solver` is a slot (`svdppSolvers`, through
+  `familySolvers`): SVD++'s own SGD (`svdppAlgorithm` of `numerics/linalg/completion.ts`, one epoch per step, the default)
+  beside every solver of `smoothSolvers`, run by `slotAlgorithm` with the factors and biases as channels.
 - `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
   through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
   `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.

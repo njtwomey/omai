@@ -1430,7 +1430,7 @@
     "userKnnRecommender": "6a3d3f8afadac647",
     "easeRecommender": "ed5d8f9cc0c6ff2f",
     "slimRecommender": "b30c4e8decbfa084",
-    "svdppRecommender": "a5759bf1874845b9",
+    "svdppRecommender": "07da97afcebb3958",
     "lightGcnRecommender": "519e06b005c863e1"
   },
   "rl": {
