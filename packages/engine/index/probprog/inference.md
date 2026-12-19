@@ -27,30 +27,30 @@ Part of [probprog](../probprog.md).
 - estimator `chainMethod`: Forward-backward, FFBS and Viterbi on a discrete chain, as a one-step method. `src/lib/probprog/inference/exact-methods.ts:188` `omai-engine/probprog/inference`
 - estimator `cheesMethod`: ChEES-HMC: jittered HMC over many chains with an adapted trajectory length, as a steppable method. `src/lib/probprog/inference/chees-method.ts:82` `omai-engine/probprog/inference`
 - estimator `conjugateMethod`: Conjugate posteriors in closed form, as a one-step method. `src/lib/probprog/inference/exact-methods.ts:36` `omai-engine/probprog/inference`
-- estimator `ellipticalSliceMethod`: Elliptical slice sampling for Gaussian-prior latents as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:392` `omai-engine/probprog/inference`
+- estimator `ellipticalSliceMethod`: Elliptical slice sampling for Gaussian-prior latents as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:396` `omai-engine/probprog/inference`
 - estimator `emMethod`: Expectation maximisation, one iteration per step, with exact E-steps. `src/lib/probprog/inference/em-method.ts:129` `omai-engine/probprog/inference`
 - estimator `ensembleSliceMethod`: Ensemble slice sampling with a tuned direction scale as a steppable method. `src/lib/probprog/inference/ensemble-methods.ts:151` `omai-engine/probprog/inference`
 - estimator `enumerationMethod`: Exact enumeration of discrete models by a junction tree, as a one-step method. `src/lib/probprog/inference/exact-methods.ts:128` `omai-engine/probprog/inference`
 - estimator `epGridMethod`: Expectation propagation inside an evidence-weighted grid over the hyperparameters of a model. `src/lib/probprog/inference/ep-grid.ts:467` `omai-engine/probprog/inference`
-- estimator `epMultiStartMethod`: Expectation propagation from several starts, the fixed points weighted by their evidence. `src/lib/probprog/inference/ep-multistart.ts:385` `omai-engine/probprog/inference`
+- estimator `epMultiStartMethod`: Expectation propagation from several starts, the fixed points weighted by their evidence. `src/lib/probprog/inference/ep-multistart.ts:380` `omai-engine/probprog/inference`
 - estimator `epSpecMethod`: Expectation propagation on a model spec's factor graph, posterior by site. `src/lib/probprog/inference/mp.ts:454` `omai-engine/probprog/inference`
 - estimator `gaussianMethod`: Exact linear-Gaussian conditioning, Kalman and Gaussian BP, as a one-step method. `src/lib/probprog/inference/exact-methods.ts:81` `omai-engine/probprog/inference`
 - estimator `gibbsMethod`: Gibbs sampling, one sweep per step, resumable, with anytime draws. `src/lib/probprog/inference/gibbs-method.ts:117` `omai-engine/probprog/inference`
-- estimator `hmcMethod`: HMC with a fixed trajectory and window adaptation as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:274` `omai-engine/probprog/inference`
+- estimator `hmcMethod`: HMC with a fixed trajectory and window adaptation as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:275` `omai-engine/probprog/inference`
 - estimator `hybridMethod`: The user's plan of blocks, each with its own kernel, run as one sampler. `src/lib/probprog/inference/hybrid.ts:326` `omai-engine/probprog/inference`
 - estimator `importanceEvidenceMethod`: Importance-sampling evidence with a pilot-fitted Gaussian proposal and Pareto k-hat. `src/lib/probprog/inference/evidence-methods.ts:681` `omai-engine/probprog/inference`
 - estimator `importanceMethod`: Importance sampling in batches, with evidence, ESS and Pareto k-hat as it goes. `src/lib/probprog/inference/importance-method.ts:110` `omai-engine/probprog/inference`
 - estimator `malaMethod`: MALA with window-adapted step size and preconditioner as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:190` `omai-engine/probprog/inference`
-- estimator `mclmcMethod`: Microcanonical Langevin Monte Carlo with three-phase tuning as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:649` `omai-engine/probprog/inference`
+- estimator `mclmcMethod`: Microcanonical Langevin Monte Carlo with three-phase tuning as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:653` `omai-engine/probprog/inference`
 - estimator `nestedMethod`: Nested sampling, one live-point replacement per step, with the evidence and its error. `src/lib/probprog/inference/nested-method.ts:120` `omai-engine/probprog/inference`
 - estimator `nutsMethod`: NUTS and HMC as a steppable, cancellable, resumable method with anytime snapshots. `src/lib/probprog/inference/nuts-method.ts:373` `omai-engine/probprog/inference`
 - estimator `particleFilterMethod`: Bootstrap particle filter over a markov loop, one time step per step. `src/lib/probprog/inference/smc-methods.ts:293` `omai-engine/probprog/inference`
 - estimator `particleGibbsMethod`: Particle Gibbs with ancestor sampling: conditional SMC paths and parameter moves. `src/lib/probprog/inference/pmcmc-methods.ts:468` `omai-engine/probprog/inference`
 - estimator `pmmhMethod`: Particle marginal Metropolis-Hastings: random walk on state-space parameters with a particle filter. `src/lib/probprog/inference/pmcmc-methods.ts:286` `omai-engine/probprog/inference`
 - estimator `rwmMethod`: Random-walk Metropolis with an adapted covariance as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:100` `omai-engine/probprog/inference`
-- estimator `sghmcMethod`: Stochastic-gradient Hamiltonian Monte Carlo with friction as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:583` `omai-engine/probprog/inference`
-- estimator `sgldMethod`: Stochastic-gradient Langevin dynamics on a program with subsampled plates, as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:532` `omai-engine/probprog/inference`
-- estimator `sliceMethod`: Coordinate-wise slice sampling as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:324` `omai-engine/probprog/inference`
+- estimator `sghmcMethod`: Stochastic-gradient Hamiltonian Monte Carlo with friction as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:587` `omai-engine/probprog/inference`
+- estimator `sgldMethod`: Stochastic-gradient Langevin dynamics on a program with subsampled plates, as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:536` `omai-engine/probprog/inference`
+- estimator `sliceMethod`: Coordinate-wise slice sampling as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:328` `omai-engine/probprog/inference`
 - estimator `stateSpaceFilterMethod`: Particle filter of a state-space model: bootstrap, auxiliary or guided proposal, one observation per step. `src/lib/probprog/inference/state-space-methods.ts:90` `omai-engine/probprog/inference`
 - estimator `steppingStoneMethod`: Stepping-stone evidence over the adaptive tempering ladder, one temperature per step. `src/lib/probprog/inference/evidence-methods.ts:268` `omai-engine/probprog/inference`
 - estimator `temperedSmcMethod`: Adaptive-tempering SMC, one temperature per step, with the evidence. `src/lib/probprog/inference/smc-methods.ts:127` `omai-engine/probprog/inference`

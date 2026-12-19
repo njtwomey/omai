@@ -10,6 +10,7 @@
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
 import { cholesky, choSolve, ddot, dnrm2, solveTriangular } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, gammaVariates, type Key, normal } from '../random/index.ts'
+import { gittinsIndices } from '../rl/gittins.ts'
 import {
   type Agent,
   type AgentObserved,
@@ -46,7 +47,6 @@ import {
   withContract,
 } from '../trace/index.ts'
 import { argmaxRandom, type Rate, randomIndex, rateAt, unit } from './_tabular.ts'
-import { gittinsIndex } from './gittins.ts'
 
 // ------------------------------------------------------------------------------------------------ shared machinery
 
@@ -591,11 +591,11 @@ export function gittinsBernoulli(
     const missing = names.map((name, a) => (known.has(name) ? -1 : a)).filter((a) => a >= 0)
     if (missing.length > 0) {
       const found = toFlat(
-        gittinsIndex(
+        gittinsIndices(
           fromVector(missing.map((a) => s.alpha[a] ?? a0)),
           fromVector(missing.map((a) => s.beta[a] ?? b0)),
           // Enough to rank arms by; gittinsIndex's own defaults give the index to more digits.
-          { discount, tolerance: 1e-4, horizon: discount === 0 ? 1 : Math.ceil(Math.log(1e-3) / Math.log(discount)) },
+          { discount, tol: 1e-4, horizon: discount === 0 ? 1 : Math.ceil(Math.log(1e-3) / Math.log(discount)) },
         ),
       ) as number[]
       for (const [i, a] of missing.entries()) known.set(names[a] as string, found[i] ?? 0)

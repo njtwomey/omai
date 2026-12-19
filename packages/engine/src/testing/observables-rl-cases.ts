@@ -123,6 +123,13 @@ export const cases: readonly ObservableCase[] = [
     },
     steps: 20,
   }),
+  solverCase('gittinsIndicesAlgorithm', () => rl.gittinsIndicesAlgorithm([1, 2], [1, 1], { tol: 1e-3 }), {
+    skip: {
+      'R3.objective': 'a bisection for a root has no objective',
+      'R7.failure': 'its inputs are checked before it starts',
+    },
+    steps: 20,
+  }),
   solverCase('valueIterationAlgorithm', () => rl.valueIterationAlgorithm(mdp), {
     skip: { 'R3.objective': fixedPoint },
     failure: failureFixture(() => rl.valueIterationAlgorithm(huge)),

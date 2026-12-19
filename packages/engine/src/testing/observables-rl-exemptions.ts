@@ -11,6 +11,7 @@ export const exemptions: ObservableExemptions = {
   rules: [],
   floors: [
     ['gittinsAlgorithm', 1, 0, 1, 0],
+    ['gittinsIndicesAlgorithm', 1, 0, 3, 0],
     ['valueIterationAlgorithm', 2, 0, 1, 0],
     ['policyEvaluationAlgorithm', 1, 0, 1, 0],
     ['policyIterationAlgorithm', 2, 0, 1, 0],

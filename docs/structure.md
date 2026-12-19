@@ -4040,7 +4040,9 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust and its switch form, fitted Q evaluation and
   fitted Q iteration.
 - `bandits.ts`: bandit problem interface, regret, Lai-Robbins bounds, KL helpers.
-- `gittins.ts`: the Gittins index of a Beta-Bernoulli arm (`gittinsIndex`; `gittinsAlgorithm`, one bisection per step).
+- `gittins.ts`: the Gittins index of a Beta-Bernoulli arm (`gittinsIndex`; `gittinsAlgorithm`, one bisection per step,
+  with the table of states the arm is still played in) and of many arms at once (`gittinsIndices`, `gittinsIndicesAlgorithm`),
+  one backward recursion for both; the agents' index policy `gittinsBernoulli` reads it.
   oracle: `rl/gittins` against numpy and scipy, and the published table.
 - `evaluation.ts`: aggregate metrics across runs (interquartile mean, optimality gap, probability of improvement) with
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
@@ -9333,8 +9335,6 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 
 `rl/agents/` (each file exports agents implementing the `Agent` contract)
 - `random.ts`: random and constant agents.
-- `gittins.ts`: the Gittins index of Beta-Bernoulli arms by bisection calibration (`gittinsAlgorithm`,
-  `gittinsIndex`); `gittinsBernoulli` in `bandits.ts` is the index policy.
 - `bandits.ts`: epsilon-greedy, UCB1, KL-UCB, Thompson sampling (Bernoulli and Gaussian), EXP3, LinUCB, linear Thompson
   sampling, gradient bandits, and the run of an agent on a bandit: `banditAlgorithm` (one pull per step, regret against the
   oracle, `banditContract`), `runBandit` (it run to the end), the slot `banditStrategies`.
@@ -9348,9 +9348,8 @@ scenes is `runEpisode(env, policy, key, { frames: true }).frames`)
 - `value-based.ts`: Q networks and DQN with double, dueling, prioritised-replay, n-step and noisy-network variants.
 - `distributional.ts`: distributional C51 (categorical projection), QR-DQN (quantile Huber loss) and IQN (risk
   distortions); Rainbow.
-- `gittins.ts`: the Gittins index of Beta posteriors by calibration (`gittinsAlgorithm`: bisection on the sure reward,
-  a dynamic programme over all posteriors at once; `gittinsIndex`); the index policy is `gittinsBernoulli` in
-  `bandits.ts`. Checked against the restart formulation (Katehakis and Veinott) in the oracle and Gittins' table.
+- The Gittins index is `rl/gittins.ts` (`gittinsIndices` for many arms at once); the index policy is `gittinsBernoulli` in
+  `bandits.ts`. Checked against the restart formulation (Katehakis and Veinott) in the oracle (`agents/gittins`) and Gittins' table.
 - `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO (its backtracking line search is `trpoLineSearch`), PPO
   (clipped and KL-penalised), `maskablePpo` (forbidden actions have probability zero) and `recurrentPpo` (an LSTM or
   GRU before each head; the update replays whole episodes).

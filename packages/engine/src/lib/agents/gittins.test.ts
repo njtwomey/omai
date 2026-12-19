@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { bernoulliBandit } from '../environments/index.ts'
+import { gittinsIndices } from '../rl/gittins.ts'
 import { toFlat } from '../tensor/index.ts'
 import { banditStrategies, gittinsBernoulli, runBandit, ucb1 } from './bandits.ts'
-import { gittinsIndex } from './gittins.ts'
 
 // The published indices for a uniform prior (Gittins, Glazebrook and Weber, Multi-armed Bandit Allocation Indices).
 const table = [
@@ -17,7 +17,7 @@ const table = [
 describe('gittinsIndex', () => {
   it('gives the published indices', () => {
     for (const { discount, alpha, beta, index } of table)
-      for (const [i, v] of (toFlat(gittinsIndex(alpha, beta, { discount })) as number[]).entries())
+      for (const [i, v] of (toFlat(gittinsIndices(alpha, beta, { discount })) as number[]).entries())
         expect(v).toBeCloseTo(index[i] ?? 0, 3)
   })
 
@@ -31,7 +31,7 @@ describe('gittinsIndex', () => {
     ]
     for (const [i, row] of published.entries()) {
       const found = toFlat(
-        gittinsIndex(
+        gittinsIndices(
           row.map(() => i + 1),
           row.map((_, j) => j + 1),
         ),
@@ -42,18 +42,18 @@ describe('gittinsIndex', () => {
   })
 
   it('is the posterior mean without a future, and falls to it as the arm becomes known', () => {
-    expect(toFlat(gittinsIndex([3, 1], [1, 4], { discount: 0 }))).toEqual([
+    expect(toFlat(gittinsIndices([3, 1], [1, 4], { discount: 0 }))).toEqual([
       expect.closeTo(0.75, 4),
       expect.closeTo(0.2, 4),
     ])
-    const [a = 0, b = 0, c = 0] = toFlat(gittinsIndex([1, 10, 100], [1, 10, 100])) as number[]
+    const [a = 0, b = 0, c = 0] = toFlat(gittinsIndices([1, 10, 100], [1, 10, 100])) as number[]
     expect(a).toBeGreaterThan(b)
     expect(b).toBeGreaterThan(c)
     expect(c).toBeGreaterThan(0.5)
   })
 
   it('is at least the posterior mean, and grows with the discount towards 1', () => {
-    const values = [0.1, 0.5, 0.9, 0.99].map((discount) => toFlat(gittinsIndex([2], [3], { discount }))[0] ?? 0)
+    const values = [0.1, 0.5, 0.9, 0.99].map((discount) => toFlat(gittinsIndices([2], [3], { discount }))[0] ?? 0)
     expect(values[0]).toBeGreaterThan(0.4)
     expect(values[0]).toBeLessThan(0.43)
     expect([...values].sort((x, y) => x - y)).toEqual(values)
@@ -61,11 +61,11 @@ describe('gittinsIndex', () => {
   })
 
   it('refuses parameters and options out of range', () => {
-    expect(() => gittinsIndex([1], [0])).toThrow(/positive/)
-    expect(() => gittinsIndex([1, 2], [1])).toThrow(/one length/)
-    expect(() => gittinsIndex([1], [1], { discount: 1 })).toThrow(/discount/)
-    expect(() => gittinsIndex([1], [1], { horizon: 0 })).toThrow(/horizon/)
-    expect(() => gittinsIndex([1], [1], { tolerance: 0 })).toThrow(/tolerance/)
+    expect(() => gittinsIndices([1], [0])).toThrow(/positive/)
+    expect(() => gittinsIndices([1, 2], [1])).toThrow(/one length/)
+    expect(() => gittinsIndices([1], [1], { discount: 1 })).toThrow(/discount/)
+    expect(() => gittinsIndices([1], [1], { horizon: 0 })).toThrow(/horizon/)
+    expect(() => gittinsIndices([1], [1], { tol: 0 })).toThrow(/tol/)
   })
 })
 
@@ -102,7 +102,7 @@ describe('the index policy', () => {
     const states: [number, number][] = []
     for (let a = 1; a <= plays + 1; a++) for (let b = 1; a + b <= plays + 2; b++) states.push([a, b])
     const found = toFlat(
-      gittinsIndex(
+      gittinsIndices(
         states.map(([a]) => a),
         states.map(([, b]) => b),
         { discount: 0.9 },
