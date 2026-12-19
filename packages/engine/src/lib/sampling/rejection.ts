@@ -156,7 +156,8 @@ function logBase(ctx: StepContext<RejectionPath>, s: RejectionBaseState, thresho
 }
 
 function statusOf(accepted: number, n: number, proposals: number, budget: number): RunStatus | undefined {
-  return accepted >= n ? 'completed' : proposals >= budget ? 'stopped' : undefined
+  // The budget of proposals is a budget: completed, with the reason (the end-status rule).
+  return accepted >= n || proposals >= budget ? 'completed' : undefined
 }
 
 function reasonFor(accepted: number, n: number, budget: number): string {
