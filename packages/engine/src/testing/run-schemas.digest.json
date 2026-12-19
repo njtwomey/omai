@@ -1407,7 +1407,7 @@
     "leaveFutureOutMethod": "5bdabb3986b8d733",
     "neuralPosteriorMethod": "91a894c8c461ec30",
     "bayesianGamMethod": "0e9c6da9c6885638",
-    "sbcMethod": "c0c4e3adc5d43064",
+    "sbcMethod": "408ec9eceb6c56b0",
     "sviMethod": "3d8c70748e8d0922",
     "structuredSviMethod": "b2206e663f06ff2a",
     "mixtureSviMethod": "7866e4b98fc735cb",
