@@ -20,9 +20,9 @@ import {
   type Verbs,
 } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
-import type { BfgsState } from '../optim/index.ts'
+import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepChannels } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import { choice, dict, int } from '../space/index.ts'
+import { choice, dict, int, type SpaceValue } from '../space/index.ts'
 import {
   add,
   arange,
@@ -44,16 +44,20 @@ import {
   type Contract,
   derived,
   onceChannel,
+  onlyWhen,
   type RealSteps,
   type Run,
+  type Stepped,
+  stepChannel,
   stepChannels,
+  type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
 import { resolveSpec } from './_arima-model.ts'
 import { arimaAhead, column, etsAhead, horizonOf, noRows, normalInterval, seriesOf } from './_forecaster.ts'
-import { NO_LIKELIHOOD } from './_ml.ts'
-import { type ArimaFit, type ArimaSpec, arimaFitAlgorithm, type Trend } from './arima.ts'
-import { type EtsFit, type EtsParameters, type EtsSpec, etsFitAlgorithm } from './smoothing.ts'
+import { type LikelihoodState, NO_LIKELIHOOD } from './_ml.ts'
+import { type ArimaFit, type ArimaModelAt, type ArimaSpec, arimaFitAlgorithm, type Trend } from './arima.ts'
+import { type EtsFit, type EtsParameters, type EtsSpec, etsFilter, etsFitAlgorithm } from './smoothing.ts'
 
 /** A central prediction interval, one end per step ahead. */
 export interface ForecastInterval {
@@ -215,12 +219,94 @@ export const FORECASTER_FIT: ChannelTable<ForecasterFitChannels> = {
 }
 
 /** The log-likelihood at the iterate of a likelihood fit over `nobs` observations, followed while it is fitted. */
-const likelihoodOf = (nobs: number): Contract<BfgsState> => ({
-  'solver/logLikelihood': derived<BfgsState>({
+const likelihoodOf = (nobs: number) => ({
+  'solver/logLikelihood': derived<LikelihoodState>({
     description: 'the log-likelihood of the series at the iterate',
-    compute: (s) => (s.value < NO_LIKELIHOOD ? -s.value * nobs : Number.NaN),
+    compute: (s) => (s.objective < NO_LIKELIHOOD ? -s.objective * nobs : Number.NaN),
   }),
 })
+
+/** The smoothing parameters of an ETS model at a step (those of the parts it has). */
+export interface EtsSmoothing {
+  readonly alpha: number
+  readonly beta?: number
+  readonly gamma?: number
+  readonly phi?: number
+}
+
+/** What the fit of {@link etsForecaster} can report. */
+export interface EtsFitChannels extends ForecasterFitChannels, SolverStepChannels {
+  /** The negative log-likelihood per observation that the solver minimises. */
+  readonly 'solver/objective': RealSteps
+  /** The smoothing parameters at the iterate. */
+  readonly 'ets/smoothing': Stepped<readonly EtsSmoothing[]>
+  /** The level and the trend after each observation, at the iterate. */
+  readonly 'ets/level': TensorSteps<'float64'>
+  readonly 'ets/trend': TensorSteps<'float64'>
+  /** The one-step forecasts and their errors, at the iterate. */
+  readonly 'ets/fitted': TensorSteps<'float64'>
+  readonly 'ets/residuals': TensorSteps<'float64'>
+}
+
+/**
+ * The fit channels of {@link etsForecaster}: the solver's, and the model's smoothing parameters and states at each
+ * iterate.
+ *
+ * @example
+ * ```ts
+ * import { ETS_FIT } from 'omai-engine/timeseries'
+ * Object.keys(ETS_FIT).includes('ets/level') // => true
+ * ```
+ */
+export const ETS_FIT: ChannelTable<EtsFitChannels> = {
+  ...FORECASTER_FIT,
+  ...solverStepChannels,
+  'solver/objective': stepChannels.real('the negative log-likelihood per observation at the iterate', 'lower'),
+  'ets/smoothing': stepChannel(
+    'the smoothing parameters at the iterate',
+    valueTypes.record({
+      alpha: valueTypes.real('of the level'),
+      beta: valueTypes.optional(valueTypes.real('of the trend')),
+      gamma: valueTypes.optional(valueTypes.real('of the season')),
+      phi: valueTypes.optional(valueTypes.real('the damping of the trend')),
+    }),
+  ),
+  'ets/level': stepChannels.float64('the level after each observation', 'rows'),
+  'ets/trend': onlyWhen('a trend', stepChannels.float64('the trend after each observation', 'rows')),
+  'ets/fitted': stepChannels.float64('the one-step forecast of each observation', 'rows'),
+  'ets/residuals': stepChannels.float64('the error of each one-step forecast', 'rows'),
+}
+
+/** What the fit of {@link arimaForecaster} can report. */
+export interface ArimaFitChannels extends ForecasterFitChannels, SolverStepChannels {
+  /** The negative log-likelihood per observation that the solver minimises. */
+  readonly 'solver/objective': RealSteps
+  /** The coefficients at the iterate: regression, AR, MA, seasonal AR, seasonal MA. */
+  readonly 'arima/coefficients': TensorSteps<'float64'>
+  /** The variance of the innovations at the iterate. */
+  readonly 'arima/sigma2': RealSteps
+  /** The one-step errors of the differenced series at the iterate. */
+  readonly 'arima/innovations': TensorSteps<'float64'>
+}
+
+/**
+ * The fit channels of {@link arimaForecaster}: the solver's, and the model's coefficients, variance and one-step errors
+ * at each iterate.
+ *
+ * @example
+ * ```ts
+ * import { ARIMA_FIT } from 'omai-engine/timeseries'
+ * Object.keys(ARIMA_FIT).includes('arima/coefficients') // => true
+ * ```
+ */
+export const ARIMA_FIT: ChannelTable<ArimaFitChannels> = {
+  ...FORECASTER_FIT,
+  ...solverStepChannels,
+  'solver/objective': stepChannels.real('the negative log-likelihood per observation at the iterate', 'lower'),
+  'arima/coefficients': stepChannels.float64('the coefficients at the iterate', 'coefficients'),
+  'arima/sigma2': stepChannels.real('the variance of the innovations at the iterate'),
+  'arima/innovations': stepChannels.float64('the one-step error of each value of the differenced series', 'rows'),
+}
 
 /** The hyperparameters of {@link etsForecaster}: the parts of an ETS model (see `EtsSpec`). */
 export interface EtsForecasterHyper {
@@ -234,7 +320,9 @@ export interface EtsForecasterHyper {
   readonly seasonal: EtsSpec['seasonal']
   /** The length of a season, read with a seasonal part (default 12). */
   readonly period: number
-  /** The most BFGS iterations (default 300). */
+  /** How the likelihood is maximised: a value of `smoothSolvers.space` (default BFGS to a gradient of 1e-6). */
+  readonly solver: SpaceValue
+  /** The most solver iterations (default 300). */
   readonly maxIterations: number
 }
 
@@ -247,12 +335,12 @@ export type EtsForecasterParams = Plain<Omit<EtsFit, 'spec' | 'params' | 'iterat
 /** The type of {@link etsForecaster}. */
 export type EtsForecaster = ObservableEstimator<
   EtsForecasterHyper,
-  BfgsState,
+  LikelihoodState,
   EtsForecasterParams,
   ForecastVerbs,
   string,
   NoAnswers,
-  ForecasterFitChannels,
+  EtsFitChannels,
   NoChannels
 >
 
@@ -266,8 +354,10 @@ const etsSpecOf = (h: EtsForecasterHyper): EtsSpec => ({
 
 /**
  * Exponential smoothing (ETS) as a forecaster: the structure is the hyperparameters, the smoothing parameters and initial
- * states are fitted by maximum likelihood as `etsFit` does it (statsmodels' `ETSModel`). `session` steps through the
- * BFGS iterations; a fit records nothing unless asked (`withObservables`, channels of `FORECASTER_FIT`). The interval
+ * states are fitted by maximum likelihood as `etsFit` does it (statsmodels' `ETSModel`), by the solver of the `solver`
+ * slot (BFGS by default). `session` steps through the solver's iterations; a fit records nothing unless asked
+ * (`withObservables`, channels of `ETS_FIT`: the smoothing parameters, the level and trend, the one-step forecasts
+ * and their errors at each iterate). The interval
  * is the closed form for additive models; for multiplicative parts it needs a `key` and is simulated.
  *
  * @param hyper - The parts of the model.
@@ -288,6 +378,7 @@ export function etsForecaster(hyper: Partial<EtsForecasterHyper> = {}): EtsForec
     damped: 'boolean',
     seasonal: ['none', 'add', 'mul'],
     period: 'number',
+    solver: 'any',
     maxIterations: 'number',
   })
   const defaults: EtsForecasterHyper = {
@@ -296,24 +387,27 @@ export function etsForecaster(hyper: Partial<EtsForecasterHyper> = {}): EtsForec
     damped: false,
     seasonal: 'none',
     period: 12,
+    solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
     maxIterations: 300,
   }
+  // A solver given in part (`{ kind: 'lbfgs' }`) takes the defaults of its other knobs.
+  const complete = (h: EtsForecasterHyper): EtsForecasterHyper => ({ ...h, solver: smoothSolverConfig(h.solver) })
   const problem = (data: LearnData, h: EtsForecasterHyper) =>
-    etsFitAlgorithm(seriesOf(data, 'etsForecaster'), etsSpecOf(h))
+    etsFitAlgorithm(seriesOf(data, 'etsForecaster'), etsSpecOf(h), { solver: h.solver })
   return observable<
     EtsForecasterHyper,
-    BfgsState,
+    LikelihoodState,
     EtsForecasterParams,
     ForecastVerbs,
     string,
     NoAnswers,
-    ForecasterFitChannels,
+    EtsFitChannels,
     NoChannels
   >(
     {
       name: 'timeseries/ets-forecaster',
       kind: 'other',
-      channels: { fit: FORECASTER_FIT, predict: NO_CHANNELS },
+      channels: { fit: ETS_FIT, predict: NO_CHANNELS },
       chain: () => noRows,
       defaults,
       hyperSpace: (h) =>
@@ -322,18 +416,62 @@ export function etsForecaster(hyper: Partial<EtsForecasterHyper> = {}): EtsForec
           trend: choice(['none', 'add', 'mul'], { default: h.trend, label: 'trend' }),
           seasonal: choice(['none', 'add', 'mul'], { default: h.seasonal, label: 'season' }),
           period: int(2, 366, { default: h.period, label: 'season length' }),
+          solver: smoothSolvers.space,
         }),
       algorithm: (data, h) => problem(data, h).algorithm,
       maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
-        const { iterations: _, ...fit } = problem(data, h).fit(s, 0, s.stop?.status === 'converged')
-        return fit
+        const { algorithm, fit } = problem(data, h)
+        // The run's own verdict: converged only when the solver's own test passed.
+        const converged = algorithm.done?.(s, Number.MAX_SAFE_INTEGER) === 'converged'
+        const { iterations: _, ...fitted } = fit(s, 0, converged)
+        return fitted
       },
       verbs: (p) => ({ forecast: (horizon, options = {}) => etsAhead(p, horizon, options) }),
-      contract: (data) => likelihoodOf(seriesOf(data, 'etsForecaster').length),
+      contract: (data, h): Contract<LikelihoodState> => {
+        const y = seriesOf(data, 'etsForecaster')
+        const spec = etsSpecOf(h)
+        const { paramsAt } = problem(data, h)
+        // The filter serves four paths: once per state.
+        const cache = new WeakMap<LikelihoodState, ReturnType<typeof etsFilter>>()
+        const filtered = (s: LikelihoodState): ReturnType<typeof etsFilter> => {
+          let found = cache.get(s)
+          if (found === undefined) {
+            found = etsFilter(y, spec, paramsAt(s.u))
+            cache.set(s, found)
+          }
+          return found
+        }
+        const states = (description: string, pick: (f: ReturnType<typeof etsFilter>) => Float64Array) =>
+          derived<LikelihoodState>({
+            description,
+            cost: 'dear',
+            compute: (s) => asTensor(pick(filtered(s)), 'float64'),
+          })
+        return {
+          ...likelihoodOf(y.length),
+          'ets/smoothing': derived<LikelihoodState>({
+            description: 'the smoothing parameters at the iterate',
+            compute: (s) => {
+              const { alpha, beta, gamma, phi } = paramsAt(s.u)
+              return {
+                alpha,
+                ...(beta === undefined ? {} : { beta }),
+                ...(gamma === undefined ? {} : { gamma }),
+                ...(phi === undefined ? {} : { phi }),
+              }
+            },
+          }),
+          'ets/level': states('the level after each observation', (f) => f.level),
+          'ets/trend': states('the trend after each observation', (f) => f.trend),
+          'ets/fitted': states('the one-step forecast of each observation', (f) => f.fitted),
+          'ets/residuals': states('the error of each one-step forecast', (f) => f.residuals),
+        } as unknown as Contract<LikelihoodState>
+      },
       records: () => [],
+      update: (h, changes) => complete({ ...h, ...changes }),
     },
-    { ...defaults, ...hyper },
+    complete({ ...defaults, ...hyper }),
   )
 }
 
@@ -349,7 +487,9 @@ export interface ArimaForecasterHyper {
   readonly trend?: Trend
   /** Exact likelihood (default) or the conditional sum of squares. */
   readonly method: 'mle' | 'css'
-  /** The most BFGS iterations (default 200). */
+  /** How the likelihood is maximised: a value of `smoothSolvers.space` (default BFGS to a gradient of 1e-6). */
+  readonly solver: SpaceValue
+  /** The most solver iterations (default 200). */
   readonly maxIterations: number
 }
 
@@ -362,12 +502,12 @@ export type ArimaForecasterParams = {
 /** The type of {@link arimaForecaster}. */
 export type ArimaForecaster = ObservableEstimator<
   ArimaForecasterHyper,
-  BfgsState,
+  LikelihoodState,
   ArimaForecasterParams,
   ForecastVerbs,
   string,
   NoAnswers,
-  ForecasterFitChannels,
+  ArimaFitChannels,
   NoChannels
 >
 
@@ -383,8 +523,9 @@ function arimaSpecOf(h: ArimaForecasterHyper): ArimaSpec {
 
 /**
  * ARIMA and seasonal ARIMA as a forecaster: the orders are the hyperparameters and the coefficients are fitted by maximum
- * likelihood as `arimaFit` does it (statsmodels' `ARIMA`). `session` steps through the BFGS iterations; a fit records
- * nothing unless asked (`withObservables`, channels of `FORECASTER_FIT`).
+ * likelihood as `arimaFit` does it (statsmodels' `ARIMA`), by the solver of the `solver` slot (BFGS by default).
+ * `session` steps through the solver's iterations; a fit records nothing unless asked (`withObservables`, channels of
+ * `ARIMA_FIT`: the coefficients, the innovation variance and the one-step errors at each iterate).
  *
  * @param hyper - The orders.
  * @returns The estimator: `fit({ x: series })` gives `forecast(horizon)`.
@@ -405,6 +546,7 @@ export function arimaForecaster(hyper: Partial<ArimaForecasterHyper> = {}): Arim
     period: 'number',
     trend: ['c', 'n', 't', 'ct'],
     method: ['mle', 'css'],
+    solver: 'any',
     maxIterations: 'number',
   })
   const defaults: ArimaForecasterHyper = {
@@ -412,39 +554,72 @@ export function arimaForecaster(hyper: Partial<ArimaForecasterHyper> = {}): Arim
     seasonalOrder: [0, 0, 0],
     period: 1,
     method: 'mle',
+    solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
     maxIterations: 200,
   }
+  // A solver given in part (`{ kind: 'lbfgs' }`) takes the defaults of its other knobs.
+  const complete = (h: ArimaForecasterHyper): ArimaForecasterHyper => ({ ...h, solver: smoothSolverConfig(h.solver) })
   const problem = (data: LearnData, h: ArimaForecasterHyper) =>
-    arimaFitAlgorithm(seriesOf(data, 'arimaForecaster'), arimaSpecOf(h), { method: h.method })
+    arimaFitAlgorithm(seriesOf(data, 'arimaForecaster'), arimaSpecOf(h), { method: h.method, solver: h.solver })
   return observable<
     ArimaForecasterHyper,
-    BfgsState,
+    LikelihoodState,
     ArimaForecasterParams,
     ForecastVerbs,
     string,
     NoAnswers,
-    ForecasterFitChannels,
+    ArimaFitChannels,
     NoChannels
   >(
     {
       name: 'timeseries/arima-forecaster',
       kind: 'other',
-      channels: { fit: FORECASTER_FIT, predict: NO_CHANNELS },
+      channels: { fit: ARIMA_FIT, predict: NO_CHANNELS },
       chain: () => noRows,
       defaults,
+      hyperSpace: () => dict({ solver: smoothSolvers.space }),
       algorithm: (data, h) => problem(data, h).algorithm,
       maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
-        const { iterations: _, ...fit } = problem(data, h).fit(s, 0, s.stop?.status === 'converged')
-        return { fit, series: Array.from(seriesOf(data, 'arimaForecaster')) }
+        const { algorithm, fit } = problem(data, h)
+        // The run's own verdict: converged only when the solver's own test passed.
+        const converged = algorithm.done?.(s, Number.MAX_SAFE_INTEGER) === 'converged'
+        const { iterations: _, ...fitted } = fit(s, 0, converged)
+        return { fit: fitted, series: Array.from(seriesOf(data, 'arimaForecaster')) }
       },
       verbs: (p) => ({ forecast: (horizon, options = {}) => arimaAhead(p, horizon, options) }),
-      contract: (data, h) => {
+      contract: (data, h): Contract<LikelihoodState> => {
         const rs = resolveSpec(arimaSpecOf(h))
-        return likelihoodOf(seriesOf(data, 'arimaForecaster').length - rs.d - rs.D * rs.s)
+        const { modelAt } = problem(data, h)
+        const cache = new WeakMap<LikelihoodState, ArimaModelAt>()
+        const model = (s: LikelihoodState): ArimaModelAt => {
+          let found = cache.get(s)
+          if (found === undefined) {
+            found = modelAt(s.u)
+            cache.set(s, found)
+          }
+          return found
+        }
+        return {
+          ...likelihoodOf(seriesOf(data, 'arimaForecaster').length - rs.d - rs.D * rs.s),
+          'arima/coefficients': derived<LikelihoodState>({
+            description: 'the coefficients at the iterate',
+            compute: (s) => asTensor(model(s).coefficients, 'float64'),
+          }),
+          'arima/sigma2': derived<LikelihoodState>({
+            description: 'the variance of the innovations at the iterate',
+            compute: (s) => model(s).sigma2,
+          }),
+          'arima/innovations': derived<LikelihoodState>({
+            description: 'the one-step error of each value of the differenced series',
+            cost: 'dear',
+            compute: (s) => asTensor(model(s).innovations, 'float64'),
+          }),
+        } as unknown as Contract<LikelihoodState>
       },
       records: () => [],
+      update: (h, changes) => complete({ ...h, ...changes }),
     },
-    { ...defaults, ...hyper },
+    complete({ ...defaults, ...hyper }),
   )
 }

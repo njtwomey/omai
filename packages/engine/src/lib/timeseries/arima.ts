@@ -7,8 +7,8 @@
 
 import { OmaiError } from '../base/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import type { BfgsState } from '../optim/index.ts'
 import { yuleWalker } from '../signal/index.ts'
+import type { SpaceValue } from '../space/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
 import { type Algorithm, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import {
@@ -27,7 +27,14 @@ import {
   resolveSpec,
   type Trend,
 } from './_arima-model.ts'
-import { inverseDiagonalRoots, leastSquares, likelihoodAlgorithm, NO_LIKELIHOOD, numericalHessian } from './_ml.ts'
+import {
+  inverseDiagonalRoots,
+  type LikelihoodState,
+  leastSquares,
+  likelihoodSlot,
+  NO_LIKELIHOOD,
+  numericalHessian,
+} from './_ml.ts'
 import { unconstrainStationary } from './_params.ts'
 import { asSeries } from './_series.ts'
 import { armaForm, filterForm, forecastStateSpace } from './state-space.ts'
@@ -41,7 +48,9 @@ export type ArimaMethod = 'mle' | 'css' | 'css-mle'
 export interface ArimaOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' | 'policy' | 'parent'>> {
   /** Exact maximum likelihood (default), conditional sum of squares, or CSS followed by exact likelihood. */
   readonly method?: ArimaMethod
-  /** The BFGS iteration cap (default 200). */
+  /** How the likelihood is maximised: a value of `smoothSolvers.space` (default BFGS with `gradTol`). */
+  readonly solver?: SpaceValue
+  /** The solver's iteration cap (default 200). */
   readonly maxIterations?: number
   /** The gradient tolerance of the per-observation objective (default 1e-6). */
   readonly gradTol?: number
@@ -152,13 +161,13 @@ function fullLogLikelihood(prep: Prepared, nat: NaturalParameters, sigma2: numbe
 
 function assemble(
   prep: Prepared,
-  state: BfgsState,
+  u: ArrayLike<number>,
   method: ArimaMethod,
   iterations: number,
   converged: boolean,
 ): ArimaFit {
   const { rs } = prep
-  const nat = constrain(state.x, rs, prep.columns.length)
+  const nat = constrain(Float64Array.from(u), rs, prep.columns.length)
   const { ar, ma } = expandPolynomials(nat.ar, nat.ma, nat.sar, nat.sma, rs.s)
   const f = filterForm(regressionResidual(prep, nat.beta), armaForm(ar, ma))
   const n = f.nobs
@@ -207,10 +216,35 @@ function assemble(
 
 /** An ARIMA fit as an algorithm plus the map from its final state to the fitted model. */
 export interface ArimaProblem {
-  /** BFGS on the negative log-likelihood per observation, one iteration per step. */
-  readonly algorithm: Algorithm<BfgsState>
+  /** A solver of `smoothSolvers` on the negative log-likelihood per observation, one iteration per step. */
+  readonly algorithm: Algorithm<LikelihoodState>
   /** The fitted model for a state of the algorithm. */
-  readonly fit: (state: BfgsState, iterations?: number, converged?: boolean) => ArimaFit
+  readonly fit: (state: LikelihoodState, iterations?: number, converged?: boolean) => ArimaFit
+  /**
+   * The model at an unconstrained parameter vector, without its standard errors: the coefficients in the order
+   * regression, AR, MA, seasonal AR, seasonal MA, the innovation variance and the one-step errors of the differenced
+   * series.
+   */
+  readonly modelAt: (u: ArrayLike<number>) => ArimaModelAt
+}
+
+/** An ARIMA model at a point of its fit (see `ArimaProblem.modelAt`). */
+export interface ArimaModelAt {
+  readonly coefficients: readonly number[]
+  readonly sigma2: number
+  readonly innovations: Float64Array
+}
+
+/** The coefficients, variance and innovations of a model at unconstrained parameters. */
+function modelAt(prep: Prepared, u: ArrayLike<number>): ArimaModelAt {
+  const nat = constrain(Float64Array.from(u), prep.rs, prep.columns.length)
+  const { ar, ma } = expandPolynomials(nat.ar, nat.ma, nat.sar, nat.sma, prep.rs.s)
+  const f = filterForm(regressionResidual(prep, nat.beta), armaForm(ar, ma))
+  return {
+    coefficients: [...nat.beta, ...nat.ar, ...nat.ma, ...nat.sar, ...nat.sma],
+    sigma2: f.sumSquares / f.nobs,
+    innovations: f.innovations,
+  }
 }
 
 /**
@@ -234,24 +268,30 @@ export interface ArimaProblem {
 export function arimaFitAlgorithm(y: ArrayLike<number>, spec: ArimaSpec, options: ArimaOptions = {}): ArimaProblem {
   const prep = prepare(asSeries(Float64Array.from(y), 'arimaFit'), spec)
   const method = options.method ?? 'mle'
+  const slot = {
+    ...(options.solver === undefined ? {} : { solver: options.solver }),
+    ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
+    ...(options.key === undefined ? {} : { key: options.key }),
+  }
   let x0 = startVector(prep)
   let first: 'mle' | 'css' = method === 'css' ? 'css' : 'mle'
   if (method === 'css-mle') {
     first = 'mle'
-    const css = likelihoodAlgorithm('arima-css', {}, objectiveOf(prep, 'css'), x0, prep.z.length, options)
-    x0 = Array.from(runAlgorithm(css, { maxSteps: options.maxIterations ?? 200 }).state.x)
+    const css = likelihoodSlot('arima-css', {}, objectiveOf(prep, 'css'), x0, prep.z.length, slot)
+    x0 = runAlgorithm(css, { maxSteps: options.maxIterations ?? 200 }).state.u
   }
-  const algorithm = likelihoodAlgorithm(
+  const algorithm = likelihoodSlot(
     `arima-${first}`,
     { order: spec.order, seasonal: spec.seasonal ?? null, trend: prep.rs.trend, method },
     objectiveOf(prep, first),
     x0,
     prep.z.length,
-    options,
+    slot,
   )
   return {
     algorithm,
-    fit: (state, iterations = 0, converged = true) => assemble(prep, state, method, iterations, converged),
+    fit: (state, iterations = 0, converged = true) => assemble(prep, state.u, method, iterations, converged),
+    modelAt: (u) => modelAt(prep, u),
   }
 }
 

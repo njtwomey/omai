@@ -9,8 +9,8 @@
 
 import { OmaiError } from '../base/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import type { BfgsState } from '../optim/index.ts'
 import { type Key, normal } from '../random/index.ts'
+import type { SpaceValue } from '../space/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -25,7 +25,7 @@ import {
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
-import { likelihoodAlgorithm, NO_LIKELIHOOD } from './_ml.ts'
+import { type LikelihoodState, likelihoodSlot, NO_LIKELIHOOD } from './_ml.ts'
 import { asSeries } from './_series.ts'
 
 /** The structure of an ETS model: the error, trend and seasonal types. */
@@ -472,26 +472,33 @@ function startVector(x: Float64Array, r: Resolved): number[] {
 
 /** Options of {@link etsFit}. */
 export interface EtsFitOptions extends TraceTarget {
-  /** The BFGS iteration cap (default 300). */
+  /** How the likelihood is maximised: a value of `smoothSolvers.space` (default BFGS with `gradTol`). */
+  readonly solver?: SpaceValue
+  /** The solver's iteration cap (default 300). */
   readonly maxIterations?: number
   /** The gradient tolerance of the per-observation negative log-likelihood (default 1e-6). */
   readonly gradTol?: number
+  /** The key of a stochastic solver. */
+  readonly key?: Key
 }
 
 /** An ETS fit as an algorithm plus the map from its final state to the fitted model. */
 export interface EtsProblem {
-  readonly algorithm: Algorithm<BfgsState>
-  readonly fit: (state: BfgsState, iterations?: number, converged?: boolean) => EtsFit
+  readonly algorithm: Algorithm<LikelihoodState>
+  readonly fit: (state: LikelihoodState, iterations?: number, converged?: boolean) => EtsFit
+  /** The smoothing parameters and initial states at an unconstrained parameter vector. */
+  readonly paramsAt: (u: ArrayLike<number>) => EtsParameters
 }
 
 /**
- * The maximum-likelihood fit of an ETS model as a traced algorithm: BFGS on the smoothing parameters (kept inside their
+ * The maximum-likelihood fit of an ETS model as a traced algorithm: a solver of `smoothSolvers` (BFGS by default) on
+ * the smoothing parameters (kept inside their
  * admissible ranges by logistic maps: 0 < alpha < 1, 0 < beta < alpha, 0 < gamma < 1 - alpha, 0.8 <= phi <= 0.98) and
  * the initial states (seasonal values centred or normalised), one iteration per step with the log-likelihood recorded.
  *
  * @param y - The series.
  * @param spec - The structure.
- * @param options - The iteration cap and gradient tolerance.
+ * @param options - The solver, iteration cap and gradient tolerance.
  * @returns The algorithm and the map from its state to the fit.
  * @example
  * ```ts
@@ -510,18 +517,16 @@ export function etsFitAlgorithm(y: ArrayLike<number>, spec: EtsSpec, options: Et
     const f = etsFilterQuick(x, r, layout.toParams(u))
     return Number.isFinite(f) ? -f / x.length : NO_LIKELIHOOD
   }
-  const algorithm = likelihoodAlgorithm(
-    'ets-fit',
-    { ...spec, damped: r.damped },
-    objective,
-    startVector(x, r),
-    x.length,
-    options,
-  )
+  const algorithm = likelihoodSlot('ets-fit', { ...spec, damped: r.damped }, objective, startVector(x, r), x.length, {
+    ...(options.solver === undefined ? {} : { solver: options.solver }),
+    ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
+    ...(options.key === undefined ? {} : { key: options.key }),
+  })
   return {
     algorithm,
+    paramsAt: (u) => layout.toParams(u),
     fit: (state, iterations = 0, converged = true) => {
-      const params = layout.toParams(state.x)
+      const params = layout.toParams(state.u)
       const f = etsFilter(x, spec, params)
       const k = layout.size
       return {
@@ -572,7 +577,11 @@ function etsFilterQuick(x: Float64Array, r: Resolved, params: EtsParameters): nu
  */
 export function etsFit(y: ArrayLike<number>, spec: EtsSpec, options: EtsFitOptions = {}): EtsFit {
   const { algorithm, fit } = etsFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
+  const run = runAlgorithm(algorithm, {
+    maxSteps: options.maxIterations ?? 300,
+    ...traceTarget(options),
+    ...(options.key === undefined ? {} : { key: options.key }),
+  })
   return fit(run.state, run.steps, run.status === 'converged')
 }
 

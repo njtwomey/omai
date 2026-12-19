@@ -7,7 +7,6 @@
  */
 
 import { maxOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
-import type { BfgsState } from '../optim/index.ts'
 import { type Key, normal, studentT } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -23,14 +22,7 @@ import {
   type TraceTarget,
   traceTarget,
 } from '../trace/index.ts'
-import {
-  inverseDiagonalRoots,
-  type LikelihoodState,
-  likelihoodAlgorithm,
-  likelihoodSlot,
-  NO_LIKELIHOOD,
-  numericalHessian,
-} from './_ml.ts'
+import { inverseDiagonalRoots, type LikelihoodState, likelihoodSlot, NO_LIKELIHOOD, numericalHessian } from './_ml.ts'
 import { asSeries } from './_series.ts'
 import { backcastOf, studentConstant } from './_volatility.ts'
 import type { StdErrorsUnavailable } from './arima.ts'
@@ -367,11 +359,11 @@ export interface GarchFit {
 
 /** Options of {@link garchFitAlgorithm}. */
 export interface GarchFitOptions extends TraceTarget {
-  /** The solver, a value of `smoothSolvers.space` (BFGS by default with the traced `garchFitAlgorithm`; see {@link garchFitSlot}). */
+  /** The solver, a value of `smoothSolvers.space` (default BFGS with `gradTol`). */
   readonly solver?: SpaceValue
   /** The run's key (for the stochastic solver's batches). */
   readonly key?: Key
-  /** The BFGS iteration cap (default 300). */
+  /** The solver's iteration cap (default 300). */
   readonly maxIterations?: number
   /** The gradient tolerance (default 1e-6). */
   readonly gradTol?: number
@@ -379,8 +371,8 @@ export interface GarchFitOptions extends TraceTarget {
 
 /** A GARCH fit as an algorithm plus the map from its final state to the fitted model. */
 export interface GarchProblem {
-  readonly algorithm: Algorithm<BfgsState>
-  readonly fit: (state: BfgsState, iterations?: number, converged?: boolean) => GarchFit
+  readonly algorithm: Algorithm<LikelihoodState>
+  readonly fit: (state: LikelihoodState, iterations?: number, converged?: boolean) => GarchFit
 }
 
 const flatten = (p: GarchParameters, r: Resolved): number[] => [
@@ -468,7 +460,8 @@ function prepareGarchFit(y: ArrayLike<number>, spec: GarchSpec) {
 }
 
 /**
- * The maximum-likelihood fit of a GARCH model as a traced algorithm: BFGS on the unconstrained parameters (the
+ * The maximum-likelihood fit of a GARCH model as a traced algorithm: a solver of `smoothSolvers` (BFGS by default) on
+ * the unconstrained parameters (the
  * constant term on a log scale, the coefficients as shares of a persistence budget below one, the degrees of freedom
  * above two), on the series scaled to unit spread for conditioning. One iteration per step, with the log-likelihood
  * of the original series recorded.
@@ -487,20 +480,24 @@ function prepareGarchFit(y: ArrayLike<number>, spec: GarchSpec) {
  */
 export function garchFitAlgorithm(y: ArrayLike<number>, spec: GarchSpec, options: GarchFitOptions = {}): GarchProblem {
   const prepared = prepareGarchFit(y, spec)
-  const algorithm = likelihoodAlgorithm(
+  const algorithm = likelihoodSlot(
     'garch-fit',
     { p: prepared.r.p, o: prepared.r.o, q: prepared.r.q, spec },
     prepared.objective,
     prepared.start,
     prepared.n,
-    options,
+    {
+      ...(options.solver === undefined ? {} : { solver: options.solver }),
+      ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
+      ...(options.key === undefined ? {} : { key: options.key }),
+    },
   )
-  return { algorithm, fit: (state, iterations, converged) => prepared.fit(state.x, iterations, converged) }
+  return { algorithm, fit: (state, iterations, converged) => prepared.fit(state.u, iterations, converged) }
 }
 
 /**
- * The GARCH fit over the solver slot: the likelihood is a smooth objective of the unconstrained parameters and any
- * solver of `smoothSolvers` minimises it (BFGS by default).
+ * The GARCH fit over the solver slot, run: the algorithm of {@link garchFitAlgorithm} and the fit at its end. Kept for
+ * the callers that want both; {@link garchFit} gives the fit.
  *
  * @param y - The series.
  * @param spec - The structure.
@@ -519,21 +516,13 @@ export function garchFitSlot(
   spec: GarchSpec = {},
   options: GarchFitOptions = {},
 ): { readonly algorithm: Algorithm<LikelihoodState>; readonly fit: GarchFit } {
-  const prepared = prepareGarchFit(y, spec)
-  const algorithm = likelihoodSlot(
-    'garch-fit',
-    { p: prepared.r.p, o: prepared.r.o, q: prepared.r.q, spec },
-    prepared.objective,
-    prepared.start,
-    prepared.n,
-    {
-      ...(options.solver === undefined ? {} : { solver: options.solver }),
-      ...(options.gradTol === undefined ? {} : { tol: options.gradTol }),
-      ...(options.key === undefined ? {} : { key: options.key }),
-    },
-  )
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
-  return { algorithm, fit: prepared.fit(run.state.u, run.steps, run.status === 'converged') }
+  const { algorithm, fit } = garchFitAlgorithm(y, spec, options)
+  const run = runAlgorithm(algorithm, {
+    maxSteps: options.maxIterations ?? 300,
+    ...traceTarget(options),
+    ...(options.key === undefined ? {} : { key: options.key }),
+  })
+  return { algorithm, fit: fit(run.state, run.steps, run.status === 'converged') }
 }
 
 /**
@@ -553,10 +542,7 @@ export function garchFitSlot(
  * ```
  */
 export function garchFit(y: ArrayLike<number>, spec: GarchSpec = {}, options: GarchFitOptions = {}): GarchFit {
-  if (options.solver !== undefined) return garchFitSlot(y, spec, options).fit
-  const { algorithm, fit } = garchFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...traceTarget(options) })
-  return fit(run.state, run.steps, run.status === 'converged')
+  return garchFitSlot(y, spec, options).fit
 }
 
 /**

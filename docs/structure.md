@@ -7080,8 +7080,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `structural/variances`, the smoothed components and the one-step errors at every iterate).
 - `arima.ts`: `arimaFit(y, spec, options)` for ARIMA(p, d, q)(P, D, Q)_s with trend (`n`, `c`, `t`, `ct`) and exogenous
   regressors (regression with ARIMA errors, as statsmodels' `ARIMA`), by `mle`, `css` or `css-mle`; the fit is
-  `arimaFitAlgorithm` (BFGS on the unconstrained partial autocorrelations, so the polynomials stay stationary and
-  invertible; `logLikelihood` per iteration; the likelihood is that of the differenced series, the diffuse limit),
+  `arimaFitAlgorithm` (any solver of `smoothSolvers`, BFGS by default, on the unconstrained partial autocorrelations,
+  so the polynomials stay stationary and invertible; `logLikelihood` per iteration; the likelihood is that of the differenced series, the diffuse limit),
   `arimaResiduals`, `arimaForecast` (exact means and variances on the original scale by augmenting the state with the
   last observations that the differencing operator integrates; intervals by level). `ArimaFit` is plain data with
   standard errors from the numerical Hessian.
@@ -7092,14 +7092,15 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   (`simple`, `holt`, `damped`), `holtWintersAdditive`, `holtWintersMultiplicative`): `etsFilter` (fitted values,
   residuals, states and the concentrated log-likelihood at given parameters and initial states), `etsAlgorithm` (one
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
-  and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
+  and `etsFit` (any solver of `smoothSolvers`, BFGS by default, on logistic-bounded smoothing parameters and the
+  initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
 - `model-search.ts`: `modelSearchAlgorithm` (candidate models compared by an information criterion, one fitted a step
   as a child run; with a rule for neighbours the search is stepwise), `MODEL_SEARCH_CHANNELS`.
 - `auto.ts`: the automatic choice of a model: `arimaDifferences` (seasonal strength of an STL, then KPSS, as R's
   `auto.arima`), `autoArima` (stepwise as Hyndman and Khandakar, or a grid; AIC, AICc, BIC), `autoEts` (every
   admissible error, trend and season), their algorithms and the forecasters `autoArimaForecaster` and
-  `autoEtsForecaster`.
+  `autoEtsForecaster` (each candidate fitted by the solver of their `solver` slot).
 - `theta.ts`: the Theta method as statsmodels' `ThetaModel` (`thetaSeason` tests for a season and takes it out;
   `thetaForecaster` fits the smoothing weight with any solver of `smoothSolvers` and forecasts level, trend and season
   apart).
@@ -7123,8 +7124,9 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `signal/similarity.ts`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
   means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
-  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
-  channel `solver/logLikelihood`).
+  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base, with a `solver` from
+  `smoothSolvers` (`session` steps through the fit; channels `ETS_FIT`: the smoothing parameters, level, trend, one-step
+  forecasts and errors at each iterate, and `ARIMA_FIT`: the coefficients, innovation variance and one-step errors).
 - `_forecaster.ts`: what the forecasters share (the checks of horizon and series, the normal interval).
 - `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
   at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
@@ -7175,11 +7177,11 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `volatility.ts`: GARCH(p, o, q) in the `arch` convention (`GarchSpec`; ARCH, GJR through `o`; constant or zero
   mean; Gaussian or standardised Student-t): `garchVariance` (the recursion with the `arch` backcast),
   `garchLogLikelihood`, `garchFilterAlgorithm` (the recursion one observation per step with the running likelihood),
-  `garchFitAlgorithm`/`garchFit` (BFGS on parameters mapped into the stationary region, on the series scaled to unit
-  spread; standard errors from the numerical Hessian), `garchForecast` (variance forecasts relaxing to the unconditional
-  variance) and `garchSimulate`. The fit also takes a `solver` from the slot (`garchFitSlot`, or `garchFit` with
-  `options.solver`): the likelihood is a smooth objective of the unconstrained parameters (`_ml.ts`: `likelihoodSlot`,
-  `finiteDifferenceProblem`), BFGS by default, and L-BFGS, conjugate gradient and the rest reach the same optimum.
+  `garchFitAlgorithm`/`garchFitSlot`/`garchFit` (any solver of `smoothSolvers`, BFGS by default, on parameters mapped
+  into the stationary region, on the series scaled to unit spread; standard errors from the numerical Hessian),
+  `garchForecast` (variance forecasts relaxing to the unconditional variance) and `garchSimulate`. The likelihood is a
+  smooth objective of the unconstrained parameters (`_ml.ts`: `likelihoodSlot`, `finiteDifferenceProblem`, shared by
+  ARIMA, ETS, GARCH, EGARCH/APARCH, Theta and the structural model).
 - `asymmetric-volatility.ts`: EGARCH(p, o, q) (the log variance with |z| - E|z| and signed z terms, Gaussian or
   Student-t) and APARCH(p, q) (the power delta estimated): `asymmetricVariance`, `asymmetricLogLikelihood`,
   `asymmetricFitAlgorithm`/`asymmetricFit` (over the solver slot, on the unit-spread scaling with the parameters mapped
