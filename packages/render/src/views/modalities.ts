@@ -11,8 +11,8 @@ import { type Panel, subplots } from '../charts/compose.ts'
 import { referenceLines } from '../charts/functions.ts'
 import { lines } from '../charts/lines.ts'
 import { heatmap } from '../charts/matrices.ts'
-import { layer } from '../charts/plot.ts'
-import type { Figure } from '../figure/figure.ts'
+import { colourBarWidth, layer } from '../charts/plot.ts'
+import { type Figure, plotArea } from '../figure/figure.ts'
 import { gridSpec } from '../figure/grid.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { short, spanOf, type ViewOptions, viewFigure } from './_view.ts'
@@ -55,7 +55,8 @@ function asImage(values: readonly number[], h: number, w: number): number[][] {
 export function attributionImageView(record: FeatureAttributions, options: ModalityViewOptions = {}): EChartsOption {
   const row = options.row ?? 0
   const [h, w] = imageShape(record)
-  const fig = viewFigure(options, { aspect: Math.min(2.6, Math.max(1.6, (2.3 * w) / h)), padding: { right: 84 } })
+  // The colour bar's room comes out of the attribution's cell (`subplotRects`), so the figure keeps no padding of its own.
+  const fig = viewFigure(options, { aspect: Math.min(2.6, Math.max(1.6, (2.3 * w) / h)) })
   const mode = fig.mode
   const values = record.values[row] ?? []
   const data = record.data[row] ?? []
@@ -79,8 +80,12 @@ export function attributionImageView(record: FeatureAttributions, options: Modal
       options: { title: `${record.method} · ${record.output}`, x: hidden, y: hidden, aspect: 'equal' },
     },
   }
+  // The attribution's column is wider by its colour bar's room, so the two images are drawn the same size.
+  const free = plotArea(fig).width - 24
+  const bar = colourBarWidth(panels['attribution']?.layers ?? [], fig.fontSize)
   const grid = gridSpec(1, 2, {
     wspace: 24,
+    widthRatios: [Math.max(1, free - bar), free + bar],
     cells: [
       { id: 'input', row: 0, col: 0 },
       { id: 'attribution', row: 0, col: 1 },
