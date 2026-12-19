@@ -4067,7 +4067,7 @@
         "numpy": "2.5.4",
         "scipy": "1.18.1"
       },
-      "cases": 9
+      "cases": 10
     },
     {
       "fixture": "numerics/special/logistic.json",
