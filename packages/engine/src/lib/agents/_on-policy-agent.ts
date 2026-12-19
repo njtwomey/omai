@@ -53,6 +53,7 @@ export const METRICS: Readonly<Record<string, MetricChannel>> = {
   entropy: { description: 'mean policy entropy on the last rollout' },
   approxKl: { description: 'KL divergence between the behaviour and the updated policy' },
   explainedVariance: { description: 'explained variance of the value predictions', direction: 'higher' },
+  earlyStop: { description: 'whether the last update stopped its epochs early on the target KL (1) or not (0)' },
 }
 
 /** What a learning step of a policy-gradient agent can report: those of the last update, 0 before the first. */

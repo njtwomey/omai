@@ -325,6 +325,10 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
           ctx.log('eval/return', evaluated.meanReturn)
         if (agent.stats !== undefined && ctx.run.enabled) {
           for (const [name, value] of Object.entries(agent.stats(next.agent))) {
+            // A statistic is logged under the metric the agent declares for it: one it does not declare is the
+            // agent's error, named here rather than as a path missing from the contract.
+            if (agent.metrics?.[name] === undefined)
+              throw new OmaiError('value', `${agent.name}: the statistic '${name}' is not among the agent's metrics`)
             ctx.log(`agent/${name}`, value)
             if (name === 'loss') ctx.log('train/loss', value)
           }
@@ -362,19 +366,23 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
         return episodeRecordOf(env.spec.id, agent.name, st.episode, ep, gridMaps(st.agent, p.grid?.(h)))
       },
     })
+    // Only a tabular agent or a planner has maps, so only theirs declare the paths: what the agent starts from says.
     const mapsOf = (st: TrainState<G, unknown, O>): GridMaps => {
       const maps = gridMaps(st.agent, p.grid?.(h))
-      if (maps === undefined) throw new OmaiError('value', `${p.name}: only tabular agents have value and action maps`)
+      if (maps === undefined) throw new OmaiError('value', `${p.name}: the agent's state has no value or action maps`)
       return maps
     }
-    out['agent/value-map'] = derived<TrainState<G, unknown, O>>({
-      description: 'a tabular agent’s state values as a grid',
-      compute: (st) => valueGrids({ grids: [{ name: 'value', values: mapsOf(st).value }], valueName: 'value' }),
-    })
-    out['agent/action-map'] = derived<TrainState<G, unknown, O>>({
-      description: 'a tabular agent’s action values, one grid per action, and its greedy action',
-      compute: (st) => valueGrids({ grids: mapsOf(st).actions, valueName: 'action value', diverging: true }),
-    })
+    if (gridMaps(agent.init(foldIn(key, 3)), p.grid?.(h)) !== undefined) {
+      out['agent/value-map'] = derived<TrainState<G, unknown, O>>({
+        description: 'a tabular agent’s or a planner’s state values as a grid',
+        compute: (st) => valueGrids({ grids: [{ name: 'value', values: mapsOf(st).value }], valueName: 'value' }),
+      })
+      out['agent/action-map'] = derived<TrainState<G, unknown, O>>({
+        description:
+          'a tabular agent’s action values, one grid per action, and its greedy action (a planner’s: the action)',
+        compute: (st) => valueGrids({ grids: mapsOf(st).actions, valueName: 'action value', diverging: true }),
+      })
+    }
     // The agent's statistics and channels depend on the agent, so `out` is a plain record of `AgentPath` keys.
     const full = {
       ...out,

@@ -7,7 +7,8 @@ import { toFlat } from '../tensor/index.ts'
 import { Log, messages, metricSeries, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { agentSession, defineAgentMethod } from './agent-base.ts'
 import { ucb1 } from './bandits.ts'
-import { reinforce } from './policy-gradient.ts'
+import { valueIterationAgent } from './planning.ts'
+import { ppo, reinforce } from './policy-gradient.ts'
 import { greedyTable, qLearning } from './tabular.ts'
 import { dqn } from './value-based.ts'
 
@@ -28,6 +29,38 @@ const q = defineAgentMethod<Hyper, ReturnType<ReturnType<typeof qLearning>['init
   agent: (env, h) => qLearning(env, { alpha: h.alpha, gamma: 0.95, epsilon: 0.2 }),
   schedule: (h) => ({ episodes: 250, maxEpisodeSteps: 50, evalEvery: 50, evalEpisodes: 10, unit: h.unit }),
   grid: () => ({ shape: [3, 4], actionNames: ACTIONS }),
+})
+
+describe('the agent base with agents that are not tabular', () => {
+  const lake = make(frozenLake)
+
+  it('runs PPO, whose update reports whether it stopped early, and logs that statistic', () => {
+    const pole = make(cartPole)
+    const agent = ppo(pole, { hidden: [8], nSteps: 16, batchSize: 8, nEpochs: 1 })
+    const s = agentSession(pole, agent, { maxSteps: 40, seed: 1, logs: { 'agent/earlyStop': Log() } })
+    s.advance()
+    expect(s.t).toBe(40)
+    expect(metricSeries(s.run(), 'agent/earlyStop').values.every((v) => v === 0 || v === 1)).toBe(true)
+  })
+
+  it("takes logs: 'all' for agents with no tables, and writes no maps for them", () => {
+    for (const agent of [ucb1(lake), dqn(lake, { hidden: [8], learningStarts: 8, batchSize: 8 }), reinforce(lake)]) {
+      const s = agentSession(lake, agent as Agent<unknown, number, number>, { maxSteps: 20, seed: 1, logs: 'all' })
+      s.advance()
+      expect(s.t).toBe(20)
+      expect(() => s.probe(20, 'agent/value-map')).toThrow(/not a derived path/)
+    }
+  })
+
+  it('gives a planner its value map and its greedy action map', () => {
+    const env = frozenLake.create()
+    const s = agentSession(env, valueIterationAgent(env, { gamma: 0.9 }), { maxSteps: 10, seed: 1, logs: 'all' })
+    s.advance()
+    const map = s.probe(10, 'agent/value-map') as { readonly grids: readonly { readonly values: number[][] }[] }
+    expect(map.grids[0]?.values[0]).toHaveLength(16)
+    expect(Math.max(...(map.grids[0]?.values[0] ?? []))).toBeGreaterThan(0)
+    expect(s.probe(10, 'agent/action-map')).toBeDefined()
+  })
 })
 
 describe('the agent base', () => {

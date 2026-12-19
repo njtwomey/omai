@@ -959,7 +959,12 @@ function ppoRule<S extends PolicyGradientState>(
     metrics: {
       ...METRICS,
       clipFraction: { description: 'fraction of probability ratios outside the clip range' },
-      ...(variant === 'kl' ? { klCoef: { description: 'the adaptive KL penalty coefficient' } } : {}),
+      ...(variant === 'kl'
+        ? {
+            kl: { description: 'KL divergence between the behaviour and the updated policy on the rollout' },
+            klCoef: { description: 'the adaptive KL penalty coefficient' },
+          }
+        : {}),
     } as Readonly<Record<string, MetricChannel>>,
     update,
   }
