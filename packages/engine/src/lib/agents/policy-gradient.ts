@@ -50,10 +50,14 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import {
+  type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channels,
+  innerRunOptions,
   type MetricChannel,
   type RealSteps,
+  runAlgorithm,
   type Steps,
   stepChannels,
   type TensorSteps,
@@ -694,6 +698,42 @@ export function trpoLineSearch(
   return { theta: start, fraction: 0, accepted: false, trials }
 }
 
+// The statistics of one trial of the line search, written by its run under the step.
+const LINE_SEARCH_METRICS = {
+  fraction: { description: 'the fraction of the full step the trial takes' },
+  kl: { description: 'the mean KL of the trial from the old policy' },
+  improvement: { description: 'the change of the surrogate from the old policy', direction: 'higher' as const },
+  accepted: { description: 'whether the trial was accepted (1) or not (0)' },
+}
+
+// Inside a step that names its run (an agent base's session), the trials of a line search as a run of their own under
+// it, one step per trial; elsewhere nothing.
+function lineSearchRun(search: TrpoLineSearchResult, k: Key): void {
+  const parent = innerRunOptions()
+  const n = search.trials.length
+  if (parent.parent === undefined || n === 0) return
+  const algorithm: Algorithm<number, string> = {
+    name: 'trpoLineSearch',
+    config: { trials: n } as Json,
+    schema: channels({ metrics: LINE_SEARCH_METRICS }),
+    init: () => 0,
+    step: (i) => i + 1,
+    done: (i) => (i < n ? undefined : search.accepted ? 'converged' : 'completed'),
+    reason: (_i, _t, status) =>
+      status === 'converged'
+        ? `the trial at fraction ${search.fraction} kept the KL in the region and improved the surrogate`
+        : status === 'completed'
+          ? `none of the ${n} trials was accepted`
+          : undefined,
+    observe: (i) => {
+      const t = search.trials[i - 1]
+      if (t === undefined) return { metrics: {} }
+      return { metrics: { fraction: t.fraction, kl: t.kl, improvement: t.improvement, accepted: t.accepted ? 1 : 0 } }
+    },
+  }
+  runAlgorithm(algorithm, { key: k, maxSteps: n, ...parent })
+}
+
 // ----------------------------------------------------------------------------------------------------------- TRPO
 
 /** Options of {@link trpo}. */
@@ -829,6 +869,7 @@ export function trpo<A extends PolicyAction = PolicyAction>(
         maxSteps: trials,
         baseline: base,
       })
+      lineSearchRun(search, foldIn(k, 0x6c73))
       const last = search.trials[search.trials.length - 1]
       if (search.accepted && last !== undefined) {
         next = unravel(search.theta)

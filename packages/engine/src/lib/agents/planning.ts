@@ -62,14 +62,12 @@ import {
   type CountSteps,
   channels,
   divergedIfNotFinite,
+  innerRunOptions,
   type ObservationOf,
-  openRun,
   type RealSteps,
   type RunOptions,
   runAlgorithm,
-  type StepContext,
   stepChannels,
-  stepContext,
   type TensorSteps,
 } from '../trace/index.ts'
 import { gradientNormMetric, gradientStep, rowsTensor } from './_common.ts'
@@ -211,13 +209,12 @@ function tabularPlanner<S, O, A>(
     metrics: { startValue: { description: 'optimal value of the initial-state distribution', direction: 'higher' } },
     init: () => {
       const mdp = mdpFromEnv(env, gamma)
+      // The solve is a run of its own, under the run that draws the first state when there is one (a session's).
+      const cap = options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }
       const solution =
         name === 'valueIteration'
-          ? valueIteration(mdp, {
-              tol: options.tol ?? 1e-10,
-              ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
-            })
-          : policyIteration(mdp, options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations })
+          ? valueIteration(mdp, { tol: options.tol ?? 1e-10, ...cap, ...innerRunOptions() })
+          : policyIteration(mdp, { ...cap, ...innerRunOptions() })
       return { V: solution.V, policy: solution.policy, iterations: solution.iterations }
     },
     channels: { learn: {}, act: plannerActChannels },
@@ -369,20 +366,23 @@ export function sweepingPlannerAgent<S, O, A>(
   const every = options.every ?? 1
   const toState = options.toState ?? modelStateOf(env)
   const mdp = mdpFromEnv(env, gamma)
-  const run = openRun({}, { name: 'sweep', seed: null, config: {} })
-  const ctx = (t: number): StepContext => stepContext(t, SWEEP_KEY, run)
   const greedyOf = (V: readonly number[]): number[] => greedyPolicy(qFromV(mdp, V, gamma))
-  const vi = valueIterationAlgorithm(mdp, { gamma })
-  const pi = policyIterationAlgorithm(mdp, { gamma })
+  // The planners run their `sweeps` iterations whatever their own stop test says (a converged plan is a fixed point),
+  // as a run under the step that ends the block of episodes.
+  const { done: _viDone, reason: _viReason, ...vi } = valueIterationAlgorithm(mdp, { gamma })
+  const { done: _piDone, reason: _piReason, ...pi } = policyIterationAlgorithm(mdp, { gamma })
+  const sweep = <T>(alg: Algorithm<T, string>, state: T, iteration: number): T =>
+    runAlgorithm(alg, { key: SWEEP_KEY, start: { state, step: iteration }, maxSteps: sweeps, ...innerRunOptions() })
+      .state
   const advance = (s: SweepingPlanState): SweepingPlanState => {
     if (planner === 'valueIteration') {
-      let state: ValueIterationState = { V: Float64Array.from(s.V), delta: s.residual, iteration: s.iterations }
-      for (let i = 0; i < sweeps; i++) state = vi.step(state, ctx(state.iteration))
+      const start: ValueIterationState = { V: Float64Array.from(s.V), delta: s.residual, iteration: s.iterations }
+      const state = sweep(vi, start, s.iterations)
       const V = Array.from(state.V)
       return { ...s, V, policy: greedyOf(V), iterations: state.iteration, residual: state.delta }
     }
-    let state: PolicyIterationState = { policy: s.policy, V: s.V, changed: s.residual, iteration: s.iterations }
-    for (let i = 0; i < sweeps; i++) state = pi.step(state, ctx(state.iteration))
+    const start: PolicyIterationState = { policy: s.policy, V: s.V, changed: s.residual, iteration: s.iterations }
+    const state = sweep(pi, start, s.iterations)
     return { ...s, V: state.V, policy: state.policy, iterations: state.iteration, residual: state.changed }
   }
   const act = (s: SweepingPlanState, o: O): A => model.actions[s.policy[model.stateIndex(toState(o))] ?? 0] as A

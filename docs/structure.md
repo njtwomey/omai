@@ -487,6 +487,9 @@ every reader of the encyclopedia sees the same numbers.
 - A module built without a key inside a run takes its key from the run (`withBuildKey`, `lib/trace/build-keys.ts`: a
   session builds its method under its build key, a run draws its first state under its init key), never from the
   default context's counter, which serves only a module built at top level.
+- A loop that runs inside a step but is handed no step context (an agent's update epochs in `learn`, its solve in
+  `init`) takes its parent from the run that took the step (`withParentRun` and `innerRunOptions`,
+  `lib/trace/inner-runs.ts`), so it is on the tape under the step, kept by the session's `inner` policy.
 
 The conformance rules R11 to R14 (`lib/trace/observables.ts`) check this for every case: two runs on one seed record
 the same tape, a case whose steps draw (`randomSteps`) must leave the run when forked on another seed, and a case whose

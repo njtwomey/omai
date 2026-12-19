@@ -36,6 +36,7 @@ import {
   type Transition,
   timeLimit,
   trainingAlgorithm,
+  trainingChannels,
   trainingTransitionChannels,
   valueIteration,
   withAllChannels,
@@ -66,6 +67,7 @@ import {
   stateToJson,
   type TracePolicy,
   withBuildKey,
+  withParentRun,
 } from '../trace/index.ts'
 import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent-base.ts'
 
@@ -108,6 +110,8 @@ export interface AgentSchedule {
  */
 export type AgentPath<K extends string = string> =
   | K
+  | 'reward'
+  | 'return'
   | 'episode/return'
   | 'episode/length'
   | 'rl/episode/end'
@@ -311,13 +315,16 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     return {
       ...inner,
       name: p.name,
+      // What the agent runs inside its first state (a planner's solve) is a child of the session's run.
+      init: (k, watching, run) => withParentRun(run, () => inner.init(k, watching, run)),
       step: (st, ctx) => {
         session = ctx
         keepsMessages = (path) => ctx.run.wants('message', path)
         held.clear()
-        let next = inner.step(st, ctx)
+        // What the agent runs inside a step (its update epochs, a plan) is a child of the step's run.
+        let next = withParentRun(ctx.run, () => inner.step(st, ctx))
         while (s.unit === 'episode' && next.episode === st.episode && inner.done?.(next, ctx.t) === undefined)
-          next = inner.step(next, ctx)
+          next = withParentRun(ctx.run, () => inner.step(next, ctx))
         for (const [path, value] of held) ctx.log(path as AgentPath, value)
         if (next.episode > st.episode) {
           const last = recentEpisodes(next, 1)
@@ -352,7 +359,12 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       'rl/episode/end': event({ context: { episode: 'index', return: 'its return', length: 'its steps' } }),
       ...channelSources(trainingTransitionChannels),
       'env/frame': frame({ description: 'the environment’s scene' }),
+      // The return so far of the episode under way, as the training loop observes it at every step.
+      return: channelSources(trainingChannels).return,
     }
+    // The reward of each environment step, which the training loop writes at its step: a session step is one only in
+    // step units (in episode units an episode's rewards are its `episode/return`).
+    if (s.unit !== 'episode') out['reward'] = channelSources(trainingChannels).reward
     if (s.evalEvery !== undefined)
       out['eval/return'] = scalar({ description: 'mean return of the greedy policy', direction: 'higher' })
     for (const name of metricNames(agent as Agent<unknown, never, never>))
