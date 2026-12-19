@@ -18,6 +18,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
+  channelSchema,
   channels,
   defineContract,
   type ObservationOf,
@@ -896,15 +897,7 @@ export function adaptiveConformalAlgorithm(
       memory: scoreMemories.optionOf(options.memory).name,
       steps: T,
     },
-    schema: withContract(
-      channels({
-        metrics: {
-          alpha: { description: adaptiveConformalChannels.alpha.description },
-          coverage: { description: adaptiveConformalChannels.coverage.description, direction: 'higher' },
-        },
-      }),
-      aciContract,
-    ),
+    schema: withContract(channelSchema(adaptiveConformalChannels), aciContract),
     init: () => ({
       t: 0,
       alphaT: alpha,

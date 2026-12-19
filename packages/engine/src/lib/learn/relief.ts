@@ -13,12 +13,14 @@ import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { encodeLabels, matrixView } from './validation.ts'
 
@@ -58,7 +60,7 @@ export interface ReliefChannels {
  */
 export const reliefChannels: ChannelTable<ReliefChannels> = {
   maxWeight: stepChannels.real('the largest feature weight so far'),
-  weights: stepChannels.float64('feature weights after the sampled instances so far', 'features'),
+  weights: withRole('param', stepChannels.float64('feature weights after the sampled instances so far', 'features')),
 }
 
 /**
@@ -115,10 +117,7 @@ export function reliefAlgorithm(
   return {
     name: 'relief',
     config: { n, d, k, iterations } as Json,
-    schema: channels({
-      metrics: { maxWeight: { description: reliefChannels.maxWeight.description } },
-      tensors: { weights: { role: 'param', description: reliefChannels.weights.description } },
-    }),
+    schema: channelSchema(reliefChannels),
     init: (key) => ({
       t: 0,
       weights: new Array<number>(d).fill(0),

@@ -23,6 +23,7 @@ import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
@@ -550,12 +551,7 @@ export function rademacherAlgorithm(
   return {
     name: 'rademacher',
     config: { draws, n, hypotheses: linear ? null : m.rows, norm: options.norm ?? null } as Json,
-    schema: channels({
-      metrics: {
-        supremum: { description: rademacherChannels.supremum.description },
-        estimate: { description: rademacherChannels.estimate.description },
-      },
-    }),
+    schema: channelSchema(rademacherChannels),
     init: () => ({ values: [], total: 0 }),
     step: (s, ctx) => {
       const sigma = Float64Array.from(toFlat(randint(ctx.key, [n], 0, 2)), (v) => 2 * v - 1)
@@ -1366,14 +1362,7 @@ export function biasVarianceAlgorithm(
   return {
     name: 'bias-variance',
     config: { repeats, testPoints: study.testX.length } as Json,
-    schema: channels({
-      metrics: {
-        bias2: { description: biasVarianceChannels.bias2.description },
-        variance: { description: biasVarianceChannels.variance.description },
-        expected: { description: biasVarianceChannels.expected.description },
-      },
-      tensors: { fit: { role: 'output', description: biasVarianceChannels.fit.description } },
-    }),
+    schema: channelSchema(biasVarianceChannels),
     init: () => ({ predictions: [] }),
     step: (s, ctx) => {
       const train = study.sample(ctx.key)
@@ -1485,7 +1474,7 @@ export function degreesOfFreedomAlgorithm(
   return {
     name: 'degrees-of-freedom',
     config: { draws, n, sigma } as Json,
-    schema: channels({ metrics: { df: { description: degreesOfFreedomChannels.df.description } } }),
+    schema: channelSchema(degreesOfFreedomChannels),
     init: () => ({ values: [], total: 0 }),
     step: (s, ctx) => {
       const eps = toFlat(normal(ctx.key, [n]))

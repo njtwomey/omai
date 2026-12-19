@@ -11,6 +11,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
@@ -18,6 +19,7 @@ import {
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
@@ -293,7 +295,7 @@ export interface DeepEnsembleChannels {
  * ```
  */
 export const deepEnsembleChannels: ChannelTable<DeepEnsembleChannels> = {
-  'member/index': stepChannels.real('the members fitted so far'),
+  'member/index': stepChannels.real('the members fitted so far', undefined, 'progress'),
   'ensemble/disagreement': stepChannels.real('mean spread of the members over the evaluation inputs'),
 }
 
@@ -334,12 +336,7 @@ export function deepEnsembleAlgorithm(
   return {
     name: 'deep-ensemble',
     config: { estimator: estimator.name, members: count, bootstrap: options.bootstrap ?? false },
-    schema: channels({
-      metrics: {
-        'member/index': { description: deepEnsembleChannels['member/index'].description, quantity: 'progress' },
-        'ensemble/disagreement': { description: deepEnsembleChannels['ensemble/disagreement'].description },
-      },
-    }),
+    schema: channelSchema(deepEnsembleChannels),
     init: () => ({ members: [], disagreement: 0 }),
     step: (s, ctx) => {
       const memberKey = ctx.key
@@ -486,11 +483,11 @@ export interface McDropoutChannels {
  * ```
  */
 export const mcDropoutChannels: ChannelTable<McDropoutChannels> = {
-  'pass/index': stepChannels.integer('stochastic forward pass index'),
-  'predictive/convergence': stepChannels.real('max absolute change in predictive mean', 'lower'),
-  'pass/prediction': stepChannels.float64('prediction of the latest stochastic pass', '...'),
-  'predictive/mean': stepChannels.float64('running predictive mean', '...'),
-  'predictive/variance': stepChannels.float64('running total predictive variance', '...'),
+  'pass/index': stepChannels.integer('stochastic forward pass index', undefined, 'progress'),
+  'predictive/convergence': stepChannels.real('max absolute change in predictive mean', 'lower', 'change'),
+  'pass/prediction': withRole('state', stepChannels.float64('prediction of the latest stochastic pass', '...')),
+  'predictive/mean': withRole('state', stepChannels.float64('running predictive mean', '...')),
+  'predictive/variance': withRole('state', stepChannels.float64('running total predictive variance', '...')),
 }
 
 /**
@@ -520,21 +517,7 @@ export function mcDropoutAlgorithm(
   return {
     name: 'mc-dropout',
     config: { passes, kind: options.kind ?? 'auto' },
-    schema: channels({
-      metrics: {
-        'pass/index': { description: mcDropoutChannels['pass/index'].description, quantity: 'progress' },
-        'predictive/convergence': {
-          description: mcDropoutChannels['predictive/convergence'].description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-      },
-      tensors: {
-        'pass/prediction': { role: 'state', description: mcDropoutChannels['pass/prediction'].description },
-        'predictive/mean': { role: 'state', description: mcDropoutChannels['predictive/mean'].description },
-        'predictive/variance': { role: 'state', description: mcDropoutChannels['predictive/variance'].description },
-      },
-    }),
+    schema: channelSchema(mcDropoutChannels),
     init: () => ({
       t: 0,
       samples: [],

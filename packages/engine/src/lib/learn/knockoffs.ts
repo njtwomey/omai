@@ -17,12 +17,14 @@ import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { matrixView, targetVector } from './validation.ts'
 
@@ -88,9 +90,9 @@ export interface KnockoffScaleChannels {
  * ```
  */
 export const knockoffScaleChannels: ChannelTable<KnockoffScaleChannels> = {
-  total: stepChannels.real('sum of the scales (to be maximised)'),
-  change: stepChannels.real('largest change in a scale during the sweep'),
-  s: stepChannels.float64('the knockoff scale', 'variables'),
+  total: stepChannels.real('sum of the scales (to be maximised)', undefined, 'objective'),
+  change: stepChannels.real('largest change in a scale during the sweep', undefined, 'change'),
+  s: withRole('param', stepChannels.float64('the knockoff scale', 'variables')),
 }
 
 /**
@@ -124,13 +126,7 @@ export function knockoffScaleAlgorithm(
   return {
     name: 'knockoff-scale',
     config: { p, maxSweeps: options.maxSweeps ?? 20 } as Json,
-    schema: channels({
-      metrics: {
-        total: { description: knockoffScaleChannels.total.description, quantity: 'objective' },
-        change: { description: knockoffScaleChannels.change.description, quantity: 'change' },
-      },
-      tensors: { s: { role: 'param', description: knockoffScaleChannels.s.description } },
-    }),
+    schema: channelSchema(knockoffScaleChannels),
     init: () => ({ s: equicorrelatedScale(sigma, shrink), sweep: 0, change: Number.POSITIVE_INFINITY }),
     step: (st) => {
       const s = [...st.s]

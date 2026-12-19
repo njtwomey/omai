@@ -32,6 +32,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
@@ -42,6 +43,7 @@ import {
   type TensorSteps,
   toleranceStop,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { type History, indices, logOf, noRows, takenMatrix, userOf, verbsOf } from './_recommender.ts'
 import {
@@ -200,11 +202,11 @@ export interface SlimChannels {
  * ```
  */
 export const slimChannels: ChannelTable<SlimChannels> = {
-  objective: stepChannels.real('half the squared error plus both penalties, summed over items', 'lower'),
-  maxUpdate: stepChannels.real('the largest change of a weight in the sweep', 'lower'),
+  objective: stepChannels.real('half the squared error plus both penalties, summed over items', 'lower', 'objective'),
+  maxUpdate: stepChannels.real('the largest change of a weight in the sweep', 'lower', 'change'),
   solvedItems: stepChannels.integer('items whose duality gap is below the tolerance'),
   nonZeros: stepChannels.integer('weights that are not zero'),
-  weights: stepChannels.float64('the item to item weights', 'items', 'items'),
+  weights: withRole('param', stepChannels.float64('the item to item weights', 'items', 'items')),
 }
 
 /** The weights of a state `[items, items]`: each item's coefficients are its column. */
@@ -257,19 +259,7 @@ export function slimAlgorithm(taken: TensorLike, options: SlimOptions = {}): Alg
   return {
     name: 'slim',
     config: { l1, l2, tol, shape: [users, n] } as Json,
-    schema: channels({
-      metrics: {
-        objective: {
-          description: slimChannels.objective.description,
-          quantity: 'objective',
-          direction: 'lower',
-        },
-        maxUpdate: { description: slimChannels.maxUpdate.description, quantity: 'change', direction: 'lower' },
-        solvedItems: { description: slimChannels.solvedItems.description },
-        nonZeros: { description: slimChannels.nonZeros.description },
-      },
-      tensors: { weights: { role: 'param', description: slimChannels.weights.description, shape: [n, n] } },
-    }),
+    schema: channelSchema(slimChannels),
     init: (key) => {
       const columns = range(n).map((j) => column(j).init(key))
       return { columns, solved: columns.map(() => false), objective: summary(columns), maxUpdate: 0 }

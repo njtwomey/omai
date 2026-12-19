@@ -23,22 +23,17 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, type ObservationOf } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'
 import {
   CO_TEACHING_FIT,
   CO_TEACHING_PREDICT,
+  type CoTeachingChannels,
   type CoTeachingFitChannels,
   type CoTeachingPredictChannels,
+  coTeachingChannels,
 } from './channels.ts'
 import { type Estimator, type Holding, holding, type LearnData, requireTargets, requireVerb } from './estimator.ts'
 import { matrixView, takeData } from './validation.ts'
@@ -183,30 +178,6 @@ function rowLosses(proba: Float64Array, k: number, classes: readonly number[], y
   })
 }
 
-/** What {@link coTeachingAlgorithm} writes. */
-export interface CoTeachingChannels {
-  readonly keep: RealSteps
-  readonly agreement: RealSteps
-  readonly lossA: RealSteps
-  readonly lossB: RealSteps
-}
-
-/**
- * The channels of {@link coTeachingAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { coTeachingChannels } from 'omai-engine/learn'
- * Object.keys(coTeachingChannels) // => ['keep', 'agreement', 'lossA', 'lossB']
- * ```
- */
-export const coTeachingChannels: ChannelTable<CoTeachingChannels> = {
-  keep: stepChannels.real('the fraction of rows each model keeps for the other'),
-  agreement: stepChannels.real('the fraction of kept rows both models chose', 'higher'),
-  lossA: stepChannels.real('model A’s mean loss on the rows model B chose', 'lower'),
-  lossB: stepChannels.real('model B’s mean loss on the rows model A chose', 'lower'),
-}
-
 /**
  * Co-teaching as an algorithm (Han et al. 2018): two models, each round each ranks all rows by its own loss and keeps the
  * fraction `1 - forgetRate * min(round / rampRounds, 1)` with the smallest, and each is refitted on the rows the *other*
@@ -254,14 +225,7 @@ export function coTeachingAlgorithm(
   return {
     name: 'co-teaching',
     config: { base: hyper.base.name, forgetRate: hyper.forgetRate, rampRounds: hyper.rampRounds },
-    schema: channels({
-      metrics: {
-        keep: { description: coTeachingChannels.keep.description },
-        agreement: { description: coTeachingChannels.agreement.description, direction: 'higher' },
-        lossA: { description: coTeachingChannels.lossA.description, direction: 'lower' },
-        lossB: { description: coTeachingChannels.lossB.description, direction: 'lower' },
-      },
-    }),
+    schema: channelSchema(coTeachingChannels),
     init: (key) => {
       const order = Array.from(permutation(foldIn(key, 0), m.n).data)
       const half = Math.ceil(m.n / 2)

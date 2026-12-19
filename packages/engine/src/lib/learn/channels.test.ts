@@ -27,6 +27,21 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { activeLearningChannels } from './active-learning.ts'
+import {
+  coTeachingChannels,
+  coTrainingChannels,
+  dawidSkeneChannels,
+  graphLabelChannels,
+  labelModelChannels,
+  laplacianRlsChannels,
+  lmnnChannels,
+  multipleInstanceChannels,
+  naiveBayesChannels,
+  ncaChannels,
+  selfTrainingChannels,
+  tanChannels,
+  triTrainingChannels,
+} from './channels.ts'
 import { dbnChannels, positionBasedChannels } from './click-models.ts'
 import { adaptiveConformalChannels, crossConformalChannels } from './conformal.ts'
 import { contrastiveDualEncoderChannels } from './contrastive-dual-encoder.ts'
@@ -39,7 +54,6 @@ import { rfeChannels, rfecvChannels } from './feature-selection-wrappers.ts'
 import * as Learn from './index.ts'
 import { gaussianNaiveBayes } from './index.ts'
 import { knockoffScaleChannels } from './knockoffs.ts'
-import { lmnnChannels, ncaChannels } from './metric-learning.ts'
 import { ladderChannels, thresholdoutChannels } from './model-selection/adaptive.ts'
 import { bootstrap632Channels } from './model-selection/criteria.ts'
 import {
@@ -52,8 +66,6 @@ import * as Selection from './model-selection/index.ts'
 import * as Sel from './model-selection/index.ts'
 import { evaluateCandidatesChannels, nestedCrossValidationChannels } from './model-selection/search.ts'
 import { mrmrChannels } from './mrmr.ts'
-import { naiveBayesChannels, tanChannels } from './naive-bayes.ts'
-import { coTeachingChannels } from './noisy-labels.ts'
 import { pavaChannels } from './pava.ts'
 import { physicsInformedChannels } from './physics-informed-network.ts'
 import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
@@ -61,21 +73,13 @@ import * as Preprocessing from './preprocessing/index.ts'
 import { gradientLeakageChannels, modelInversionChannels } from './privacy-attacks.ts'
 import { reliefChannels } from './relief.ts'
 import { selfPacedChannels } from './self-paced.ts'
-import {
-  coTrainingChannels,
-  graphLabelChannels,
-  laplacianRlsChannels,
-  s3vmChannels,
-  selfTrainingChannels,
-  triTrainingChannels,
-} from './semi-supervised.ts'
+import { s3vmChannels } from './semi-supervised.ts'
 import { emPriorAdjustmentChannels } from './shift.ts'
 import { lassoStabilityChannels } from './stability-selection.ts'
 import { streamActiveLearningChannels } from './stream-active-learning.ts'
 import { svfmChannels } from './svfm.ts'
 import { biasVarianceChannels, degreesOfFreedomChannels, rademacherChannels } from './theory.ts'
 import { deepEnsembleChannels, mcDropoutChannels } from './uncertainty.ts'
-import { dawidSkeneChannels, labelModelChannels, multipleInstanceChannels } from './weak-supervision.ts'
 
 const exByColumnSum = Learn.defineEstimator(
   {

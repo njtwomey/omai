@@ -15,6 +15,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
+  channelSchema,
   channels,
   defineContract,
   type ObservationOf,
@@ -206,7 +207,7 @@ export const evaluateCandidatesChannels: ChannelTable<EvaluateCandidatesChannels
   'search/score': stepChannels.real(searchContract['search/score'].description, 'higher'),
   'search/best': stepChannels.real(searchContract['search/best'].description, 'higher'),
   'search/bestIndex': stepChannels.real(searchContract['search/bestIndex'].description),
-  candidate: stepChannel('a candidate was evaluated', valueTypes.record({ index: valueTypes.integer() })),
+  candidate: stepChannel('a candidate was evaluated', valueTypes.record({ index: valueTypes.integer('number') })),
 }
 
 function evaluateRun(
@@ -240,18 +241,7 @@ function evaluateRun(
   const algorithm: Algorithm<SearchState, SearchPath> = {
     name: 'search',
     config: { estimator: estimator.name, candidates: candidates.length, folds: folds.length },
-    schema: withContract(
-      channels({
-        metrics: {
-          mean: { description: `the mean test ${refitBy} of the candidate`, direction: 'higher' },
-          best: { description: evaluateCandidatesChannels.best.description, direction: 'higher' },
-        },
-        messages: {
-          candidate: { description: evaluateCandidatesChannels.candidate.description, payload: { index: 'number' } },
-        },
-      }),
-      searchContract,
-    ),
+    schema: withContract(channelSchema(evaluateCandidatesChannels), searchContract),
     init: () => ({ rows: [] }),
     step: (s, ctx) => {
       const index = s.rows.length
@@ -621,12 +611,7 @@ function nestedRun(
   const algorithm: Algorithm<NestedState, NestedPath> = {
     name: 'nested-cross-validation',
     config: { estimator: estimator.name, outer: outer.length, candidates: candidates.length },
-    schema: withContract(
-      channels({
-        metrics: { score: { description: nestedCrossValidationChannels.score.description, direction: 'higher' } },
-      }),
-      nestedContract,
-    ),
+    schema: withContract(channelSchema(nestedCrossValidationChannels), nestedContract),
     init: () => ({ scores: [], chosen: [], innerBestScores: [], innerFolds: [] }),
     step: (s, ctx) => {
       const fold = outer[s.scores.length] as Fold

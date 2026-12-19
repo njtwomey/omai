@@ -43,6 +43,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   onceChannel,
@@ -195,8 +196,8 @@ export interface ContrastiveDualEncoderChannels {
  * ```
  */
 export const contrastiveDualEncoderChannels: ChannelTable<ContrastiveDualEncoderChannels> = {
-  loss: stepChannels.real('the contrastive loss on the minibatch', 'lower'),
-  gradNorm: stepChannels.real('the global norm of the gradient', 'lower'),
+  loss: stepChannels.real('the contrastive loss on the minibatch', 'lower', 'objective'),
+  gradNorm: stepChannels.real('the global norm of the gradient', 'lower', 'stationarity'),
   temperature: stepChannels.real('the temperature tau of the logits cos / tau'),
   retrieval: stepChannels.real(
     'the share of rows whose partner is the nearest in the other view, both directions',
@@ -329,36 +330,7 @@ export function contrastiveDualEncoderAlgorithm(
       steps: h.steps,
       learningRate: h.learningRate,
     },
-    schema: channels({
-      metrics: {
-        loss: {
-          description: contrastiveDualEncoderChannels.loss.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradNorm: {
-          description: contrastiveDualEncoderChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        temperature: { description: contrastiveDualEncoderChannels.temperature.description },
-        retrieval: { description: contrastiveDualEncoderChannels.retrieval.description, direction: 'higher' },
-        alignment: { description: contrastiveDualEncoderChannels.alignment.description, direction: 'higher' },
-        gap: { description: contrastiveDualEncoderChannels.gap.description },
-      },
-      tensors: {
-        embeddingsA: {
-          role: 'output',
-          description: contrastiveDualEncoderChannels.embeddingsA.description,
-          shape: ['rows', 'dim'],
-        },
-        embeddingsB: {
-          role: 'output',
-          description: contrastiveDualEncoderChannels.embeddingsB.description,
-          shape: ['rows', 'dim'],
-        },
-      },
-    }),
+    schema: channelSchema(contrastiveDualEncoderChannels),
     init: (key) => {
       const a = h.start?.a ?? nets.a.init(foldIn(key, 0))
       const b = h.start?.b ?? nets.b.init(foldIn(key, 1))

@@ -59,6 +59,7 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   onceChannel,
@@ -67,6 +68,7 @@ import {
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import { type Chain, type ObservableEstimator, observable, type RegressorAnswers } from './bases/observable.ts'
 import { matrixView, targetVector } from './validation.ts'
@@ -201,16 +203,22 @@ export interface PhysicsInformedChannels {
  * ```
  */
 export const physicsInformedChannels: ChannelTable<PhysicsInformedChannels> = {
-  loss: stepChannels.real('the weighted sum of the two losses', 'lower'),
+  loss: stepChannels.real('the weighted sum of the two losses', 'lower', 'objective'),
   residualLoss: stepChannels.real('mean squared residual of the equation at the collocation points', 'lower'),
   dataLoss: stepChannels.real('mean squared misfit at the known values', 'lower'),
-  gradNorm: stepChannels.real('norm of the gradient of the loss', 'lower'),
+  gradNorm: stepChannels.real('norm of the gradient of the loss', 'lower', 'stationarity'),
   error: stepChannels.real('relative error against the exact solution on the grid', 'lower'),
   dataWeight: stepChannels.real('weight of the data loss over that of the residual'),
   field: stepChannels.float64('the network on the grid of the domain', 'grid'),
-  points: stepChannels.float64('the collocation points', 'points', 'coordinates'),
-  coefficients: onlyWhen('learn not empty', stepChannels.float64('the learned coefficients', 'coefficients')),
-  causalWeights: onlyWhen('causal above 0', stepChannels.float64('the causal weight of each bin of time', 'bins')),
+  points: withRole('state', stepChannels.float64('the collocation points', 'points', 'coordinates')),
+  coefficients: onlyWhen(
+    'learn not empty',
+    withRole('param', stepChannels.float64('the learned coefficients', 'coefficients')),
+  ),
+  causalWeights: onlyWhen(
+    'causal above 0',
+    withRole('state', stepChannels.float64('the causal weight of each bin of time', 'bins')),
+  ),
 }
 
 /**
@@ -483,38 +491,7 @@ export function physicsInformedAlgorithm(
       learningRate: s.learningRate,
       learn: [...s.learn],
     },
-    schema: channels({
-      metrics: {
-        loss: { description: physicsInformedChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        residualLoss: { description: physicsInformedChannels.residualLoss.description, direction: 'lower' },
-        dataLoss: { description: physicsInformedChannels.dataLoss.description, direction: 'lower' },
-        gradNorm: {
-          description: physicsInformedChannels.gradNorm.description,
-          direction: 'lower',
-          quantity: 'stationarity',
-        },
-        error: { description: physicsInformedChannels.error.description, direction: 'lower' },
-        dataWeight: { description: physicsInformedChannels.dataWeight.description },
-      },
-      tensors: {
-        field: { role: 'output', description: physicsInformedChannels.field.description, shape: ['grid'] },
-        points: {
-          role: 'state',
-          description: physicsInformedChannels.points.description,
-          shape: ['points', 'coordinates'],
-        },
-        coefficients: {
-          role: 'param',
-          description: physicsInformedChannels.coefficients.description,
-          shape: ['coefficients'],
-        },
-        causalWeights: {
-          role: 'state',
-          description: physicsInformedChannels.causalWeights.description,
-          shape: ['bins'],
-        },
-      },
-    }),
+    schema: channelSchema(physicsInformedChannels),
     init: (k) => {
       const d = problem.domain.length
       const embedded = problem.embed === undefined ? d : (problem.embed(zeros([1, d])).shape[1] as number)

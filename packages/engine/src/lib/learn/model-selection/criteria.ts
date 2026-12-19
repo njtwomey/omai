@@ -15,6 +15,7 @@ import {
   type ChannelTable,
   type Contract,
   type CountSteps,
+  channelSchema,
   channels,
   defineContract,
   type ObservationOf,
@@ -332,12 +333,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
   const algorithm: Algorithm<BootstrapState, BootstrapPath> = {
     name: 'bootstrap-632',
     config: { estimator: estimator.name, nBootstraps: nBoot, plus: options.plus === true },
-    schema: withContract(
-      channels({
-        metrics: { outOfBag: { description: bootstrap632Channels.outOfBag.description, direction: 'lower' } },
-      }),
-      bootstrapContract,
-    ),
+    schema: withContract(channelSchema(bootstrap632Channels), bootstrapContract),
     init: () => ({ done: 0, sum: new Array<number>(n).fill(0), count: new Array<number>(n).fill(0) }),
     step: (s, ctx) => {
       const rows = toFlat(bootstrapIndices(ctx.key, n))

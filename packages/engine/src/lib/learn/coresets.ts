@@ -14,12 +14,14 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { rbfGram, runOptionsFor, squaredDistances } from './_shared.ts'
 import type { CallOptions } from './estimator.ts'
@@ -74,7 +76,7 @@ export interface KCenterGreedyChannels {
 export const kCenterGreedyChannels: ChannelTable<KCenterGreedyChannels> = {
   'coreset/radius': stepChannels.real('covering radius of the selected centres', 'lower'),
   'coreset/size': stepChannels.integer('number of centres selected'),
-  'coreset/selected': stepChannels.int32('indices of the selected coreset points', 'selected'),
+  'coreset/selected': withRole('state', stepChannels.int32('indices of the selected coreset points', 'selected')),
 }
 
 /**
@@ -129,15 +131,7 @@ export function kCenterGreedyAlgorithm(
   return {
     name: 'k-center-greedy',
     config: { n: m.n, d: m.d, size: k, seedIndex: seed, centres: fixed?.n ?? 0 },
-    schema: channels({
-      metrics: {
-        'coreset/radius': { description: kCenterGreedyChannels['coreset/radius'].description, direction: 'lower' },
-        'coreset/size': { description: kCenterGreedyChannels['coreset/size'].description },
-      },
-      tensors: {
-        'coreset/selected': { role: 'state', description: kCenterGreedyChannels['coreset/selected'].description },
-      },
-    }),
+    schema: channelSchema(kCenterGreedyChannels),
     init: () => {
       let dist: Float64Array = new Float64Array(m.n).fill(Number.POSITIVE_INFINITY)
       let radius = Number.POSITIVE_INFINITY
@@ -277,7 +271,7 @@ export interface HerdingChannels {
 export const herdingChannels: ChannelTable<HerdingChannels> = {
   'coreset/mmd': stepChannels.real('RKHS maximum mean discrepancy to the full dataset', 'lower'),
   'coreset/size': stepChannels.integer('number of herded points'),
-  'coreset/selected': stepChannels.int32('indices of the herded points', 'selected'),
+  'coreset/selected': withRole('state', stepChannels.int32('indices of the herded points', 'selected')),
 }
 
 /**
@@ -325,15 +319,7 @@ export function herdingAlgorithm(
   return {
     name: 'kernel-herding',
     config: { n: m.n, d: m.d, size: k, gamma, replace },
-    schema: channels({
-      metrics: {
-        'coreset/mmd': { description: herdingChannels['coreset/mmd'].description, direction: 'lower' },
-        'coreset/size': { description: herdingChannels['coreset/size'].description },
-      },
-      tensors: {
-        'coreset/selected': { role: 'state', description: herdingChannels['coreset/selected'].description },
-      },
-    }),
+    schema: channelSchema(herdingChannels),
     init: () => ({
       selected: [],
       kernelSum: new Float64Array(m.n),
@@ -631,7 +617,7 @@ export interface BayesianCoresetChannels {
 export const bayesianCoresetChannels: ChannelTable<BayesianCoresetChannels> = {
   'coreset/residual': stepChannels.real('relative RKHS/L2 log-likelihood error', 'lower'),
   'coreset/supportSize': stepChannels.integer('number of active positive weights'),
-  'coreset/weights': stepChannels.float64('sparse nonnegative coreset weights', 'n'),
+  'coreset/weights': withRole('state', stepChannels.float64('sparse nonnegative coreset weights', 'n')),
 }
 
 /**
@@ -707,22 +693,7 @@ export function bayesianCoresetAlgorithm(
   return {
     name: 'bayesian-coreset',
     config: { n, m: d, size: maxSteps, centre: options.centre ?? false },
-    schema: channels({
-      metrics: {
-        'coreset/residual': {
-          description: bayesianCoresetChannels['coreset/residual'].description,
-          direction: 'lower',
-        },
-        'coreset/supportSize': { description: bayesianCoresetChannels['coreset/supportSize'].description },
-      },
-      tensors: {
-        'coreset/weights': {
-          role: 'state',
-          description: bayesianCoresetChannels['coreset/weights'].description,
-          shape: ['n'],
-        },
-      },
-    }),
+    schema: channelSchema(bayesianCoresetChannels),
     init: () => ({
       step: 0,
       weights: new Float64Array(n),

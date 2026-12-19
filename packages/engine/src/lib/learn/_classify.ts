@@ -4,15 +4,8 @@
 import { argmaxOf, logSumExpOf } from '../base/index.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  type Step,
-  type Steps,
-  stepChannels,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type Step, type Steps } from '../trace/index.ts'
+import { type RowsCounterChannels, rowsCounterChannels } from './channels.ts'
 import type { LearnData } from './estimator.ts'
 import { type MatrixView, matrixView, rowsOf, takeData } from './validation.ts'
 
@@ -123,16 +116,6 @@ export function classifierFromScores(
 /** The state of the algorithm that absorbs rows one per step. */
 export type RowsState = { readonly n: number }
 
-/** What {@link rowsAlgorithm} writes. An estimator built on it reports the same counter as `solver/rows`. */
-export interface RowsCounterChannels {
-  readonly rows: CountSteps
-}
-
-/** The channel table of {@link rowsAlgorithm}, for a plain run of it (`observedRun`). */
-export const rowsCounterChannels: ChannelTable<RowsCounterChannels> = {
-  rows: stepChannels.integer('training rows absorbed so far', 'higher'),
-}
-
 /**
  * An algorithm that reveals the training rows one per step, in order, the first already at step 0 (a model needs a row): a learner whose model is a function of the rows
  * it has seen (nearest neighbours, a closed-form fit) takes `params(state)` as that function of the first `n` rows, so
@@ -151,9 +134,7 @@ export function rowsAlgorithm(
   return {
     name,
     config: { rows: total, ...config },
-    schema: channels({
-      metrics: { rows: { description: 'training rows absorbed so far', direction: 'higher', quantity: 'progress' } },
-    }),
+    schema: channelSchema(rowsCounterChannels),
     init: () => ({ n: Math.min(1, total) }),
     step: (s) => ({ n: s.n + 1 }),
     done: (s) => (s.n >= total ? 'converged' : undefined),

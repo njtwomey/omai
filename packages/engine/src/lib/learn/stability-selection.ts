@@ -16,11 +16,13 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   channels,
   type ObservationOf,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { matrixView, targetVector } from './validation.ts'
 
@@ -132,7 +134,7 @@ export interface LassoStabilityChannels {
  */
 export const lassoStabilityChannels: ChannelTable<LassoStabilityChannels> = {
   size: stepChannels.integer('variables selected in the subsample'),
-  frequencies: stepChannels.float64('selection frequency of each variable so far', 'variables'),
+  frequencies: withRole('state', stepChannels.float64('selection frequency of each variable so far', 'variables')),
 }
 
 /**
@@ -166,10 +168,7 @@ export function lassoStabilityAlgorithm(
   return {
     name: 'lasso-stability-selection',
     config: { n, p, q, subsamples } as Json,
-    schema: channels({
-      metrics: { size: { description: lassoStabilityChannels.size.description } },
-      tensors: { frequencies: { role: 'state', description: lassoStabilityChannels.frequencies.description } },
-    }),
+    schema: channelSchema(lassoStabilityChannels),
     init: () => ({ t: 0, counts: new Array<number>(p).fill(0), sizes: [] }),
     step: (s, ctx) => {
       const rows = toFlat(subsample(ctx.key, n, half))

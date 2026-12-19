@@ -11,12 +11,14 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,
   stepChannels,
   type TensorSteps,
+  withRole,
 } from '../trace/index.ts'
 import { runOptionsFor } from './_shared.ts'
 import type { CallOptions } from './estimator.ts'
@@ -299,10 +301,10 @@ export interface EmPriorAdjustmentChannels {
  * ```
  */
 export const emPriorAdjustmentChannels: ChannelTable<EmPriorAdjustmentChannels> = {
-  'em/iteration': stepChannels.integer('EM iteration count'),
-  'em/change': stepChannels.real('max change in estimated target priors', 'lower'),
-  'em/logLikelihood': stepChannels.real('mean target log-likelihood', 'higher'),
-  'estimate/priors': stepChannels.float64('estimated target class priors', 'k'),
+  'em/iteration': stepChannels.integer('EM iteration count', undefined, 'progress'),
+  'em/change': stepChannels.real('max change in estimated target priors', 'lower', 'change'),
+  'em/logLikelihood': stepChannels.real('mean target log-likelihood', 'higher', 'objective'),
+  'estimate/priors': withRole('state', stepChannels.float64('estimated target class priors', 'k')),
 }
 
 /**
@@ -360,28 +362,7 @@ export function emPriorAdjustmentAlgorithm(
   return {
     name: 'em-prior-adjustment',
     config: { nTarget: nT, k, tol, maxIterations: options.maxIterations ?? 100 },
-    schema: channels({
-      metrics: {
-        'em/iteration': { description: emPriorAdjustmentChannels['em/iteration'].description, quantity: 'progress' },
-        'em/change': {
-          description: emPriorAdjustmentChannels['em/change'].description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        'em/logLikelihood': {
-          description: emPriorAdjustmentChannels['em/logLikelihood'].description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-      },
-      tensors: {
-        'estimate/priors': {
-          role: 'state',
-          description: emPriorAdjustmentChannels['estimate/priors'].description,
-          shape: ['k'],
-        },
-      },
-    }),
+    schema: channelSchema(emPriorAdjustmentChannels),
     init: () => {
       const initPriors = Float64Array.from(sourcePriors)
       const { posteriors, ll } = eStep(initPriors)

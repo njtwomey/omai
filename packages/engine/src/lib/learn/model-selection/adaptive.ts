@@ -14,6 +14,7 @@ import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
@@ -147,13 +148,7 @@ export function thresholdoutAlgorithm(
   return {
     name: 'thresholdout',
     config: { threshold: T, sigma, budget: B, train: tr.n, holdout: ho.n },
-    schema: channels({
-      metrics: {
-        answer: { description: thresholdoutChannels.answer.description },
-        gap: { description: thresholdoutChannels.gap.description },
-        budget: { description: thresholdoutChannels.budget.description },
-      },
-    }),
+    schema: channelSchema(thresholdoutChannels),
     init: (key) => ({
       t: 0,
       budget: B,
@@ -312,12 +307,7 @@ export function ladderAlgorithm(
   return {
     name: 'ladder',
     config: { step: eta, initial: start, submissions: losses.length },
-    schema: channels({
-      metrics: {
-        reported: { description: ladderChannels.reported.description, direction: 'lower' },
-        loss: { description: ladderChannels.loss.description, direction: 'lower' },
-      },
-    }),
+    schema: channelSchema(ladderChannels),
     init: () => ({ t: 0, reported: [], losses: [] }),
     step: (s) => {
       const loss = losses[s.t]

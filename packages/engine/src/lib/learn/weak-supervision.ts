@@ -57,13 +57,11 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   type ObservationOf,
-  type RealSteps,
   stateFromJson,
   stateToJson,
-  stepChannels,
 } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
@@ -78,19 +76,25 @@ import {
 import {
   type BaseScorePredictChannels,
   DAWID_SKENE_FIT,
+  type DawidSkeneChannels,
   type DawidSkeneFitChannels,
+  dawidSkeneChannels,
   ELKAN_NOTO_FIT,
   ELKAN_NOTO_PREDICT,
   type ElkanNotoFitChannels,
   LABEL_MODEL_FIT,
+  type LabelModelChannels,
   type LabelModelFitChannels,
   LINEAR_LOSS_FIT,
   type LinearLossFitChannels,
+  labelModelChannels,
   MEAN_MAP_FIT,
   type MeanMapFitChannels,
   MULTIPLE_INSTANCE_FIT,
   MULTIPLE_INSTANCE_PREDICT,
+  type MultipleInstanceChannels,
   type MultipleInstanceFitChannels,
+  multipleInstanceChannels,
   PROPORTION_PREDICT,
   type ProportionPredictChannels,
   PU_PREDICT,
@@ -466,26 +470,6 @@ function maximisation(
   return { priors, confusions }
 }
 
-/** What {@link dawidSkeneAlgorithm} writes. */
-export interface DawidSkeneChannels {
-  readonly logLikelihood: RealSteps
-  readonly change: RealSteps
-}
-
-/**
- * The channels of {@link dawidSkeneAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { dawidSkeneChannels } from 'omai-engine/learn'
- * Object.keys(dawidSkeneChannels) // => ['logLikelihood', 'change']
- * ```
- */
-export const dawidSkeneChannels: ChannelTable<DawidSkeneChannels> = {
-  logLikelihood: stepChannels.real('marginal log-likelihood of the votes under the model', 'higher'),
-  change: stepChannels.real('gain in log-likelihood this step'),
-}
-
 /**
  * Dawid-Skene as an algorithm: EM over the true class of every item and the reliability of every source. `full` learns a
  * confusion matrix per source (Dawid and Skene 1979), `one-coin` one accuracy per source with errors uniform over the
@@ -618,16 +602,7 @@ export function dawidSkeneAlgorithm(
   return {
     name: `dawid-skene-${hyper.mode}`,
     config: { mode: hyper.mode, smoothing: hyper.smoothing, items: n, sources: m, classes: k },
-    schema: channels({
-      metrics: {
-        logLikelihood: {
-          description: dawidSkeneChannels.logLikelihood.description,
-          direction: 'higher',
-          quantity: 'objective',
-        },
-        change: { description: dawidSkeneChannels.change.description, quantity: 'change' },
-      },
-    }),
+    schema: channelSchema(dawidSkeneChannels),
     init: () => {
       const start =
         hyper.mode === 'glad'
@@ -925,26 +900,6 @@ function agreementMoments(
   return { moment, count }
 }
 
-/** What {@link labelModelAlgorithm} writes. */
-export interface LabelModelChannels {
-  readonly objective: RealSteps
-  readonly change: RealSteps
-}
-
-/**
- * The channels of {@link labelModelAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { labelModelChannels } from 'omai-engine/learn'
- * Object.keys(labelModelChannels) // => ['objective', 'change']
- * ```
- */
-export const labelModelChannels: ChannelTable<LabelModelChannels> = {
-  objective: stepChannels.real('weighted squared error of the pairwise agreement moments', 'lower'),
-  change: stepChannels.real('largest change of a source’s centred accuracy this step'),
-}
-
 /**
  * The agreement label model as an algorithm: under conditionally independent sources whose errors are uniform over the
  * wrong classes, the agreement rate of two sources is `1/K + (K-1)/K c_i c_j` with `c = (K a - 1)/(K - 1)` the centred
@@ -1010,16 +965,7 @@ export function labelModelAlgorithm(
   return {
     name: 'label-model',
     config: { sources: m, classes: vt.classes.length },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: labelModelChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        change: { description: labelModelChannels.change.description, quantity: 'change' },
-      },
-    }),
+    schema: channelSchema(labelModelChannels),
     init: () => {
       const c = Array.from({ length: m }, (_, a) => triplet(a))
       return { c, objective: objectiveOf(c), change: Number.POSITIVE_INFINITY, iter: 0 }
@@ -2394,26 +2340,6 @@ export interface MultipleInstanceVerbs {
   readonly nFeaturesIn: number
 }
 
-/** What {@link multipleInstanceAlgorithm} writes. */
-export interface MultipleInstanceChannels {
-  readonly changes: RealSteps
-  readonly positives: RealSteps
-}
-
-/**
- * The channels of {@link multipleInstanceAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { multipleInstanceChannels } from 'omai-engine/learn'
- * Object.keys(multipleInstanceChannels) // => ['changes', 'positives']
- * ```
- */
-export const multipleInstanceChannels: ChannelTable<MultipleInstanceChannels> = {
-  changes: stepChannels.real('instances that changed role this step', 'lower'),
-  positives: stepChannels.real('instances treated as positive'),
-}
-
 /**
  * Multiple-instance SVM as an algorithm (Andrews, Tsochantaridis and Hofmann 2002): a negative bag has only negative
  * instances, a positive bag at least one positive. `instance` (mi-SVM): fit the base with every instance of a positive bag
@@ -2467,12 +2393,7 @@ export function multipleInstanceAlgorithm(
   return {
     name: `multiple-instance-${hyper.mode}`,
     config: { base: hyper.base.name, mode: hyper.mode, instances: m.n, bags: members.size },
-    schema: channels({
-      metrics: {
-        changes: { description: multipleInstanceChannels.changes.description, direction: 'lower' },
-        positives: { description: multipleInstanceChannels.positives.description },
-      },
-    }),
+    schema: channelSchema(multipleInstanceChannels),
     init: (key) => {
       const selected = new Array<number>(m.n).fill(0)
       for (const [, rows] of positiveBags) {
