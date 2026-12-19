@@ -367,6 +367,7 @@ Behaviour changes from the code review of December 2026 (pass 2, `learn`):
 - The inference methods of the probabilistic programs (every `defineInferenceMethod`) refuse a configuration name they do not know (`estimator/options.ts` `checkOptionNames`, new). Before: `session(nutsMethod(m), { config: { numChain: 1 } })` ran with the default number of chains. After: it throws `value` ("nuts: unknown option 'numChain' (did you mean 'numChains'?)"). Tempering and hybrid sampling, which take no `compile` knob, refuse it where they ignored it.
 - `tuneRaps` takes `rows`, the calibration rows to tune on, and `elkanNoto` takes `holdoutRows`, the rows held out to estimate the label frequency, so a reference can see the same split. Before: both drew their split from the key only. After: the default is unchanged; given rows are used as they are.
 - New reference fixtures: RAPS and adaptive conformal inference against MAPIE 1.6 (`SplitConformalClassifier` with `RAPSConformityScore`, `TimeSeriesRegressor` with `method='aci'` and absolute scores), weighted split conformal against numpy's weighted quantile, and Elkan-Noto against scikit-learn's GaussianNB composed by hand on the same held-out rows. All four match at first run (RAPS: kReg tuned and sets; MAPIE's chosen lambda is passed on, because its lambda search builds trial sets with `k_star = lambda`).
+- `keyFromPath`'s TSDoc says that names are hashed to 32 bits (FNV-1a), so a name and its numeric hash give the same key (F17). No behaviour change.
 
 ## 0.1.17
 
