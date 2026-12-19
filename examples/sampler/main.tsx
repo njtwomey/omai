@@ -11,7 +11,7 @@ import { toFlat } from 'omai-engine/tensor'
 import { filtered, type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { cartesian, contours, lines, points } from 'omai-render/charts'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Row } from '../_shared/figure.tsx'
+import { panelFigure, Row } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'A sampler on a banana',
@@ -105,6 +105,7 @@ export function View({ result }: { result: Result }) {
         {
           title: 'draws over the true density',
           still: cartesian([surface, samples], {
+            figure: panelFigure(470, 340),
             x: { label: 'x[0]', limits: X },
             y: { label: 'x[1]', limits: Y },
             legend: true,
@@ -112,7 +113,12 @@ export function View({ result }: { result: Result }) {
         },
         {
           title: `trace of x[0]: R-hat ${result.rhat.toFixed(3)}, effective sample size ${result.ess.toFixed(0)}`,
-          still: cartesian([trace], { x: { label: 'draw' }, y: { label: 'x[0]' }, legend: true }),
+          still: cartesian([trace], {
+            figure: panelFigure(470, 340),
+            x: { label: 'draw' },
+            y: { label: 'x[0]' },
+            legend: true,
+          }),
         },
       ]}
     />

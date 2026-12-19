@@ -798,7 +798,7 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
         }
       : {}),
   }
-  return builtIn(option, mode) as EChartsOption
+  return builtIn(option, mode, fig) as EChartsOption
 }
 
 /**

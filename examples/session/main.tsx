@@ -11,7 +11,7 @@ import { svc } from 'omai-engine/svm'
 import { stillOf } from 'omai-render/views'
 import { INK } from '../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'Pause, jump back, compare with the truth',
@@ -65,14 +65,14 @@ export function View({ result }: { result: Result }) {
         width={390}
         height={340}
         title={`after 3 steps: accuracy ${result.earlyAccuracy.toFixed(2)}`}
-        still={stillOf(result.early, { mode: 'light' })}
+        still={stillOf(result.early, { mode: 'light', figure: panelFigure(390, 340) })}
       />
       <Panel
         x={390}
         width={390}
         height={340}
         title={`after all ${result.steps} steps: accuracy ${result.finalAccuracy.toFixed(2)}`}
-        still={stillOf(result.final, { mode: 'light' })}
+        still={stillOf(result.final, { mode: 'light', figure: panelFigure(390, 340) })}
       />
       <text x={390} y={394} textAnchor="middle" fontFamily="system-ui, sans-serif" fontSize={13} fill={INK}>
         The same run, stopped and then asked for its earlier state. The best accuracy anyone could reach on this data is{' '}

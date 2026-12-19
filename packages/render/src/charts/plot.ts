@@ -719,5 +719,5 @@ export function cartesian(layers: readonly Layer[], options: PlotOptions = {}): 
         }
       : {}),
   }
-  return builtIn(option, mode) as EChartsOption
+  return builtIn(option, mode, fig) as EChartsOption
 }

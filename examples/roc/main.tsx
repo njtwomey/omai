@@ -23,7 +23,7 @@ import { ContingencyTable, ThemeProvider } from 'omai-render/react'
 import { categoricalColour } from 'omai-render/theme'
 import { INK } from '../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 import { TABLE_STYLE } from '../_shared/table-style.ts'
 
 export const meta: ExampleModule['meta'] = {
@@ -74,11 +74,12 @@ export function run(): Outcome<Result> {
 }
 
 export function View({ result }: { result: Result }) {
-  const roc = rocChart([{ name: `AUC ${result.auc.toFixed(3)}`, curve: result.roc }])
+  const roc = rocChart([{ name: `AUC ${result.auc.toFixed(3)}`, curve: result.roc }], { figure: panelFigure(400, 330) })
   const pr = precisionRecallChart([{ name: `AP ${result.ap.toFixed(3)}`, curve: result.pr }], {
     prevalence: result.prevalence,
+    figure: panelFigure(400, 330),
   })
-  const gain = prGainChart([{ name: 'precision-recall gain', curve: result.gain }])
+  const gain = prGainChart([{ name: 'precision-recall gain', curve: result.gain }], { figure: panelFigure(400, 330) })
   return (
     <Figure width={1200} height={700} title={meta.alt}>
       <Panel x={0} width={400} height={330} title="ROC curve" still={roc} />

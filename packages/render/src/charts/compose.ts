@@ -10,6 +10,7 @@ import type { Range } from '../figure/aspect.ts'
 import { type Figure, figure as makeFigure, plotArea, type Rect } from '../figure/figure.ts'
 import { type CellSpec, type GridSpec, layoutGrid, linkedGroups, sharedGroups } from '../figure/grid.ts'
 import { legibleRange, padRange, resolveLimits, unionRange } from '../figure/limits.ts'
+import { builtAt } from '../theme/_built.ts'
 import { defaultMode, tokens } from '../theme/tokens.ts'
 import { legendWidth, textWidth } from './_header.ts'
 import { positiveExtent } from './_positive.ts'
@@ -293,5 +294,5 @@ export function subplots(
         }
       : {}),
   }
-  return option as EChartsOption
+  return builtAt(option, fig) as EChartsOption
 }

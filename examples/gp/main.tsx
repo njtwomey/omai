@@ -15,7 +15,7 @@ import { tensor, toFlat } from 'omai-engine/tensor'
 import { Log } from 'omai-engine/trace'
 import { stillOf } from 'omai-render/views'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'A Gaussian process, tuned by a gradient',
@@ -90,14 +90,14 @@ export function View({ result }: { result: Result }) {
         width={580}
         height={400}
         title={result.initialTitle}
-        still={stillOf(result.initial, { mode: 'light' })}
+        still={stillOf(result.initial, { mode: 'light', figure: panelFigure(580, 400) })}
       />
       <Panel
         x={580}
         width={580}
         height={400}
         title={result.learnedTitle}
-        still={stillOf(result.learned, { mode: 'light' })}
+        still={stillOf(result.learned, { mode: 'light', figure: panelFigure(580, 400) })}
       />
     </Figure>
   )

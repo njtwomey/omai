@@ -12,7 +12,7 @@ import { decisionTreeClassifier } from 'omai-engine/trees'
 import { stillOf } from 'omai-render/views'
 import type { Mode } from '../_shared/colours.ts'
 import type { ExampleModule, Live, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'A decision tree and the regions it cuts',
@@ -103,9 +103,15 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
         width={700}
         height={430}
         title={at === undefined ? 'the tree' : `the tree after ${i} steps`}
-        still={stillOf(tree, { mode })}
+        still={stillOf(tree, { mode, figure: panelFigure(700, 430, mode) })}
       />
-      <Panel x={710} width={490} height={430} title="the regions" still={stillOf(regions, { mode })} />
+      <Panel
+        x={710}
+        width={490}
+        height={430}
+        title="the regions"
+        still={stillOf(regions, { mode, figure: panelFigure(490, 430, mode) })}
+      />
     </Figure>
   )
 }
