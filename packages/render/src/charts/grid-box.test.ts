@@ -7,8 +7,9 @@ import { heatmapChart } from './matrices.ts'
 import { cartesian } from './plot.ts'
 
 // ECharts 6's default `grid.outerBoundsMode: 'auto'` moves the plotting box inside the box the option names (to keep the
-// axis labels and names in the figure), so the option's numbers are not where the axes are drawn. Real instances
-// (server-side) draw the option and `chartProjection` is compared with where ECharts says the axes are.
+// axis labels and names in the figure), so an unpinned option's numbers are not where the axes are drawn. omai's
+// builders pin their grids (`outerBoundsMode: 'none'`, render stage 1). Real instances (server-side) draw the option
+// and `chartProjection` is compared with where ECharts says the axes are.
 const TAU = 2 * Math.PI
 const slide = figure({
   medium: 'slide',
@@ -63,14 +64,16 @@ describe('chartProjection against where ECharts draws the axes', () => {
     y: { label: 'y', limits: [-2, 2] },
   })
 
-  it('the cartesian builder leaves the box to ECharts, which moves it inside the one named for the axis labels', () => {
+  it('the cartesian builder pins its box: ECharts draws the axes in the rectangle the option names', () => {
     const chart = draw(option, slide.width, slide.height)
     const [drawn] = rects(chart)
     const grid = (option as unknown as { grid: Grid | Grid[] }).grid
     const named = (Array.isArray(grid) ? grid[0] : grid) as Grid
     chart.dispose()
-    expect(drawn?.x).toBeGreaterThan(named.left)
-    expect(drawn?.height).toBeLessThan(named.height)
+    expect(drawn?.x).toBeCloseTo(named.left, 9)
+    expect(drawn?.y).toBeCloseTo(named.top, 9)
+    expect(drawn?.width).toBeCloseTo(named.width, 9)
+    expect(drawn?.height).toBeCloseTo(named.height, 9)
   })
 
   it('project, unproject and rect are where the axes are drawn (within 1e-6), whatever the grid mode did', () => {
@@ -98,8 +101,11 @@ describe('chartProjection against where ECharts draws the axes', () => {
     chart.dispose()
   })
 
-  it('asks ECharts only once per redraw (the two corners), so a drag makes no call and logs nothing', () => {
-    const chart = draw(option, slide.width, slide.height)
+  it('asks ECharts only once per redraw (the two corners) on an unpinned grid, so a drag makes no call', () => {
+    // The same chart with its grid left to ECharts: the projection learns the box from two converter calls.
+    const grids = (option as unknown as { grid: Grid[] }).grid
+    const unpinned = { ...option, grid: grids.map((g) => ({ ...g, outerBoundsMode: 'auto' })) }
+    const chart = draw(unpinned, slide.width, slide.height)
     tally.asked = 0
     const p = chartProjection({
       getOption: () => chart.getOption(),

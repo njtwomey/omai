@@ -171,8 +171,8 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
       series.length,
     )
     byScale.set(panel.x.scale, [...(byScale.get(panel.x.scale) ?? []), grids.length])
-    // The rectangle is the spec's: ECharts 6 would otherwise shrink a grid to fit its labels inside the canvas.
-    grids.push({ ...parts.grid, outerBoundsMode: 'none' })
+    // The rectangle is the spec's: panelParts pins the grid (`outerBoundsMode: 'none'`), so ECharts does not move it.
+    grids.push({ ...parts.grid })
     xAxes.push({ ...parts.xAxis })
     yAxes.push(...parts.yAxis.map((a) => ({ ...a })))
     series.push(...parts.series)
