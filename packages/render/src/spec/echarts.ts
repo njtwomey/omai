@@ -7,8 +7,7 @@
  */
 
 import type { EChartsOption, SeriesOption } from 'echarts'
-import { referenceLines } from '../charts/functions.ts'
-import { band, lines } from '../charts/lines.ts'
+import { dashType } from '../charts/_data.ts'
 import { imageSeries } from '../charts/matrices.ts'
 import { type AxisSpec, chartFrame, type Layer, layer, panelParts } from '../charts/plot.ts'
 import { SYMBOLS } from '../charts/symbols.ts'
@@ -64,6 +63,59 @@ function pixelOf(panel: ResolvedPanel, secondary: boolean): (api: ItemApi, x: nu
   }
 }
 
+// A curve as an ECharts line series: broken where a value is not finite, clipped to its grid.
+function curve(
+  name: string,
+  x: readonly number[],
+  y: readonly number[],
+  style: {
+    readonly colour: string
+    readonly width: number
+    readonly dash: 'solid' | 'dashed' | 'dotted'
+    readonly opacity: number
+  },
+): SeriesOption {
+  return {
+    type: 'line',
+    name,
+    data: x.map((v, i) => {
+      const w = y[i] ?? Number.NaN
+      return [v, Number.isFinite(v) && Number.isFinite(w) ? w : null]
+    }),
+    showSymbol: false,
+    connectNulls: false,
+    color: style.colour,
+    lineStyle: { color: style.colour, width: style.width, type: dashType(style.dash), opacity: style.opacity },
+    emphasis: { disabled: true },
+    clip: true,
+  } as SeriesOption
+}
+
+// The polygons of a band: one per run of points where x and both edges are finite, along the top and back along the
+// bottom.
+function bandPolygons(
+  x: readonly number[],
+  lower: readonly number[],
+  upper: readonly number[],
+): (readonly [number, number])[][] {
+  const out: (readonly [number, number])[][] = []
+  let run: number[] = []
+  const flush = (): void => {
+    if (run.length >= 2)
+      out.push([
+        ...run.map((k) => [x[k] ?? 0, upper[k] ?? 0] as const),
+        ...run.map((k) => [x[k] ?? 0, lower[k] ?? 0] as const).reverse(),
+      ])
+    run = []
+  }
+  x.forEach((v, k) => {
+    if (Number.isFinite(v) && Number.isFinite(lower[k]) && Number.isFinite(upper[k])) run.push(k)
+    else flush()
+  })
+  flush()
+  return out
+}
+
 // A series of the builders' kind for a custom drawing: silent unless asked, clipped to its grid, no tooltip of its own.
 function custom(
   name: string,
@@ -91,38 +143,24 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
   const at = pixelOf(panel, secondary)
   switch (mark.kind) {
     case 'line':
+      return placed(layer([curve(mark.key ?? '__line', mark.x, mark.y, mark)]))
+    case 'band': {
+      const polygons = bandPolygons(mark.x, mark.lower, mark.upper)
       return placed(
-        lines(
-          [
-            {
-              x: mark.x,
-              y: mark.y,
-              colour: mark.colour,
-              width: mark.width,
-              dash: mark.dash,
-              opacity: mark.opacity,
-              name: mark.key ?? '__line',
-            },
-          ],
-          { mode },
-        ),
+        layer([
+          custom(
+            mark.key ?? '__band',
+            polygons.map((_, k) => [k]),
+            (p, api) => ({
+              type: 'polygon',
+              shape: { points: (polygons[p.dataIndex] ?? []).map(([x, y]) => at(api, x, y)) },
+              style: { fill: mark.colour, opacity: mark.opacity },
+            }),
+            { color: mark.colour },
+          ),
+        ]),
       )
-    case 'band':
-      return placed(
-        band(
-          [
-            {
-              x: mark.x,
-              lower: mark.lower,
-              upper: mark.upper,
-              colour: mark.colour,
-              opacity: mark.opacity,
-              name: mark.key ?? '__band',
-            },
-          ],
-          { mode },
-        ),
-      )
+    }
     case 'points': {
       const bg = tokens(mode).bg
       const data = mark.x.map((x, i) => ({
@@ -155,24 +193,32 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
     case 'image':
       return layer([imageSeries(mark.pixels, mark.x, mark.y, { opacity: mark.opacity })])
     case 'paths':
-      return lines(
-        mark.paths.map((p) => ({
-          x: p.map((q) => q[0]),
-          y: p.map((q) => q[1]),
-          colour: mark.colour,
-          width: mark.width,
-          opacity: mark.opacity,
-          name: '__paths',
-        })),
-        { mode },
+      return layer(
+        mark.paths.map((p) =>
+          curve(
+            '__paths',
+            p.map((q) => q[0]),
+            p.map((q) => q[1]),
+            { ...mark, dash: 'solid' },
+          ),
+        ),
       )
     case 'rule':
       return placed(
-        referenceLines(mark.x === undefined ? { y: [mark.y ?? 0] } : { x: [mark.x] }, {
-          colour: mark.colour,
-          dash: mark.dash,
-          mode,
-        }),
+        layer([
+          {
+            type: 'line',
+            name: '__rule',
+            data: [],
+            markLine: {
+              silent: true,
+              symbol: 'none',
+              label: { show: false },
+              lineStyle: { color: mark.colour, type: mark.dash, width: mark.width },
+              data: [mark.x === undefined ? { yAxis: mark.y ?? 0 } : { xAxis: mark.x }],
+            },
+          } as SeriesOption,
+        ]),
       )
     case 'rects': {
       const rows = mark.x0.map((x0, i) => [

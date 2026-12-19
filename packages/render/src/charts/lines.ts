@@ -8,10 +8,12 @@ import { OmaiError } from 'omai-engine/base'
 import type { Point2 } from 'omai-engine/numerics/geometry'
 import { asTensor, type TensorLike, toFlat } from 'omai-engine/tensor'
 import { extentOf, unionRange } from '../figure/limits.ts'
+import { plotChart } from '../spec/plot.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { colourFor, dashType, modeOf, numbers } from './_data.ts'
+import { colourFor, dashType, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
-import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
+import { curveMark } from './_spec.ts'
+import { type Layer, layer, type PlotOptions } from './plot.ts'
 
 /** A curve: y values against x values (default 0, 1, 2, ...), and how to draw it. */
 export interface Curve {
@@ -346,8 +348,6 @@ export function curvesFromTensor(t: TensorLike, options: { readonly names?: read
  * ```
  */
 export function lineChart(curves: readonly Curve[], options: PlotOptions = {}): EChartsOption {
-  return cartesian([lines(curves, { mode: modeOf(options) })], {
-    tooltip: 'axis',
-    ...options,
-  })
+  // Drawn through the figure spec: the figure gives the colours, the padding and the legend.
+  return plotChart(curves.map(curveMark), { tooltip: 'axis', ...options })
 }
