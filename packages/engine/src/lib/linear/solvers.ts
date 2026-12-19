@@ -47,6 +47,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channelSchema,
   channels,
   type ObservationOf,
   type RealSteps,
@@ -55,6 +56,7 @@ import {
   stepChannels,
   type TensorSteps,
   toleranceStop,
+  withRole,
 } from '../trace/index.ts'
 import { centre, type Design, interceptFor, matrixTensor, vectorTensor } from './design.ts'
 import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
@@ -532,10 +534,10 @@ export interface IrlsChannels {
  * ```
  */
 export const irlsChannels: ChannelTable<IrlsChannels> = {
-  objective: stepChannels.real('penalised deviance / (2 sum w)', 'lower'),
-  change: stepChannels.real('largest coefficient change, relative'),
+  objective: stepChannels.real('penalised deviance / (2 sum w)', 'lower', 'objective'),
+  change: stepChannels.real('largest coefficient change, relative', undefined, 'change'),
   halvings: stepChannels.integer('step halvings'),
-  coef: stepChannels.float64('coefficients', 'coefficients'),
+  coef: withRole('param', stepChannels.float64('coefficients', 'coefficients')),
 }
 
 /**
@@ -581,14 +583,7 @@ export function irlsAlgorithm(
   return {
     name: 'irls',
     config: inner.config,
-    schema: channels({
-      metrics: {
-        objective: { description: irlsChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        change: { description: irlsChannels.change.description, quantity: 'change' },
-        halvings: { description: irlsChannels.halvings.description },
-      },
-      tensors: { coef: { role: 'param', description: irlsChannels.coef.description, shape: [d] } },
-    }),
+    schema: channelSchema(irlsChannels),
     init: (k) => toState(inner.init(k)),
     step: (s, ctx) => toState(inner.step(fromState(s), ctx)),
     done: (s, t) =>
@@ -628,14 +623,7 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
       alpha: problem.alpha,
       l1Ratio: problem.l1Ratio,
     } as Json,
-    schema: channels({
-      metrics: {
-        objective: { description: irlsChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        change: { description: irlsChannels.change.description, quantity: 'change' },
-        halvings: { description: irlsChannels.halvings.description },
-      },
-      tensors: { coef: { role: 'param', description: irlsChannels.coef.description, shape: [x.d] } },
-    }),
+    schema: channelSchema(irlsChannels),
     init: () => {
       if (options.start !== undefined) {
         const coef = Float64Array.from(options.start.coef)

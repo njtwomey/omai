@@ -34,12 +34,15 @@ import {
   type CountSteps,
   onceChannel,
   onlyWhen,
+  type PrefixedChannels,
+  prefixChannels,
   type RealSteps,
   type Stepped,
   stepChannel,
   stepChannels,
   type TensorSteps,
   valueTypes,
+  withRole,
 } from '../trace/index.ts'
 import type { LarsEvent } from './lars.ts'
 
@@ -93,40 +96,536 @@ export type LinearClassifier<
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
 
-/** What a fit by automatic relevance determination can report. */
-export interface ArdFitChannels {
-  readonly 'solver/alpha': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/active': CountSteps
-  readonly 'solver/logEvidence': RealSteps
-  readonly 'solver/coefficients': TensorSteps
-  readonly 'solver/precisions': TensorSteps
+/** What `ardAlgorithm` writes. */
+export interface ArdChannels {
+  readonly alpha: RealSteps
+  readonly change: RealSteps
+  readonly active: RealSteps
+  readonly logEvidence: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly precisions: TensorSteps<'float64'>
 }
+
+/**
+ * The channels of `ardAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ardChannels } from 'omai-engine/linear'
+ * Object.keys(ardChannels) // => ['alpha', 'change', 'active', 'logEvidence', 'coefficients', 'precisions']
+ * ```
+ */
+export const ardChannels: ChannelTable<ArdChannels> = {
+  alpha: stepChannels.real('the noise precision'),
+  change: stepChannels.real('the L1 distance the weights moved this step', undefined, 'change'),
+  active: stepChannels.real('the weights not yet pruned'),
+  logEvidence: stepChannels.real("scikit-learn's objective: the log evidence up to a constant", 'higher', 'evidence'),
+  coefficients: withRole('param', stepChannels.float64('the posterior mean of the weights', 'coefficients')),
+  precisions: withRole('param', stepChannels.float64('the precision of the prior of each weight', 'coefficients')),
+}
+
+/** What `glsarAlgorithm` writes. */
+export interface GlsarChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly rho: TensorSteps<'float64'>
+  readonly parameters: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `glsarAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { glsarChannels } from 'omai-engine/linear'
+ * Object.keys(glsarChannels) // => ['objective', 'change', 'rho', 'parameters']
+ * ```
+ */
+export const glsarChannels: ChannelTable<GlsarChannels> = {
+  objective: stepChannels.real(
+    'the sum of squared residuals of the whitened fit at the AR coefficients it started from',
+    'lower',
+    'objective',
+  ),
+  change: stepChannels.real('the largest relative change of the coefficients', 'lower', 'change'),
+  rho: withRole('param', stepChannels.float64('the AR coefficients', 'lags')),
+  parameters: withRole('param', stepChannels.float64('the slopes then the intercept', 'parameters')),
+}
+
+/** What `multinomialAlgorithm` writes. */
+export interface MultinomialChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `multinomialAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { multinomialChannels } from 'omai-engine/linear'
+ * Object.keys(multinomialChannels) // => ['objective', 'gradient', 'gradNorm', 'step', 'coefficients']
+ * ```
+ */
+export const multinomialChannels: ChannelTable<MultinomialChannels> = {
+  objective: stepChannels.real('the penalised mean negative log-likelihood', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower', 'stationarity'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+    'stationarity',
+  ),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  coefficients: withRole('param', stepChannels.float64('the free coefficients, class by class', 'coefficients')),
+}
+
+/** What `mixedAlgorithm` writes. */
+export interface MixedChannels {
+  readonly deviance: RealSteps
+  readonly gradient: RealSteps
+  readonly sigma2: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly theta: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `mixedAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mixedChannels } from 'omai-engine/linear'
+ * Object.keys(mixedChannels) // => ['deviance', 'gradient', 'sigma2', 'gradNorm', 'step', 'theta']
+ * ```
+ */
+export const mixedChannels: ChannelTable<MixedChannels> = {
+  deviance: stepChannels.real('minus twice the (restricted) log-likelihood', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry of the deviance per observation', 'lower', 'stationarity'),
+  sigma2: stepChannels.real('the residual variance at the current covariance'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+    'stationarity',
+  ),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  theta: withRole('param', stepChannels.float64('the relative covariance factor parameters', 'parameters')),
+}
+
+/** What `countModelAlgorithm` writes. */
+export interface CountModelChannels {
+  readonly objective: RealSteps
+  readonly gradient: RealSteps
+  readonly gradNorm: RealSteps
+  readonly step: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly structuralProbability: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `countModelAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { countModelChannels } from 'omai-engine/linear'
+ * Object.keys(countModelChannels).length // => 6
+ * ```
+ */
+export const countModelChannels: ChannelTable<CountModelChannels> = {
+  objective: stepChannels.real('the negative log-likelihood per unit weight', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower', 'stationarity'),
+  gradNorm: stepChannels.real(
+    'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
+    'lower',
+    'stationarity',
+  ),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  parameters: withRole('param', stepChannels.float64('count, zero-part and dispersion parameters', 'parameters')),
+  structuralProbability: withRole(
+    'state',
+    stepChannels.float64(
+      'the posterior probability that each observation is a structural zero (1 at every zero of a hurdle)',
+      'rows',
+    ),
+  ),
+}
+
+/** One record of the `event` channel. */
+export type ActiveSetChange = { readonly kind: string; readonly feature: number }
+
+/** What `larsAlgorithm` writes. */
+export interface LarsChannels {
+  readonly alpha: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly event: Stepped<readonly ActiveSetChange[]>
+}
+
+/**
+ * The channels of `larsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { larsChannels } from 'omai-engine/linear'
+ * Object.keys(larsChannels) // => ['alpha', 'active', 'coefficients', 'event']
+ * ```
+ */
+export const larsChannels: ChannelTable<LarsChannels> = {
+  alpha: stepChannels.real('the penalty at the knot (largest absolute correlation over the sample count)', 'lower'),
+  active: stepChannels.integer('variables in the active set'),
+  coefficients: withRole('param', stepChannels.float64('the coefficients at the knot', 'coefficients')),
+  event: stepChannel(
+    'a variable entering or leaving the active set',
+    valueTypes.record({ kind: valueTypes.text('enter or leave'), feature: valueTypes.integer('the variable') }),
+  ),
+}
+
+/** What `lmsAlgorithm` writes. */
+export interface LmsChannels {
+  readonly objective: RealSteps
+  readonly tried: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly subset: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of `lmsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { lmsChannels } from 'omai-engine/linear'
+ * Object.keys(lmsChannels) // => ['objective', 'tried', 'coefficients', 'subset']
+ * ```
+ */
+export const lmsChannels: ChannelTable<LmsChannels> = {
+  objective: stepChannels.real('the h-th smallest squared residual of the best fit', 'lower', 'objective'),
+  tried: stepChannels.real('elemental starts tried'),
+  coefficients: withRole('param', stepChannels.float64('the slopes of the best fit', 'coefficients')),
+  subset: stepChannels.int32('1 for the h rows closest to the best fit', 'rows'),
+}
+
+/** What `ltsAlgorithm` writes. */
+export interface LtsChannels {
+  readonly objective: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly subset: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of `ltsAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { ltsChannels } from 'omai-engine/linear'
+ * Object.keys(ltsChannels) // => ['objective', 'active', 'coefficients', 'subset']
+ * ```
+ */
+export const ltsChannels: ChannelTable<LtsChannels> = {
+  objective: stepChannels.real('the sum of the h smallest squared residuals of the best fit', 'lower', 'objective'),
+  active: stepChannels.integer('candidates still improving'),
+  coefficients: withRole('param', stepChannels.float64('the slopes of the best fit', 'coefficients')),
+  subset: stepChannels.int32('1 for the rows the best fit explains', 'rows'),
+}
+
+/** What `sAlgorithm` writes. */
+export interface SChannels {
+  readonly scale: RealSteps
+  readonly active: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `sAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sChannels } from 'omai-engine/linear'
+ * Object.keys(sChannels) // => ['scale', 'active', 'coefficients', 'weights']
+ * ```
+ */
+export const sChannels: ChannelTable<SChannels> = {
+  scale: stepChannels.real('the M-scale of the residuals of the best fit', 'lower', 'objective'),
+  active: stepChannels.integer('candidates still improving'),
+  coefficients: withRole('param', stepChannels.float64('the slopes of the best fit', 'coefficients')),
+  weights: stepChannels.float64('the biweight weight of each row at the best fit', 'weights'),
+}
+
+/** What `mmAlgorithm` writes. */
+export interface MmChannels {
+  readonly scale: RealSteps
+  readonly objective: RealSteps
+  readonly active: CountSteps
+  readonly change: RealSteps
+  readonly rejected: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `mmAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { mmChannels } from 'omai-engine/linear'
+ * Object.keys(mmChannels).length // => 7
+ * ```
+ */
+export const mmChannels: ChannelTable<MmChannels> = {
+  scale: stepChannels.real('the S scale of the residuals, held fixed in the M-step', 'lower'),
+  objective: stepChannels.real(
+    'the mean biweight loss of the residuals at the S scale, which the M-step lowers',
+    'lower',
+    'objective',
+  ),
+  active: stepChannels.integer('S candidates still improving'),
+  change: stepChannels.real('the largest coefficient change of the last M-step', 'lower', 'change'),
+  rejected: stepChannels.integer('rows with weight zero in the M-step'),
+  coefficients: withRole('param', stepChannels.float64('the slopes of the current fit', 'coefficients')),
+  weights: stepChannels.float64('the weight of each row at the current fit', 'weights'),
+}
+
+/** What `robustLinearAlgorithm` writes. */
+export interface RobustLinearChannels {
+  readonly objective: RealSteps
+  readonly scale: RealSteps
+  readonly change: RealSteps
+  readonly rejected: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `robustLinearAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { robustLinearChannels } from 'omai-engine/linear'
+ * Object.keys(robustLinearChannels).length // => 6
+ * ```
+ */
+export const robustLinearChannels: ChannelTable<RobustLinearChannels> = {
+  objective: stepChannels.real('the mean loss of the residuals over the scale at this step', 'lower', 'objective'),
+  scale: stepChannels.real('the estimated scale of the errors'),
+  change: stepChannels.real('the largest coefficient change', 'lower', 'change'),
+  rejected: stepChannels.integer('rows with weight zero'),
+  coefficients: withRole('param', stepChannels.float64('the slopes', 'coefficients')),
+  weights: stepChannels.float64('the robust weight of each row', 'weights'),
+}
+
+/** What `theilSenAlgorithm` writes. */
+export interface TheilSenChannels {
+  readonly change: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `theilSenAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { theilSenChannels } from 'omai-engine/linear'
+ * Object.keys(theilSenChannels) // => ['change', 'coefficients']
+ * ```
+ */
+export const theilSenChannels: ChannelTable<TheilSenChannels> = {
+  change: stepChannels.real('how far the spatial median moved', 'lower', 'change'),
+  coefficients: withRole('param', stepChannels.float64('the spatial median (intercept first)', 'coefficients')),
+}
+
+/** What `huberAlgorithm` writes. */
+export interface HuberChannels {
+  readonly objective: RealSteps
+  readonly scale: RealSteps
+  readonly change: RealSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `huberAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { huberChannels } from 'omai-engine/linear'
+ * Object.keys(huberChannels) // => ['objective', 'scale', 'change', 'coefficients']
+ * ```
+ */
+export const huberChannels: ChannelTable<HuberChannels> = {
+  objective: stepChannels.real('the Huber objective with concomitant scale', 'lower', 'objective'),
+  scale: stepChannels.real('the estimated scale sigma'),
+  change: stepChannels.real('the largest parameter change', 'lower', 'change'),
+  coefficients: withRole('param', stepChannels.float64('the coefficients', 'coefficients')),
+}
+
+/** What `sgdAlgorithm` writes. */
+export interface SgdChannels {
+  readonly loss: RealSteps
+  readonly change: RealSteps
+  readonly nonzero: CountSteps
+  readonly coefficients: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `sgdAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { sgdChannels } from 'omai-engine/linear'
+ * Object.keys(sgdChannels) // => ['loss', 'change', 'nonzero', 'coefficients']
+ * ```
+ */
+export const sgdChannels: ChannelTable<SgdChannels> = {
+  loss: stepChannels.real('the mean loss over the epoch', 'lower', 'objective'),
+  change: stepChannels.real('the largest change of a coefficient or the intercept over the epoch', 'lower', 'change'),
+  nonzero: stepChannels.integer('coefficients that are not zero'),
+  coefficients: withRole('param', stepChannels.float64('the slopes', 'coefficients')),
+}
+
+/** What `subsetAlgorithm` writes. */
+export interface SubsetChannels {
+  readonly criterion: RealSteps
+  readonly size: CountSteps
+  readonly support: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of `subsetAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { subsetChannels } from 'omai-engine/linear'
+ * Object.keys(subsetChannels) // => ['criterion', 'size', 'support']
+ * ```
+ */
+export const subsetChannels: ChannelTable<SubsetChannels> = {
+  criterion: stepChannels.real('the bic of the current subset', 'lower', 'objective'),
+  size: stepChannels.integer('the number of features in the current subset'),
+  support: withRole('state', stepChannels.int32('whether each feature is in the current subset', 'features')),
+}
+
+/** What `surAlgorithm` writes. */
+export interface SurChannels {
+  readonly objective: RealSteps
+  readonly change: RealSteps
+  readonly parameters: TensorSteps<'float64'>
+  readonly sigma: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `surAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { surChannels } from 'omai-engine/linear'
+ * Object.keys(surChannels) // => ['objective', 'change', 'parameters', 'sigma']
+ * ```
+ */
+export const surChannels: ChannelTable<SurChannels> = {
+  objective: stepChannels.real(
+    'the log determinant of the covariance of the residuals across equations',
+    'lower',
+    'objective',
+  ),
+  change: stepChannels.real('the largest change of the coefficients', 'lower', 'change'),
+  parameters: withRole('param', stepChannels.float64('the stacked coefficients', 'parameters')),
+  sigma: withRole('state', stepChannels.float64('the cross-equation error covariance', 'equations', 'equations')),
+}
+
+/** What `kernelPerceptronAlgorithm` writes. */
+export interface KernelPerceptronChannels {
+  readonly mistakes: CountSteps
+  readonly epoch: CountSteps
+  readonly support: CountSteps
+  readonly alpha: TensorSteps<'int32'>
+}
+
+/**
+ * The channels of `kernelPerceptronAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { kernelPerceptronChannels } from 'omai-engine/linear'
+ * Object.keys(kernelPerceptronChannels) // => ['mistakes', 'epoch', 'support', 'alpha']
+ * ```
+ */
+export const kernelPerceptronChannels: ChannelTable<KernelPerceptronChannels> = {
+  mistakes: stepChannels.integer('examples classified wrongly so far', 'lower'),
+  epoch: stepChannels.integer('passes over the data completed'),
+  support: stepChannels.integer('examples with a nonzero mistake count'),
+  alpha: withRole('param', stepChannels.int32('the mistake count of every example', 'rows')),
+}
+
+/** What `passiveAggressiveAlgorithm` writes. */
+export interface PassiveAggressiveChannels {
+  readonly mistakes: CountSteps
+  readonly loss: RealSteps
+  readonly updates: RealSteps
+  readonly epoch: CountSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `passiveAggressiveAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { passiveAggressiveChannels } from 'omai-engine/linear'
+ * Object.keys(passiveAggressiveChannels) // => ['mistakes', 'loss', 'updates', 'epoch', 'weights']
+ * ```
+ */
+export const passiveAggressiveChannels: ChannelTable<PassiveAggressiveChannels> = {
+  mistakes: stepChannels.integer('examples classified wrongly so far', 'lower'),
+  loss: stepChannels.real('cumulative hinge loss', 'lower'),
+  updates: stepChannels.real('updates made so far (examples with a loss)'),
+  epoch: stepChannels.integer('passes over the data completed'),
+  weights: withRole('param', stepChannels.float64('the weights', 'weights')),
+}
+
+/** What `perceptronAlgorithm` writes. */
+export interface PerceptronChannels {
+  readonly mistakes: CountSteps
+  readonly epoch: CountSteps
+  /** The `voted` variant only. */
+  readonly votes: CountSteps
+  /** The `pocket` variant only. */
+  readonly pocketErrors: CountSteps
+  readonly weights: TensorSteps<'float64'>
+}
+
+/**
+ * The channels of `perceptronAlgorithm`, for `observedRun`.
+ *
+ * @example
+ * ```ts
+ * import { perceptronChannels } from 'omai-engine/linear'
+ * Object.keys(perceptronChannels) // => ['mistakes', 'epoch', 'votes', 'pocketErrors', 'weights']
+ * ```
+ */
+export const perceptronChannels: ChannelTable<PerceptronChannels> = {
+  mistakes: stepChannels.integer('examples classified wrongly so far (each moved the weights)', 'lower'),
+  epoch: stepChannels.integer('passes over the data completed'),
+  votes: onlyWhen('variant voted', stepChannels.integer('weight vectors kept, one per mistake')),
+  pocketErrors: onlyWhen('variant pocket', stepChannels.integer('training errors of the pocket weights', 'lower')),
+  weights: withRole('param', stepChannels.float64('the weights shown by the model', 'weights')),
+}
+
+/** What a fit by automatic relevance determination can report. */
+export interface ArdFitChannels extends PrefixedChannels<'solver', ArdChannels> {}
 
 /** The fit channels of `ardRegression`. */
 export const ARD_FIT: ChannelTable<ArdFitChannels> = {
-  'solver/alpha': real('the noise precision'),
-  'solver/change': real('the L1 distance the weights moved', 'lower'),
-  'solver/active': count('the weights not yet pruned'),
-  'solver/logEvidence': real('the log marginal likelihood', 'higher'),
-  'solver/coefficients': floats('the posterior mean of the weights', 'features'),
-  'solver/precisions': floats('the precision of the prior of each weight', 'features'),
+  ...prefixChannels('solver', ardChannels),
 }
 
 /** What a fit with autoregressive errors can report. */
-export interface GlsarFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/rho': TensorSteps
-  readonly 'solver/parameters': TensorSteps
-}
+export interface GlsarFitChannels extends PrefixedChannels<'solver', GlsarChannels> {}
 
 /** The fit channels of `glsar`. */
 export const GLSAR_FIT: ChannelTable<GlsarFitChannels> = {
-  'solver/objective': real('the sum of squared residuals of the whitened fit', 'lower'),
-  'solver/change': real('the largest relative change of the coefficients', 'lower'),
-  'solver/rho': floats('the AR coefficients', 'order'),
-  'solver/parameters': floats('the slopes then the intercept', 'parameters'),
+  ...prefixChannels('solver', glsarChannels),
 }
 
 /** The objective and largest gradient entry of a model fitted through the solver slot, with the solver's own. */
@@ -164,43 +663,34 @@ export const ORDINAL_FIT: ChannelTable<ParameterFitChannels> = parameters('the s
 export const MULTI_TASK_RIDGE_FIT: ChannelTable<SlotFitChannels> = SLOT
 
 /** What a fit of a multinomial model can report. */
-export interface MultinomialFitChannels extends SlotFitChannels, SolverRecordChannels {
-  readonly 'solver/coefficients': TensorSteps
-}
+export interface MultinomialFitChannels
+  extends SlotFitChannels,
+    SolverRecordChannels,
+    PrefixedChannels<'solver', MultinomialChannels> {}
 
 /** The fit channels of `multinomial`. */
 export const MULTINOMIAL_FIT: ChannelTable<MultinomialFitChannels> = {
   ...SLOT,
   ...solverRecordChannels,
-  'solver/coefficients': floats('the free coefficients, class by class', 'parameters'),
+  ...prefixChannels('solver', multinomialChannels),
 }
 
 /** What a fit of a mixed model can report: the deviance is its objective. */
-export interface MixedFitChannels extends SolverStepChannels {
-  readonly 'solver/deviance': RealSteps
-  readonly 'solver/gradient': RealSteps
-  readonly 'solver/sigma2': RealSteps
-  readonly 'solver/theta': TensorSteps
-}
+export interface MixedFitChannels extends SolverStepChannels, PrefixedChannels<'solver', MixedChannels> {}
 
 /** The fit channels of `mixedModel`. */
 export const MIXED_FIT: ChannelTable<MixedFitChannels> = {
   ...solverStepChannels,
-  'solver/deviance': real('minus twice the (restricted) log-likelihood', 'lower'),
-  'solver/gradient': real('the largest entry of the gradient, what the fit stops on', 'lower'),
-  'solver/sigma2': real('the residual variance profiled out at these parameters'),
-  'solver/theta': floats('the relative covariance factor', 'parameters'),
+  ...prefixChannels('solver', mixedChannels),
 }
 
 /** What a fit of a zero-inflated or hurdle count model can report. */
-export interface CountFitChannels extends ParameterFitChannels {
-  readonly 'solver/structuralProbability': TensorSteps
-}
+export interface CountFitChannels extends ParameterFitChannels, PrefixedChannels<'solver', CountModelChannels> {}
 
 /** The fit channels of `zeroInflated` and `hurdle`. */
 export const COUNT_FIT: ChannelTable<CountFitChannels> = {
   ...parameters('the parameters of the count part, the zero part and the dispersion'),
-  'solver/structuralProbability': floats('the probability that each row is a structural zero', 'rows'),
+  ...prefixChannels('solver', countModelChannels),
 }
 
 /**
@@ -253,181 +743,93 @@ export const GROUP_LASSO_FIT: ChannelTable<GroupLassoFitChannels> = groupLasso('
 export const MULTI_TASK_LASSO_FIT: ChannelTable<GroupLassoFitChannels> = groupLasso('features', 'outputs')
 
 /** What a path by least angle regression can report, one step per knot. */
-export interface LarsFitChannels {
-  readonly 'solver/alpha': RealSteps
-  readonly 'solver/active': CountSteps
-  readonly 'solver/coefficients': TensorSteps
-  /** The variables that entered or left at a knot; a knot with two events is there twice. */
-  readonly 'solver/event': Stepped<readonly LarsEvent[]>
-}
+export interface LarsFitChannels extends PrefixedChannels<'solver', LarsChannels> {}
 
 /** The fit channels of `lars` and `lassoLarsIC`. */
 export const LARS_FIT: ChannelTable<LarsFitChannels> = {
-  'solver/alpha': real('the penalty at the knot', 'lower'),
-  'solver/active': count('the variables in the active set'),
-  'solver/coefficients': floats('the coefficients at the knot', 'features'),
-  'solver/event': stepChannel(
-    'a variable entering or leaving the active set',
-    valueTypes.record({ kind: valueTypes.text('enter or leave'), feature: valueTypes.integer('the variable') }),
-  ),
+  ...prefixChannels('solver', larsChannels),
 }
 
 /** What a search over elemental subsets can report. */
-export interface LmsFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/tried': CountSteps
-  readonly 'solver/coefficients': TensorSteps
-  readonly 'solver/subset': Indicators
-}
+export interface LmsFitChannels extends PrefixedChannels<'solver', LmsChannels> {}
 
 /** The fit channels of `leastMedianOfSquares`. */
 export const LMS_FIT: ChannelTable<LmsFitChannels> = {
-  'solver/objective': real('the h-th smallest squared residual of the best fit', 'lower'),
-  'solver/tried': count('the subsets tried so far'),
-  'solver/coefficients': floats('the slopes of the best fit', 'features'),
-  'solver/subset': flags('the h rows closest to the best fit', 'rows'),
+  ...prefixChannels('solver', lmsChannels),
 }
 
 /** What a fit by least trimmed squares can report. */
-export interface LtsFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/active': CountSteps
-  readonly 'solver/coefficients': TensorSteps
-  readonly 'solver/subset': Indicators
-}
+export interface LtsFitChannels extends PrefixedChannels<'solver', LtsChannels> {}
 
 /** The fit channels of `leastTrimmedSquares`. */
 export const LTS_FIT: ChannelTable<LtsFitChannels> = {
-  'solver/objective': real('the sum of the h smallest squared residuals of the best fit', 'lower'),
-  'solver/active': count('the candidates still improving'),
-  'solver/coefficients': floats('the slopes of the best fit', 'features'),
-  'solver/subset': flags('the rows the best fit explains', 'rows'),
+  ...prefixChannels('solver', ltsChannels),
 }
 
 /** What an S-estimate can report. */
-export interface SFitChannels {
-  readonly 'solver/scale': RealSteps
-  readonly 'solver/active': CountSteps
-  readonly 'solver/coefficients': TensorSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface SFitChannels extends PrefixedChannels<'solver', SChannels> {}
 
 /** The fit channels of `sEstimator`. */
 export const S_FIT: ChannelTable<SFitChannels> = {
-  'solver/scale': real('the M-scale of the residuals of the best fit', 'lower'),
-  'solver/active': count('the candidates still improving'),
-  'solver/coefficients': floats('the slopes of the best fit', 'features'),
-  'solver/weights': floats('the biweight weight of each row at the best fit', 'rows'),
+  ...prefixChannels('solver', sChannels),
 }
 
 /** What an MM-estimate can report: the S search, then the M iterations at its scale. */
-export interface MmFitChannels extends SFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/rejected': CountSteps
-}
+export interface MmFitChannels extends PrefixedChannels<'solver', MmChannels> {}
 
 /** The fit channels of `mmEstimator`. */
 export const MM_FIT: ChannelTable<MmFitChannels> = {
-  ...S_FIT,
-  'solver/scale': real('the S scale of the residuals, held fixed in the M step', 'lower'),
-  'solver/change': real('the largest coefficient change', 'lower'),
-  'solver/rejected': count('the rows with weight zero'),
-  'solver/objective': onlyWhen('the M step', real('the mean biweight loss at the S scale', 'lower')),
+  ...prefixChannels('solver', mmChannels),
+  'solver/objective': onlyWhen('the M step', mmChannels.objective),
 }
 
 /** What a robust M-estimate can report. */
-export interface RobustFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/scale': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/rejected': CountSteps
-  readonly 'solver/coefficients': TensorSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface RobustFitChannels extends PrefixedChannels<'solver', RobustLinearChannels> {}
 
 /** The fit channels of `robustLinearModel`. */
 export const ROBUST_FIT: ChannelTable<RobustFitChannels> = {
-  'solver/objective': real('the mean loss of the residuals over the scale', 'lower'),
-  'solver/scale': real('the estimated scale of the errors'),
-  'solver/change': real('the largest coefficient change', 'lower'),
-  'solver/rejected': count('the rows with weight zero'),
-  'solver/coefficients': floats('the slopes', 'features'),
-  'solver/weights': floats('the robust weight of each row', 'rows'),
+  ...prefixChannels('solver', robustLinearChannels),
 }
 
 /** What a Theil-Sen fit can report. */
-export interface TheilSenFitChannels {
-  readonly 'solver/change': RealSteps
-  readonly 'solver/coefficients': TensorSteps
-}
+export interface TheilSenFitChannels extends PrefixedChannels<'solver', TheilSenChannels> {}
 
 /** The fit channels of `theilSen`. */
 export const THEIL_SEN_FIT: ChannelTable<TheilSenFitChannels> = {
-  'solver/change': real('how far the spatial median moved', 'lower'),
-  'solver/coefficients': floats('the spatial median (intercept first)', 'parameters'),
+  ...prefixChannels('solver', theilSenChannels),
 }
 
 /** What a Huber regression can report. */
-export interface HuberFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/scale': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/coefficients': TensorSteps
-}
+export interface HuberFitChannels extends PrefixedChannels<'solver', HuberChannels> {}
 
 /** The fit channels of `huber`. */
 export const HUBER_FIT: ChannelTable<HuberFitChannels> = {
-  'solver/objective': real('the Huber objective with concomitant scale', 'lower'),
-  'solver/scale': real('the scale of the errors'),
-  'solver/change': real('the largest coefficient change', 'lower'),
-  'solver/coefficients': floats('the coefficients', 'features'),
+  ...prefixChannels('solver', huberChannels),
 }
 
 /** What a stochastic gradient regression can report, one step per epoch. */
-export interface SgdFitChannels {
-  readonly 'solver/change': RealSteps
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/nonzero': CountSteps
-  readonly 'solver/coefficients': TensorSteps
-}
+export interface SgdFitChannels extends PrefixedChannels<'solver', SgdChannels> {}
 
 /** The fit channels of `sgdRegressor`. */
 export const SGD_FIT: ChannelTable<SgdFitChannels> = {
-  'solver/loss': onlyWhen('the loss stays finite', real('the mean loss over the epoch', 'lower')),
-  'solver/change': real('the largest change of a coefficient over the epoch', 'lower'),
-  'solver/nonzero': count('the coefficients that are not zero'),
-  'solver/coefficients': floats('the slopes', 'features'),
+  ...prefixChannels('solver', sgdChannels),
+  'solver/loss': onlyWhen('the loss stays finite', sgdChannels.loss),
 }
 
 /** What a subset selection can report. */
-export interface SubsetFitChannels {
-  readonly 'solver/criterion': RealSteps
-  readonly 'solver/size': CountSteps
-  readonly 'solver/support': Indicators
-}
+export interface SubsetFitChannels extends PrefixedChannels<'solver', SubsetChannels> {}
 
 /** The fit channels of `subsetRegression`. */
 export const SUBSET_FIT: ChannelTable<SubsetFitChannels> = {
-  'solver/criterion': real('the criterion of the current subset'),
-  'solver/size': count('the features in the current subset'),
-  'solver/support': flags('whether each feature is in the current subset', 'features'),
+  ...prefixChannels('solver', subsetChannels),
 }
 
 /** What a seemingly unrelated regression can report. */
-export interface SurFitChannels {
-  readonly 'solver/objective': RealSteps
-  readonly 'solver/change': RealSteps
-  readonly 'solver/parameters': TensorSteps
-  readonly 'solver/sigma': TensorSteps
-}
+export interface SurFitChannels extends PrefixedChannels<'solver', SurChannels> {}
 
 /** The fit channels of `sur`. */
 export const SUR_FIT: ChannelTable<SurFitChannels> = {
-  'solver/objective': real('the log determinant of the covariance of the residuals', 'lower'),
-  'solver/change': real('the largest change of the coefficients', 'lower'),
-  'solver/parameters': floats('the coefficients of the equations, stacked', 'parameters'),
-  'solver/sigma': floats('the covariance of the errors across equations', 'equations', 'equations'),
+  ...prefixChannels('solver', surChannels),
 }
 
 /** What a RANSAC fit can report, one step per trial. */
@@ -449,57 +851,27 @@ export const RANSAC_FIT: ChannelTable<RansacFitChannels> = {
 }
 
 /** What a perceptron can report, one step per example. */
-export interface PerceptronFitChannels {
-  readonly 'solver/mistakes': CountSteps
-  readonly 'solver/epoch': CountSteps
-  /** The `voted` variant only. */
-  readonly 'solver/votes': CountSteps
-  /** The `pocket` variant only. */
-  readonly 'solver/pocketErrors': CountSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface PerceptronFitChannels extends PrefixedChannels<'solver', PerceptronChannels> {}
 
 /** The fit channels of `perceptron`. */
 export const PERCEPTRON_FIT: ChannelTable<PerceptronFitChannels> = {
-  'solver/mistakes': count('the examples classified wrongly so far', 'lower'),
-  'solver/epoch': count('the passes over the data completed'),
-  'solver/votes': onlyWhen('variant voted', count('the weight vectors kept')),
-  'solver/pocketErrors': onlyWhen('variant pocket', count('the training errors of the pocket weights', 'lower')),
-  'solver/weights': floats('the weights shown by the model', 'features'),
+  ...prefixChannels('solver', perceptronChannels),
 }
 
 /** What a kernel perceptron can report, one step per example. */
-export interface KernelPerceptronFitChannels {
-  readonly 'solver/mistakes': CountSteps
-  readonly 'solver/epoch': CountSteps
-  readonly 'solver/support': CountSteps
-  readonly 'solver/alpha': Stepped<readonly Tensor<'int32'>[]>
-}
+export interface KernelPerceptronFitChannels extends PrefixedChannels<'solver', KernelPerceptronChannels> {}
 
 /** The fit channels of `kernelPerceptron`. */
 export const KERNEL_PERCEPTRON_FIT: ChannelTable<KernelPerceptronFitChannels> = {
-  'solver/mistakes': count('the examples classified wrongly so far', 'lower'),
-  'solver/epoch': count('the passes over the data completed'),
-  'solver/support': count('the examples with a nonzero mistake count'),
-  'solver/alpha': stepChannel('the mistake count of every example', valueTypes.int32(['rows'])),
+  ...prefixChannels('solver', kernelPerceptronChannels),
 }
 
 /** What a passive-aggressive learner can report, one step per example. */
-export interface PassiveAggressiveFitChannels {
-  readonly 'solver/mistakes': CountSteps
-  readonly 'solver/loss': RealSteps
-  readonly 'solver/updates': CountSteps
-  readonly 'solver/epoch': CountSteps
-  readonly 'solver/weights': TensorSteps
-}
+export interface PassiveAggressiveFitChannels extends PrefixedChannels<'solver', PassiveAggressiveChannels> {}
 
 /** The fit channels of `passiveAggressive` and `passiveAggressiveRegressor`. */
 export const PASSIVE_AGGRESSIVE_FIT: ChannelTable<PassiveAggressiveFitChannels> = {
-  'solver/mistakes': count('the examples with a mistake (outside the tube, for regression) so far', 'lower'),
-  'solver/loss': real('the cumulative hinge or epsilon-insensitive loss', 'lower'),
-  'solver/updates': count('the updates made so far'),
-  'solver/epoch': count('the passes over the data completed'),
-  'solver/weights': floats('the weights', 'features'),
+  ...prefixChannels('solver', passiveAggressiveChannels),
 }
 
 /** What an online Bayesian linear regression can report, one step per row. */

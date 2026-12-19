@@ -17,16 +17,12 @@ import { median } from '../stats/index.ts'
 import { asTensor, item, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   stateFromJson,
   stateToJson,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf } from './_high-breakdown.ts'
@@ -36,9 +32,13 @@ import {
   type LinearEstimator,
   type LinearPredictChannels,
   MM_FIT,
+  type MmChannels,
   type MmFitChannels,
+  mmChannels,
   S_FIT,
+  type SChannels,
   type SFitChannels,
+  sChannels,
 } from './channels.ts'
 import { type Design, designOf } from './design.ts'
 import { type RobustLinearState, robustLinearAlgorithm, robustWeight } from './robust-m.ts'
@@ -271,30 +271,6 @@ function biweightWeights(r: Float64Array, scale: number, c: number): Float64Arra
   return Float64Array.from(r, (v) => (scale > 0 ? robustWeight('tukey', v / scale, c) : v === 0 ? 1 : 0))
 }
 
-/** What {@link sAlgorithm} writes. */
-export interface SChannels {
-  readonly scale: RealSteps
-  readonly active: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link sAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { sChannels } from 'omai-engine/linear'
- * Object.keys(sChannels) // => ['scale', 'active', 'coefficients', 'weights']
- * ```
- */
-export const sChannels: ChannelTable<SChannels> = {
-  scale: stepChannels.real('the M-scale of the residuals of the best fit', 'lower'),
-  active: stepChannels.integer('candidates still improving'),
-  coefficients: stepChannels.float64('the slopes of the best fit', 'coefficients'),
-  weights: stepChannels.float64('the biweight weight of each row at the best fit', 'weights'),
-}
-
 /**
  * The S estimator by the fast-S search of Salibian-Barrera and Yohai (2006) as a traced algorithm: the state starts with
  * elemental fits (a random subset of as many rows as there are coefficients each, fitted exactly, scored by the M-scale of
@@ -358,20 +334,7 @@ export function sAlgorithm(
   return {
     name: 's-estimator',
     config: { breakdown, starts, initialSteps, keep, cSteps, tol, fitIntercept },
-    schema: channels({
-      metrics: {
-        scale: {
-          description: sChannels.scale.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        active: { description: sChannels.active.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: sChannels.coefficients.description, shape: [d] },
-        weights: { role: 'output', description: sChannels.weights.description, shape: [n] },
-      },
-    }),
+    schema: channelSchema(sChannels),
     init: () => {
       const candidates = Array.from({ length: starts }, (_, i) =>
         scoreOf(fitOnRows(design, elementalRows(key, i, n, p), fitIntercept, 'svd')),
@@ -516,39 +479,6 @@ export type MmState = {
   readonly m?: RobustLinearState
 }
 
-/** What {@link mmAlgorithm} writes. */
-export interface MmChannels {
-  readonly scale: RealSteps
-  readonly objective: RealSteps
-  readonly active: RealSteps
-  readonly change: RealSteps
-  readonly rejected: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link mmAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { mmChannels } from 'omai-engine/linear'
- * Object.keys(mmChannels).length // => 7
- * ```
- */
-export const mmChannels: ChannelTable<MmChannels> = {
-  scale: stepChannels.real('the S scale of the residuals, held fixed in the M-step', 'lower'),
-  objective: stepChannels.real(
-    'the mean biweight loss of the residuals at the S scale, which the M-step lowers',
-    'lower',
-  ),
-  active: stepChannels.real('S candidates still improving'),
-  change: stepChannels.real('the largest coefficient change of the last M-step', 'lower'),
-  rejected: stepChannels.integer('rows with weight zero in the M-step'),
-  coefficients: stepChannels.float64('the slopes of the current fit', 'coefficients'),
-  weights: stepChannels.float64('the weight of each row at the current fit', 'weights'),
-}
-
 /**
  * The MM estimator as a traced algorithm: the S search runs first (its steps are this algorithm's first steps), and when it
  * finishes the best S fit becomes the start of a reweighted-least-squares M-estimate with the biweight, its scale held at
@@ -620,27 +550,7 @@ export function mmAlgorithm(
   return {
     name: 'mm-estimator',
     config: { breakdown: options.breakdown ?? 0.5, starts: options.starts ?? 500, c, mTol, fitIntercept },
-    schema: channels({
-      metrics: {
-        scale: { description: mmChannels.scale.description, direction: 'lower' },
-        objective: {
-          description: mmChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        active: { description: mmChannels.active.description },
-        change: {
-          description: mmChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        rejected: { description: mmChannels.rejected.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: mmChannels.coefficients.description, shape: [d] },
-        weights: { role: 'output', description: mmChannels.weights.description, shape: [n] },
-      },
-    }),
+    schema: channelSchema(mmChannels),
     init: (k) => ({ s: sAlg.init(k) }),
     step: (state, ctx) => {
       if (state.m !== undefined)

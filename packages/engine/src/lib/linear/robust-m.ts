@@ -15,15 +15,11 @@ import { median, medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
+  channelSchema,
   channels,
   type ObservationOf,
-  type RealSteps,
   stateFromJson,
   stateToJson,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
@@ -34,6 +30,8 @@ import {
   type LinearPredictChannels,
   ROBUST_FIT,
   type RobustFitChannels,
+  type RobustLinearChannels,
+  robustLinearChannels,
 } from './channels.ts'
 import { type Design, designOf, designPredictor, matrixTensor, vectorTensor } from './design.ts'
 import { quantileRegression } from './robust.ts'
@@ -223,34 +221,6 @@ function weightedFit(
   return { coef: Array.from(fit.coef), intercept: fit.intercept }
 }
 
-/** What {@link robustLinearAlgorithm} writes. */
-export interface RobustLinearChannels {
-  readonly objective: RealSteps
-  readonly scale: RealSteps
-  readonly change: RealSteps
-  readonly rejected: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-  readonly weights: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link robustLinearAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { robustLinearChannels } from 'omai-engine/linear'
- * Object.keys(robustLinearChannels).length // => 6
- * ```
- */
-export const robustLinearChannels: ChannelTable<RobustLinearChannels> = {
-  objective: stepChannels.real('the mean loss of the residuals over the scale at this step', 'lower'),
-  scale: stepChannels.real('the estimated scale of the errors'),
-  change: stepChannels.real('the largest coefficient change', 'lower'),
-  rejected: stepChannels.integer('rows with weight zero'),
-  coefficients: stepChannels.float64('the slopes', 'coefficients'),
-  weights: stepChannels.float64('the robust weight of each row', 'weights'),
-}
-
 /**
  * M-estimation as a traced algorithm: each step solves the weighted least-squares problem whose weights the robust norm
  * gave the previous residuals, then re-estimates the scale and the weights at the new fit. It logs `scale`, `change`,
@@ -335,22 +305,7 @@ export function robustLinearAlgorithm(
   return {
     name: 'robust-linear-model',
     config: { norm, c, scale: scaleKind, fitIntercept, tol },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: robustLinearChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        scale: { description: robustLinearChannels.scale.description },
-        change: { description: robustLinearChannels.change.description, direction: 'lower', quantity: 'change' },
-        rejected: { description: robustLinearChannels.rejected.description },
-      },
-      tensors: {
-        coefficients: { role: 'param', description: robustLinearChannels.coefficients.description, shape: [d] },
-        weights: { role: 'output', description: robustLinearChannels.weights.description, shape: [n] },
-      },
-    }),
+    schema: channelSchema(robustLinearChannels),
     init: () => {
       const s = startFit()
       return stateAt(s.coef, s.intercept, Number.POSITIVE_INFINITY, 0)

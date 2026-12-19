@@ -17,8 +17,15 @@ import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/i
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { Algorithm, ObservationOf } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import { inverseOf, nested } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -251,14 +258,15 @@ export interface TobitChannels {
  * ```
  */
 export const tobitChannels: ChannelTable<TobitChannels> = {
-  objective: stepChannels.real('the mean negative log-likelihood', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  objective: stepChannels.real('the mean negative log-likelihood', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower', 'stationarity'),
   gradNorm: stepChannels.real(
     'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
     'lower',
+    'stationarity',
   ),
-  step: stepChannels.real('the length of the last step'),
-  parameters: stepChannels.float64('beta / sigma (intercept last), then 1 / sigma', 'parameters'),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  parameters: withRole('param', stepChannels.float64('beta / sigma (intercept last), then 1 / sigma', 'parameters')),
 }
 
 /**
@@ -291,19 +299,7 @@ export function tobitAlgorithm(
       tol,
       solver,
     } as Json,
-    schema: {
-      metrics: {
-        objective: { description: tobitChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        gradient: { description: tobitChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
-      },
-      tensors: {
-        parameters: {
-          role: 'param',
-          description: tobitChannels.parameters.description,
-          shape: [problem.p + 1],
-        },
-      },
-    },
+    channels: tobitChannels,
     problem: tobitSmoothProblem(problem),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),

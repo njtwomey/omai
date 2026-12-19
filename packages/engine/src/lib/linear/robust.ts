@@ -17,15 +17,12 @@ import { median } from '../stats/index.ts'
 import { primalOf, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   stateFromJson,
   stateToJson,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   toleranceStop,
   traceTarget,
@@ -35,14 +32,18 @@ import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
   type DirectLinearEstimator,
   HUBER_FIT,
+  type HuberChannels,
   type HuberFitChannels,
+  huberChannels,
   LINEAR_PREDICT,
   type LinearEstimator,
   type LinearPredictChannels,
   NO_FIT,
   type NoFitChannels,
   THEIL_SEN_FIT,
+  type TheilSenChannels,
   type TheilSenFitChannels,
+  theilSenChannels,
 } from './channels.ts'
 import { type Design, designOf, matrixTensor, vectorTensor } from './design.ts'
 import { leastSquaresSolve } from './solvers.ts'
@@ -156,26 +157,6 @@ function weiszfeldStep(points: Float64Array, n: number, dim: number, old: readon
   return direction.map((v, j) => a * v + b * (old[j] ?? 0))
 }
 
-/** What {@link theilSenAlgorithm} writes. */
-export interface TheilSenChannels {
-  readonly change: RealSteps
-  readonly coefficients: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link theilSenAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { theilSenChannels } from 'omai-engine/linear'
- * Object.keys(theilSenChannels) // => ['change', 'coefficients']
- * ```
- */
-export const theilSenChannels: ChannelTable<TheilSenChannels> = {
-  change: stepChannels.real('how far the spatial median moved', 'lower'),
-  coefficients: stepChannels.float64('the spatial median (intercept first)', 'coefficients'),
-}
-
 /**
  * Theil-Sen regression as a traced algorithm. The subsets' least-squares solutions are formed up front (every subset
  * when there are at most `maxSubpopulation` of them, otherwise that many random ones drawn with `key`); each step is one
@@ -228,10 +209,7 @@ export function theilSenAlgorithm(
   return {
     name: 'theil-sen',
     config: { fitIntercept, nSubsamples: subsetSize, subsets: m, tol },
-    schema: channels({
-      metrics: { change: { description: theilSenChannels.change.description, direction: 'lower', quantity: 'change' } },
-      tensors: { coefficients: { role: 'param', description: theilSenChannels.coefficients.description, shape: [p] } },
-    }),
+    schema: channelSchema(theilSenChannels),
     init: () => {
       const column = (j: number): Float64Array => Float64Array.from({ length: m }, (_, i) => points[i * p + j] ?? 0)
       // One coefficient: the median of the solutions. Otherwise Weiszfeld's iteration starts at their mean.
@@ -407,30 +385,6 @@ export function huberObjective(
   return total + penaltyOf(alpha, ddot(coef, coef))
 }
 
-/** What {@link huberAlgorithm} writes. */
-export interface HuberChannels {
-  readonly objective: RealSteps
-  readonly scale: RealSteps
-  readonly change: RealSteps
-  readonly coefficients: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link huberAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { huberChannels } from 'omai-engine/linear'
- * Object.keys(huberChannels) // => ['objective', 'scale', 'change', 'coefficients']
- * ```
- */
-export const huberChannels: ChannelTable<HuberChannels> = {
-  objective: stepChannels.real('the Huber objective with concomitant scale', 'lower'),
-  scale: stepChannels.real('the estimated scale sigma'),
-  change: stepChannels.real('the largest parameter change', 'lower'),
-  coefficients: stepChannels.float64('the coefficients', 'coefficients'),
-}
-
 /**
  * Huber regression as a traced algorithm: alternately a weighted ridge least-squares step with the Huber weights
  * (`1 / sigma` inside the threshold, `eps / |r|` outside, a majorisation of the loss) and the closed-form update of the
@@ -466,18 +420,7 @@ export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algo
   return {
     name: 'huber',
     config: { epsilon, alpha, fitIntercept, tol },
-    schema: channels({
-      metrics: {
-        objective: {
-          description: huberChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        scale: { description: huberChannels.scale.description },
-        change: { description: huberChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: { coefficients: { role: 'param', description: huberChannels.coefficients.description, shape: [d] } },
-    }),
+    schema: channelSchema(huberChannels),
     init: () => {
       const coef = new Array<number>(d).fill(0)
       return {

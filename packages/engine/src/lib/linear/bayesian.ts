@@ -17,6 +17,7 @@ import {
   type Algorithm,
   type ChannelTable,
   type Contract,
+  channelSchema,
   channels,
   defineContract,
   divergedIfNotFinite,
@@ -29,6 +30,7 @@ import {
   stepChannels,
   type TensorSteps,
   withContract,
+  withRole,
 } from '../trace/index.ts'
 import { evidenceUpdates } from './bayesian-options.ts'
 import type { Design } from './design.ts'
@@ -263,16 +265,15 @@ export interface BayesianLinearChannels {
  * ```
  */
 export const bayesianLinearChannels: ChannelTable<BayesianLinearChannels> = {
-  logEvidence: stepChannels.real('the log marginal likelihood of the targets seen so far', 'higher'),
+  logEvidence: stepChannels.real('the log marginal likelihood of the targets seen so far', 'higher', 'evidence'),
   meanPredictiveStd: stepChannels.real(
     'mean over the training rows of the sd of a new target, noise included',
     'lower',
   ),
-  mean: stepChannels.float64('the posterior mean of the weights', 'coefficients'),
-  covariance: stepChannels.float64(
-    'the posterior covariance of the weights, row-major',
-    'coefficients',
-    'coefficients',
+  mean: withRole('param', stepChannels.float64('the posterior mean of the weights', 'coefficients')),
+  covariance: withRole(
+    'param',
+    stepChannels.float64('the posterior covariance of the weights, row-major', 'coefficients', 'coefficients'),
   ),
 }
 
@@ -312,23 +313,7 @@ export function bayesianLinearAlgorithm(
   return {
     name: 'bayesian-linear-regression',
     config: { alpha: prior.alpha, beta: prior.beta, rows: order.length },
-    schema: channels({
-      metrics: {
-        logEvidence: {
-          description: bayesianLinearChannels.logEvidence.description,
-          direction: 'higher',
-          quantity: 'evidence',
-        },
-        meanPredictiveStd: {
-          description: bayesianLinearChannels.meanPredictiveStd.description,
-          direction: 'lower',
-        },
-      },
-      tensors: {
-        mean: { role: 'param', description: bayesianLinearChannels.mean.description, shape: [p] },
-        covariance: { role: 'param', description: bayesianLinearChannels.covariance.description, shape: [p, p] },
-      },
-    }),
+    schema: channelSchema(bayesianLinearChannels),
     init: () => priorPosterior(p, prior),
     step: (s) => {
       const i = order[s.n] as number

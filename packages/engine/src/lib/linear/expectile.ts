@@ -14,8 +14,15 @@ import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import type { Algorithm, ObservationOf } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { inverseOf, sandwich } from './_cov.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -197,14 +204,15 @@ export interface ExpectileChannels {
  * ```
  */
 export const expectileChannels: ChannelTable<ExpectileChannels> = {
-  objective: stepChannels.real('the mean asymmetric squared loss', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  objective: stepChannels.real('the mean asymmetric squared loss', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower', 'stationarity'),
   gradNorm: stepChannels.real(
     'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
     'lower',
+    'stationarity',
   ),
-  step: stepChannels.real('the length of the last step'),
-  parameters: stepChannels.float64('the slopes, then the intercept', 'parameters'),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  parameters: withRole('param', stepChannels.float64('the slopes, then the intercept', 'parameters')),
 }
 
 /**
@@ -232,15 +240,7 @@ export function expectileAlgorithm(
   return slotAlgorithm<ExpectileState>({
     name: 'expectile-regression',
     config: { tau: problem.tau, alpha: problem.alpha, fitIntercept: problem.fitIntercept, tol, solver } as Json,
-    schema: {
-      metrics: {
-        objective: { description: expectileChannels.objective.description, direction: 'lower', quantity: 'objective' },
-        gradient: { description: expectileChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
-      },
-      tensors: {
-        parameters: { role: 'param', description: expectileChannels.parameters.description, shape: [problem.p] },
-      },
-    },
+    channels: expectileChannels,
     problem: expectileSmoothProblem(problem),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),

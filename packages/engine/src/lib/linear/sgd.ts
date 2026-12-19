@@ -12,16 +12,12 @@ import { choice, dict, real } from '../space/index.ts'
 import { arange, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
   stateFromJson,
   stateToJson,
-  stepChannels,
-  type TensorSteps,
 } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -30,7 +26,9 @@ import {
   type LinearEstimator,
   type LinearPredictChannels,
   SGD_FIT,
+  type SgdChannels,
   type SgdFitChannels,
+  sgdChannels,
 } from './channels.ts'
 
 /** The losses of {@link sgdRegressor}. */
@@ -133,30 +131,6 @@ function lossValue(loss: SgdLoss, r: number, epsilon: number): number {
   return Math.max(0, a - epsilon)
 }
 
-/** What {@link sgdAlgorithm} writes. */
-export interface SgdChannels {
-  readonly loss: RealSteps
-  readonly change: RealSteps
-  readonly nonzero: CountSteps
-  readonly coefficients: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link sgdAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { sgdChannels } from 'omai-engine/linear'
- * Object.keys(sgdChannels) // => ['loss', 'change', 'nonzero', 'coefficients']
- * ```
- */
-export const sgdChannels: ChannelTable<SgdChannels> = {
-  loss: stepChannels.real('the mean loss over the epoch', 'lower'),
-  change: stepChannels.real('the largest change of a coefficient or the intercept over the epoch', 'lower'),
-  nonzero: stepChannels.integer('coefficients that are not zero'),
-  coefficients: stepChannels.float64('the slopes', 'coefficients'),
-}
-
 /**
  * Stochastic gradient descent for a linear model as a traced algorithm, one epoch per step: each example moves the
  * weights against the loss gradient at the schedule's learning rate, the L2 part of the penalty shrinks them
@@ -225,18 +199,7 @@ export function sgdAlgorithm(
       average,
       l1: subgradient ? 'subgradient' : 'cumulative',
     },
-    schema: channels({
-      metrics: {
-        loss: { description: sgdChannels.loss.description, direction: 'lower', quantity: 'objective' },
-        change: {
-          description: sgdChannels.change.description,
-          direction: 'lower',
-          quantity: 'change',
-        },
-        nonzero: { description: sgdChannels.nonzero.description },
-      },
-      tensors: { coefficients: { role: 'param', description: sgdChannels.coefficients.description, shape: [d] } },
-    }),
+    schema: channelSchema(sgdChannels),
     init: () => ({
       coef: Array.from(toFlat(zeros([d]))),
       intercept: 0,

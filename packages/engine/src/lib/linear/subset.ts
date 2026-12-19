@@ -10,16 +10,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type LearnData, modelSelection, observable, type RegressorAnswers } from '../learn/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channels,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, channels, type ObservationOf } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {
@@ -27,7 +18,9 @@ import {
   type LinearEstimator,
   type LinearPredictChannels,
   SUBSET_FIT,
+  type SubsetChannels,
   type SubsetFitChannels,
+  subsetChannels,
 } from './channels.ts'
 import { centre, designOf } from './design.ts'
 
@@ -182,28 +175,6 @@ export interface SubsetOptions {
   readonly fitIntercept?: boolean
 }
 
-/** What {@link subsetAlgorithm} writes. */
-export interface SubsetChannels {
-  readonly criterion: RealSteps
-  readonly size: CountSteps
-  readonly support: TensorSteps<'int32'>
-}
-
-/**
- * The channels of {@link subsetAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { subsetChannels } from 'omai-engine/linear'
- * Object.keys(subsetChannels) // => ['criterion', 'size', 'support']
- * ```
- */
-export const subsetChannels: ChannelTable<SubsetChannels> = {
-  criterion: stepChannels.real('the bic of the current subset', 'lower'),
-  size: stepChannels.integer('the number of features in the current subset'),
-  support: stepChannels.int32('whether each feature is in the current subset', 'features'),
-}
-
 /**
  * Subset selection as a traced algorithm. For `best` each step finds the best subset of the next size (so step `k` is
  * the best `k`-subset) and the answer is the best over the sizes; for `forward` each step adds the feature that most
@@ -250,17 +221,7 @@ export function subsetAlgorithm(
   return {
     name: `subset-${method}`,
     config: { method, criterion, maxSize, fitIntercept } as Json,
-    schema: channels({
-      metrics: {
-        criterion: {
-          description: `the ${criterion} of the current subset`,
-          direction: criterion === 'adjusted-r2' ? 'higher' : 'lower',
-          quantity: 'objective',
-        },
-        size: { description: subsetChannels.size.description },
-      },
-      tensors: { support: { role: 'state', description: subsetChannels.support.description, shape: [d] } },
-    }),
+    schema: channelSchema(subsetChannels),
     init: () => {
       const e = evaluate(startSubset)
       return {

@@ -14,13 +14,10 @@ import { dict, int } from '../space/index.ts'
 import { asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
+  channelSchema,
   channels,
   divergedIfNotFinite,
   type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
   toleranceStop,
 } from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
@@ -30,7 +27,9 @@ import {
   OUTPUTS_PREDICT,
   type OutputsPredictChannels,
   SUR_FIT,
+  type SurChannels,
   type SurFitChannels,
+  surChannels,
 } from './channels.ts'
 import { waldTable } from './inference.ts'
 
@@ -181,30 +180,6 @@ export type SurState = {
   readonly change: number
 }
 
-/** What {@link surAlgorithm} writes. */
-export interface SurChannels {
-  readonly objective: RealSteps
-  readonly change: RealSteps
-  readonly parameters: TensorSteps<'float64'>
-  readonly sigma: TensorSteps<'float64'>
-}
-
-/**
- * The channels of {@link surAlgorithm}, for `observedRun`.
- *
- * @example
- * ```ts
- * import { surChannels } from 'omai-engine/linear'
- * Object.keys(surChannels) // => ['objective', 'change', 'parameters', 'sigma']
- * ```
- */
-export const surChannels: ChannelTable<SurChannels> = {
-  objective: stepChannels.real('the log determinant of the covariance of the residuals across equations', 'lower'),
-  change: stepChannels.real('the largest change of the coefficients', 'lower'),
-  parameters: stepChannels.float64('the stacked coefficients', 'parameters'),
-  sigma: stepChannels.float64('the cross-equation error covariance', 'equations', 'equations'),
-}
-
 /**
  * The SUR estimator as a traced algorithm: it starts at equation-by-equation least squares, and each step estimates the
  * cross-equation covariance from the current residuals and re-solves the stacked generalised least squares. It logs the
@@ -234,20 +209,7 @@ export function surAlgorithm(
   return {
     name: 'sur',
     config: { equations: options.equations ?? 'all', fitIntercept: sys.fitIntercept, tol } as Json,
-    schema: channels({
-      metrics: {
-        objective: {
-          description: surChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        change: { description: surChannels.change.description, direction: 'lower', quantity: 'change' },
-      },
-      tensors: {
-        parameters: { role: 'param', description: surChannels.parameters.description, shape: [total] },
-        sigma: { role: 'state', description: surChannels.sigma.description, shape: [k, k] },
-      },
-    }),
+    schema: channelSchema(surChannels),
     init: () => ({
       beta: glsSolve(sys, identity).beta,
       sigma: nested(identity, k),

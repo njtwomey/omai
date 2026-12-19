@@ -22,30 +22,36 @@ import {
   type Value,
   where,
 } from '../tensor/index.ts'
-import { ardChannels } from './ard.ts'
 import { bayesianLinearChannels, maximiseEvidenceChannels } from './bayesian.ts'
-import { BAYESIAN_ONLINE_FIT } from './channels.ts'
+import {
+  ardChannels,
+  BAYESIAN_ONLINE_FIT,
+  countModelChannels,
+  glsarChannels,
+  huberChannels,
+  kernelPerceptronChannels,
+  larsChannels,
+  lmsChannels,
+  ltsChannels,
+  mixedChannels,
+  mmChannels,
+  multinomialChannels,
+  passiveAggressiveChannels,
+  perceptronChannels,
+  robustLinearChannels,
+  sChannels,
+  sgdChannels,
+  subsetChannels,
+  surChannels,
+  theilSenChannels,
+} from './channels.ts'
 import { expectileChannels } from './expectile.ts'
-import { glsarChannels } from './gls.ts'
 import { groupLassoChannels, multiTaskLassoChannels } from './group-lasso.ts'
 import * as Lin from './index.ts'
-import { larsChannels } from './lars.ts'
-import { lmsChannels } from './lms.ts'
-import { ltsChannels } from './lts.ts'
-import { mixedChannels } from './mixed.ts'
-import { mmChannels, sChannels } from './mm.ts'
-import { multinomialChannels } from './multinomial.ts'
-import { kernelPerceptronChannels, passiveAggressiveChannels, perceptronChannels } from './online.ts'
 import { ordinalChannels } from './ordinal.ts'
-import { huberChannels, theilSenChannels } from './robust.ts'
-import { robustLinearChannels } from './robust-m.ts'
-import { sgdChannels } from './sgd.ts'
 import { irlsChannels } from './solvers.ts'
 import { forwardStagewiseChannels } from './stagewise.ts'
-import { subsetChannels } from './subset.ts'
-import { surChannels } from './sur.ts'
 import { tobitChannels } from './tobit.ts'
-import { countModelChannels } from './zero-inflated.ts'
 
 const i = arange(40)
 const c0 = sin(i)
@@ -167,6 +173,20 @@ describeAlgorithmChannels([
       ),
     perceptronChannels,
     60,
+    [
+      () =>
+        Lin.perceptronAlgorithm(
+          binaryOne,
+          { variant: 'voted', maxEpochs: 10, shuffle: false, fitIntercept: true },
+          key(0),
+        ),
+      () =>
+        Lin.perceptronAlgorithm(
+          binaryOne,
+          { variant: 'pocket', maxEpochs: 10, shuffle: false, fitIntercept: true },
+          key(0),
+        ),
+    ],
   ),
   algorithmRow(
     () =>

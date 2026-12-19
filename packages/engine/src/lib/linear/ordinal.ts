@@ -64,8 +64,15 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import type { Algorithm, ObservationOf } from '../trace/index.ts'
-import { type ChannelTable, type RealSteps, stepChannels, type TensorSteps } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ChannelTable,
+  type ObservationOf,
+  type RealSteps,
+  stepChannels,
+  type TensorSteps,
+  withRole,
+} from '../trace/index.ts'
 import { affineSteps } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {
@@ -472,14 +479,15 @@ export interface OrdinalChannels {
  * ```
  */
 export const ordinalChannels: ChannelTable<OrdinalChannels> = {
-  objective: stepChannels.real('the penalised negative log-likelihood per unit weight', 'lower'),
-  gradient: stepChannels.real('the largest gradient entry', 'lower'),
+  objective: stepChannels.real('the penalised negative log-likelihood per unit weight', 'lower', 'objective'),
+  gradient: stepChannels.real('the largest gradient entry', 'lower', 'stationarity'),
   gradNorm: stepChannels.real(
     'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
     'lower',
+    'stationarity',
   ),
-  step: stepChannels.real('the length of the last step'),
-  parameters: stepChannels.float64('slopes then threshold parameters', 'parameters'),
+  step: stepChannels.real('the length of the last step', undefined, 'step'),
+  parameters: withRole('param', stepChannels.float64('slopes then threshold parameters', 'parameters')),
 }
 
 /**
@@ -514,17 +522,7 @@ export function ordinalAlgorithm(
   return slotAlgorithm<OrdinalState>({
     name: `ordinal-${mode}-${link}`,
     config: { link, mode, alpha, tol, solver } as Json,
-    schema: {
-      metrics: {
-        objective: {
-          description: ordinalChannels.objective.description,
-          direction: 'lower',
-          quantity: 'objective',
-        },
-        gradient: { description: ordinalChannels.gradient.description, direction: 'lower', quantity: 'stationarity' },
-      },
-      tensors: { parameters: { role: 'param', description: ordinalChannels.parameters.description, shape: [m] } },
-    },
+    channels: ordinalChannels,
     problem: ordinalSmoothProblem(problem, options),
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
