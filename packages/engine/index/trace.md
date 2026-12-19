@@ -19,14 +19,14 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `channelRun`: Record a run that writes a channel table on a tape of its own. `src/lib/trace/record.ts:109` `omai-engine/trace`
 - function `checkObservables`: Check one method against the observability rules; the case tables live in the domains. `src/lib/trace/observables.ts:1458` `omai-engine/trace`
 - function `dataCard`: Say the shape and column names of a run's data. `src/lib/trace/session.ts:183` `omai-engine/trace`
-- function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:183` `omai-engine/trace`
+- function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:188` `omai-engine/trace`
 - function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:132` `omai-engine/trace`
 - function `diffRuns`: Compare two runs: configuration differences, seeds, versions, statuses and final metrics. `src/lib/trace/query.ts:360` `omai-engine/trace`
 - function `divergedIfNotFinite`: The done verdict for a non-finite loss or iterate: diverged, else continue. `src/lib/trace/algorithm.ts:142` `omai-engine/trace`
 - function `episodes`: The episodes of a trace. `src/lib/trace/query.ts:272` `omai-engine/trace`
 - function `exportRun`: Serialise a run to JSON text for files, workers or the network. `src/lib/trace/replay.ts:79` `omai-engine/trace`
 - function `firstDifference`: The first step and path where two traces differ, within a tolerance. `src/lib/trace/query.ts:538` `omai-engine/trace`
-- function `frame`: A frame source. `src/lib/trace/contract.ts:273` `omai-engine/trace`
+- function `frame`: A frame source. `src/lib/trace/contract.ts:278` `omai-engine/trace`
 - function `iterate`: Step an algorithm lazily, yielding every state. `src/lib/trace/algorithm.ts:601` `omai-engine/trace`
 - function `logObservation`: Log what a mounted algorithm observes, at its contract's paths. `src/lib/trace/nesting.ts:107` `omai-engine/trace`
 - function `mergeRuns`: Concatenate runs (for example several seeds of one experiment) into one trace. `src/lib/trace/replay.ts:147` `omai-engine/trace`
@@ -46,7 +46,7 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:439` `omai-engine/trace`
 - function `tensorSeries`: The recorded values of one tensor channel over steps. `src/lib/trace/query.ts:162` `omai-engine/trace`
 - function `toleranceStop`: The reason of a run that stopped at a tolerance, with its numbers. `src/lib/trace/algorithm.ts:116` `omai-engine/trace`
-- function `zoom`: Re-run a window of a session with everything recorded. `src/lib/trace/session.ts:795` `omai-engine/trace`
+- function `zoom`: Re-run a window of a session with everything recorded. `src/lib/trace/session.ts:799` `omai-engine/trace`
 
 - structure `CandidateTally`: A search's counts of candidates with and without a number. `src/lib/trace/tally.ts:13` `omai-engine/trace`
 
