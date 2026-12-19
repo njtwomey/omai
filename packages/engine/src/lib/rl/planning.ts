@@ -31,6 +31,14 @@ import {
 } from '../trace/index.ts'
 import type { Policy } from './agent.ts'
 import type { Env } from './env.ts'
+import {
+  type Simulator,
+  type TreeSearchChannels,
+  type TreeSearchState,
+  treeSearch,
+  treeSearchChannels,
+  treeSearchSummary,
+} from './mcts.ts'
 import type { AecEnv } from './multi-agent.ts'
 
 const u1 = (k: Key): number => uniform(k, []).data[0] ?? 0
@@ -43,21 +51,6 @@ function discreteActions(space: Space, name: string): number[] {
 }
 
 // ------------------------------------------------------------------------------------------------------ single agent
-
-/** A node of the single-agent search tree (immutable: a simulation copies the nodes on its path). */
-interface Node<S> {
-  readonly state: S
-  readonly terminal: boolean
-  readonly visits: number
-  /**
-   * Per action: the simulations backed up, their total return, those passed over because a reward or a value was not a
-   * number, and children keyed by the sampled next state.
-   */
-  readonly n: readonly number[]
-  readonly w: readonly number[]
-  readonly skipped: readonly number[]
-  readonly children: readonly ReadonlyMap<string, Node<S>>[]
-}
 
 /** Options of {@link mctsAlgorithm} and {@link mcts}. */
 export interface MctsOptions<S, O, A> {
@@ -78,13 +71,8 @@ export interface MctsOptions<S, O, A> {
   readonly stateKey?: (state: S) => string
 }
 
-/** The state of an MCTS run. */
-export interface MctsState<S> {
-  readonly root: Node<S>
-  readonly simulations: number
-  /** The simulations, by whether every reward and value was a number: one that met a NaN is not backed up there. */
-  readonly tally: CandidateTally
-}
+/** The state of an MCTS run: the search of {@link treeSearch}. */
+export type MctsState<S, A> = TreeSearchState<S, A>
 
 /** The result of a search. */
 export interface MctsResult<A> {
@@ -99,33 +87,58 @@ export interface MctsResult<A> {
   readonly tally: CandidateTally
 }
 
-/** What {@link mctsAlgorithm} writes. */
-export interface MctsChannels {
-  readonly rootValue: RealSteps
-  readonly visits: TensorSteps<'float64'>
-  readonly values: TensorSteps<'float64'>
-}
+/** What {@link mctsAlgorithm} writes: the channels of {@link treeSearch}. */
+export type MctsChannels = TreeSearchChannels
 
 /**
- * The channels of {@link mctsAlgorithm}, for `observedRun`.
+ * The channels of {@link mctsAlgorithm} and {@link gameMctsAlgorithm}, for `observedRun`: those of {@link treeSearch}.
  *
  * @example
  * ```ts
  * import { mctsChannels } from 'omai-engine/rl'
- * Object.keys(mctsChannels) // => ['rootValue', 'visits', 'values']
+ * Object.keys(mctsChannels) // => ['simulations', 'rootValue', 'best', 'simulation', 'visits', 'values']
  * ```
  */
-export const mctsChannels: ChannelTable<MctsChannels> = {
-  rootValue: stepChannels.real('value estimate of the most visited root action', 'higher'),
-  visits: stepChannels.float64('visit counts of the root actions', 'actions'),
-  values: stepChannels.float64('mean returns of the root actions', 'actions'),
+export const mctsChannels: ChannelTable<MctsChannels> = treeSearchChannels
+
+/**
+ * An environment as a {@link Simulator} for {@link treeSearch}: one agent, named `'agent'`, moving at every state with
+ * the same actions, each step paying it the environment's reward. States branch by `stateKey` (default JSON).
+ *
+ * @param env - The environment (pure, so steps can be simulated from any state).
+ * @param options - The actions (default the discrete action space) and the state key.
+ * @returns The simulator.
+ * @example
+ * ```ts
+ * import { envSimulator } from 'omai-engine/rl'
+ * import { cartPole } from 'omai-engine/environments'
+ * envSimulator(cartPole.create()).actions([0, 0, 0, 0]) // => [0, 1]
+ * ```
+ */
+export function envSimulator<S, O, A>(
+  env: Env<S, O, A>,
+  options: { readonly actions?: readonly A[]; readonly stateKey?: (state: S) => string } = {},
+): Simulator<S, A> {
+  const actions = options.actions ?? (discreteActions(env.actionSpace, 'mcts') as unknown as A[])
+  const stateKey = options.stateKey ?? ((s: S) => JSON.stringify(s))
+  return {
+    mover: () => 'agent',
+    actions: () => actions,
+    step: (s, a, k) => {
+      const r = env.step(s, a, k)
+      return { state: r.state, reward: () => r.reward, terminal: r.terminated, truncated: r.truncated }
+    },
+    key: stateKey,
+    label: stateKey,
+  }
 }
 
 /**
  * Monte Carlo tree search over an environment used as its own model (UCT, Kocsis and Szepesvari 2006; PUCT with
- * priors and a value function as in AlphaZero), as an {@link Algorithm}: each step runs one simulation from the root
- * (selection by upper confidence, expansion, a rollout or value estimate, backup of the discounted return). Stochastic
- * transitions branch on the sampled next state. Records the root's visit counts and value estimates.
+ * priors and a value function as in AlphaZero): {@link treeSearch} over {@link envSimulator}. Each step runs one
+ * simulation from the root (selection by upper confidence, expansion, a rollout or value estimate, backup of the
+ * discounted return). Stochastic transitions branch on the sampled next state. Records the root's visit counts and
+ * value estimates.
  *
  * @param env - The environment (pure, so steps can be simulated from any state).
  * @param state - The root state.
@@ -143,135 +156,26 @@ export function mctsAlgorithm<S, O, A>(
   env: Env<S, O, A>,
   state: S,
   options: MctsOptions<S, O, A> = {},
-): Algorithm<MctsState<S>, keyof MctsChannels> {
-  const actions = options.actions ?? (discreteActions(env.actionSpace, 'mcts') as unknown as A[])
-  const c = options.c ?? Math.SQRT2
-  const gamma = options.gamma ?? 1
-  const depth = options.depth ?? 50
-  const stateKey = options.stateKey ?? ((s: S) => JSON.stringify(s))
-  const observe = env.observe
-  const node = (s: S, terminal: boolean): Node<S> => ({
-    state: s,
-    terminal,
-    visits: 0,
-    n: actions.map(() => 0),
-    w: actions.map(() => 0),
-    skipped: actions.map(() => 0),
-    children: actions.map(() => new Map<string, Node<S>>()),
+): Algorithm<MctsState<S, A>, keyof MctsChannels> {
+  const simulator = envSimulator(env, {
+    ...(options.actions === undefined ? {} : { actions: options.actions }),
+    ...(options.stateKey === undefined ? {} : { stateKey: options.stateKey }),
   })
-  // Set by a reward or a value estimate that is not a number, for the simulation in hand.
-  let nan = false
-  const seen = (x: number): number => {
-    nan ||= Number.isNaN(x)
-    return x
-  }
-  const rollout = (s: S, k: Key, d: number): number => {
-    if (options.value !== undefined) return seen(options.value(s))
-    let total = 0
-    let discount = 1
-    let cur = s
-    for (let t = 0; t < d; t++) {
-      const a =
-        options.rolloutPolicy !== undefined && observe !== undefined
-          ? options.rolloutPolicy(observe(cur), foldIn(k, 2 * t))
-          : (actions[Math.min(actions.length - 1, Math.floor(u1(foldIn(k, 2 * t)) * actions.length))] as A)
-      const r = env.step(cur, a, foldIn(k, 2 * t + 1))
-      total += discount * seen(r.reward)
-      discount *= gamma
-      cur = r.state
-      if (r.terminated || r.truncated) break
-    }
-    return total
-  }
-  const select = (nd: Node<S>): number => {
-    const prior = options.prior?.(nd.state)
-    const scores = actions.map((_, i) => {
-      const n = nd.n[i] ?? 0
-      // A skipped simulation says nothing of an action's value, yet counts as a try, so the search moves on.
-      const tries = n + (nd.skipped[i] ?? 0)
-      const q = n > 0 ? (nd.w[i] ?? 0) / n : 0
-      if (prior !== undefined) return q + c * (prior[i] ?? 0) * (Math.sqrt(nd.visits) / (1 + tries))
-      return tries === 0 ? Infinity : q + c * Math.sqrt(Math.log(Math.max(nd.visits, 1)) / tries)
-    })
-    return argmaxOf(scores)
-  }
-  // One simulation: returns the sampled return and the updated copy of the node.
-  const simulate = (nd: Node<S>, k: Key, d: number): { readonly g: number; readonly node: Node<S> } => {
-    if (nd.terminal || d === 0) return { g: 0, node: nd }
-    const i = select(nd)
-    const unvisited = (nd.n[i] ?? 0) + (nd.skipped[i] ?? 0) === 0
-    const r = env.step(nd.state, actions[i] as A, foldIn(k, 0))
-    const sk = stateKey(r.state)
-    const existing = nd.children[i]?.get(sk)
-    const end = r.terminated || r.truncated
-    let child = existing ?? node(r.state, r.terminated)
-    let future = 0
-    if (!end) {
-      if (unvisited || existing === undefined) future = rollout(r.state, foldIn(k, 1), d - 1)
-      else {
-        const sub = simulate(existing, foldIn(k, 2), d - 1)
-        future = sub.g
-        child = sub.node
-      }
-    }
-    const g = seen(r.reward) + gamma * future
-    const children = nd.children.map((m, j) => (j === i ? new Map(m).set(sk, child) : m))
-    return {
-      g,
-      node: {
-        ...nd,
-        visits: nd.visits + 1,
-        n: nd.n.map((x, j) => (j === i && !nan ? x + 1 : x)),
-        w: nd.w.map((x, j) => (j === i && !nan ? x + g : x)),
-        skipped: nd.skipped.map((x, j) => (j === i && nan ? x + 1 : x)),
-        children,
-      },
-    }
-  }
-  return {
+  const { rolloutPolicy, value, prior } = options
+  const observe = env.observe
+  return treeSearch(simulator, state, {
     name: 'mcts',
-    config: { env: env.spec.id, actions: actions.length, c, gamma, depth } as Json,
-    schema: channels({
-      metrics: { rootValue: { description: mctsChannels.rootValue.description, direction: 'higher' } },
-      tensors: {
-        visits: { role: 'state', description: mctsChannels.visits.description, shape: [actions.length] },
-        values: { role: 'state', description: mctsChannels.values.description, shape: [actions.length] },
-      },
-    }),
-    init: () => ({ root: node(state, false), simulations: 0, tally: tallyOf([]) }),
-    step: (s, ctx) => {
-      nan = false
-      const root = simulate(s.root, ctx.key, depth).node
-      return { root, simulations: s.simulations + 1, tally: tallyOf([nan ? Number.NaN : 0], s.tally) }
-    },
-    // A reward of -Infinity (a forbidden move) or +Infinity is a verdict the search uses, and the mean of an action that
-    // has met both is not a number although nothing is wrong: only a reward or a value that is not a number is skipped.
-    tally: (s) => s.tally,
-    observe: (s): ObservationOf<MctsChannels> => {
-      const values = s.root.n.map((n, i) => (n > 0 ? (s.root.w[i] ?? 0) / n : 0))
-      return {
-        metrics: { rootValue: values[argmaxOf(s.root.n)] ?? 0 },
-        tensors: { visits: { role: 'state', value: [...s.root.n] }, values: { role: 'state', value: values } },
-      }
-    },
-  }
-}
-
-function summarise<S, A>(
-  root: Node<S>,
-  actions: readonly A[],
-  simulations: number,
-  tally: CandidateTally,
-): MctsResult<A> {
-  const best = argmaxOf(root.n)
-  return {
-    action: actions[best] as A,
-    actions,
-    visits: [...root.n],
-    values: root.n.map((n, i) => (n > 0 ? (root.w[i] ?? 0) / n : 0)),
-    simulations,
-    tally,
-  }
+    config: { env: env.spec.id, actions: simulator.actions(state).length },
+    c: options.c ?? Math.SQRT2,
+    gamma: options.gamma ?? 1,
+    depth: options.depth ?? 50,
+    rolloutDepth: Number.POSITIVE_INFINITY,
+    ...(prior === undefined ? {} : { prior: (s: S) => prior(s) }),
+    ...(value === undefined ? {} : { value: (s: S) => value(s) }),
+    ...(rolloutPolicy === undefined || observe === undefined
+      ? {}
+      : { rollout: (s: S, _: readonly A[], k: Key) => rolloutPolicy(observe(s), k) }),
+  })
 }
 
 /**
@@ -306,27 +210,13 @@ export function mcts<S, O, A>(
     ...(stateKey === undefined ? {} : { stateKey }),
   }
   const result = runAlgorithm(mctsAlgorithm(env, state, opts), { ...run, maxSteps: simulations ?? 200 })
-  const acts = actions ?? (discreteActions(env.actionSpace, 'mcts') as unknown as A[])
-  return summarise(result.state.root, acts, result.state.simulations, result.state.tally)
+  const summary = treeSearchSummary(result.state)
+  return { ...summary, action: summary.action as A }
 }
 
 // ----------------------------------------------------------------------------------------------------- two players
 
-/** A node of a two-player game tree (values from the perspective of the player to move at the parent). */
-interface GameNode<S> {
-  readonly state: S
-  readonly player: string | undefined
-  readonly actions: readonly number[]
-  visits: number
-  readonly n: number[]
-  readonly w: number[]
-  /** Simulations passed over, per move, because a reward or a value was not a number. */
-  readonly skipped: number[]
-  readonly children: (GameNode<S> | undefined)[]
-  readonly prior: readonly number[] | undefined
-}
-
-/** Options of {@link gameMcts}. */
+/** Options of {@link gameMcts} and {@link gameMctsAlgorithm}. */
 export interface GameMctsOptions<S> {
   /** Simulations (default 200). */
   readonly simulations?: number
@@ -342,14 +232,89 @@ export interface GameMctsOptions<S> {
 }
 
 /**
- * Monte Carlo tree search for turn-based two-player zero-sum games (an {@link AecEnv} with legal actions): UCT with
- * random playouts, or PUCT with a prior and a value function (AlphaZero), backing values up with alternating signs
- * (negamax). The value at a node is from the perspective of the player who moved into it.
+ * A turn-based game as a {@link Simulator} for {@link treeSearch}: the agent to move, its legal actions (default its
+ * whole discrete action space), and a step paying each agent its reward; play is over when no agent is to move.
+ *
+ * @param env - The game.
+ * @returns The simulator.
+ * @example
+ * ```ts
+ * import { aecSimulator } from 'omai-engine/rl'
+ * import { nim } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = nim.create({ heaps: [2] })
+ * aecSimulator(env).actions(env.reset(key(0))).length // => 2
+ * ```
+ */
+export function aecSimulator<S, O>(env: AecEnv<S, O, number>): Simulator<S, number> {
+  return {
+    mover: (s) => env.currentAgent(s),
+    actions: (s) => {
+      const p = env.currentAgent(s)
+      if (p === undefined) return []
+      return env.legalActions?.(s, p) ?? discreteActions(env.actionSpaces[p] as Space, 'gameMcts')
+    },
+    step: (s, a, k) => {
+      const r = env.step(s, a, k)
+      return { state: r.state, reward: (p) => r.rewards[p] ?? 0, terminal: env.currentAgent(r.state) === undefined }
+    },
+    label: (s) => JSON.stringify(s),
+  }
+}
+
+/**
+ * Monte Carlo tree search for turn-based two-player zero-sum games (an {@link AecEnv} with legal actions) as an
+ * {@link Algorithm}: {@link treeSearch} over {@link aecSimulator}, UCT with random playouts or PUCT with a prior and a
+ * value function (AlphaZero). Each agent's return is backed up for that agent, which is negamax in a zero-sum game.
  *
  * @param env - The game.
  * @param state - The position.
- * @param options - Simulations, exploration constant, prior, value function and key.
+ * @param options - Exploration constant, prior, value function and the longest playout.
+ * @returns The algorithm.
+ * @throws OmaiError with code `value` when the game is over.
+ * @concept monte-carlo-tree-search
+ * @example
+ * ```ts
+ * import { gameMctsAlgorithm } from 'omai-engine/rl'
+ * import { nim } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = nim.create({ heaps: [2] })
+ * gameMctsAlgorithm(env, env.reset(key(0))).name // => 'gameMcts'
+ * ```
+ */
+export function gameMctsAlgorithm<S, O>(
+  env: AecEnv<S, O, number>,
+  state: S,
+  options: Omit<GameMctsOptions<S>, 'simulations' | 'key'> = {},
+): Algorithm<MctsState<S, number>, keyof MctsChannels> {
+  const { prior, value } = options
+  return treeSearch(aecSimulator(env), state, {
+    name: 'gameMcts',
+    config: { env: env.spec.id },
+    ...(options.c === undefined ? {} : { c: options.c }),
+    rolloutDepth: options.maxTurns ?? 1000,
+    ...(prior === undefined ? {} : { prior }),
+    ...(value === undefined
+      ? {}
+      : {
+          value: (s: S, p: string) => {
+            const mover = env.currentAgent(s)
+            if (mover === undefined) return 0
+            const v = value(s, mover)
+            return mover === p ? v : -v
+          },
+        }),
+  })
+}
+
+/**
+ * Plan one move of a turn-based two-player zero-sum game by Monte Carlo tree search (see {@link gameMctsAlgorithm}).
+ *
+ * @param env - The game.
+ * @param state - The position.
+ * @param options - Simulations (default 200), exploration constant, prior, value function, key and run options.
  * @returns The most visited move with the root statistics (actions are the legal moves).
+ * @throws OmaiError with code `value` when the game is over.
  * @concept monte-carlo-tree-search
  * @example
  * ```ts
@@ -363,98 +328,18 @@ export interface GameMctsOptions<S> {
 export function gameMcts<S, O>(
   env: AecEnv<S, O, number>,
   state: S,
-  options: GameMctsOptions<S> = {},
+  options: GameMctsOptions<S> & Partial<Omit<RunOptions, 'maxSteps' | 'key'>> = {},
 ): MctsResult<number> {
-  const c = options.c ?? (options.prior === undefined ? Math.SQRT2 : 1.5)
-  const k0 = resolveKey(options, 'gameMcts')
-  const legal = (s: S, p: string | undefined): readonly number[] => {
-    if (p === undefined) return []
-    return env.legalActions?.(s, p) ?? discreteActions(env.actionSpaces[p] as Space, 'gameMcts')
-  }
-  const make = (s: S): GameNode<S> => {
-    const player = env.currentAgent(s)
-    const actions = legal(s, player)
-    return {
-      state: s,
-      player,
-      actions,
-      visits: 0,
-      n: actions.map(() => 0),
-      w: actions.map(() => 0),
-      skipped: actions.map(() => 0),
-      children: actions.map(() => undefined),
-      prior: options.prior === undefined || player === undefined ? undefined : options.prior(s, actions),
-    }
-  }
-  // The reward to `player` from playing out the game at random (or the value function).
-  const evaluate = (s: S, player: string, k: Key): number => {
-    const mover = env.currentAgent(s)
-    if (mover === undefined) return 0
-    if (options.value !== undefined) {
-      const v = options.value(s, mover)
-      return mover === player ? v : -v
-    }
-    let cur = s
-    let total = 0
-    for (let t = 0; t < (options.maxTurns ?? 1000); t++) {
-      const p = env.currentAgent(cur)
-      if (p === undefined) break
-      const acts = legal(cur, p)
-      const a = acts[Math.min(acts.length - 1, Math.floor(u1(foldIn(k, 2 * t)) * acts.length))] as number
-      const r = env.step(cur, a, foldIn(k, 2 * t + 1))
-      total += r.rewards[player] ?? 0
-      cur = r.state
-    }
-    return total
-  }
-  // Returns the value of the node's state for the player who moves at the node.
-  const simulate = (nd: GameNode<S>, k: Key): number => {
-    const player = nd.player
-    if (player === undefined) return 0
-    const scores = nd.actions.map((_, i) => {
-      const n = nd.n[i] ?? 0
-      const tries = n + (nd.skipped[i] ?? 0)
-      const q = n > 0 ? (nd.w[i] ?? 0) / n : 0
-      if (nd.prior !== undefined) return q + c * (nd.prior[i] ?? 0) * (Math.sqrt(nd.visits) / (1 + tries))
-      return tries === 0 ? Infinity : q + c * Math.sqrt(Math.log(Math.max(nd.visits, 1)) / tries)
-    })
-    const i = argmaxOf(scores)
-    const r = env.step(nd.state, nd.actions[i] as number, foldIn(k, 0))
-    const immediate = r.rewards[player] ?? 0
-    let child = nd.children[i]
-    let future: number
-    if (child === undefined) {
-      child = make(r.state)
-      nd.children[i] = child
-      future = evaluate(r.state, player, foldIn(k, 1))
-    } else {
-      const next = child.player
-      const v = simulate(child, foldIn(k, 2))
-      // Two-player zero-sum: the opponent's value is the negative of ours; the same player keeps the sign.
-      future = next === undefined ? 0 : next === player ? v : -v
-    }
-    const g = immediate + future
-    if (Number.isNaN(g)) nd.skipped[i] = (nd.skipped[i] ?? 0) + 1
-    else {
-      nd.n[i] = (nd.n[i] ?? 0) + 1
-      nd.w[i] = (nd.w[i] ?? 0) + g
-    }
-    nd.visits += 1
-    return g
-  }
-  const root = make(state)
-  if (root.player === undefined) throw new OmaiError('value', 'gameMcts: the game is over')
-  const sims = options.simulations ?? 200
-  const returns = Array.from({ length: sims }, (_, i) => simulate(root, foldIn(k0, i)))
-  const best = argmaxOf(root.n)
-  return {
-    action: root.actions[best] as number,
-    actions: root.actions,
-    visits: [...root.n],
-    values: root.n.map((n, i) => (n > 0 ? (root.w[i] ?? 0) / n : 0)),
-    simulations: sims,
-    tally: tallyOf(returns),
-  }
+  const { simulations, c, prior, value, key: _key, maxTurns, ...run } = options
+  const search = gameMctsAlgorithm(env, state, {
+    ...(c === undefined ? {} : { c }),
+    ...(prior === undefined ? {} : { prior }),
+    ...(value === undefined ? {} : { value }),
+    ...(maxTurns === undefined ? {} : { maxTurns }),
+  })
+  const result = runAlgorithm(search, { ...run, key: resolveKey(options, 'gameMcts'), maxSteps: simulations ?? 200 })
+  const summary = treeSearchSummary(result.state)
+  return { ...summary, action: summary.action as number }
 }
 
 // ---------------------------------------------------------------------------------------------- rollout planning

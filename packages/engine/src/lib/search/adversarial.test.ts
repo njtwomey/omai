@@ -38,7 +38,7 @@ describe('mctsAlgorithm in a session', () => {
   it('a fork where the session stands grows its own tree and leaves the parent as it was', () => {
     const parent = session(method, { seed: 1, steps: 80 })
     parent.advance({ steps: 40 })
-    const visits = (s: typeof parent.state): number[] => s.root.children.map((c) => c?.visits ?? 0)
+    const visits = (s: typeof parent.state): number[] => [...s.root.n]
     const before = visits(parent.state)
     const fork = parent.fork(40)
     fork.advance({ steps: 20 })

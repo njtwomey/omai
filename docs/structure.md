@@ -2863,9 +2863,9 @@ frontiers reuse `graph`'s `BinaryHeap`.
     search (`numerics`' `kNearest`).
 - `swarm.ts`: ant colony optimisation for the travelling salesman (Ant System, elitist, MAX-MIN), discrete (binary)
   particle swarm (continuous swarms are `optim`'s).
-- `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, Monte Carlo
-  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events;
-  tree search also writes the visits and mean return of each root move.
+- `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, traced node by
+  node with visit, value and prune events, and Monte Carlo tree search (UCT and PUCT with priors and value estimates:
+  `rl`'s `treeSearch` over `gameSimulator(game)`), which writes the visits and mean return of each root move.
 - `aec-game.ts`: `aecGame`, the adapter from a turn-based `AecEnv` (tic-tac-toe, connect four, nim, any environment with
   `currentAgent` and legal actions) to the `Game` contract of minimax, alpha-beta and MCTS; the utilities are the
   cumulative rewards of the player to move.
@@ -4034,11 +4034,15 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `mdp.ts`: tabular MDPs (from arrays or environment models), value iteration, policy iteration, policy evaluation (exact
   and iterative: `policyEvaluationAlgorithm`, one sweep per step, `policyEvaluationContract`, the slot `sweepOrders`), Q from V, greedy policies, occupancy measures, `tabularEnv` (environments from `P` tables). modified policy iteration (`modifiedPolicyIterationAlgorithm`: a greedy improvement, keeping the current action on ties, then `m` warm-started expectation sweeps, so `m = 1` is value iteration and a large `m` is policy iteration). TODO:
   linear-programming solutions, once `optim/linear-programming.ts` provides `linprog`.
-- `planning.ts`: planning with models (MCTS over environment models, UCT and PUCT with priors and values, and two-player
-  game search with negamax backups; rollout planners (`rolloutPlannerAlgorithm`, one batch per step, `rolloutContract`), CEM over action sequences, MPPI). `gameMcts` stays separate from
-  `search.mcts`: it searches environments with rewards on any move, and its PUCT counts a node's visits as AlphaZero
-  does (the sum of its children's), where `search.mcts` also counts the expansion visit, which changes AlphaZero's
-  training; `search.mcts` also labels every path for its trace.
+- `mcts.ts`: the one Monte Carlo tree search, `treeSearch` over a `Simulator` (the player to move, the legal actions, a
+  step paying each player, an optional state key so stochastic steps branch): UCT or PUCT, a rollout or a value at the
+  leaves, each mover's discounted return backed up for that mover (negamax in a zero-sum game), a node's visits the sum
+  of its actions' tries as AlphaZero counts them, a persistent tree, one simulation a step and one channel table
+  (`treeSearchChannels`). `treeSearchSummary` reads the root.
+- `planning.ts`: planning with models: MCTS over environments (`mctsAlgorithm`, `mcts`, through `envSimulator`) and over
+  turn-based games (`gameMctsAlgorithm`, `gameMcts`, through `aecSimulator`), all `treeSearch` of `mcts.ts`, as
+  `search.mcts` is through `gameSimulator`; rollout planners (`rolloutPlannerAlgorithm`, one batch per step,
+  `rolloutContract`), CEM over action sequences, MPPI.
 - `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents; `ensembleSample` runs each member only on the rows it was drawn for.
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust and its switch form, fitted Q evaluation and
