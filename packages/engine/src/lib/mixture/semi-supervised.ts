@@ -16,7 +16,7 @@ import {
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { type MatrixView, matrixView, targetVector } from '../estimator/validation.ts'
-import { isUnlabelled, UNLABELLED, unlabelledMask } from '../learn/semi-supervised.ts'
+import { UNLABELLED, unlabelledMask } from '../learn/semi-supervised.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
   argmax,
