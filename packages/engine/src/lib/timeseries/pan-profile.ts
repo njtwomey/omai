@@ -145,7 +145,7 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
       },
       tensors: { profile: { role: 'state', description: stimpChannels.profile.description, shape: [n] } },
     }),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${ms.length} window lengths are done` : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${ms.length} window lengths are done` : undefined),
     init: () => ({ windows, order, pan: new Float64Array(ms.length * n).fill(Number.POSITIVE_INFINITY), processed: 0 }),
     step: (st, ctx) => {
       const m = windows[st.processed] ?? 3
@@ -157,7 +157,7 @@ export function stimpAlgorithm(t: TensorLike, options: StimpOptions = {}): Algor
       pan.set(P, (order[st.processed] ?? 0) * n)
       return { ...st, pan, processed: st.processed + 1 }
     },
-    done: (st) => (st.processed >= ms.length ? 'converged' : undefined),
+    done: (st) => (st.processed >= ms.length ? 'completed' : undefined),
     observe: (st): ObservationOf<StimpChannels> => {
       const row = (order[st.processed - 1] ?? 0) * n
       return {

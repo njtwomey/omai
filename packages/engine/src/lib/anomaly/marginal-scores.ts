@@ -53,7 +53,7 @@ import {
 } from '../tensor/index.ts'
 import { chainVerbs, matrix, outlierAnswers } from './_chains.ts'
 import { ECOD_PREDICT, type EcodPredictChannels, HBOS_PREDICT, type HbosPredictChannels } from './channels.ts'
-import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
+import { contaminationSpace, contaminationThreshold, type OutlierVerbs } from './combine.ts'
 
 /** The data as a float matrix `[n, d]`, checking the feature count when it is known. */
 function matrixOf(x: TensorLike, who: string, features?: number): Tensor {
@@ -182,7 +182,7 @@ function hbosChain(p: HbosParams): Chain<OutlierAnswers, HbosPredictChannels> {
  * `contamination` fraction of the training rows.
  *
  * @param hyper - Bins (count or rule, default `'sqrt'`), `dynamic`, `floor` and `contamination`.
- * @returns The estimator; a fitted value has `scoreSamples`, `decisionFunction`, `predict` (-1 outlier, 1 inlier) and
+ * @returns The estimator; a fitted value has `anomalyScores`, `decisionFunction`, `predict` (-1 outlier, 1 inlier) and
  *   `featureScores`.
  * @throws OmaiError with code `value` for a floor or contamination out of range.
  * @reference Goldstein and Dengel (2012), Histogram-based outlier score (HBOS): a fast unsupervised anomaly detection algorithm.
@@ -216,7 +216,7 @@ export function hbos(hyper: Partial<HbosHyper> = {}): HbosModel {
           ...(typeof h.bins === 'number' ? { bins: int(2, 200, { default: h.bins }) } : {}),
           dynamic: bool({ default: h.dynamic }),
           floor: real(0.01, 2, { default: h.floor, log: true }),
-          contamination: real(0.01, 0.5, { default: h.contamination }),
+          contamination: contaminationSpace(h.contamination),
         }),
       fit: (data: LearnData, h): HbosParams => {
         // A closed form, in one call.
@@ -269,7 +269,7 @@ export interface EcodVerbs extends OutlierVerbs {
    * tail probability is `#{X <= z} / n` (the score pyod reports for the data it was fitted on). The default counts a
    * query as one more observation, so passing the training rows without the option counts each of them twice.
    */
-  readonly scoreSamples: (x: TensorLike, options?: { readonly inSample?: boolean }) => Tensor
+  readonly anomalyScores: (x: TensorLike, options?: { readonly inSample?: boolean }) => Tensor
   /** The per-feature terms `[m, d]` of the left, right and skewness-chosen sums; the score is the largest row sum. */
   readonly dimensionalScores: (x: TensorLike) => TailTerms
 }
@@ -367,10 +367,10 @@ function ecodChain(p: EcodParams): Chain<OutlierAnswers, EcodPredictChannels, Ec
  * feature the tail on the side its skewness points away from (the left tail where the training skewness is negative). A
  * row is an outlier when it is extreme in some tail of many features at once. There is no parameter to tune apart from
  * the threshold, which flags the `contamination` fraction of the training rows by their in-sample scores; score the
- * training rows themselves with `scoreSamples(x, { inSample: true })`.
+ * training rows themselves with `anomalyScores(x, { inSample: true })`.
  *
  * @param hyper - The contamination.
- * @returns The estimator; a fitted value has `scoreSamples`, `decisionFunction`, `predict` (-1 outlier, 1 inlier) and
+ * @returns The estimator; a fitted value has `anomalyScores`, `decisionFunction`, `predict` (-1 outlier, 1 inlier) and
  *   `dimensionalScores`.
  * @throws OmaiError with code `value` for a contamination outside (0, 0.5].
  * @reference Li et al. (2022), ECOD: unsupervised outlier detection using empirical cumulative distribution functions.
@@ -380,7 +380,7 @@ function ecodChain(p: EcodParams): Chain<OutlierAnswers, EcodPredictChannels, Ec
  * import { ecod } from 'omai-engine/anomaly'
  * import { toArray } from 'omai-engine/tensor'
  * const fitted = ecod().fit({ x: [[0], [1], [2], [3], [4]] })
- * toArray(fitted.scoreSamples([[2], [10]])).map((v) => Math.round(v * 1e4) / 1e4) // => [0.4055, 1.7918]
+ * toArray(fitted.anomalyScores([[2], [10]])).map((v) => Math.round(v * 1e4) / 1e4) // => [0.4055, 1.7918]
  * ```
  */
 export function ecod(hyper: Partial<EcodHyper> = {}): EcodModel {
@@ -400,7 +400,7 @@ export function ecod(hyper: Partial<EcodHyper> = {}): EcodModel {
       kind: 'outlier',
       defaults: full,
       channels: { fit: NO_CHANNELS, predict: ECOD_PREDICT },
-      hyperSpace: (h) => dict({ contamination: real(0.01, 0.5, { default: h.contamination }) }),
+      hyperSpace: (h) => dict({ contamination: contaminationSpace(h.contamination) }),
       fit: (data: LearnData, h): EcodParams => {
         // A closed form, in one call.
 
@@ -415,7 +415,7 @@ export function ecod(hyper: Partial<EcodHyper> = {}): EcodModel {
       chain: ecodChain,
       verbs: (p, _h, query): EcodVerbs => ({
         ...chainVerbs(query, p.threshold, p.sorted.length),
-        scoreSamples: (x, options) => query(x, options).answers.scores(),
+        anomalyScores: (x, options) => query(x, options).answers.scores(),
         dimensionalScores: (x) => {
           const { channels } = query(x)
           return {

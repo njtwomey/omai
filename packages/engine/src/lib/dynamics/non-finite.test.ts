@@ -65,12 +65,12 @@ describe('a state that leaves the finite numbers ends the run diverged', () => {
     } else throw new Error(`${id}: unexpected subject`)
   })
 
-  it('a captured light ray still ends stopped', () => {
+  it('a captured light ray still ends completed, its own end', () => {
     const c = row('lightRayAlgorithm:captured')
     const subject = c.subject
     if (subject.type !== 'method') throw new Error('the captured ray is a method row')
     const options = { mode: 'eager' as const, steps: c.steps, seed: 0 }
-    expect(session(subject.make(), options).status).toBe('stopped')
+    expect(session(subject.make(), options).status).toBe('completed')
   })
 })
 

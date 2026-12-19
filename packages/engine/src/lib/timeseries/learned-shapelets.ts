@@ -10,8 +10,9 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { initialCentres, lloydAlgorithm } from '../cluster/index.ts'
+import { initialCentres, type LloydState, lloydAlgorithm } from '../cluster/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { type WarmStarted, warmStarted } from '../estimator/members.ts'
 import { analyticObjective, type SmoothProblem, slotAlgorithm, smoothSolverConfig } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -223,13 +224,25 @@ function evaluate(
  * ```
  */
 export function initialShapelets(data: LearnedShapeletData, config: LearnedShapeletConfig, key: Key): number[][] {
+  const { lloyd } = lloydStart(data, config, key)
+  return runAlgorithm(lloyd, { maxSteps: LLOYD_STEPS, key }).state.centres
+}
+
+/** The budget of Lloyd iterations of the starting shapelets. */
+const LLOYD_STEPS = 25
+
+/** The k-means++ seeds of the windows of the shapelet length, and Lloyd's iterations from them. */
+function lloydStart(
+  data: LearnedShapeletData,
+  config: LearnedShapeletConfig,
+  key: Key,
+): { readonly seeds: number[][]; readonly lloyd: Algorithm<LloydState> } {
   const s = shapeOf(data, config)
   const windows: number[][] = []
   for (const x of data.series)
     for (let j = 0; j + s.L <= s.T; j++) windows.push(Array.from({ length: s.L }, (_, l) => x[j + l] ?? 0))
   const seeds = initialCentres(windows, Math.min(s.K, windows.length), 'k-means++', key)
-  const run = runAlgorithm(lloydAlgorithm(windows, seeds), { maxSteps: 25, key })
-  return run.state.centres
+  return { seeds, lloyd: lloydAlgorithm(windows, seeds) }
 }
 
 /**
@@ -272,8 +285,14 @@ export function learnedShapeletProblem(
   }
 }
 
-/** The state of {@link learnedShapeletsAlgorithm}. */
-export type LearnedShapeletsState = {
+/**
+ * The state of {@link learnedShapeletsAlgorithm}; without given starting shapelets, `warm` holds the end of Lloyd's
+ * iterations it started from (see {@link warmStarted}).
+ */
+export type LearnedShapeletsState = WarmStarted<LearnedShapeletsSolverState, LloydState>
+
+/** The state of the solver of {@link learnedShapeletsAlgorithm}. */
+export type LearnedShapeletsSolverState = {
   readonly solver: unknown
   /** The packed parameters. */
   readonly parameters: number[]
@@ -363,11 +382,26 @@ export function learnedShapeletsAlgorithm(
   data: LearnedShapeletData,
   options: LearnedShapeletsOptions = {},
 ): Algorithm<LearnedShapeletsState, keyof LearnedShapeletsChannels> {
-  const s = shapeOf(data, options)
   const k = resolveKey(options, 'learnedShapeletsAlgorithm')
-  const problem = learnedShapeletProblem(data, options, options.start ?? initialShapelets(data, options, foldIn(k, 1)))
+  if (options.start !== undefined) return solverFrom(data, options, options.start, k)
+  // Lloyd's iterations from k-means++ seeds give the start, as a child run in the first step.
+  const { seeds, lloyd } = lloydStart(data, options, foldIn(k, 1))
+  return warmStarted(solverFrom(data, options, seeds, k), lloyd, LLOYD_STEPS, (end) =>
+    solverFrom(data, options, end.centres, k),
+  ) as Algorithm<LearnedShapeletsState, keyof LearnedShapeletsChannels>
+}
+
+/** The solver of the learned-shapelets objective from given starting shapelets. */
+function solverFrom(
+  data: LearnedShapeletData,
+  options: LearnedShapeletsOptions,
+  start: readonly (readonly number[])[],
+  k: Key,
+): Algorithm<LearnedShapeletsSolverState, keyof LearnedShapeletsChannels> {
+  const s = shapeOf(data, options)
+  const problem = learnedShapeletProblem(data, options, start)
   const solver = options.solver ?? learnedShapeletSolver
-  return slotAlgorithm<LearnedShapeletsState>({
+  return slotAlgorithm<LearnedShapeletsSolverState>({
     name: 'learned-shapelets',
     config: { nShapelets: s.K, length: s.L, alpha: s.alpha, ridge: s.ridge, solver } as never,
     schema: {
@@ -446,8 +480,9 @@ export function fitLearnedShapelets(
   maxSteps = 400,
 ): LearnedShapelets {
   const s = shapeOf(data, options)
+  // Lloyd's start takes one step of its own, beside the budget.
   const run = runAlgorithm(learnedShapeletsAlgorithm(data, options), {
-    maxSteps,
+    maxSteps: maxSteps + (options.start === undefined ? 1 : 0),
     key: foldIn(resolveKey(options, 'fitLearnedShapelets'), 2),
     ...traceTarget(options),
   })

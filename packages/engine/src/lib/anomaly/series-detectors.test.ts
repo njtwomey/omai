@@ -27,12 +27,12 @@ describe('the matrix profile detector', () => {
   it('finds a stretch of another rhythm, which the size of the value does not', () => {
     const fitted = estimator.fit({ x: broken })
     expect(auc(inside, broken.map(Math.abs))).toBeLessThan(0.6)
-    expect(auc(inside, fitted.scoreSamples(broken))).toBeGreaterThan(0.99)
+    expect(auc(inside, fitted.anomalyScores(broken))).toBeGreaterThan(0.99)
   })
 
   it('takes a training score as the mean of the profile over the windows that hold the value', () => {
     const profile = stump(broken, 20).P
-    const scores = toFlat(estimator.fit({ x: broken }).scoreSamples(broken))
+    const scores = toFlat(estimator.fit({ x: broken }).anomalyScores(broken))
     for (const t of [0, 19, 150, 299]) {
       const windows = Array.from(profile).filter((_, i) => i <= t && t < i + 20)
       expect(scores[t]).toBeCloseTo(windows.reduce((a, v) => a + v, 0) / windows.length, 10)
@@ -41,7 +41,7 @@ describe('the matrix profile detector', () => {
 
   it('compares a new series with the training windows', () => {
     const fitted = estimator.fit({ x: wave })
-    expect(auc(inside, fitted.scoreSamples(broken))).toBeGreaterThan(0.99)
+    expect(auc(inside, fitted.anomalyScores(broken))).toBeGreaterThan(0.99)
   })
 
   it('is stepped a batch of diagonals at a time', () => {
@@ -54,7 +54,7 @@ describe('the matrix profile detector', () => {
     expect(progress.at(-1)).toBe(1)
     const fitted = estimator.fit({ x: broken })
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
-    expect(toFlat(revived.scoreSamples(broken))).toEqual(toFlat(fitted.scoreSamples(broken)))
+    expect(toFlat(revived.anomalyScores(broken))).toEqual(toFlat(fitted.anomalyScores(broken)))
   })
 })
 
@@ -74,7 +74,7 @@ describe('the change-point detector', () => {
       segment,
       hazard,
     )
-    const scores = toFlat(fitted.scoreSamples(levels))
+    const scores = toFlat(fitted.anomalyScores(levels))
     // The detector keeps no run-length rows: these are read from the full filter, which does.
     const rows = reference.runLength as readonly ArrayLike<number>[]
     for (let s = 1; s < levels.length; s++) {

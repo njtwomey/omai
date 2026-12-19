@@ -12,6 +12,7 @@ Part of [dynamics](../dynamics.md).
 - function `burgersRiemann`: The exact solution of the Riemann problem for Burgers' equation. `src/lib/dynamics/pde/finite-volume.ts:378` `omai-engine/dynamics/pde`
 - function `chebyshevBvp`: Solve a boundary-value problem by Chebyshev collocation. `src/lib/dynamics/pde/spectral.ts:181` `omai-engine/dynamics/pde`
 - function `conservationLaw`: Finite-volume solution of a scalar conservation law. `src/lib/dynamics/pde/finite-volume.ts:333` `omai-engine/dynamics/pde`
+- function `dampedOscillation`: The exact motion of a damped oscillator. `src/lib/dynamics/pde/problems.ts:339` `omai-engine/dynamics/pde`
 - function `evaluateSeries`: Evaluate Fourier series on a periodic grid or at points. `src/lib/dynamics/pde/periodic-heat.ts:134` `omai-engine/dynamics/pde`
 - function `fitPhysicsInformedMultiplier`: Physics-informed least-squares multiplier per Fourier mode for the periodic heat equation. `src/lib/dynamics/pde/periodic-heat.ts:209` `omai-engine/dynamics/pde`
 - function `fokkerPlanck`: Evolve a density under the Fokker-Planck equation. `src/lib/dynamics/pde/fokker-planck.ts:318` `omai-engine/dynamics/pde`
@@ -40,8 +41,9 @@ Part of [dynamics](../dynamics.md).
 - algorithm `spectralEtdrk4Algorithm`: Spectral ETDRK4 solver for periodic PDEs. `src/lib/dynamics/pde/spectral.ts:413` `omai-engine/dynamics/pde`
 - algorithm `wave1dAlgorithm`: One-dimensional wave equation. `src/lib/dynamics/pde/finite-difference.ts:403` `omai-engine/dynamics/pde`
 
-- dataset `burgersProblem`: Burgers' equation problem with its Cole-Hopf solution. `src/lib/dynamics/pde/problems.ts:232` `omai-engine/dynamics/pde`
-- dataset `convectionProblem`: Periodic convection problem with its travelling-wave solution. `src/lib/dynamics/pde/problems.ts:316` `omai-engine/dynamics/pde`
-- dataset `heatProblem`: Heat equation problem with its decaying sine solution. `src/lib/dynamics/pde/problems.ts:157` `omai-engine/dynamics/pde`
-- dataset `layerProblem`: Boundary-layer problem: a singularly perturbed equation with its solution. `src/lib/dynamics/pde/problems.ts:280` `omai-engine/dynamics/pde`
-- dataset `poissonProblem`: Poisson problem with a sine solution of chosen frequency. `src/lib/dynamics/pde/problems.ts:105` `omai-engine/dynamics/pde`
+- dataset `burgersProblem`: Burgers' equation problem with its Cole-Hopf solution. `src/lib/dynamics/pde/problems.ts:243` `omai-engine/dynamics/pde`
+- dataset `convectionProblem`: Periodic convection problem with its travelling-wave solution. `src/lib/dynamics/pde/problems.ts:432` `omai-engine/dynamics/pde`
+- dataset `heatProblem`: Heat equation problem with its decaying sine solution. `src/lib/dynamics/pde/problems.ts:168` `omai-engine/dynamics/pde`
+- dataset `layerProblem`: Boundary-layer problem: a singularly perturbed equation with its solution. `src/lib/dynamics/pde/problems.ts:291` `omai-engine/dynamics/pde`
+- dataset `oscillatorProblem`: Damped oscillator problem with its exact motion. `src/lib/dynamics/pde/problems.ts:379` `omai-engine/dynamics/pde`
+- dataset `poissonProblem`: Poisson problem with a sine solution of chosen frequency. `src/lib/dynamics/pde/problems.ts:116` `omai-engine/dynamics/pde`

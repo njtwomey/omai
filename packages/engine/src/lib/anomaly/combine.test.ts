@@ -5,7 +5,9 @@ import { asTensor, toFlat } from '../tensor/index.ts'
 import {
   aomScores,
   averageScores,
+  checkContamination,
   combineScores,
+  contaminationSpace,
   contaminationThreshold,
   flagOutliers,
   iqrThreshold,
@@ -21,6 +23,40 @@ import {
   unifyScores,
   zscoreNormalise,
 } from './combine.ts'
+import { kernelDensityDetector } from './density-detector.ts'
+import { isolationForest } from './isolation.ts'
+import { ecod, hbos } from './marginal-scores.ts'
+import { knnDetector, localOutlierFactor } from './neighbours.ts'
+import { pcaDetector } from './pca-detector.ts'
+
+describe('one rule for the contamination, (0, 0.5]', () => {
+  type Spaced = { readonly hyperSpace?: { readonly spaces?: Record<string, { low: number; high: number }> } }
+  const detectors: [string, Spaced][] = [
+    ['hbos', hbos({ contamination: 0.1 }) as unknown as Spaced],
+    ['ecod', ecod({ contamination: 0.1 }) as unknown as Spaced],
+    ['localOutlierFactor', localOutlierFactor({ contamination: 0.1 }) as unknown as Spaced],
+    ['knnDetector', knnDetector({ contamination: 0.1 }) as unknown as Spaced],
+    ['isolationForest', isolationForest({ contamination: 0.1 }) as unknown as Spaced],
+    ['kernelDensityDetector', kernelDensityDetector({ contamination: 0.1 }) as unknown as Spaced],
+    ['pcaDetector', pcaDetector({ contamination: 0.1 }) as unknown as Spaced],
+  ]
+
+  it('is what every detector space offers, so the space and the fit agree on 0.005 and 0.5', () => {
+    for (const [name, d] of detectors) {
+      const c = d.hyperSpace?.spaces?.['contamination']
+      expect([name, c?.low, c?.high]).toEqual([name, Number.MIN_VALUE, 0.5])
+    }
+    expect(contaminationSpace(0.1).default).toBe(0.1)
+    expect(checkContamination('detector', 0.005)).toBe(0.005)
+    expect(() => checkContamination('detector', 0)).toThrow(/\(0, 0\.5\]/)
+  })
+
+  it('is what the density and PCA detectors accept, as the others do', () => {
+    expect(() => kernelDensityDetector({ contamination: 0.7 })).toThrow(/\(0, 0\.5\]/)
+    expect(() => pcaDetector({ contamination: 0.7 })).toThrow(/\(0, 0\.5\]/)
+    expect(() => kernelDensityDetector({ contamination: 0.5 })).not.toThrow()
+  })
+})
 
 const integerVector = fc.array(fc.integer({ min: -50, max: 50 }), { minLength: 2, maxLength: 30 })
 const scoreVector = fc.array(fc.double({ min: -100, max: 100, noNaN: true }), { minLength: 2, maxLength: 30 })

@@ -43,6 +43,7 @@ import {
   type Observation,
   onlyWhen,
   type RealSteps,
+  type RunStatus,
   type StepContext,
   type Stepped,
   scalar,
@@ -723,7 +724,7 @@ export function loggedSolverOf<Problem, K extends string = never>(
   extra?: (x: Float64Array, ctx: StepContext<SolverPath | GradientPath | K>, reached: SolverReached) => void,
   options: { readonly records?: boolean } = {},
 ): Algorithm<unknown, SolverPath | GradientPath | K> {
-  const inner = table.make(problem, config, key)
+  const inner = stallCompletes(table.make(problem, config, key))
   const paths = Object.keys(solverRecordChannels)
   // Observing costs a little, so it is done only when one of the records is asked for at this step.
   const record = (state: unknown, ctx: StepContext<string>): void => {
@@ -748,6 +749,42 @@ export function loggedSolverOf<Problem, K extends string = never>(
     },
     ...(inner.done === undefined ? {} : { done: inner.done }),
     ...(inner.reason === undefined ? {} : { reason: inner.reason }),
+  }
+}
+
+/**
+ * A minimiser as a model's fit, by the end-status rule: a line search that can make no further step short of the
+ * gradient test (the minimisers' `stopped`) is the solver stopping before it converged, which nothing outside asked
+ * for, so the fit ends `completed` with the solver's message. Every other end is the solver's own. The models of the
+ * slot (`slotAlgorithm`, `loggedSolverOf`) end this way; a caller that runs a minimiser of the slot as a fit of its
+ * own wraps it with this.
+ *
+ * @param algorithm - The minimiser (an algorithm a solver table made).
+ * @returns The same algorithm, with a stall ending `completed` and its reason the stall's message.
+ * @example
+ * ```ts
+ * import { stallCompletes } from 'omai-engine/optim'
+ * const stalled = { name: 'lbfgs', config: {}, init: () => 0, step: (s: number) => s, done: () => 'stopped' as const, reason: () => 'line search failed' }
+ * const fit = stallCompletes(stalled)
+ * [fit.done?.(0, 3), fit.reason?.(0, 3, 'completed')] // => ['completed', 'line search failed']
+ * ```
+ */
+export function stallCompletes<S, K extends string = string>(algorithm: Algorithm<S, K>): Algorithm<S, K> {
+  const { done, reason } = algorithm
+  if (done === undefined) return algorithm
+  return {
+    ...algorithm,
+    done: (s, t) => {
+      const status = done(s, t)
+      return status === 'stopped' ? 'completed' : status
+    },
+    ...(reason === undefined
+      ? {}
+      : {
+          // The solver words its own stall: ask it as it ended.
+          reason: (s: S, t: number, status: RunStatus) =>
+            reason(s, t, status === 'completed' && done(s, t) === 'stopped' ? 'stopped' : status),
+        }),
   }
 }
 

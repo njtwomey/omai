@@ -86,9 +86,9 @@ export interface QuadResult {
   readonly evaluations: number
   readonly converged: boolean
   /**
-   * `converged`; `stopped` when bisecting made no progress (a subinterval is down to the roundoff floor, as next to an
-   * integrable singularity at a tolerance below what the rule can resolve there); `completed` when the subinterval limit
-   * was reached.
+   * `converged`; `completed` when the subinterval limit was reached, or when bisecting made no progress (a subinterval
+   * is down to the roundoff floor, as next to an integrable singularity at a tolerance below what the rule can resolve
+   * there): the run's reason says which.
    */
   readonly status: RunStatus
 }
@@ -277,11 +277,12 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
       if (s.converged) return 'converged'
       if (!s.stalled && s.intervals.length < limit) return undefined
       if (!Number.isFinite(s.estimate)) return 'diverged'
-      return s.stalled ? 'stopped' : 'completed'
+      // A subinterval that cannot be split is the method's own stall: completed, with the reason (the end-status rule).
+      return 'completed'
     },
-    reason: (_s, _t, status) => {
+    reason: (s, _t, status) => {
       if (status === 'diverged') return 'the integral estimate is not finite'
-      if (status === 'stopped') return 'the worst subinterval cannot be split any further'
+      if (status === 'completed' && s.stalled) return 'the worst subinterval cannot be split any further'
       return status === 'completed' ? `maximum number of subintervals (${limit}) reached` : undefined
     },
     value: (s) => s.intervals.map((iv) => rule(iv.a, iv.b).value).reduce((x, y) => add(x, y)),

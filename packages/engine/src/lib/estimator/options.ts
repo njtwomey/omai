@@ -6,8 +6,7 @@
  * estimator into its factory, whose call is its `with`.
  */
 
-import { OmaiError } from '../base/index.ts'
-import { levenshtein } from '../text/similarity.ts'
+import { OmaiError, unknownOption } from '../base/index.ts'
 
 /**
  * What an option takes, as the factory's check reads it: `'boolean'`, `'number'` or `'string'`, a list of the words
@@ -47,20 +46,6 @@ function kindText(kind: OptionKind): string {
   return kind === 'boolean' ? 'true or false' : `a ${kind}`
 }
 
-// The known name nearest to an unknown one, when it is close enough to be a slip.
-function nearest(name: string, known: readonly string[]): string | undefined {
-  let best: string | undefined
-  let distance = Number.POSITIVE_INFINITY
-  for (const k of known) {
-    const d = levenshtein(name.toLowerCase(), k.toLowerCase())
-    if (d < distance) {
-      best = k
-      distance = d
-    }
-  }
-  return best !== undefined && distance <= Math.max(2, Math.floor(name.length / 4)) ? best : undefined
-}
-
 // Check the names and values given against the options, naming the option in the message.
 function checkGiven(
   name: string,
@@ -74,16 +59,40 @@ function checkGiven(
     const kind = spec[option]
     if (kind === undefined) {
       if (alsoKnown.includes(option) || (dotted && option.includes('.'))) continue
-      const near = nearest(option, known)
-      throw new OmaiError(
-        'value',
-        `${name}: unknown option '${option}'${near === undefined ? '' : ` (did you mean '${near}'?)`}; its options are ` +
-          known.join(', '),
-      )
+      throw unknownOption(name, option, known)
     }
     if (!takes(kind, value))
       throw new OmaiError('value', `${name}: option '${option}' takes ${kindText(kind)}, got ${JSON.stringify(value)}`)
   }
+}
+
+/**
+ * The option table of an estimator derived from its defaults, so the table and the defaults cannot drift apart: an
+ * option with a default takes the kind of that value (a number, a boolean or a string; an array or an object takes
+ * `'any'`), and `kinds` says what a default cannot: the words of an option that takes one of a list, `'any'` for an
+ * option that takes more than one kind, and the kind of each option that has no default.
+ *
+ * @param defaults - The estimator's defaults: exactly the options it reads that have a default.
+ * @param kinds - The kinds the defaults cannot give.
+ * @returns Every option with what it takes, for {@link checkOptions}.
+ * @example
+ * ```ts
+ * import { optionTable } from 'omai-engine/estimator'
+ * const table = optionTable<{ k: number; weights: string; scale?: boolean }>(
+ *   { k: 5, weights: 'uniform' },
+ *   { weights: ['uniform', 'distance'], scale: 'boolean' },
+ * )
+ * table // => { k: 'number', weights: ['uniform', 'distance'], scale: 'boolean' }
+ * ```
+ */
+export function optionTable<H extends object>(defaults: Partial<H>, kinds: Partial<OptionSpec<H>>): OptionSpec<H> {
+  const table: Record<string, OptionKind> = {}
+  for (const [option, value] of Object.entries(defaults)) {
+    const kind = typeof value
+    table[option] = kind === 'number' || kind === 'boolean' || kind === 'string' ? kind : 'any'
+  }
+  for (const [option, kind] of Object.entries(kinds)) if (kind !== undefined) table[option] = kind as OptionKind
+  return table as OptionSpec<H>
 }
 
 /**

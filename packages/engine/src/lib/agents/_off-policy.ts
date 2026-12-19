@@ -26,6 +26,7 @@ import { concat, item, primalOf, sum, type Tensor, type Value } from '../tensor/
 import { type ChannelTable, type MetricChannel, type Step, type Steps, stepChannels } from '../trace/index.ts'
 import { actionBox, observationSize, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
 import { type Mlp, mlpNet } from './_networks.ts'
+import { checkRanges } from './_options.ts'
 import type { ActorCriticLearnChannels } from './actor-critic.ts'
 
 /** Options shared by the off-policy actor-critic agents (stable-baselines3's defaults, scaled down). */
@@ -273,6 +274,13 @@ export interface Common {
 }
 
 export function common(options: OffPolicyOptions, lr: number): Common {
+  checkRanges('the agent', options, {
+    gamma: 'discount',
+    tau: 'step',
+    learningRate: 'nonnegative',
+    actorLearningRate: 'nonnegative',
+    criticLearningRate: 'nonnegative',
+  })
   return {
     gamma: options.gamma ?? 0.99,
     tau: options.tau ?? 0.005,

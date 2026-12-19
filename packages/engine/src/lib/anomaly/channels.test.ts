@@ -13,7 +13,7 @@ import * as anomaly from './index.ts'
 
 const x = toArray(normal(key(1), [24, 3])) as number[][]
 const queries = toArray(normal(key(2), [5, 3])) as number[][]
-const answers = { predicted: 'predict', scores: 'scoreSamples' }
+const answers = { predicted: 'predict', scores: 'anomalyScores' }
 
 const sum = (score: string): readonly Sum[] => [{ contributions: 'query/contributions', score, intercept: () => 0 }]
 
@@ -84,7 +84,7 @@ describe('what lies behind an outlier score', () => {
   it('scores the rows of an ECOD query as training rows when told, and predicts as `predict` does', () => {
     const fitted = anomaly.ecod().withObservables({ predict: 'all' }).fit({ x })
     const q = fitted.query(x, { inSample: true })
-    expect(toFlat(q.scores)).toEqual(toFlat(fitted.scoreSamples(x, { inSample: true })))
+    expect(toFlat(q.scores)).toEqual(toFlat(fitted.anomalyScores(x, { inSample: true })))
     expect(toFlat(q.predicted)).toEqual(toFlat(fitted.predict(x)))
     const parts = toArray(q.observed['query/contributions'] as Tensor) as number[][]
     const summed = parts.map((r) => r.reduce((s, v) => s + v, 0))

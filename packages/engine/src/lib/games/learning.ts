@@ -365,7 +365,7 @@ export function bestResponseDynamicsAlgorithm(
     config: { start },
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'a payoff is not a number'
-      if (status === 'stopped') return 'the best responses cycle: a profile is visited twice'
+      if (s.status === 'cycle') return 'the best responses cycle: a profile is visited twice'
       return status === 'converged' ? `no player can improve after ${s.path.length - 1} switches` : undefined
     },
     schema: channels({ messages: { switch: { description: bestResponseDynamicsChannels.switch.description } } }),
@@ -378,7 +378,8 @@ export function bestResponseDynamicsAlgorithm(
       const status = improve(next) === undefined ? 'equilibrium' : seen ? 'cycle' : 'running'
       return { profile: next, path, status }
     },
-    done: (s) => broken ?? (s.status === 'equilibrium' ? 'converged' : s.status === 'cycle' ? 'stopped' : undefined),
+    // A cycle is an outcome of the dynamics, not an interruption: completed, with the reason.
+    done: (s) => broken ?? (s.status === 'equilibrium' ? 'converged' : s.status === 'cycle' ? 'completed' : undefined),
     observe: (s): ObservationOf<BestResponseDynamicsChannels> => ({
       messages: [{ kind: 'switch', payload: [...s.profile] }],
     }),

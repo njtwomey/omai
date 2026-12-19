@@ -416,7 +416,9 @@ describe('the dynamic-programming and search agents with their channels on', () 
     const options = { hidden: [8], iterations: 1, gamesPerIteration: 1, trainSteps: 1, simulations: 4 }
     const { params } = alphaZero(game, options)
     for (const simulations of [0, 16]) {
-      const agent = alphaZeroAgent(game, params, { ...options, simulations })
+      // The agent takes the network's and the search's options; iterations is the training's alone.
+      const { iterations: _iterations, ...agentOptions } = options
+      const agent = alphaZeroAgent(game, params, { ...agentOptions, simulations })
       const on = agent.withObservables({ act: 'all' })
       agrees(on, params, position)
       const asked = on.query(params, position, key(2))

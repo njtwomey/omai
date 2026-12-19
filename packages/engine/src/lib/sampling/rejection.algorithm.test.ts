@@ -123,7 +123,7 @@ describe('the rejection algorithms: state, paths, invariants', () => {
   it('rejection: the accepted draws are exactly those the proposals gave, and the budget stops it', () => {
     const alg = rejectionAlgorithm(gaussian, q, { n: 100, logEnvelope: 40, maxProposals: 50 })
     const r = runAlgorithm(alg, { maxSteps: 1000 })
-    expect(r.status).toBe('stopped')
+    expect(r.status).toBe('completed')
     expect(r.state.proposals).toBe(50)
     expect(r.state.samples.length).toBe(r.state.accepted)
   })

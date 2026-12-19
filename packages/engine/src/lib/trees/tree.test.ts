@@ -5,6 +5,8 @@ import {
   applyTree,
   decisionPath,
   exportText,
+  fittedTreeRecord,
+  isFittedTree,
   leafCount,
   nodeRegions,
   predictTree,
@@ -90,5 +92,24 @@ describe('tree arrays', () => {
     expect(model.value).toEqual([3, 2, 4])
     expect(toFlat(treePredict(model, [[0], [1]]))).toEqual([2, 4])
     expect(toFlat(treePredict(treeModel({ ...numeric, task: 'regression' }), [[1]]))).toEqual([4])
+  })
+})
+
+describe('fittedTreeRecord', () => {
+  it('gives every node its parent, depth, rows and split, categories and the missing side included', () => {
+    const record = fittedTreeRecord(tree, { criterion: 'gini', features: ['a', 'b'], classes: ['10', '20'] })
+    expect(record.kind).toBe('tree')
+    expect(record.nodes.map((n) => n.parent)).toEqual([null, 0, 0, 2, 2])
+    expect(record.nodes.map((n) => n.depth)).toEqual([0, 1, 1, 2, 2])
+    expect(record.nodes.map((n) => n.samples)).toEqual([10, 4, 6, 3, 3])
+    expect(record.nodes[0]?.split).toEqual({ feature: 0, threshold: 1, left: 1, right: 2, missingLeft: false })
+    expect(record.nodes[2]?.split).toMatchObject({ feature: 1, categories: [2, 5], missingLeft: true })
+    expect(record.nodes[1]?.split).toBeUndefined()
+  })
+
+  it('tells a fitted tree from other parameters', () => {
+    expect(isFittedTree(tree)).toBe(true)
+    expect(isFittedTree({ coef: [1] })).toBe(false)
+    expect(isFittedTree(null)).toBe(false)
   })
 })

@@ -8,5 +8,5 @@ Part of [dists](../dists.md).
 
 - structure `bijector.ts` (file): The Bijector contract: invertible maps with log-Jacobian, for flows. `src/lib/dists/bijectors/bijector.ts:1` `omai-engine/dists/bijectors`
 
-- function `bijectorForSupport`: Bijector from unconstrained space onto a support. `src/lib/dists/bijectors/unconstrain.ts:32` `omai-engine/dists/bijectors`
-- function `unconstrained`: A distribution's log density on unconstrained space. `src/lib/dists/bijectors/unconstrain.ts:105` `omai-engine/dists/bijectors`
+- function `bijectorForSupport`: Bijector from unconstrained space onto a support. `src/lib/dists/bijectors/unconstrain.ts:39` `omai-engine/dists/bijectors`
+- function `unconstrained`: A distribution's log density on unconstrained space. `src/lib/dists/bijectors/unconstrain.ts:114` `omai-engine/dists/bijectors`

@@ -12,15 +12,19 @@ const constraints = (p: Readonly<Record<string, unknown>>) => ({
   ...(p['categorical'] === undefined ? {} : { categorical: p['categorical'] as number[] }),
 })
 
-const histogram = (p: Readonly<Record<string, unknown>>) => ({
+const histogramShared = (p: Readonly<Record<string, unknown>>) => ({
   ...constraints(p),
-  ...(p['loss'] === undefined ? {} : { loss: p['loss'] as 'absolute_error' | 'quantile' }),
-  ...(p['alpha'] === undefined ? {} : { alpha: num(p, 'alpha') }),
   l2: num(p, 'l2'),
   nEstimators: 10,
   learningRate: 0.2,
   maxLeafNodes: 8,
   minSamplesLeaf: 5,
+})
+// The loss and its alpha are the regressor's options.
+const histogram = (p: Readonly<Record<string, unknown>>) => ({
+  ...histogramShared(p),
+  ...(p['loss'] === undefined ? {} : { loss: p['loss'] as 'absolute_error' | 'quantile' }),
+  ...(p['alpha'] === undefined ? {} : { alpha: num(p, 'alpha') }),
 })
 
 learnGolden('boosting under constraints against scikit-learn', 'ensembles/boosting_constraints', {
@@ -31,7 +35,7 @@ learnGolden('boosting under constraints against scikit-learn', 'ensembles/boosti
   },
   hist_classifier: (inputs, p) => {
     const [x, y, queries] = inputs as In
-    const f = histGradientBoostingClassifier(histogram(p)).fit({ x, y })
+    const f = histGradientBoostingClassifier(histogramShared(p)).fit({ x, y })
     return { proba: f.predictProba?.(queries) as Tensor, decision: toFlat(f.decisionFunction(queries)) }
   },
   exact_regressor: (inputs, p) => {

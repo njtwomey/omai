@@ -122,7 +122,7 @@ describe('why CDCL says no', () => {
       [-4, -6],
     ])
     const out = observedRun(cdclAlgorithm(pigeons, { maxConflicts: 1 }), cdclChannels, { core: true }, { maxSteps: 50 })
-    expect(out.status).toBe('stopped')
+    expect(out.status).toBe('completed')
     expect(() => out.observed.core).toThrow(/does not hold this channel/)
     // Given room, the same formula is answered, and then the core is written.
     const whole = observedRun(cdclAlgorithm(pigeons), cdclChannels, { core: true }, { maxSteps: 200 })

@@ -257,6 +257,6 @@ describe('a schedule that runs out', () => {
   it('does not call a temperature that is not a number a count reached', () => {
     const rec = recorder()
     simulatedAnnealing(far, { schedule: () => Number.NaN, tracer: rec })
-    expect(endOf(rec)).toMatchObject({ status: 'stopped' })
+    expect(endOf(rec)).toMatchObject({ status: 'diverged', reason: 'the temperature is not a number' })
   })
 })

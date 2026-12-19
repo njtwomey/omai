@@ -182,7 +182,7 @@ export type MatrixProfileDetector = FittedDetector<
  * const t = arange(120)
  * const flat = logicalAnd(greaterEqual(t, 64), less(t, 72))
  * const x = where(flat, 0, sin(mul(t, 1 / 1.6)))
- * const scores = matrixProfileDetector({ window: 8, normalize: false }).fit({ x }).scoreSamples(x)
+ * const scores = matrixProfileDetector({ window: 8, normalize: false }).fit({ x }).anomalyScores(x)
  * const worst = item(argmax(scores))
  * worst >= 64 && worst < 72 // => true
  * ```

@@ -52,7 +52,7 @@ import {
 } from '../tensor/index.ts'
 import { chainVerbs, outlierAnswers } from './_chains.ts'
 import { PCA_DETECTOR_PREDICT, type PcaDetectorPredictChannels } from './channels.ts'
-import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
+import { checkContamination, contaminationSpace, contaminationThreshold, type OutlierVerbs } from './combine.ts'
 
 /** The statistic scored: the residual `'q'`, Hotelling's `'t2'`, or `'both'` (the larger of the two over their control limits). */
 export type PcaStatistic = 'q' | 't2' | 'both'
@@ -285,7 +285,7 @@ function pcaChain(p: PcaDetectorParams): Chain<OutlierAnswers, PcaDetectorPredic
  * along the usual directions raises T-squared.
  *
  * @param hyper - `nComponents` (a count or a variance fraction, default 0.95), `statistic`, `threshold`, `contamination`, `confidence`.
- * @returns The estimator; a fitted value has `scoreSamples`, `decisionFunction`, `predict` (-1 outlier, 1 inlier), `statistics`, `contributions` and `reconstruct`.
+ * @returns The estimator; a fitted value has `anomalyScores`, `decisionFunction`, `predict` (-1 outlier, 1 inlier), `statistics`, `contributions` and `reconstruct`.
  * @throws OmaiError with code `value` for a contamination or confidence out of range, or components that leave nothing to project on.
  * @reference J. E. Jackson and G. S. Mudholkar, Control procedures for residuals associated with principal component analysis, Technometrics 21 (1979).
  * @index estimator PCA anomaly detector: reconstruction residual and Hotelling T-squared with control limits.
@@ -313,8 +313,7 @@ export function pcaDetector(hyper: Partial<PcaDetectorHyper> = {}): PcaDetectorM
     contamination: hyper.contamination ?? 0.1,
     confidence: hyper.confidence ?? 0.99,
   }
-  if (!(full.contamination > 0 && full.contamination < 1))
-    throw new OmaiError('value', `${WHO}: contamination must be in (0, 1), got ${full.contamination}`)
+  checkContamination(WHO, full.contamination)
   if (!(full.confidence > 0 && full.confidence < 1))
     throw new OmaiError('value', `${WHO}: confidence must be in (0, 1), got ${full.confidence}`)
   if (!['q', 't2', 'both'].includes(full.statistic))
@@ -337,7 +336,7 @@ export function pcaDetector(hyper: Partial<PcaDetectorHyper> = {}): PcaDetectorM
           ...(h.nComponents < 1
             ? { nComponents: real(0.5, 0.999, { default: h.nComponents, label: 'variance explained' }) }
             : {}),
-          contamination: real(0.01, 0.5, { default: h.contamination }),
+          contamination: contaminationSpace(h.contamination),
         }),
       fit: (data: LearnData, h): PcaDetectorParams => {
         // A closed form, in one call.

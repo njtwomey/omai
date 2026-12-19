@@ -185,9 +185,11 @@ describe('AlphaZero', () => {
       learningRate: 3e-3,
     }
     const trained = alphaZero(env, { ...opts, key: key(1), seed: 2 })
-    const agent = alphaZeroAgent(env, trained.params, { ...opts, simulations: 0 })
+    // The agent takes the network's and the search's options; iterations is the training's alone.
+    const { iterations: _iterations, ...agentOpts } = opts
+    const agent = alphaZeroAgent(env, trained.params, { ...agentOpts, simulations: 0 })
     const untrained = alphaZeroAgent(env, alphaZero(env, { ...opts, iterations: 0, key: key(1) }).params, {
-      ...opts,
+      ...agentOpts,
       simulations: 0,
     })
     const trainedCounts = versusRandom(env, (s) => agent.greedy(trained.params, s), 'player_1', 40)

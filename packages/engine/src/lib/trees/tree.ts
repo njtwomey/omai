@@ -9,8 +9,9 @@
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { type MatrixView, matrixView } from '../estimator/validation.ts'
+import { type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
 import { type Structure, structure } from '../scene/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { div, fromStorage, mean, stack, sum, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 
 /**
  * A fitted decision tree as plain arrays (scikit-learn's `tree_`), one entry per node in growth order. Internal nodes
@@ -462,9 +463,12 @@ export function nodeRegions(tree: FittedTree): NodeRegion[] {
 
 /**
  * Impurity-based feature importances (mean decrease in impurity), normalised to sum to one (scikit-learn's
- * `feature_importances_`).
+ * `feature_importances_`). With `normalise: false` they are the decreases weighted by the share of the root's weight
+ * that reaches each node, without the final division (scikit-learn's `compute_feature_importances(normalize=False)`,
+ * which gradient boosting averages over its trees).
  *
  * @param tree - The tree.
+ * @param options - `normalise` (default true): divide by the total so the importances sum to one.
  * @returns One importance per feature (all zero for a single leaf).
  * @example
  * ```ts
@@ -472,7 +476,7 @@ export function nodeRegions(tree: FittedTree): NodeRegion[] {
  * treeFeatureImportances({ ...stumpTree({ feature: 1, threshold: 0, left: 0, right: 1 }), impurity: [0.5, 0, 0] }) // => [0, 1]
  * ```
  */
-export function treeFeatureImportances(tree: FittedTree): number[] {
+export function treeFeatureImportances(tree: FittedTree, options: { readonly normalise?: boolean } = {}): number[] {
   const out = new Array<number>(tree.nFeatures).fill(0)
   for (let i = 0; i < tree.feature.length; i++) {
     if (isLeaf(tree, i)) continue
@@ -483,8 +487,46 @@ export function treeFeatureImportances(tree: FittedTree): number[] {
     const f = tree.feature[i] ?? 0
     out[f] = (out[f] ?? 0) + w(i) * imp(i) - w(l) * imp(l) - w(r) * imp(r)
   }
+  if (options.normalise === false) {
+    const root = tree.weightedNSamples[0] ?? 0
+    return root > 0 ? out.map((v) => v / root) : out
+  }
   const total = out.reduce((a, b) => a + b, 0)
   return total > 0 ? out.map((v) => v / total) : out
+}
+
+/**
+ * The impurity importances of an ensemble of trees, as scikit-learn computes them. Trees that are a single leaf are
+ * left out (they decide nothing). A forest (`average: 'normalised'`, `RandomForest*.feature_importances_`) averages
+ * each tree's normalised importances and normalises the mean again; gradient boosting (`average: 'raw'`,
+ * `GradientBoosting*.feature_importances_`) averages the unnormalised decreases (see {@link treeFeatureImportances})
+ * and normalises the mean, so a tree that reduces the impurity more counts for more. With no tree that splits, every
+ * importance is zero.
+ *
+ * @param trees - The fitted trees.
+ * @param nFeatures - The number of features.
+ * @param average - `'normalised'` for a forest, `'raw'` for boosting.
+ * @returns One importance per feature, summing to one (or all zero).
+ * @example
+ * ```ts
+ * import { ensembleFeatureImportances, stumpTree } from 'omai-engine/trees'
+ * const a = { ...stumpTree({ feature: 0, threshold: 0, left: 0, right: 1 }), nFeatures: 2, impurity: [0.5, 0, 0] }
+ * const b = { ...stumpTree({ feature: 1, threshold: 0, left: 0, right: 1 }), impurity: [0.25, 0, 0] }
+ * ensembleFeatureImportances([a, b], 2, 'normalised') // => [0.5, 0.5]
+ * ensembleFeatureImportances([a, b], 2, 'raw') // => [0.6666666666666666, 0.3333333333333333]
+ * ```
+ */
+export function ensembleFeatureImportances(
+  trees: readonly FittedTree[],
+  nFeatures: number,
+  average: 'normalised' | 'raw',
+): number[] {
+  const relevant = trees.filter((t) => !isLeaf(t, 0))
+  if (relevant.length === 0) return toFlat(zeros([nFeatures]))
+  const each = stack(relevant.map((t) => treeFeatureImportances(t, { normalise: average === 'normalised' })))
+  const meanOf = mean(each, 0)
+  const total = toFlat(sum(meanOf))[0] ?? 0
+  return total > 0 ? toFlat(div(meanOf, total)) : toFlat(meanOf)
 }
 
 /**
@@ -610,4 +652,101 @@ export function exportText(tree: FittedTree, features: readonly string[] = []): 
   }
   walk(0, 0)
   return lines.join('\n')
+}
+
+/**
+ * Whether a value is a fitted tree (the parameters of a decision tree), as the members of an ensemble of any estimator
+ * may be.
+ *
+ * @param value - Anything.
+ * @returns `true` for a {@link FittedTree}.
+ * @example
+ * ```ts
+ * import { decisionTreeRegressor, isFittedTree } from 'omai-engine/trees'
+ * isFittedTree(decisionTreeRegressor().fit({ x: [[0], [1]], y: [0, 1] }).params) // => true
+ * isFittedTree({ weights: [1] }) // => false
+ * ```
+ */
+export function isFittedTree(value: unknown): value is FittedTree {
+  if (typeof value !== 'object' || value === null) return false
+  const t = value as Partial<Record<keyof FittedTree, unknown>>
+  return (
+    (t.task === 'classification' || t.task === 'regression') &&
+    Array.isArray(t.feature) &&
+    Array.isArray(t.left) &&
+    Array.isArray(t.right) &&
+    Array.isArray(t.value)
+  )
+}
+
+/**
+ * The exposition record of a fitted tree: every node with its parent, depth, training rows, value, impurity and split.
+ * A fitted tree keeps no candidate splits, so each node lists none (the record of a growing tree, `treeRecordOf`, has
+ * them).
+ *
+ * @param tree - The fitted tree.
+ * @param names - The criterion it was grown by, the feature names and, for a classifier, the class names.
+ * @returns The record.
+ * @example
+ * ```ts
+ * import { decisionTreeRegressor, fittedTreeRecord } from 'omai-engine/trees'
+ * const tree = decisionTreeRegressor({ maxDepth: 1 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] }).params
+ * const record = fittedTreeRecord(tree, { criterion: 'squared_error', features: ['x'] })
+ * record.nodes.map((n) => n.depth) // => [0, 1, 1]
+ * record.nodes[0]?.split?.threshold // => 1.5
+ * ```
+ */
+export function fittedTreeRecord(
+  tree: FittedTree,
+  names: { readonly criterion: string; readonly features: readonly string[]; readonly classes?: readonly string[] },
+): TreeRecord {
+  const parentOf = new Map<number, number>()
+  tree.left.forEach((left, node) => {
+    if (left < 0) return
+    parentOf.set(left, node)
+    parentOf.set(tree.right[node] ?? -1, node)
+  })
+  const depths = new Map<number, number>()
+  const depthOf = (node: number): number => {
+    const known = depths.get(node)
+    if (known !== undefined) return known
+    const parent = parentOf.get(node)
+    const depth = parent === undefined ? 0 : depthOf(parent) + 1
+    depths.set(node, depth)
+    return depth
+  }
+  const nodes: TreeNode[] = tree.feature.map((feature, node) => {
+    const left = tree.left[node] ?? -1
+    const categories = tree.categories[node] ?? []
+    const surrogates = tree.surrogates?.[node] ?? []
+    return {
+      id: node,
+      parent: parentOf.get(node) ?? null,
+      depth: depthOf(node),
+      samples: tree.nSamples[node] ?? 0,
+      value: [...(tree.value[node] ?? [])],
+      impurity: tree.impurity[node] ?? Number.NaN,
+      candidates: [],
+      order: node,
+      ...(left < 0
+        ? {}
+        : {
+            split: {
+              feature,
+              threshold: tree.threshold[node] ?? Number.NaN,
+              left,
+              right: tree.right[node] ?? -1,
+              missingLeft: tree.missingLeft[node] === true,
+              ...(categories.length === 0 ? {} : { categories: [...categories] }),
+              ...(surrogates.length === 0 ? {} : { surrogates: surrogates.map((s) => ({ ...s })) }),
+            },
+          }),
+    }
+  })
+  return treeRecord({
+    criterion: names.criterion,
+    features: [...names.features],
+    ...(names.classes === undefined ? {} : { classes: [...names.classes] }),
+    nodes,
+  })
 }

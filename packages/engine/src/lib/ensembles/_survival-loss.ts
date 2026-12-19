@@ -10,10 +10,12 @@ import {
   coxScoreDerivatives,
 } from '../survival/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import type { GradientBoostingHyper, LossSpec } from './_boosting.ts'
+import type { BoostingSettings, LossSpec } from './_boosting.ts'
 
 /** The survival losses: Cox's partial likelihood, and the AFT likelihood with a normal, logistic or extreme-value error. */
 export type SurvivalLoss = 'cox' | 'aft_normal' | 'aft_logistic' | 'aft_extreme'
+/** The survival losses, as an option table lists them. */
+export const SURVIVAL_LOSSES: readonly SurvivalLoss[] = ['cox', 'aft_normal', 'aft_logistic', 'aft_extreme']
 
 /** Whether a loss name is one of the survival losses. */
 export const isSurvivalLoss = (loss: string): loss is SurvivalLoss =>
@@ -50,7 +52,7 @@ const pick = (values: Float64Array, rows: readonly number[]): Float64Array =>
   Float64Array.from(rows, (r) => values[r] ?? 0)
 
 /** The loss specification of a survival loss on given targets. */
-export function survivalLossSpec(h: Pick<GradientBoostingHyper, 'loss' | 'sigma'>, targets: SurvivalTargets): LossSpec {
+export function survivalLossSpec(h: Pick<BoostingSettings, 'loss' | 'sigma'>, targets: SurvivalTargets): LossSpec {
   const loss = h.loss as SurvivalLoss
   const { time, event } = targets
   const n = time.length
@@ -120,11 +122,7 @@ export type SurvivalFit = {
 }
 
 /** The survival part of the parameters of a fitted model, from the training targets and the final raw scores. */
-export function survivalFit(
-  h: GradientBoostingHyper,
-  targets: SurvivalTargets,
-  scores: ArrayLike<number>,
-): SurvivalFit {
+export function survivalFit(h: BoostingSettings, targets: SurvivalTargets, scores: ArrayLike<number>): SurvivalFit {
   const sigma = h.sigma ?? 1
   const empty = { stratum: 0, time: [], cumulativeHazard: [] }
   if (h.loss !== 'cox') return { sigma, baseline: empty }

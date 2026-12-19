@@ -8,7 +8,10 @@
  */
 
 import { checkOptions } from '../estimator/options.ts'
+import type { BalancedBagOptions } from '../learn/preprocessing/resampling.ts'
+import { CLASSIFICATION_CRITERIA, type ClassificationCriterion } from '../trees/criteria.ts'
 import { decisionTreeClassifier } from '../trees/decision-tree.ts'
+import { forestOptions } from './_forest-options.ts'
 import {
   type AdaBoostClassifierEstimator,
   type AdaBoostHyper,
@@ -78,36 +81,11 @@ export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): Ba
  * toFlat(fitted.predict([[0.1], [1.05]])) // => [0, 1]
  * ```
  */
-export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
-  checkOptions('balanced-random-forest-classifier', hyper, {
-    nEstimators: 'number',
-    criterion: [
-      'gini',
-      'entropy',
-      'log_loss',
-      'squared_error',
-      'friedman_mse',
-      'absolute_error',
-      'poisson',
-      'gain_ratio',
-    ],
-    maxDepth: 'number',
-    minSamplesSplit: 'number',
-    minSamplesLeaf: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    minImpurityDecrease: 'number',
-    bootstrap: 'boolean',
-    maxSamples: 'number',
-    splitter: ['random', 'best'],
-    categorical: 'any',
-    balance: 'any',
-    missing: ['direction', 'surrogate'],
-    maxSurrogates: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-  })
-  return forestEstimator('balanced-random-forest-classifier', true, {
+export function balancedRandomForestClassifier(
+  hyper: Partial<ForestHyper & { readonly criterion: ClassificationCriterion | 'gain_ratio' }> = {},
+): ForestClassifierEstimator {
+  const balance: BalancedBagOptions = { samplingStrategy: 'all', replacement: true }
+  const defaults: ForestHyper = {
     nEstimators: 100,
     criterion: 'gini',
     minSamplesSplit: 2,
@@ -116,9 +94,15 @@ export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {})
     minImpurityDecrease: 0,
     bootstrap: false,
     splitter: 'best',
+    categorical: [],
+    balance,
+  }
+  checkOptions('balanced-random-forest-classifier', hyper, forestOptions(defaults, CLASSIFICATION_CRITERIA))
+  return forestEstimator('balanced-random-forest-classifier', true, {
+    ...defaults,
     ...hyper,
     categorical: hyper.categorical ?? [],
-    balance: hyper.balance ?? { samplingStrategy: 'all', replacement: true },
+    balance: hyper.balance ?? balance,
   }) as ForestClassifierEstimator
 }
 

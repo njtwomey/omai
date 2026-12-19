@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { recorder, runAlgorithm, runTree } from '../trace/index.ts'
 import * as T from './index.ts'
 
 // A line that rises by 0.2 a step and falls by 0.15 from step 100, a season of 12 and a fair that adds 6.
@@ -51,6 +51,18 @@ describe('the trend, season and holiday model', () => {
     const run = (kind: string) =>
       runAlgorithm(T.decomposableAlgorithm(x, { ...spec, solver: { kind } }), { maxSteps: 2000 }).state.objective
     expect(run('bfgs')).toBeCloseTo(run('lasso'), 3)
+  })
+
+  it('runs each inner lasso as a child run of its step, and checks that it converged', () => {
+    // P3-D5: the inner coordinate descent ran out of sight, and a lasso cut short at its budget went unnoticed.
+    const rec = recorder()
+    const run = runAlgorithm(T.decomposableAlgorithm(x, spec), { maxSteps: 2000, tracer: rec })
+    const [root] = runTree(rec.run())
+    const children = root?.children ?? []
+    expect(children.length).toBe(run.steps)
+    expect(children.every((c) => c.end?.status === 'converged')).toBe(true)
+    expect(run.status).toBe('converged')
+    expect((run.state.solver as { inner?: unknown }).inner).toBeUndefined()
   })
 
   it('keeps a straight line straight when the prior of a change is narrow', () => {

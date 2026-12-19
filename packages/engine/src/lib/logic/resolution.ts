@@ -941,9 +941,22 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
       if (s.status !== 'running') s.database = snapshot(s.db, ops, db0.directives)
       return s
     },
-    done: (s) => (s.status === 'running' ? undefined : s.status === 'error' ? 'stopped' : 'converged'),
+    // The end-status rule: every branch explored is the search's own end (converged); the answers asked for are a count
+    // (completed, with the reason); an error no goal caught leaves the query with no answer (failed).
+    done: (s) =>
+      s.status === 'running'
+        ? undefined
+        : s.status === 'error'
+          ? 'failed'
+          : s.status === 'stopped'
+            ? 'completed'
+            : 'converged',
     reason: (s) =>
-      s.error === null ? undefined : `an error no goal caught: ${termToString(s.error, { operators: ops })}`,
+      s.error !== null
+        ? `an error no goal caught: ${termToString(s.error, { operators: ops })}`
+        : s.status === 'stopped'
+          ? `${maxSolutions} answer${maxSolutions === 1 ? '' : 's'} found, as many as asked for`
+          : undefined,
     observe: (s): Observation => {
       const messages: ObservedMessage<SldChannels>[] = []
       for (const e of s.events) {

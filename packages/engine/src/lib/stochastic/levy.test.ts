@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { expectConformant } from '../../testing/check.ts'
 import { jacfwd } from '../autodiff/index.ts'
 import { meanOf, varianceOf } from '../base/index.ts'
-import { exponential } from '../dists/index.ts'
+import { exponential, levyStable } from '../dists/index.ts'
 import { quad } from '../numerics/quadrature/index.ts'
 import { key } from '../random/index.ts'
 import { item, mul, tensor, toFlat, type Value } from '../tensor/index.ts'
@@ -32,6 +32,12 @@ describe('compound Poisson processes', () => {
 })
 
 describe('alpha-stable laws', () => {
+  it('are drawn by the one Chambers-Mallows-Stuck sampler, that of the dists law', () => {
+    const drawn = stableSample(key(5), [6], { alpha: 1.5, beta: 0.5, scale: 2, loc: 1 })
+    const law = levyStable(1.5, 0.5, 1, 2)
+    expect(toFlat(drawn)).toEqual(toFlat(law.rsample(key(5), [6])))
+  })
+
   it('reduce to the normal (alpha = 2) and Cauchy (alpha = 1) laws', () => {
     const g = toFlat(stableSample(key(2), [8000], { alpha: 2 }))
     expect(Math.abs(varianceOf(g) - 2)).toBeLessThan(5 * 2 * Math.sqrt(2 / 8000))

@@ -13,7 +13,7 @@ learnGolden('the connectivity-based outlier factor and the neighbour-distance de
       metric: str(p, 'metric') as DistanceName,
       algorithm: 'brute',
     }).fit({ x })
-    return { scores: f.params.scores, novel: Array.from(toFlat(f.scoreSamples(q))) }
+    return { scores: f.params.scores, novel: Array.from(toFlat(f.anomalyScores(q))) }
   },
   knn: (inputs, p) => {
     const [x, q] = inputs as [Tensor, Tensor]
@@ -25,7 +25,7 @@ learnGolden('the connectivity-based outlier factor and the neighbour-distance de
     }).fit({ x })
     return {
       scores: f.params.scores,
-      novel: Array.from(toFlat(f.scoreSamples(q))),
+      novel: Array.from(toFlat(f.anomalyScores(q))),
       decision: Array.from(toFlat(f.decisionFunction(q))),
       predict: Array.from(toFlat(f.predict(q))),
       threshold: f.params.threshold,

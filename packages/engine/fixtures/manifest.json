@@ -702,9 +702,10 @@
       "fixture": "dists/continuous/lifetime.json",
       "source": "oracle/cases/dists/continuous/lifetime.py",
       "reference": {
-        "scipy": "1.18.1"
+        "scipy": "1.18.1",
+        "mpmath": "1.3.0"
       },
-      "cases": 460
+      "cases": 464
     },
     {
       "fixture": "dists/continuous/normal.json",
@@ -736,9 +737,10 @@
       "source": "oracle/cases/dists/continuous/shapes.py",
       "reference": {
         "scipy": "1.18.1",
-        "torch": "2.14.1"
+        "torch": "2.14.1",
+        "mpmath": "1.3.0"
       },
-      "cases": 440
+      "cases": 442
     },
     {
       "fixture": "dists/continuous/stable.json",
@@ -778,9 +780,10 @@
       "fixture": "dists/discrete/tails.json",
       "source": "oracle/cases/dists/discrete/tails.py",
       "reference": {
-        "scipy": "1.18.1"
+        "scipy": "1.18.1",
+        "mpmath": "1.3.0"
       },
-      "cases": 164
+      "cases": 168
     },
     {
       "fixture": "dists/divergences.json",
@@ -1097,12 +1100,29 @@
       "cases": 2
     },
     {
+      "fixture": "ensembles/balanced.json",
+      "source": "oracle/cases/ensembles/balanced.py",
+      "reference": {
+        "imbalanced-learn": "0.14.2",
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "ensembles/boosting_constraints.json",
       "source": "oracle/cases/ensembles/boosting_constraints.py",
       "reference": {
         "scikit-learn": "1.9.1"
       },
       "cases": 16
+    },
+    {
+      "fixture": "ensembles/forest.json",
+      "source": "oracle/cases/ensembles/forest.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
     },
     {
       "fixture": "ensembles/gradient_boosting.json",
@@ -1127,6 +1147,14 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 5
+    },
+    {
+      "fixture": "ensembles/stacking.json",
+      "source": "oracle/cases/ensembles/stacking.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 6
     },
     {
       "fixture": "explain/class_activation.json",
@@ -5126,6 +5154,15 @@
       "cases": 6
     },
     {
+      "fixture": "search/problem.json",
+      "source": "oracle/cases/search/problem.py",
+      "reference": {
+        "networkx": "3.7",
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "search/refinement.json",
       "source": "oracle/cases/search/refinement.py",
       "reference": {
@@ -6689,6 +6726,23 @@
       "cases": 11
     },
     {
+      "fixture": "timeseries/forecasters.json",
+      "source": "oracle/cases/timeseries/forecasters.py",
+      "reference": {
+        "numpy": "2.5.4",
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "timeseries/intermittent.json",
+      "source": "oracle/cases/timeseries/intermittent.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "timeseries/learned_shapelets.json",
       "source": "oracle/cases/timeseries/learned_shapelets.py",
       "reference": {
@@ -6894,7 +6948,7 @@
       "reference": {
         "torchvision": "0.29.1"
       },
-      "cases": 33
+      "cases": 37
     },
     {
       "fixture": "vision/background.json",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { asGenerated, type Generated, type ImageData, images } from '../data/index.ts'
 import { foldIn, key, uniform } from '../random/index.ts'
-import { reshape, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { item, reshape, sum, type Tensor, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
 import {
   augmentedViews,
   withColourJitter,
@@ -265,5 +265,25 @@ describe('augmentedViews', () => {
     expect(pixels(first)).not.toEqual(pixels(second))
     expect(latent(first, 'brightnessFactors')).not.toEqual(latent(second, 'brightnessFactors'))
     expect(() => augmentedViews(asGenerated({ kind: 'tabular' } as never), pipeline, key(0))).toThrow(/image/)
+  })
+})
+
+describe('a resized crop of an annotated image', () => {
+  /** A dark 20 by 24 image with a bright 4 by 4 square whose box and mask are recorded. */
+  const square = () => {
+    const pixels = Array.from({ length: 20 }, (_, y) =>
+      Array.from({ length: 24 }, (_, x) => (x >= 8 && x < 12 && y >= 6 && y < 10 ? 1 : 0)),
+    )
+    return asGenerated(images([pixels], { boxes: [[[8, 6, 12, 10]]], boxLabels: [[3]], masks: [pixels] }))
+  }
+
+  it('keeps boxes and masks, and drops a box the crop misses', () => {
+    const out = withRandomResizedCrop(square(), { size: [40, 48], scale: [1, 1], ratio: [1.2, 1.2], key: key(0) })
+    expect(toArray(out.data.boxes?.[0] as Tensor)).toEqual([[16, 12, 24, 20]])
+    expect(item(sum(out.data.masks as Tensor))).toBe(64)
+    const corner = withRandomResizedCrop(square(), { size: 8, scale: [0.02, 0.02], ratio: [1, 1], key: key(5) })
+    const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = toFlat(corner.truth.latents?.['cropBoxes'] as Tensor)
+    const meets = x0 < 12 && x1 > 8 && y0 < 10 && y1 > 6
+    expect(corner.data.boxes?.[0]?.shape[0]).toBe(meets ? 1 : 0)
   })
 })

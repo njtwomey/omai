@@ -5,10 +5,9 @@
  * rows its density comes from.
  */
 
-import { OmaiError } from '../base/index.ts'
 import { fromView, matrixView, type ObservableEstimator, type OutlierAnswers, observable } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
-import { dict, real } from '../space/index.ts'
+import { dict } from '../space/index.ts'
 import {
   type KdeBandwidthChannels,
   type KdeBandwidthRule,
@@ -22,7 +21,7 @@ import {
 import { neg, softmax, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import { chainVerbs, outlierAnswers } from './_chains.ts'
 import { DENSITY_DETECTOR_PREDICT, type DensityDetectorPredictChannels } from './channels.ts'
-import { contaminationThreshold, type OutlierVerbs } from './combine.ts'
+import { checkContamination, contaminationSpace, contaminationThreshold, type OutlierVerbs } from './combine.ts'
 
 /** The hyperparameters of {@link kernelDensityDetector}. */
 export interface DensityDetectorHyper {
@@ -78,8 +77,8 @@ const WHO = 'kernelDensityDetector'
  * bandwidth, one factor a step.
  *
  * @param hyper - `bandwidth` (default `'cv-likelihood'`), `contamination` (0.1) and `leaveOneOut` (true).
- * @returns The estimator; a fitted value has `scoreSamples`, `predict` (-1 outlier, 1 inlier), `logDensity` and `shares`.
- * @throws OmaiError with code `value` for a contamination out of range, `singular` for data of singular covariance.
+ * @returns The estimator; a fitted value has `anomalyScores`, `predict` (-1 outlier, 1 inlier), `logDensity` and `shares`.
+ * @throws OmaiError with code `value` for a contamination outside (0, 0.5], `singular` for data of singular covariance.
  * @index estimator Kernel density anomaly detector with leave-one-out thresholds.
  * @example
  * ```ts
@@ -98,8 +97,7 @@ export function kernelDensityDetector(hyper: Partial<DensityDetectorHyper> = {})
     contamination: hyper.contamination ?? 0.1,
     leaveOneOut: hyper.leaveOneOut ?? true,
   }
-  if (!(full.contamination > 0 && full.contamination < 1))
-    throw new OmaiError('value', `${WHO}: contamination must be in (0, 1), got ${full.contamination}`)
+  checkContamination(WHO, full.contamination)
   return observable<
     DensityDetectorHyper,
     KdeBandwidthState,
@@ -114,7 +112,7 @@ export function kernelDensityDetector(hyper: Partial<DensityDetectorHyper> = {})
       name: 'kernel-density-detector',
       kind: 'outlier',
       defaults: full,
-      hyperSpace: (h) => dict({ contamination: real(0.01, 0.5, { default: h.contamination }) }),
+      hyperSpace: (h) => dict({ contamination: contaminationSpace(h.contamination) }),
       algorithm: (data, h) => kdeBandwidthAlgorithm(matrixRows(data.x), { bandwidth: h.bandwidth }),
       maxSteps: () => 100,
       params: (s, data, h) => {

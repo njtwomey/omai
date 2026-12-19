@@ -18,11 +18,11 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `countVectorize`: Fit a bag-of-words count vectoriser. `src/lib/text/features.ts:176` `omai-engine/text`
 - function `crfppFeatures`: Expand a CRF++ template over a sequence, as CRF++'s buildFeatures. `src/lib/text/templates.ts:157` `omai-engine/text`
 - function `cyk`: CYK parsing of a grammar in Chomsky normal form. `src/lib/text/parsing.ts:372` `omai-engine/text`
-- function `damerauLevenshtein`: The Damerau-Levenshtein distance. `src/lib/text/similarity.ts:163` `omai-engine/text`
+- function `damerauLevenshtein`: The Damerau-Levenshtein distance. `src/lib/text/similarity.ts:127` `omai-engine/text`
 - function `decode`: Decode ids back to text: ids to tokens, then the decoder. `src/lib/text/tokenizer.ts:651` `omai-engine/text`
 - function `dictVectorize`: Vectorise records of numbers and categories: numbers as columns, strings one-hot. `src/lib/text/feature-dicts.ts:91` `omai-engine/text`
 - function `earley`: Earley parsing of any context-free grammar. `src/lib/text/parsing.ts:622` `omai-engine/text`
-- function `editOperations`: The alignment of two sequences as hits, substitutions, deletions, insertions. `src/lib/text/similarity.ts:120` `omai-engine/text`
+- function `editOperations`: The alignment of two sequences as hits, substitutions, deletions, insertions. `src/lib/text/similarity.ts:84` `omai-engine/text`
 - function `encode`: Encode a text with a tokenizer pipeline, as HF tokenizers' Tokenizer.encode. `src/lib/text/tokenizer.ts:549` `omai-engine/text`
 - function `featureHash`: Hash records of features into a fixed-width sparse matrix. `src/lib/text/feature-dicts.ts:234` `omai-engine/text`
 - function `fellegiSunter`: Fit the Fellegi-Sunter model by EM on the comparison vectors. `src/lib/text/linkage.ts:390` `omai-engine/text`
@@ -30,13 +30,12 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `grammar`: Parse a grammar in nltk's notation. `src/lib/text/parsing.ts:63` `omai-engine/text`
 - function `hashingVectorize`: The hashing trick. `src/lib/text/features.ts:404` `omai-engine/text`
 - function `invertedIndex`: An empty inverted index. `src/lib/text/retrieval.ts:55` `omai-engine/text`
-- function `jaccard`: Jaccard similarity of two sets. `src/lib/text/similarity.ts:489` `omai-engine/text`
-- function `jaroWinkler`: The Jaro-Winkler similarity. `src/lib/text/similarity.ts:347` `omai-engine/text`
+- function `jaccard`: Jaccard similarity of two sets. `src/lib/text/similarity.ts:453` `omai-engine/text`
+- function `jaroWinkler`: The Jaro-Winkler similarity. `src/lib/text/similarity.ts:311` `omai-engine/text`
 - function `lemmatize`: Rule-based lemmatisation. `src/lib/text/lemmatise.ts:144` `omai-engine/text`
-- function `levenshtein`: The Levenshtein distance. `src/lib/text/similarity.ts:36` `omai-engine/text`
 - function `linkageScores`: Pairwise precision. `src/lib/text/linkage.ts:427` `omai-engine/text`
 - function `loadTokenizer`: Load an HF tokenizers tokenizer.json. `src/lib/text/tokenizer-json.ts:332` `omai-engine/text`
-- function `longestCommonSubsequence`: A longest common subsequence. `src/lib/text/similarity.ts:404` `omai-engine/text`
+- function `longestCommonSubsequence`: A longest common subsequence. `src/lib/text/similarity.ts:368` `omai-engine/text`
 - function `lsa`: Latent semantic analysis. `src/lib/text/representations.ts:145` `omai-engine/text`
 - function `lshCandidates`: Candidate near-duplicate pairs by LSH banding. `src/lib/text/fingerprinting.ts:373` `omai-engine/text`
 - function `metaphone`: Metaphone as jellyfish implements it. `src/lib/text/phonetic.ts:78` `omai-engine/text`
@@ -64,7 +63,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `textRank`: TextRank keywords. `src/lib/text/keywords.ts:150` `omai-engine/text`
 - function `tfidfTransform`: Tf-idf weights of new documents with a fitted vectoriser (TfidfVectorizer.transform). `src/lib/text/features.ts:370` `omai-engine/text`
 - function `tfidfVectorize`: TF-IDF document vectors; count and hashing vectorisers beside it. `src/lib/text/features.ts:345` `omai-engine/text`
-- function `tokenSortRatio`: The token-sort ratio. `src/lib/text/similarity.ts:606` `omai-engine/text`
+- function `tokenSortRatio`: The token-sort ratio. `src/lib/text/similarity.ts:570` `omai-engine/text`
 - function `tokenizer`: A tokenizer pipeline from its parts. `src/lib/text/tokenizer.ts:682` `omai-engine/text`
 - function `topKFuzzy`: The k candidates nearest a query by edit distance. `src/lib/text/approximate-search.ts:518` `omai-engine/text`
 - function `topicCoherence`: Topic coherence as gensim's CoherenceModel computes it. `src/lib/text/statistics.ts:277` `omai-engine/text`
@@ -78,7 +77,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `zipfFit`: Fit Zipf's law to a text. `src/lib/text/statistics.ts:49` `omai-engine/text`
 
 - algorithm `cykAlgorithm`: CYK parsing. `src/lib/text/parsing.ts:249` `omai-engine/text`
-- algorithm `dpAlgorithm`: Edit-distance table, stepped. `src/lib/text/dp-tables.ts:149` `omai-engine/text`
+- algorithm `dpAlgorithm`: Edit-distance table, stepped. `src/lib/text/dp-tables.ts:146` `omai-engine/text`
 - algorithm `earleyAlgorithm`: Earley parsing. `src/lib/text/parsing.ts:446` `omai-engine/text`
 - algorithm `fellegiSunterAlgorithm`: Fellegi-Sunter record linkage by EM. `src/lib/text/linkage.ts:277` `omai-engine/text`
 - algorithm `indexingAlgorithm`: Build a search index. `src/lib/text/retrieval.ts:147` `omai-engine/text`

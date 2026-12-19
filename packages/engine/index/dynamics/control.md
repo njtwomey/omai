@@ -7,11 +7,11 @@ Control theory for steering dynamical systems: linear-quadratic regulators and e
 Part of [dynamics](../dynamics.md).
 
 - function `acker`: Ackermann's formula for single-input pole placement. `src/lib/dynamics/control/placement.ts:694` `omai-engine/dynamics/control`
-- function `ddp`: Differential dynamic programming. `src/lib/dynamics/control/trajectory.ts:544` `omai-engine/dynamics/control`
-- function `directCollocation`: Direct collocation with the trapezoidal rule. `src/lib/dynamics/control/trajectory.ts:771` `omai-engine/dynamics/control`
+- function `ddp`: Differential dynamic programming. `src/lib/dynamics/control/trajectory.ts:546` `omai-engine/dynamics/control`
+- function `directCollocation`: Direct collocation with the trapezoidal rule. `src/lib/dynamics/control/trajectory.ts:773` `omai-engine/dynamics/control`
 - function `dlqr`: The discrete-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:100` `omai-engine/dynamics/control`
 - function `hinfSynthesis`: H-infinity output-feedback synthesis at a level gamma. `src/lib/dynamics/control/robust.ts:198` `omai-engine/dynamics/control`
-- function `ilqr`: Optimise a trajectory by iterative LQR or DDP (see ilqrAlgorithm). `src/lib/dynamics/control/trajectory.ts:480` `omai-engine/dynamics/control`
+- function `ilqr`: Optimise a trajectory by iterative LQR or DDP (see ilqrAlgorithm). `src/lib/dynamics/control/trajectory.ts:482` `omai-engine/dynamics/control`
 - function `linearMpc`: Linear model predictive control in the condensed form. `src/lib/dynamics/control/predictive.ts:96` `omai-engine/dynamics/control`
 - function `lqe`: The continuous-time linear-quadratic estimator. `src/lib/dynamics/control/optimal.ts:144` `omai-engine/dynamics/control`
 - function `lqg`: The linear-quadratic-Gaussian controller. `src/lib/dynamics/control/optimal.ts:209` `omai-engine/dynamics/control`

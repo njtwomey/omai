@@ -10,7 +10,7 @@ import { solve } from '../numerics/linalg/index.ts'
 import { uniform } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import { dict, discrete, type OptionTable, optionTable } from '../space/index.ts'
-import { fromStorage, type TensorLike, toFlat, toMatrix, zeros } from '../tensor/index.ts'
+import { fromStorage, full, type TensorLike, toFlat, toMatrix, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -59,7 +59,8 @@ export type TabularPolicy = readonly number[] | readonly (readonly number[])[]
  * @param spec - `transitions[s][a][s']` probabilities, `rewards[s][a]` expected rewards (or `rewards[s][a][s']`),
  *   optional absorbing `terminalStates`, an initial distribution (default uniform) and the discount (default 1).
  * @returns The MDP.
- * @throws OmaiError with code `value` when a row of probabilities does not sum to one.
+ * @throws OmaiError with code `value` when a row of probabilities does not sum to one, for no states or no actions, a
+ *   discount outside `[0, 1]`, or an initial distribution that is not one probability per state summing to one.
  * @concept markov-decision-processes
  * @index structure A tabular MDP from transitions and rewards.
  * @example
@@ -78,6 +79,13 @@ export function tabularMdp(spec: {
 }): TabularMdp {
   const nS = spec.transitions.length
   const nA = spec.transitions[0]?.length ?? 0
+  if (nS === 0 || nA === 0) throw new OmaiError('value', 'tabularMdp: needs at least one state and one action')
+  const gamma = checkedGamma('tabularMdp', spec.gamma ?? 1)
+  if (spec.initial !== undefined) {
+    const total = spec.initial.reduce((a, b) => a + b, 0)
+    if (spec.initial.length !== nS || spec.initial.some((p) => !(p >= 0)) || Math.abs(total - 1) > 1e-9)
+      throw new OmaiError('value', `tabularMdp: the initial distribution is not ${nS} probabilities that sum to one`)
+  }
   const P = new Float64Array(nS * nA * nS)
   const T = new Float64Array(nS * nA)
   const R = new Float64Array(nS * nA)
@@ -101,8 +109,15 @@ export function tabularMdp(spec: {
       R[s * nA + a] = absorbing.has(s) ? 0 : er
     }
   }
-  const initial = Float64Array.from(spec.initial ?? new Array<number>(nS).fill(1 / nS))
-  return { nStates: nS, nActions: nA, transitions: P, terminal: T, rewards: R, initial, gamma: spec.gamma ?? 1 }
+  const initial = Float64Array.from(spec.initial ?? toFlat(full([nS], 1 / nS)))
+  return { nStates: nS, nActions: nA, transitions: P, terminal: T, rewards: R, initial, gamma }
+}
+
+/** A discount in `[0, 1]`, or an error that names the caller. */
+function checkedGamma(name: string, gamma: number): number {
+  if (!(gamma >= 0 && gamma <= 1))
+    throw new OmaiError('value', `${name}: the discount must lie in [0, 1], got ${gamma}`)
+  return gamma
 }
 
 /**
@@ -123,6 +138,7 @@ export function tabularMdp(spec: {
 export function mdpFromModel<S, A>(model: EnvModel<S, A>, gamma = 1): TabularMdp {
   const nS = model.states.length
   const nA = model.actions.length
+  if (nS === 0 || nA === 0) throw new OmaiError('value', 'mdpFromModel: needs at least one state and one action')
   const P = new Float64Array(nS * nA * nS)
   const T = new Float64Array(nS * nA)
   const R = new Float64Array(nS * nA)
@@ -144,7 +160,15 @@ export function mdpFromModel<S, A>(model: EnvModel<S, A>, gamma = 1): TabularMdp
     const i = model.stateIndex(state)
     initial[i] = (initial[i] ?? 0) + probability
   }
-  return { nStates: nS, nActions: nA, transitions: P, terminal: T, rewards: R, initial, gamma }
+  return {
+    nStates: nS,
+    nActions: nA,
+    transitions: P,
+    terminal: T,
+    rewards: R,
+    initial,
+    gamma: checkedGamma('mdpFromModel', gamma),
+  }
 }
 
 /**
@@ -167,7 +191,29 @@ export function mdpFromEnv<S, O, A>(env: Env<S, O, A>, gamma = 1): TabularMdp {
   return mdpFromModel(env.model, gamma)
 }
 
+/**
+ * Refuse a policy the MDP cannot follow: one entry per state, each an integer action in `[0, nActions)` or a row of
+ * `nActions` probabilities that are not negative and sum to one. The one check of every solver that takes a policy.
+ */
+function checkPolicy(name: string, mdp: TabularMdp, policy: TabularPolicy): void {
+  const { nStates: nS, nActions: nA } = mdp
+  if (policy.length !== nS)
+    throw new OmaiError('shape', `${name}: the policy has ${policy.length} entries for ${nS} states`)
+  for (const [s, p] of policy.entries()) {
+    if (typeof p === 'number') {
+      if (!(Number.isInteger(p) && p >= 0 && p < nA))
+        throw new OmaiError('value', `${name}: the action ${p} of state ${s} is not one of the ${nA} actions`)
+      continue
+    }
+    let total = 0
+    for (const q of p) total += q
+    if (p.length !== nA || p.some((q) => !(q >= 0)) || Math.abs(total - 1) > 1e-9)
+      throw new OmaiError('value', `${name}: the action probabilities of state ${s} are not ${nA} that sum to one`)
+  }
+}
+
 function probabilities(mdp: TabularMdp, policy: TabularPolicy): Float64Array {
+  checkPolicy('policy', mdp, policy)
   const { nStates: nS, nActions: nA } = mdp
   const pi = new Float64Array(nS * nA)
   for (let s = 0; s < nS; s++) {
@@ -230,7 +276,11 @@ export function greedyPolicy(Q: TensorLike): number[] {
 
 /** Options of the iterative MDP solvers. */
 export interface MdpSolveOptions {
-  /** Stop when the largest value change falls below this (default 1e-12). */
+  /**
+   * Stop when the largest value change of a sweep falls below this (default 1e-12). For value iteration this bounds the
+   * change, not the error: the values are then within `tol gamma / (1 - gamma)` of the optimum (Puterman 1994, 6.3), so
+   * at `gamma = 0.99` a tolerance of 1e-12 leaves up to 1e-10.
+   */
   readonly tol?: number
   /** Iteration cap (default 10000). */
   readonly maxIterations?: number
@@ -288,7 +338,7 @@ export function valueIterationAlgorithm(
   options: MdpSolveOptions = {},
 ): Algorithm<ValueIterationState, keyof ValueIterationChannels> {
   const tol = options.tol ?? 1e-12
-  const gamma = options.gamma ?? mdp.gamma
+  const gamma = checkedGamma('the solver', options.gamma ?? mdp.gamma)
   const { nStates: nS, nActions: nA } = mdp
   return {
     name: 'valueIteration',
@@ -502,7 +552,7 @@ export function policyEvaluationAlgorithm(
   policy: TabularPolicy,
   options: MdpSolveOptions & { readonly sweep?: SweepOrder; readonly init?: ArrayLike<number> } = {},
 ): Algorithm<PolicyEvaluationState, PolicyEvaluationPath> {
-  const gamma = options.gamma ?? mdp.gamma
+  const gamma = checkedGamma('the solver', options.gamma ?? mdp.gamma)
   const tol = options.tol ?? 1e-12
   const order = sweepOrders.make({ kind: options.sweep ?? 'synchronous' })
   const nS = mdp.nStates
@@ -580,7 +630,7 @@ export function policyEvaluation(
     readonly init?: ArrayLike<number>
   } & TraceTarget = {},
 ): number[] {
-  const gamma = options.gamma ?? mdp.gamma
+  const gamma = checkedGamma('the solver', options.gamma ?? mdp.gamma)
   const nS = mdp.nStates
   if ((options.method ?? 'exact') === 'exact') {
     const { Rpi, Ppi } = policyChain(mdp, policy)
@@ -606,6 +656,58 @@ export function policyEvaluation(
     ...(parent === undefined ? {} : { parent }),
   })
   return Array.from(run.state.V)
+}
+
+/** How far a policy is from the optimum, on the initial-state distribution of an environment with a model. */
+export interface Suboptimality {
+  /** The optimal value of the start. */
+  readonly optimal: number
+  /** The policy's exact value of the start. */
+  readonly value: number
+  /** `optimal - value`: zero for an optimal policy (up to the solver's tolerance). */
+  readonly gap: number
+}
+
+/**
+ * The suboptimality of a deterministic policy: its distance from the optimum of an environment that has a model: the optimal value of the
+ * start (value iteration to 1e-12) less the policy's exact value (`policyEvaluation`), each averaged over the initial
+ * states. The policy is asked about the observation of every model state (`env.observe`).
+ *
+ * @param env - An environment with a tabular model.
+ * @param policy - The policy, from an observation to an action.
+ * @param options - The discount (default 0.99) and the optimal state values when they are known already.
+ * @returns The optimal value, the policy's value and the gap.
+ * @throws OmaiError with code `value` when the environment has no model, or the policy never terminates at discount 1.
+ * @concept policy-evaluation
+ * @example
+ * ```ts
+ * import { suboptimality } from 'omai-engine/rl'
+ * import { frozenLake } from 'omai-engine/environments'
+ * const env = frozenLake.create({ isSlippery: false })
+ * suboptimality(env, () => 0, { gamma: 0.9 }).gap > 0.5 // => true
+ * ```
+ */
+export function suboptimality<S, O, A>(
+  env: Env<S, O, A>,
+  policy: (observation: O) => A,
+  options: { readonly gamma?: number; readonly optimal?: readonly number[] } = {},
+): Suboptimality {
+  const model = env.model
+  if (model === undefined) throw new OmaiError('value', `suboptimality: ${env.spec.id} has no model`)
+  const gamma = options.gamma ?? 0.99
+  const mdp = mdpFromModel(model, gamma)
+  const optimal = options.optimal ?? valueIteration(mdp, { tol: 1e-12 }).V
+  const observe = env.observe ?? ((s: S) => s as unknown as O)
+  const table = model.states.map((s) => model.actionIndex(policy(observe(s))))
+  const values = policyEvaluation(mdp, table)
+  let start = 0
+  let best = 0
+  for (const { probability, state } of model.initial) {
+    const i = model.stateIndex(state)
+    start += probability * (values[i] ?? 0)
+    best += probability * (optimal[i] ?? 0)
+  }
+  return { optimal: best, value: start, gap: best - start }
 }
 
 /** The state of {@link policyIterationAlgorithm}. */
@@ -658,9 +760,10 @@ export function policyIterationAlgorithm(
   mdp: TabularMdp,
   options: { readonly policy?: readonly number[]; readonly gamma?: number } = {},
 ): Algorithm<PolicyIterationState, keyof PolicyIterationChannels> {
-  const gamma = options.gamma ?? mdp.gamma
+  const gamma = checkedGamma('the solver', options.gamma ?? mdp.gamma)
   const { nStates: nS, nActions: nA } = mdp
-  const start = options.policy ?? new Array<number>(nS).fill(0)
+  const start = options.policy ?? toFlat(zeros([nS]))
+  checkPolicy('policyIterationAlgorithm', mdp, start)
   return {
     name: 'policyIteration',
     config: { nStates: nS, nActions: nA, gamma } as Json,
@@ -716,9 +819,10 @@ export function policyIterationAlgorithm(
 export function policyIteration(
   mdp: TabularMdp,
   options: { readonly policy?: readonly number[]; readonly gamma?: number; readonly maxIterations?: number } & Partial<
-    Omit<RunOptions, 'maxSteps'>
+    Omit<RunOptions, 'maxSteps' | 'policy'>
   > = {},
 ): MdpSolution {
+  // `policy` is the starting policy here, so the run's trace policy is not an option (run the algorithm for that).
   const { policy, gamma, maxIterations, ...run } = options
   const alg = policyIterationAlgorithm(mdp, {
     ...(policy === undefined ? {} : { policy }),
@@ -818,13 +922,14 @@ export function modifiedPolicyIterationAlgorithm(
   const { m } = options
   if (!(Number.isInteger(m) && m >= 1))
     throw new OmaiError('value', `modifiedPolicyIterationAlgorithm: m must be a positive integer, got ${m}`)
-  const gamma = options.gamma ?? mdp.gamma
+  const gamma = checkedGamma('the solver', options.gamma ?? mdp.gamma)
   const tol = options.tol ?? 1e-12
   const { nStates: nS, nActions: nA } = mdp
   const start = options.policy ?? toFlat(zeros([nS]))
   const V0 = options.init === undefined ? toFlat(zeros([nS])) : Array.from(options.init)
   if (start.length !== nS || V0.length !== nS)
     throw new OmaiError('shape', `modifiedPolicyIterationAlgorithm: the policy and the values need ${nS} entries`)
+  checkPolicy('modifiedPolicyIterationAlgorithm', mdp, start)
   return {
     name: 'modifiedPolicyIteration',
     config: { nStates: nS, nActions: nA, gamma, m, tol } as Json,
@@ -908,7 +1013,7 @@ export function occupancyMeasure(
   policy: TabularPolicy,
   options: { readonly gamma?: number; readonly normalize?: boolean } = {},
 ): { readonly state: number[]; readonly stateAction: number[][] } {
-  const gamma = options.gamma ?? mdp.gamma
+  const gamma = checkedGamma('the solver', options.gamma ?? mdp.gamma)
   const { nStates: nS, nActions: nA, transitions: P } = mdp
   const pi = probabilities(mdp, policy)
   // Solve (I - gamma P_pi)^T d = mu0.

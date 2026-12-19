@@ -27,13 +27,14 @@ vi.mock('../tensor/index.ts', async (original) => {
   }
 })
 
-const model = { context: 4, embedding: 16, heads: 2, batchSize: 16, learningRate: 3e-3 } as const
+// The model's options; batchSize is the one-call fit's (the runner's), not the learner's or the agent's.
+const model = { context: 4, embedding: 16, heads: 2, learningRate: 3e-3 } as const
 
 describe('decision transformers', () => {
   it('conditioned on the best return, act like the successful episodes of a noisy dataset', { timeout: 60_000 }, () => {
     const env = make(frozenLake, { isSlippery: false }, { wrappers: [(e) => oneHotObservation(e as never) as never] })
     const data = collectDataset(env as never, tabularExpert(env as never, 0.99, 0.5), { episodes: 50 })
-    const r = decisionTransformer(env as never, data, { ...model, steps: 150 })
+    const r = decisionTransformer(env as never, data, { ...model, batchSize: 16, steps: 150 })
     expect(r.state.targetReturn).toBe(1)
     expect(evaluateInContext(env as never, r.agent as never, { episodes: 2 }).meanReturn).toBe(1)
     expect(r.state.loss).toBeLessThan(1.2)
@@ -72,7 +73,8 @@ describe('decision transformers', () => {
 describe('decision transformer speed: what the training step computes', () => {
   const env = make(frozenLake, { isSlippery: false }, { wrappers: [(e) => oneHotObservation(e as never) as never] })
   const data = collectDataset(env as never, tabularExpert(env as never, 0.99, 0.5), { episodes: 12 })
-  const options = { context: 4, embedding: 16, heads: 2, layers: 2, batchSize: 16, learningRate: 3e-3 } as const
+  // The learner's options; each update below takes a batch of 16 rows itself (batchSize is the runner's option).
+  const options = { context: 4, embedding: 16, heads: 2, layers: 2, learningRate: 3e-3 } as const
 
   const train = (extra: object, steps = 3): DecisionTransformerState => {
     const learner = decisionTransformerLearner(env as never, { ...options, ...extra })

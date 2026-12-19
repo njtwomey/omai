@@ -88,13 +88,17 @@ export type ActionKind = 'discrete' | 'continuous' | 'multi'
 /** What an observation is: a real vector, a grid of cells, an image of pixels, or a state index (derived). */
 export type ObservationKind = 'vector' | 'grid' | 'image' | 'discrete'
 
-/** The tags of an environment entry: two by hand, two derived from the spaces. */
+/** The tags of an environment entry: two by hand, two derived from the spaces and two from what it knows of itself. */
 export interface EnvironmentTags {
   readonly family: EnvironmentFamily
   /** Episodes end at terminal states of the task (not only by a time limit). */
   readonly episodic: boolean
   readonly actions: ActionKind
   readonly observations: ObservationKind
+  /** It has a tabular model (`env.model`): planners solve it, and an agent's distance to the optimum is known. */
+  readonly model: boolean
+  /** It has an oracle (`env.oracle`): the regret of every action is known. */
+  readonly oracle: boolean
 }
 
 /** A single-agent definition (an `EnvDefinition`, which carries no `multiAgent` mark). */
@@ -275,7 +279,13 @@ export function environmentEntry(registration: EnvironmentRegistration): Environ
   })
   if (definition.multiAgent === undefined) {
     const env = definition.create()
-    return { ...base, ...tagged(env.spec, env.observationSpace, env.actionSpace), make: (o) => definition.create(o) }
+    return {
+      ...base,
+      ...tagged(env.spec, env.observationSpace, env.actionSpace),
+      model: env.model !== undefined,
+      oracle: env.oracle !== undefined,
+      make: (o) => definition.create(o),
+    }
   }
   const env = definition.create()
   const first = env.possibleAgents[0]
@@ -283,7 +293,13 @@ export function environmentEntry(registration: EnvironmentRegistration): Environ
   const actionSpace = first === undefined ? undefined : env.actionSpaces[first]
   if (first === undefined || observationSpace === undefined || actionSpace === undefined)
     throw new OmaiError('value', `environmentEntry: '${name}' has no agents`)
-  const shared = { ...base, ...tagged(env.spec, observationSpace, actionSpace), agents: env.possibleAgents }
+  const shared = {
+    ...base,
+    ...tagged(env.spec, observationSpace, actionSpace),
+    model: false,
+    oracle: false,
+    agents: env.possibleAgents,
+  }
   return definition.multiAgent === 'aec'
     ? { ...shared, multiAgent: 'aec', make: (o) => definition.create(o) }
     : { ...shared, multiAgent: 'parallel', make: (o) => definition.create(o) }
@@ -424,6 +440,10 @@ export interface EnvironmentQuery {
   readonly episodic?: boolean
   /** Multi-agent entries only (`true`), single-agent only (`false`), or both. */
   readonly multiAgent?: boolean
+  /** Entries with a tabular model only (`true`), without (`false`), or both. */
+  readonly model?: boolean
+  /** Entries with an oracle only (`true`), without (`false`), or both. */
+  readonly oracle?: boolean
   /** Search-box text: every word must appear in the name, title, description, id or family. */
   readonly text?: string
 }
@@ -445,6 +465,7 @@ const oneOf = <T>(filter: T | readonly T[] | undefined, value: T): boolean =>
  * const pendulum = lookup(environmentRegistry, 'pendulum')
  * matchesEnvironmentQuery(pendulum, { actions: 'continuous', episodic: false }) // => true
  * matchesEnvironmentQuery(pendulum, { family: ['gridWorld', 'toyText'] }) // => false
+ * matchesEnvironmentQuery(lookup(environmentRegistry, 'frozenLake'), { model: true }) // => true
  * ```
  */
 export function matchesEnvironmentQuery(entry: EnvironmentEntry, query: EnvironmentQuery): boolean {
@@ -454,6 +475,8 @@ export function matchesEnvironmentQuery(entry: EnvironmentEntry, query: Environm
     oneOf(query.observations, entry.observations) &&
     (query.episodic === undefined || query.episodic === entry.episodic) &&
     (query.multiAgent === undefined || query.multiAgent === (entry.multiAgent !== undefined)) &&
+    (query.model === undefined || query.model === entry.model) &&
+    (query.oracle === undefined || query.oracle === entry.oracle) &&
     matchesText(query.text, [entry.name, entry.title, entry.description, entry.spec.id, entry.family])
   )
 }

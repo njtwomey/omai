@@ -361,7 +361,7 @@ export const abcSmcRunChannels: ChannelTable<AbcSmcRunChannels> = {
  * generation: perturb particles drawn from the previous population with a Gaussian kernel of twice their weighted
  * covariance (on the unconstrained scale), simulate, accept within the shrinking tolerance, and weight by
  * prior / mixture-of-kernels density. Generations stop at the minimum tolerance or acceptance rate, and every generation
- * has a simulation cap (a generation that hits it ends the run with status `stopped`).
+ * has a simulation cap (a generation that hits it ends the run `completed`, with the reason).
  *
  * @param model - The program (continuous latent sites).
  * @param data - Its data.
@@ -389,6 +389,9 @@ export function abcSmcAlgorithm<D = void>(
   const minEps = options.minEpsilon ?? 0
   const minAcc = options.minAcceptance ?? 0.01
   const cap = options.maxSimulations ?? 100 * P
+  // A generation that hit the simulation cap, or kept no particle: the run ends there.
+  const cappedAt = (state: AbcSmcState): boolean =>
+    state.capped === true || state.traces.length < P || state.acceptance === 0
   let s: Setting<D> | undefined
   let layout: LatentLayout[] = []
   let dim = 0
@@ -523,13 +526,14 @@ export function abcSmcAlgorithm<D = void>(
     done: (state) => {
       if (state.generation === 0) return undefined
       if (Number.isNaN(state.epsilon)) return 'diverged'
-      if (state.capped === true || state.traces.length < P || state.acceptance === 0) return 'stopped'
+      // The simulation cap is a budget: completed, with the reason (the end-status rule).
+      if (cappedAt(state)) return 'completed'
       if (state.epsilon <= minEps || state.acceptance < minAcc) return 'converged'
       return undefined
     },
     reason: (state, _t, status) => {
       if (status === 'diverged') return 'the distances of the simulations to the observed summaries are not numbers'
-      if (status === 'stopped') {
+      if (status === 'completed' && cappedAt(state)) {
         const taken = Math.round(state.acceptance * state.simulations)
         return `the generation hit its cap of ${state.simulations} simulations with ${taken} of ${P} particles accepted`
       }

@@ -517,9 +517,8 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
       }
       return s
     },
-    done: (s) => (s.done ? (s.consistent ? 'converged' : 'stopped') : undefined),
-    reason: (_s, _t, status) =>
-      status === 'stopped' ? 'a domain is empty: the constraints cannot all be met' : undefined,
+    done: (s) => (s.done ? (s.consistent ? 'converged' : 'completed') : undefined),
+    reason: (s) => (s.done && !s.consistent ? 'a domain is empty: the constraints cannot all be met' : undefined),
     observe: (s): ObservationOf<Ac3Channels> => ({
       metrics: { revisions: s.revisions, queued: s.queued },
       messages: s.last === null ? [] : [{ kind: 'revise', payload: s.last }],
@@ -534,7 +533,7 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
  *
  * @param problem - The CSP.
  * @param options - Starting domains (default the CSP's).
- * @returns The algorithm; it ends `converged` when consistent and `stopped` on a domain wipeout.
+ * @returns The algorithm; it ends `converged` when consistent and `completed`, with the reason, on a domain wipeout.
  * @concept constraint-satisfaction
  * @index algorithm AC-3 arc consistency.
  * @example
@@ -823,20 +822,21 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
         return s
       }
     },
+    // An infeasible problem and a spent budget are completed, with the reason.
     done: (s) =>
       s.status === 'solved'
         ? 'converged'
-        : s.status === 'failure'
-          ? 'stopped'
-          : s.attempts >= maxAttempts
-            ? 'stopped'
-            : undefined,
+        : s.status === 'failure' || s.attempts >= maxAttempts
+          ? 'completed'
+          : undefined,
     reason: (s, _t, status) =>
-      status !== 'stopped'
+      status !== 'completed' || s.status === 'solved'
         ? undefined
         : s.status === 'failure'
           ? 'no assignment satisfies every constraint'
-          : `maximum number of value attempts (${maxAttempts}) reached`,
+          : s.attempts >= maxAttempts
+            ? `maximum number of value attempts (${maxAttempts}) reached`
+            : undefined,
     observe: (s): Observation => {
       const metrics: ObservedMetrics<BacktrackingChannels> = {
         assignments: s.assignments,

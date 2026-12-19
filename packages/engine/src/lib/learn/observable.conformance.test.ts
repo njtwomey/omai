@@ -311,12 +311,6 @@ const ROWS: readonly ChannelRow[] = [
     },
   ),
   row(
-    'dualEncoder',
-    () => Networks.dualEncoder({ code: 3, steps: 3, batchSize: 10 }),
-    { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
-    { answers: { predicted: 'predict' }, same: { transform: 'query/code' } },
-  ),
-  row(
     'contrastiveDualEncoder',
     () => Networks.contrastiveDualEncoder({ dim: 3, steps: 3, batchSize: 10 }),
     { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
@@ -364,12 +358,6 @@ const ROWS: readonly ChannelRow[] = [
     () => Networks.gcnClassifier({ hidden: 3, steps: 3 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
     { queries: joined, answers: { predicted: 'predict', proba: 'predictProba' } },
-  ),
-  row(
-    'physicsInformedOscillator',
-    () => Networks.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
-    { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
-    { queries: [[0.3], [1.1], [2.5]], defaults: ['train/loss'], answers: { predicted: 'predict' } },
   ),
   row(
     'physicsInformedNetwork',

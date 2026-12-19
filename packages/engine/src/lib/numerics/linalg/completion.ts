@@ -170,7 +170,7 @@ export interface FactorChannels {
  * ```
  */
 export const factorChannels: ChannelTable<FactorChannels> = {
-  objective: stepChannels.real('the regularised objective', 'lower'),
+  objective: stepChannels.real('the regularised objective', 'lower', 'objective'),
   rmse: stepChannels.real('root mean squared error on the observed entries', 'lower'),
   userFactors: stepChannels.float64('the row factors, m by rank', 'users', 'rank'),
   itemFactors: stepChannels.float64('the column factors, n by rank', 'items', 'rank'),

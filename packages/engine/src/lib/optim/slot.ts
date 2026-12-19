@@ -40,6 +40,7 @@ import {
   smoothSolvers,
   solverRecordOf,
   solverRecordSchema,
+  stallCompletes,
   type VectorParams,
 } from './solvers.ts'
 
@@ -207,7 +208,8 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
 ): Algorithm<S, SlotPath<V>> {
   const own = ownSchema(spec.name, spec)
   const table = (spec.table ?? smoothSolvers) as unknown as ModeTable<Problem, VectorParams>
-  const inner = table.make(spec.problem, spec.solver, resolveKey(spec, 'slotAlgorithm'))
+  // A stall of the line search short of the gradient test ends the fit completed, with the solver's message.
+  const inner = stallCompletes(table.make(spec.problem, spec.solver, resolveKey(spec, 'slotAlgorithm')))
   const reached = (s: SlotState): SolverReached => s.solver as SolverReached
   // The stochastic mode steps at a learning rate, which no other solver has: only its runs declare and report one.
   const rate = table.modeOf(spec.solver).name === 'gradient'

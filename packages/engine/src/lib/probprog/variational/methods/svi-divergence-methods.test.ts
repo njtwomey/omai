@@ -171,3 +171,18 @@ describe('the acceptance criteria of a method', () => {
     expect(refused?.reason).toMatch(/no continuous/)
   })
 })
+
+describe('a CUBO run that runs off', () => {
+  it('ends diverged with its reason once the guide collapses onto a point, and a sound run does not', {
+    timeout: 120_000,
+  }, () => {
+    const method = cuboSviMethod(normalMean)
+    const off = session(method, { config: { initScale: 0.1 }, seed: 3, steps: 1000, mode: 'eager' })
+    expect(off.status).toBe('diverged')
+    const ended = off.run().events.find((e) => e.type === 'end')
+    expect(ended !== undefined && 'reason' in ended ? ended.reason : '').toMatch(/collapsed onto a point/)
+    expect(method.posterior?.(off.state, off.config).status).toBe('diverged')
+    const sound = session(method, { seed: 3, steps: 1000, mode: 'eager' })
+    expect(sound.status).not.toBe('diverged')
+  })
+})

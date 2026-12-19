@@ -5,9 +5,16 @@
  * the principal variation.
  */
 
-import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
-import { Generator, type Key } from '../random/index.ts'
-import { tensor } from '../tensor/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
+import type { Key } from '../random/index.ts'
+import {
+  type Simulator,
+  type TreeSearchChannels,
+  type TreeSearchState,
+  treeSearch,
+  treeSearchChannels,
+  treeSearchSummary,
+} from '../rl/mcts.ts'
 import {
   type Algorithm,
   type CandidateTally,
@@ -15,7 +22,6 @@ import {
   type CountSteps,
   channels,
   type Observation,
-  type ObservationOf,
   type ObservedMessage,
   type ObservedMetrics,
   type RealSteps,
@@ -23,9 +29,7 @@ import {
   type Stepped,
   stepChannel,
   stepChannels,
-  type TensorSteps,
   type TraceSchema,
-  tallyOf,
   valueTypes,
 } from '../trace/index.ts'
 import { type SearchRunOptions, type StateKey, stateKeyOf } from './problem.ts'
@@ -350,12 +354,12 @@ function gameEngine<S, A>(
       const over = s.status === 'solved' || s.nodes >= maxNodes
       if (!over) return undefined
       if (s.undefinedLeaf === true || (s.status === 'solved' && Number.isNaN(s.value))) return 'diverged'
-      return s.status === 'solved' ? 'converged' : 'stopped'
+      return s.status === 'solved' ? 'converged' : 'completed'
     },
-    reason: (_s, _t, status) =>
+    reason: (s, _t, status) =>
       status === 'diverged'
         ? 'a utility, evaluation or probability was not a number'
-        : status === 'stopped'
+        : status === 'completed' && s.status !== 'solved' && s.nodes >= maxNodes
           ? `maximum number of nodes (${maxNodes}) reached`
           : undefined,
     observe: (s): Observation => {
@@ -705,37 +709,8 @@ export interface MctsOptions<S, A> extends SearchRunOptions {
   readonly rolloutDepth?: number
 }
 
-interface TreeNode<S, A> {
-  readonly state: S
-  readonly terminal: boolean
-  readonly mover: string | undefined
-  readonly actions: readonly A[]
-  readonly children: (TreeNode<S, A> | undefined)[]
-  readonly prior: readonly number[]
-  visits: number
-  /** The total return for the player who moved into this node. */
-  total: number
-  /** Simulations through this node that were passed over because a return was not a number. */
-  skipped: number
-}
-
-/** The state of a Monte Carlo tree search: the tree's root statistics after each simulation. */
-export interface MctsState<S, A> {
-  readonly root: {
-    readonly state: S
-    readonly visits: number
-    readonly children: readonly (
-      | { readonly visits: number; readonly total: number; readonly children: unknown[] }
-      | undefined
-    )[]
-  }
-  readonly actions: readonly A[]
-  readonly simulations: number
-  /** The simulations, by whether every return was a number: one with a NaN return is not backed up. */
-  readonly tally: CandidateTally
-  /** The states along the last simulation's tree path, as labels. */
-  readonly path: readonly string[]
-}
+/** The state of a Monte Carlo tree search: the search of {@link treeSearch}. */
+export type MctsState<S, A> = TreeSearchState<S, A>
 
 /** The result of Monte Carlo tree search. */
 export interface MctsResult<A> {
@@ -753,205 +728,58 @@ export interface MctsResult<A> {
 /** One record of the `simulation` channel. */
 export type SimulatedPath = { readonly path: readonly string[] }
 
-/** What {@link mctsAlgorithm} writes. */
-export interface MctsChannels {
-  readonly simulations: RealSteps
-  readonly best: RealSteps
-  readonly simulation: Stepped<readonly SimulatedPath[]>
-  readonly visits: TensorSteps<'int32'>
-  readonly values: TensorSteps<'float64'>
-}
+/** What {@link mctsAlgorithm} writes: the channels of {@link treeSearch}. */
+export type MctsChannels = TreeSearchChannels
 
 /**
- * The channels of {@link mctsAlgorithm}, for `observedRun`.
+ * The channels of {@link mctsAlgorithm}, for `observedRun`: those of {@link treeSearch}.
  *
  * @example
  * ```ts
  * import { mctsChannels } from 'omai-engine/search'
- * Object.keys(mctsChannels) // => ['simulations', 'best', 'simulation', 'visits', 'values']
+ * Object.keys(mctsChannels) // => ['simulations', 'rootValue', 'best', 'simulation', 'visits', 'values']
  * ```
  */
-export const mctsChannels: ChannelTable<MctsChannels> = {
-  simulations: stepChannels.real('simulations so far'),
-  best: stepChannels.real('visits of the best move'),
-  simulation: stepChannel(
-    'the tree path of a simulation',
-    valueTypes.record({ path: valueTypes.list(valueTypes.text()) }),
-  ),
-  visits: stepChannels.int32('visits of each root move, in the order the game lists them', 'moves'),
-  values: stepChannels.float64('mean return of each root move for the player to move (0 while unvisited)', 'moves'),
-}
+export const mctsChannels: ChannelTable<MctsChannels> = treeSearchChannels
 
-/** The visits and mean returns of the root moves. */
-function rootStatistics<S, A>(tree: TreeNode<S, A>): { readonly visits: number[]; readonly values: number[] } {
-  return {
-    visits: tree.children.map((ch) => ch?.visits ?? 0),
-    values: tree.children.map((ch) => (ch === undefined || ch.visits === 0 ? 0 : ch.total / ch.visits)),
-  }
-}
-
-function mctsEngine<S, A>(
-  game: Game<S, A>,
-  state: S,
-  options: MctsOptions<S, A>,
-): Algorithm<
-  MctsState<S, A> & {
-    // The root is the tree itself: one object, so that a state rebuilt from a checkpoint (which copies every reference
-    // apart) still grows the tree it reports.
-    readonly root: TreeNode<S, A>
-    path: string[]
-    simulations: number
-    tally: CandidateTally
-  }
-> {
+/**
+ * A game as a {@link Simulator} for {@link treeSearch}: the player to move, the legal actions, and a move paying every
+ * player its utility when it ends the game (and nothing before).
+ *
+ * @param game - The game.
+ * @returns The simulator.
+ * @example
+ * ```ts
+ * import { gameSimulator } from 'omai-engine/search'
+ * const game = { initial: 0, player: () => 'A', actions: () => [1, 2], result: (s: number, a: number) => s + a, isTerminal: (s: number) => s >= 3, utility: (s: number) => (s === 3 ? 1 : 0) }
+ * gameSimulator(game).step(1, 2, undefined as never).reward('A') // => 1
+ * ```
+ */
+export function gameSimulator<S, A>(game: Game<S, A>): Simulator<S, A> {
   const key = stateKeyOf(game)
-  const label = (s: S): string => game.label?.(s) ?? String(key(s))
-  const puct = options.prior !== undefined
-  const c = options.c ?? (puct ? 1.5 : Math.SQRT2)
-  const rolloutDepth = options.rolloutDepth ?? 1000
-  if (game.isTerminal(state)) throw new OmaiError('value', 'mcts: the root position is terminal')
-  const node = (s: S): TreeNode<S, A> => {
-    const terminal = game.isTerminal(s)
-    const actions = terminal ? [] : game.actions(s)
-    const p = puct && !terminal ? (options.prior?.(s, actions) ?? []) : []
-    return {
-      state: s,
-      terminal,
-      mover: terminal ? undefined : game.player(s),
-      actions,
-      children: actions.map(() => undefined),
-      prior: p,
-      visits: 0,
-      total: 0,
-      skipped: 0,
-    }
-  }
-  const select = (n: TreeNode<S, A>): number => {
-    if (!puct) {
-      const fresh = n.children.indexOf(undefined)
-      if (fresh >= 0) return fresh
-    }
-    // A skipped simulation says nothing of a move's value, yet counts as a try, so the search moves on.
-    const all = n.visits + n.skipped
-    const scores = n.children.map((ch, i) => {
-      const visits = ch?.visits ?? 0
-      const tries = visits + (ch?.skipped ?? 0)
-      const q = visits === 0 ? 0 : (ch?.total ?? 0) / visits
-      if (puct) return q + c * (n.prior[i] ?? 1 / n.actions.length) * (Math.sqrt(all) / (1 + tries))
-      return q + c * Math.sqrt(Math.log(all) / tries)
-    })
-    return argmaxOf(scores)
-  }
   return {
-    name: 'mcts',
-    config: { c, puct, rolloutDepth },
-    schema: channels({
-      metrics: {
-        simulations: { description: mctsChannels.simulations.description },
-        best: { description: mctsChannels.best.description },
-      },
-      messages: { simulation: { description: mctsChannels.simulation.description, payload: { path: 'state labels' } } },
-      tensors: {
-        visits: { role: 'state', description: mctsChannels.visits.description, shape: ['moves'] },
-        values: { role: 'output', description: mctsChannels.values.description, shape: ['moves'] },
-      },
-    }),
-    init: () => {
-      const tree = node(state)
-      return { root: tree, actions: tree.actions, simulations: 0, tally: tallyOf([]), path: [] }
+    mover: (s) => (game.isTerminal(s) ? undefined : game.player(s)),
+    actions: (s) => game.actions(s),
+    step: (s, a) => {
+      const next = game.result(s, a)
+      const terminal = game.isTerminal(next)
+      return { state: next, reward: terminal ? (p) => game.utility(next, p) : () => 0, terminal }
     },
-    step: (s, ctx) => {
-      const rng = new Generator(ctx.key)
-      const path: TreeNode<S, A>[] = [s.root]
-      let n = s.root
-      // Selection and expansion: descend by the upper confidence rule, creating the first unvisited node.
-      while (!n.terminal) {
-        const i = select(n)
-        const existing = n.children[i]
-        if (existing === undefined) {
-          const child = node(game.result(n.state, n.actions[i] as A))
-          n.children[i] = child
-          path.push(child)
-          n = child
-          break
-        }
-        path.push(existing)
-        n = existing
-      }
-      // Evaluation: the leaf's utility, a value estimate, or a rollout's final utility (per player, lazily).
-      let end = n.state
-      let scored: ((player: string) => number) | undefined
-      if (n.terminal) scored = (p) => game.utility(end, p)
-      else if (options.value !== undefined) {
-        const v = options.value
-        scored = (p) => v(n.state, p)
-      } else {
-        for (let t = 0; t < rolloutDepth && !game.isTerminal(end); t++) {
-          const moves = game.actions(end)
-          const a =
-            options.rollout === undefined
-              ? (moves[Math.min(moves.length - 1, Math.floor((rng.uniform([1]).data[0] ?? 0) * moves.length))] as A)
-              : options.rollout(end, moves, rng.nextKey())
-          end = game.result(end, a)
-        }
-        const finalState = end
-        scored = game.isTerminal(finalState) ? (p) => game.utility(finalState, p) : () => 0
-      }
-      // Backup: each node accumulates the return of the player who moved into it.
-      const memo = new Map<string, number>()
-      const value = (p: string): number => {
-        const known = memo.get(p)
-        if (known !== undefined) return known
-        const v = scored === undefined ? 0 : scored(p)
-        memo.set(p, v)
-        return v
-      }
-      // Every return is asked for before any is added, so a simulation with a NaN one leaves the statistics alone.
-      const returns = path.map((_, k) => {
-        const mover = path[k - 1]?.mover
-        return mover === undefined ? 0 : value(mover)
-      })
-      const lost = returns.some(Number.isNaN)
-      for (let k = 0; k < path.length; k++) {
-        const x = path[k] as TreeNode<S, A>
-        if (lost) x.skipped += 1
-        else {
-          x.visits += 1
-          x.total += returns[k] as number
-        }
-      }
-      s.tally = tallyOf([lost ? Number.NaN : 0], s.tally)
-      s.simulations += 1
-      s.path = path.map((x) => label(x.state))
-      return s
-    },
-    tally: (s) => s.tally,
-    observe: (s): ObservationOf<MctsChannels> => {
-      const { visits, values } = rootStatistics(s.root)
-      const shape = [visits.length]
-      return {
-        metrics: { simulations: s.simulations, best: visits.reduce((m, v) => Math.max(m, v), 0) },
-        messages: [{ kind: 'simulation', payload: { path: [...s.path] } }],
-        tensors: {
-          visits: { role: 'state', value: tensor(visits, { dtype: 'int32' }), shape },
-          values: { role: 'output', value: values, shape },
-        },
-      }
-    },
+    label: (s) => game.label?.(s) ?? String(key(s)),
   }
 }
 
 /**
  * Monte Carlo tree search for games as a traced algorithm (UCT, Kocsis and Szepesvari 2006; PUCT with priors as in
- * AlphaZero): each step runs one simulation (selection by upper confidence bounds from the mover's side, expansion of
- * one node, a random rollout or a value estimate, and backup of each player's return). Works for any number of
- * players; returns are utilities.
+ * AlphaZero): {@link treeSearch} over {@link gameSimulator}. Each step runs one simulation (selection by upper
+ * confidence bounds from the mover's side, expansion of one node, a random rollout or a value estimate, and backup of
+ * each player's return). Works for any number of players; returns are utilities.
  *
  * @param game - The game.
  * @param state - The root position (not terminal).
  * @param options - Exploration constant, priors, value function, rollout policy and depth (the simulation count is the
  * run's step budget).
- * @returns The algorithm; the state's `root` holds the visit statistics.
+ * @returns The algorithm; the state's `root` holds the statistics.
  * @throws OmaiError with code `value` when the root is terminal.
  * @concept monte-carlo-tree-search
  * @example
@@ -966,7 +794,14 @@ export function mctsAlgorithm<S, A>(
   state: S,
   options: MctsOptions<S, A> = {},
 ): Algorithm<MctsState<S, A>, keyof MctsChannels> {
-  return mctsEngine(game, state, options)
+  const { c, prior, value, rollout, rolloutDepth } = options
+  return treeSearch(gameSimulator(game), state, {
+    ...(c === undefined ? {} : { c }),
+    ...(prior === undefined ? {} : { prior }),
+    ...(value === undefined ? {} : { value }),
+    ...(rollout === undefined ? {} : { rollout }),
+    ...(rolloutDepth === undefined ? {} : { rolloutDepth }),
+  })
 }
 
 /**
@@ -993,14 +828,6 @@ export function mcts<S, A>(game: Game<S, A>, state: S, options: MctsOptions<S, A
   if (!(Number.isInteger(simulations) && simulations >= 1)) {
     throw new OmaiError('value', `mcts: simulations ${simulations} must be a positive integer`)
   }
-  const { state: s } = runAlgorithm(mctsEngine(game, state, options), { ...run, maxSteps: simulations })
-  const { visits, values } = rootStatistics(s.root)
-  return {
-    action: s.root.actions.length === 0 ? undefined : s.root.actions[argmaxOf(visits)],
-    actions: s.root.actions,
-    visits,
-    values,
-    simulations: s.simulations,
-    tally: s.tally,
-  }
+  const { state: s } = runAlgorithm(mctsAlgorithm(game, state, options), { ...run, maxSteps: simulations })
+  return treeSearchSummary(s)
 }

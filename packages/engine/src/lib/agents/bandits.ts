@@ -8,6 +8,7 @@
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { cholesky, choSolve, ddot, dnrm2, solveTriangular } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, gammaVariates, type Key, normal } from '../random/index.ts'
 import { gittinsIndices } from '../rl/gittins.ts'
@@ -27,6 +28,7 @@ import {
   observableAgent,
   ucb1Index,
 } from '../rl/index.ts'
+import { emptyHead, headOf, pushHead, withHeads } from '../rl/journal.ts'
 import { dict, flatDim, type OptionTable, optionTable, real, type Space } from '../space/index.ts'
 import { add, cast, div, fromStorage, fromVector, stack, type Tensor, toFlat } from '../tensor/index.ts'
 import {
@@ -243,6 +245,7 @@ export function epsilonGreedyBandit(
   EpsilonGreedyBanditLearnChannels,
   EpsilonGreedyBanditActChannels
 > {
+  checkOptions('epsilonGreedyBandit', options, { epsilon: 'any', alpha: 'number', initialValue: 'number' })
   const k = arms(env, 'epsilonGreedyBandit')
   const epsilon = options.epsilon ?? 0.1
   const init = options.initialValue ?? 0
@@ -326,6 +329,7 @@ export function ucb1(
   env: BanditSpaces,
   options: Ucb1Options = {},
 ): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
+  checkOptions('ucb1', options, { c: 'number' })
   const k = arms(env, 'ucb1')
   const c = options.c ?? 2
   const indices = (s: BanditState): number[] =>
@@ -392,6 +396,11 @@ export function klUcb(
   env: BanditSpaces,
   options: KlUcbOptions = {},
 ): ObservableAgent<BanditState, unknown, number, BanditLearnChannels, Ucb1ActChannels> {
+  checkOptions('klUcb', options, {
+    family: ['gaussian', 'bernoulli', 'poisson', 'exponential'],
+    c: 'number',
+    variance: 'number',
+  })
   const k = arms(env, 'klUcb')
   const family = options.family ?? 'bernoulli'
   const opts = { family, c: options.c ?? 0, variance: options.variance ?? 1 }
@@ -495,6 +504,7 @@ export function thompsonBernoulli(
   ThompsonBernoulliLearnChannels,
   ThompsonBernoulliActChannels
 > {
+  checkOptions('thompsonBernoulli', options, { prior: 'any' })
   const k = arms(env, 'thompsonBernoulli')
   const [a0, b0] = options.prior ?? [1, 1]
   const base = banditBase<ThompsonBernoulliState, unknown>(k, {
@@ -581,6 +591,7 @@ export function gittinsBernoulli(
   env: BanditSpaces,
   options: GittinsBernoulliOptions = {},
 ): ObservableAgent<ThompsonBernoulliState, unknown, number, ThompsonBernoulliLearnChannels, GittinsActChannels> {
+  checkOptions('gittinsBernoulli', options, { discount: 'number', prior: 'any' })
   const k = arms(env, 'gittinsBernoulli')
   const [a0, b0] = options.prior ?? [1, 1]
   const discount = options.discount ?? 0.95
@@ -595,7 +606,12 @@ export function gittinsBernoulli(
           fromVector(missing.map((a) => s.alpha[a] ?? a0)),
           fromVector(missing.map((a) => s.beta[a] ?? b0)),
           // Enough to rank arms by; gittinsIndex's own defaults give the index to more digits.
-          { discount, tol: 1e-4, horizon: discount === 0 ? 1 : Math.ceil(Math.log(1e-3) / Math.log(discount)) },
+          // The horizon is capped as gittinsIndex caps its own (2000 pulls), so a discount near one stays affordable.
+          {
+            discount,
+            tol: 1e-4,
+            horizon: discount === 0 ? 1 : Math.min(2000, Math.ceil(Math.log(1e-3) / Math.log(discount))),
+          },
         ),
       ) as number[]
       for (const [i, a] of missing.entries()) known.set(names[a] as string, found[i] ?? 0)
@@ -765,6 +781,14 @@ export function thompsonGaussian(
   env: BanditSpaces,
   options: ThompsonGaussianOptions = {},
 ): ObservableAgent<BanditState, unknown, number, ThompsonGaussianLearnChannels, ThompsonGaussianActChannels> {
+  checkOptions('thompsonGaussian', options, {
+    variance: 'number',
+    priorMean: 'number',
+    priorVariance: 'number',
+    kappa0: 'number',
+    alpha0: 'number',
+    beta0: 'number',
+  })
   const k = arms(env, 'thompsonGaussian')
   const base = banditBase<BanditState, unknown>(k, {
     name: 'thompsonGaussian',
@@ -884,6 +908,7 @@ export function exp3(
   env: BanditSpaces,
   options: Exp3Options = {},
 ): ObservableAgent<Exp3State, unknown, number, Exp3LearnChannels, Exp3ActChannels> {
+  checkOptions('exp3', options, { gamma: 'number', rewardRange: 'any' })
   const k = arms(env, 'exp3')
   const gamma = options.gamma ?? 0.1
   if (!(gamma > 0 && gamma <= 1)) throw new OmaiError('value', 'exp3: gamma must be in (0, 1]')
@@ -1002,6 +1027,7 @@ export function gradientBandit(
   env: BanditSpaces,
   options: GradientBanditOptions = {},
 ): ObservableAgent<GradientBanditState, unknown, number, GradientBanditLearnChannels, GradientBanditActChannels> {
+  checkOptions('gradientBandit', options, { alpha: 'number', baseline: 'boolean', baselineAlpha: 'number' })
   const k = arms(env, 'gradientBandit')
   const alpha = options.alpha ?? 0.1
   const useBaseline = options.baseline ?? true
@@ -1215,6 +1241,12 @@ export function linUcb(
   env: BanditSpaces,
   options: LinUcbOptions = {},
 ): ObservableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinUcbActChannels> {
+  checkOptions('linUcb', options, {
+    alpha: 'number',
+    lambda: 'number',
+    model: ['shared', 'disjoint'],
+    dimension: 'number',
+  })
   const alpha = options.alpha ?? 1
   const { base, modelOf } = linearBase(env, options, 'linUcb', { alpha })
   return observableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinUcbActChannels>({
@@ -1279,6 +1311,12 @@ export function linearThompson(
   env: BanditSpaces,
   options: LinearThompsonOptions = {},
 ): ObservableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinearThompsonActChannels> {
+  checkOptions('linearThompson', options, {
+    v: 'number',
+    lambda: 'number',
+    model: ['shared', 'disjoint'],
+    dimension: 'number',
+  })
   const v = options.v ?? 1
   const { base, modelOf } = linearBase(env, options, 'linearThompson', { v })
   return observableAgent<LinearBanditState, ArmFeatures, number, LinearBanditLearnChannels, LinearThompsonActChannels>({
@@ -1333,8 +1371,8 @@ export const banditContract: Contract<unknown, BanditPath> = defineContract({
 })
 
 /**
- * The state of {@link banditAlgorithm}: the agent, the environment and the pulls so far. The histories grow in place, so
- * keep a copy of a state you want to look at later.
+ * The state of {@link banditAlgorithm}: the agent, the environment and the pulls so far. The histories are journals
+ * (`omai-engine/rl`'s `withHeads`): every state is immutable, and a state kept for later keeps the pulls it had.
  */
 export interface BanditAlgorithmState<G, S, O> {
   /** The agent's state. */
@@ -1413,6 +1451,7 @@ export function banditAlgorithm<G, S, O>(
   agent: Agent<G, O, number>,
   options: BanditAlgorithmOptions = {},
 ): Algorithm<BanditAlgorithmState<G, S, O>, BanditPath> {
+  checkOptions('banditAlgorithm', options, { pulls: 'number' })
   if (!isBandit(env)) throw new OmaiError('value', `runBandit: ${env.spec.id} has no oracle or discrete arms`)
   const oracle = env.oracle
   const schema = withContract(channels({}), banditContract)
@@ -1422,22 +1461,24 @@ export function banditAlgorithm<G, S, O>(
     schema: agent.recording === undefined ? schema : withContract(schema, agent.recording.sources),
     init: (k) => {
       const r = env.reset(foldIn(k, 1))
-      return {
-        agent: agent.init(foldIn(k, 0)),
-        envState: r.state,
-        observation: r.observation,
-        t: 0,
-        actions: [],
-        rewards: [],
-        regret: [],
-      }
+      const fields = { agent: agent.init(foldIn(k, 0)), envState: r.state, observation: r.observation, t: 0 }
+      return withHeads<BanditAlgorithmState<G, S, O>>(fields, {
+        actions: emptyHead(),
+        rewards: emptyHead(),
+        regret: emptyHead(),
+      })
     },
     step: (s, ctx) => {
       const k = ctx.key
       const action = actAndRecord(agent, s.agent, s.observation, foldIn(k, 0), ctx)
       const step = env.step(s.envState, action, foldIn(k, 1))
+      const heads = {
+        actions: headOf<number>(s, 'actions'),
+        rewards: headOf<number>(s, 'rewards'),
+        regret: headOf<number>(s, 'regret'),
+      }
       const regret =
-        (s.regret[s.t - 1] ?? 0) +
+        (heads.regret.journal.last(heads.regret.count) ?? 0) +
         (oracle.optimalExpectedReward(s.envState) - oracle.expectedReward(s.envState, action))
       const g = learnAndRecord(
         agent,
@@ -1468,16 +1509,24 @@ export function banditAlgorithm<G, S, O>(
         ctx.log('bandit/estimate', Float64Array.from(stats.means))
       if (stats.counts !== undefined && ctx.wants('bandit/counts'))
         ctx.log('bandit/counts', Float64Array.from(stats.counts))
-        // The histories grow in place (copying them each step would make a run quadratic in the pulls).
-      ;(s.actions as number[]).push(action)
-      ;(s.rewards as number[]).push(step.reward)
-      ;(s.regret as number[]).push(regret)
-      return { agent: g, envState, observation, t: s.t + 1, actions: s.actions, rewards: s.rewards, regret: s.regret }
+      // The histories are journals: the newest state appends in place, and every older state keeps its own prefix.
+      return withHeads<BanditAlgorithmState<G, S, O>>(
+        { agent: g, envState, observation, t: s.t + 1 },
+        {
+          actions: pushHead(heads.actions, action),
+          rewards: pushHead(heads.rewards, step.reward),
+          regret: pushHead(heads.regret, regret),
+        },
+      )
     },
-    done: (s) =>
+    done: (s) => {
+      const rewards = headOf<number>(s, 'rewards')
       // A reward of -Infinity (a forbidden arm) is one the agent learns from, and the regret it costs is infinite.
-      (s.t > 0 && Number.isNaN(s.rewards[s.t - 1] ?? 0) ? 'diverged' : undefined) ??
-      (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined),
+      return (
+        (Number.isNaN(rewards.journal.last(rewards.count) ?? 0) ? 'diverged' : undefined) ??
+        (options.pulls !== undefined && s.t >= options.pulls ? 'completed' : undefined)
+      )
+    },
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'a reward is not a number'
       return status === 'completed' && options.pulls !== undefined ? `all ${options.pulls} pulls are made` : undefined
@@ -1546,7 +1595,8 @@ export const banditStrategies: OptionTable<BanditStrategyBuilder, BanditStrategy
     gittins: {
       description: 'the arm with the largest Gittins index (Bernoulli, discounted)',
       properties: { principle: 'index', logarithmicRegret: false },
-      space: dict({ discount: real(0, 0.999, { default: 0.95, label: 'discount of the indices' }) }),
+      // Up to 0.99: the indices cost the square of the horizon, which grows as 1 / (1 - discount).
+      space: dict({ discount: real(0, 0.99, { default: 0.95, label: 'discount of the indices' }) }),
       make: (config) => (env) => gittinsBernoulli(env, { discount: Number(config['discount'] ?? 0.95) }),
     },
     exp3: {
@@ -1614,6 +1664,14 @@ export function runBandit<G, S, O>(
   agent: Agent<G, O, number>,
   options: { readonly pulls?: number; readonly seed?: number; readonly key?: Key } & TraceTarget = {},
 ): BanditRun<G> & { readonly observed?: Readonly<Record<string, unknown>> } {
+  checkOptions('runBandit', options, {
+    pulls: 'number',
+    seed: 'number',
+    key: 'any',
+    tracer: 'any',
+    policy: 'any',
+    parent: 'any',
+  })
   const pulls = options.pulls ?? env.spec.maxEpisodeSteps ?? 1000
   const { tracer, policy, parent } = options
   const algorithm = banditAlgorithm(env, agent, { pulls })

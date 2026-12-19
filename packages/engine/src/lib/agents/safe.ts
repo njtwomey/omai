@@ -7,6 +7,7 @@
  */
 
 import { argminOf, type Json, meanOf, minOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { adam, chain, clipByGlobalNorm } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import {
@@ -177,6 +178,61 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: LagrangianPpoOptions = {},
 ): ObservableAgent<LagrangianPpoState, readonly number[], A, LagrangianPpoLearnChannels, LagrangianPpoActChannels> {
+  checkOptions('lagrangianPpo', options, {
+    costLimit: 'number',
+    lagrangianLearningRate: 'number',
+    lagrangeInit: 'number',
+    pid: 'any',
+    cost: 'any',
+    nSteps: 'number',
+    batchSize: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   const net = actorCritic(env, options, 'lagrangianPpo', { cost: true })
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95

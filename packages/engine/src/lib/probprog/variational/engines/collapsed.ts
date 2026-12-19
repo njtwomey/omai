@@ -14,6 +14,7 @@
  */
 
 import { OmaiError } from '../../../base/index.ts'
+import { poissonBinomial } from '../../../dists/index.ts'
 import { digamma, lgamma } from '../../../numerics/special/index.ts'
 import { type Key, normal } from '../../../random/index.ts'
 import {
@@ -22,7 +23,6 @@ import {
   arange,
   asTensor,
   cast,
-  concat,
   div,
   einsum,
   equal,
@@ -261,16 +261,8 @@ function logJointOf(p: Problem, z: Value): Value {
 
 const entropyOf = (gamma: Value): number => -item(sum(mul(gamma, log(where(equal(gamma, 0), 1, gamma)))) as Value)
 
-/** The distribution of a sum of independent Bernoulli variables with probabilities `p`: a Poisson-binomial, by dynamic programming over the tokens. */
-function poissonBinomial(probs: Value): Value {
-  let pmf: Value = full([1], 1)
-  const n = probs.shape[0] as number
-  for (let i = 0; i < n; i++) {
-    const q = sliceAxis(probs, 0, i, i + 1) as Value
-    pmf = add(concat([mul(pmf, sub(1, q)), zeros([1])]), concat([zeros([1]), mul(pmf, q)])) as Value
-  }
-  return pmf
-}
+/** The distribution of a sum of independent Bernoulli variables with probabilities `p` over 0..n: the library's Poisson-binomial. */
+const poissonBinomialPmf = (probs: Value): Value => poissonBinomial(probs).prob(arange((probs.shape[0] as number) + 1))
 
 /** The expectation of `lgamma(shift + N)` for N with the distribution `pmf` over 0, 1, ... */
 const expectedLgamma = (pmf: Value, shift: number): number =>
@@ -289,7 +281,7 @@ function expectedPrior(p: Problem, gamma: Value): number {
     total += lgammaNumber(a0) - alpha.reduce((s, a) => s + lgammaNumber(a), 0) - lgammaNumber(a0 + nd)
     for (let k = 0; k < p.K; k++) {
       const pk = take(sliceAxis(gamma, 1, k, k + 1) as Value, tokens, 0) as Value
-      total += expectedLgamma(poissonBinomial(reshape(pk, [nd]) as Value), alpha[k] as number)
+      total += expectedLgamma(poissonBinomialPmf(reshape(pk, [nd]) as Value), alpha[k] as number)
     }
   }
   return total
@@ -306,10 +298,10 @@ function expectedEmissionCategorical(p: Problem, gamma: Value): number {
     const b0 = row.reduce((s, a) => s + a, 0)
     const gk = reshape(sliceAxis(gamma, 1, k, k + 1), [p.M]) as Value
     total += lgammaNumber(b0) - row.reduce((s, a) => s + lgammaNumber(a), 0)
-    total -= expectedLgamma(poissonBinomial(gk), b0)
+    total -= expectedLgamma(poissonBinomialPmf(gk), b0)
     for (let v = 0; v < p.V; v++) {
       const tokens = tokensWhere(p.x, v)
-      total += expectedLgamma(poissonBinomial(take(gk, tokens, 0) as Value), row[v] as number)
+      total += expectedLgamma(poissonBinomialPmf(take(gk, tokens, 0) as Value), row[v] as number)
     }
   }
   return total

@@ -7,7 +7,7 @@
  * @index structure Methods and sessions: drive, seek and fork a run step by step.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, unknownOption } from '../base/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type Space, type SpaceValue } from '../space/index.ts'
 import { asTensor, type TensorLike } from '../tensor/index.ts'
@@ -82,6 +82,11 @@ export interface Method<S, C extends Config = Config, K extends string = string>
    * check) reads such a run through the call's own.
    */
   readonly oneCall?: boolean
+  /**
+   * The configuration takes names outside its space, which `make` reads itself. Without it a session refuses a name
+   * that is not one of the space's (a slip such as `numDraw` for `numDraws`), with the nearest name in the message.
+   */
+  readonly freeConfig?: boolean
 }
 
 /** The methods declared with a contract that is a function, whose first session checks it. */
@@ -107,7 +112,9 @@ function checkContract<S, C extends Config, K extends string>(method: Method<S, 
 }
 
 /**
- * Declare a method, checking its contract's paths and that its defaults resolve against it. A contract that is a
+ * Declare a method, checking its contract's paths and that its defaults resolve against it. Its configuration's names
+ * are the keys of its space: a session refuses any other name it is given (with the nearest name, for a slip), unless
+ * the method declares `freeConfig`. A contract that is a
  * function of the configuration and key is built from the constructables `make` builds, so it is checked when the
  * first session of the method reads it (from the same constructables, not from a second set made for the check); a
  * contract that is a value is checked here.
@@ -379,6 +386,13 @@ export interface Session<S, C extends Config = Config, K extends string = string
   stepsOf(event: K): readonly number[]
 }
 
+// Every name given must be one of the space's, unless the method takes names of its own (`freeConfig`).
+function checkConfigNames(method: Method<never, never, string>, given: object | undefined): void {
+  if (given === undefined || method.freeConfig === true) return
+  const known = Object.keys(method.config.spaces)
+  for (const name of Object.keys(given)) if (!known.includes(name)) throw unknownOption(method.name, name, known)
+}
+
 function configOf<C extends Config>(space: DictSpace, given: Partial<C> | undefined, who: string): C {
   const config = { ...(defaults(space) as Config), ...given } as C
   if (contains(space, config)) return config
@@ -456,6 +470,7 @@ function openSession<S, C extends Config, K extends string>(
   /** Of a fork: whether to record the state it starts from, and whether that state or one before it was edited. */
   forked: { readonly record?: boolean; readonly edited?: boolean } = {},
 ): Session<S, C, K> {
+  checkConfigNames(method as unknown as Method<never, never, string>, options.config)
   const config = configOf<C>(method.config, options.config, method.name)
   // A root that is `key(n)` is the seed n, however the session was asked for; any other key has no seed, and the run
   // id names the key's words.
@@ -678,8 +693,12 @@ function openSession<S, C extends Config, K extends string>(
       const branch = forkOptions.seed !== undefined && !own(forkOptions.seed) ? forkOptions.seed : undefined
       // A fork stands at its start until asked to advance, whatever mode its parent ran in.
       const { logs, inner } = forkOptions
+      // A fork where the session stands starts from a copy: an algorithm may change its state in place (the contract
+      // allows it), and the live object is the parent's own. A past step is read from the tape, already a copy.
+      const live = t === current().t
       const at = stateAt(t)
-      const state = forkOptions.edit === undefined ? at : forkOptions.edit(detached(at))
+      const first = live || forkOptions.edit !== undefined ? detached(at) : at
+      const state = forkOptions.edit === undefined ? first : forkOptions.edit(first)
       return openSession(
         method,
         {

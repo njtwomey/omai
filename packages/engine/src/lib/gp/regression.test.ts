@@ -145,9 +145,9 @@ describe('gpRegression when its line search can go no further', () => {
     expect(theta[1]).toBeCloseTo(2.39742, 5)
   })
 
-  it('has stopped when the gradient is outside the tolerance, at the same point', () => {
+  it('is completed, with the line search’s message, when the gradient is outside the tolerance, at the same point', () => {
     const { status, end } = endOf(1e-12)
-    expect(status).toBe('stopped')
+    expect(status).toBe('completed')
     expect(end.reason).toMatch(/^abnormal termination in line search/)
     expect(gpRegression({ gradTol: 1e-12 }).fit(sine).params.theta).toEqual(gpRegression().fit(sine).params.theta)
   })

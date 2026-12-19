@@ -137,6 +137,8 @@ export type NpePath =
   | 'npe/simulations'
   | 'npe/observed/mean'
   | 'npe/observed/sd'
+  | 'npe/bank/theta'
+  | 'npe/bank/x'
 
 /** What a neural posterior run can report. */
 export interface NpeChannels {
@@ -147,7 +149,12 @@ export interface NpeChannels {
   readonly 'npe/simulations': CountSteps
   readonly 'npe/observed/mean': TensorSteps
   readonly 'npe/observed/sd': TensorSteps
+  readonly 'npe/bank/theta': TensorSteps
+  readonly 'npe/bank/x': TensorSteps
 }
+
+/** The most simulated pairs the tape holds (the first ones drawn, a uniform subset of the bank). */
+const BANK_ON_TAPE = 256
 
 const npeChannels: ChannelTable<NpeChannels> = {
   'npe/loss': stepChannels.real('the mean of -log q(theta | x) over the minibatch', 'lower'),
@@ -166,6 +173,22 @@ const npeChannels: ChannelTable<NpeChannels> = {
     'an observed x was given',
     stepChannels.float64('the posterior standard deviation of each parameter at the observed x', 'parameters'),
   ),
+  'npe/bank/theta': onlyWhen(
+    'at the first step, once',
+    stepChannels.float64(
+      `the parameters of up to ${BANK_ON_TAPE} of the simulated pairs, one in each row`,
+      'pairs',
+      'parameters',
+    ),
+  ),
+  'npe/bank/x': onlyWhen(
+    'at the first step, once',
+    stepChannels.float64(
+      'the observations of the same pairs (their summaries, when there are any), one in each row',
+      'pairs',
+      'features',
+    ),
+  ),
 }
 
 const npeContract: Contract<NpeState, NpePath> = defineContract(
@@ -180,7 +203,7 @@ const npeContract: Contract<NpeState, NpePath> = defineContract(
 export interface NeuralPosteriorOptions {
   /** The method's name (default `neuralPosterior`). */
   readonly name?: string
-  /** One observation `[m]`: its posterior mean and sd are recorded at every step while watched. */
+  /** One observation `[m]`: its posterior mean and sd are recorded at every step (on the tape by default). */
   readonly observed?: TensorLike
   /** Summary statistics of observations, `[n, m]` to `[n, k]`, applied before the network (default none). */
   readonly summary?: (x: Tensor) => TensorLike
@@ -286,6 +309,7 @@ function negativeLogProb(a: NpeArchitecture): (params: Params, batch: Batch) => 
  * @param problem - The problem the state was trained on (for names and supports).
  * @param state - A state of {@link neuralPosteriorMethod}.
  * @param summary - The summary statistics the method was made with, if any.
+ * @param status - How the run that made the state ended, which the posterior of `at` reports (default `completed`).
  * @returns The posterior.
  * @concept simulation-based-inference
  * @example
@@ -304,6 +328,7 @@ export function neuralPosteriorOf(
   problem: SimulatorProblem,
   state: NpeState,
   summary?: NeuralPosteriorOptions['summary'],
+  status: RunStatus = 'completed',
 ): NeuralPosterior {
   const a = state.architecture
   const { module } = network(a)
@@ -343,7 +368,7 @@ export function neuralPosteriorOf(
       form: 'variational',
       engine: 'neuralPosterior',
       sites: problem.names,
-      status: 'completed',
+      status,
       diagnostics: {
         steps: state.step,
         simulations: state.simulations,
@@ -398,15 +423,20 @@ interface Data {
   readonly held: Batch
   readonly nTrain: number
   readonly nHeld: number
+  /** The first pairs, for the tape: parameters `[k, d]` and features `[k, m]`. */
+  readonly bank: { readonly theta: Tensor; readonly x: Tensor }
 }
 
 const lossOf = (value: Value, batch: Batch): number => item(add(primalOf(value), mean(batch.offset)))
 
 /**
  * Neural posterior estimation as a steppable method: each step takes the gradient of `-log q(theta | x)` on a
- * minibatch of simulated pairs and moves the network. The loss and the held-out loss are on the tape; with an observed
- * `x`, so are the posterior mean and sd at it, step by step. `neuralPosteriorOf(problem, state)` is the posterior a
- * state holds. The run stops early (`converged`) once the held-out loss has not improved in `patience` checks.
+ * minibatch of simulated pairs and moves the network. The loss and the held-out loss are on the tape, and at the first
+ * step the first 256 simulated pairs (a uniform subset of the bank); with an observed `x`, so are the posterior mean and
+ * sd at it, step by step. `neuralPosteriorOf(problem, state)` is the posterior a state holds. The run stops early
+ * (`converged`) once the held-out loss has not improved in `patience` checks. The defaults (4,000 simulations, patience
+ * 40) put the posterior sd of a five-observation Gaussian mean within about 15% of the exact one over seeds; fewer
+ * simulations or less patience are faster and rougher.
  *
  * Knobs: the network (`layers`, `width`, `activation`), the posterior family (`head`), `simulations` (a fixed set of
  * pairs, or with `online` a fresh batch at every step, the set then only fixing the scaling and the held-out pairs),
@@ -444,7 +474,7 @@ export function neuralPosteriorMethod(
       width: int(2, 512, { log: true, default: 32, label: 'width' }),
       activation: choice(['tanh', 'relu', 'silu'], { default: 'tanh', label: 'activation' }),
       head: posteriorHeads.space,
-      simulations: int(20, 1_000_000, { log: true, default: 2000, label: 'simulations' }),
+      simulations: int(20, 1_000_000, { log: true, default: 4000, label: 'simulations' }),
       online: bool({ default: false, label: 'fresh simulations each step' }),
       batchSize: int(1, 4096, { log: true, default: 100, label: 'batch size' }),
       optimiser: { ...optimisers.space, default: 'adam' },
@@ -454,12 +484,21 @@ export function neuralPosteriorMethod(
       validation: real(0, 0.5, { default: 0.1, label: 'held-out share' }),
       checkEvery: int(1, 10_000, { default: 25, label: 'steps between checks' }),
       patience: int(0, 10_000, {
-        default: 20,
+        default: 40,
         label: 'patience',
         description: 'checks without improvement before the run stops; 0 never stops early',
       }),
     }),
-    defaults: { 'npe/loss': Log(), 'npe/validation': Log() },
+    // The bank at the first step, and the posterior at the observation whenever one is given.
+    defaults: {
+      'npe/loss': Log(),
+      'npe/validation': Log(),
+      'npe/bank/theta': Log({ detail: 'full' }),
+      'npe/bank/x': Log({ detail: 'full' }),
+      ...(observed === undefined
+        ? {}
+        : { 'npe/observed/mean': Log({ detail: 'full' }), 'npe/observed/sd': Log({ detail: 'full' }) }),
+    },
     contract: npeContract,
     make: (config, key) => {
       const simulations = config['simulations'] as number
@@ -489,7 +528,12 @@ export function neuralPosteriorMethod(
           z: primalOf(sliceAxis(all.z, 0, from, to)),
           offset: primalOf(sliceAxis(all.offset, 0, from, to)) as Tensor,
         })
-        return { scaling, train: part(0, nTrain), held: part(nTrain, simulations), nTrain, nHeld }
+        const shown = Math.min(BANK_ON_TAPE, simulations)
+        const bank = {
+          theta: primalOf(sliceAxis(pairs.theta, 0, 0, shown)) as Tensor,
+          x: primalOf(sliceAxis(s, 0, 0, shown)) as Tensor,
+        }
+        return { scaling, train: part(0, nTrain), held: part(nTrain, simulations), nTrain, nHeld, bank }
       })
       const fresh = (k: Key, scaling: NpeScaling): Batch => {
         const pairs = simulatePairs(problem, k, batchSize)
@@ -527,6 +571,10 @@ export function neuralPosteriorMethod(
         },
         step: (s, ctx) => {
           const set = data()
+          if (s.step === 0) {
+            ctx.log('npe/bank/theta', set.bank.theta)
+            ctx.log('npe/bank/x', set.bank.x)
+          }
           const batch = online
             ? fresh(ctx.key, s.scaling)
             : rowsOf(set.train, randint(ctx.key, [Math.min(batchSize, set.nTrain)], 0, set.nTrain))
@@ -588,7 +636,7 @@ export function neuralPosteriorMethod(
 export interface NeuralPosteriorFitOptions extends NeuralPosteriorOptions {
   /** Knobs of {@link neuralPosteriorMethod} over its defaults. */
   readonly config?: Partial<Config>
-  /** The most steps to take (default 1500); the run stops sooner once the held-out loss stops improving. */
+  /** The most steps to take (default 3000); the run stops sooner once the held-out loss stops improving. */
   readonly steps?: number
   /** The seed of the run (default 0). */
   readonly seed?: number
@@ -638,12 +686,12 @@ export function neuralPosterior(
   const method = neuralPosteriorMethod(problem, options)
   const s = session(method, {
     mode: 'eager',
-    steps: options.steps ?? 1500,
+    steps: options.steps ?? 3000,
     ...(options.seed === undefined ? {} : { seed: options.seed }),
     ...(options.config === undefined ? {} : { config: completeSlots(options.config) }),
   })
   return {
-    ...neuralPosteriorOf(problem, s.state, options.summary),
+    ...neuralPosteriorOf(problem, s.state, options.summary, s.status as RunStatus),
     state: s.state,
     status: s.status as RunStatus,
     run: s.run(),

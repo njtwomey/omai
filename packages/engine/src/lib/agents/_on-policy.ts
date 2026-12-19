@@ -5,7 +5,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { meanOf, OmaiError, range, varianceOf } from '../base/index.ts'
+import { type Json, meanOf, OmaiError, range, varianceOf } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { explainedVarianceScore } from '../metrics/index.ts'
 import type { ActivationName, Params } from '../nn/index.ts'
@@ -46,9 +46,13 @@ import {
   where,
 } from '../tensor/index.ts'
 import {
+  type Algorithm,
   type ChannelFor,
   type ChannelTable,
+  channels,
+  innerRunOptions,
   type RealSteps,
+  runAlgorithm,
   type Stepped,
   type Steps,
   stepChannel,
@@ -518,10 +522,35 @@ export interface PpoEpochResult {
 
 const pick = <T>(xs: readonly T[], idx: readonly number[]): T[] => idx.map((i) => xs[i] as T)
 
+/** Where a run of PPO epochs is: the weights, the optimiser, the next minibatch, and the sums of its statistics. */
+interface EpochState {
+  readonly params: ActorCriticParams
+  readonly optState: unknown
+  readonly epoch: number
+  readonly index: number
+  readonly sums: Readonly<Record<string, number>>
+  readonly count: number
+  readonly stopped: boolean
+  /** The statistics of the last minibatch taken. */
+  readonly last: Readonly<Record<string, number>>
+}
+
+/** The statistics of one minibatch update, written by the run of PPO epochs at its step. */
+const EPOCH_METRICS: Readonly<Record<string, { readonly description: string; readonly direction?: 'lower' }>> = {
+  policyLoss: { description: 'the negated surrogate objective of the minibatch', direction: 'lower' },
+  valueLoss: { description: 'the value loss of the minibatch', direction: 'lower' },
+  costValueLoss: { description: 'the cost value loss of the minibatch', direction: 'lower' },
+  entropy: { description: 'the mean entropy of the policy on the minibatch' },
+  approxKl: { description: 'the approximate KL from the rollout policy on the minibatch' },
+  clipFraction: { description: 'the share of the minibatch whose ratio is outside the clip range' },
+}
+
 /**
  * Epochs of minibatch updates on a rollout (stable-baselines3's PPO.train): per minibatch, the surrogate objective,
  * the (optionally clipped) value losses of every value head, the entropy bonus and one optimiser step; with a target
- * KL, training stops as soon as a minibatch's approximate KL exceeds 1.5 times the target (before that step).
+ * KL, training stops as soon as a minibatch's approximate KL exceeds 1.5 times the target (before that step). Inside a
+ * step that names its run (an agent base's session), the epochs are a run of their own under it, one step per
+ * minibatch with its statistics; elsewhere the same updates run as a plain loop.
  */
 export function ppoEpochs(
   net: Pick<ActorCritic, 'head' | 'actions'>,
@@ -534,78 +563,122 @@ export function ppoEpochs(
   config: PpoEpochConfig,
   key: Key,
 ): PpoEpochResult {
-  let p = params
-  let state = optState
-  const sums: Record<string, number> = {}
-  let count = 0
-  let stopped = false
-  for (let epoch = 0; epoch < config.epochs && !stopped; epoch++) {
-    for (const minibatch of config.minibatches(foldIn(key, epoch))) {
-      const idx = minibatch.rows
-      const actions = net.actions(pick(batch.actions, idx))
-      const oldLogProb = vectorTensor(pick(batch.logProbs, idx))
-      const adv = pick(advantages, idx)
-      const advT = vectorTensor(config.normalizeAdvantage ? standardize(adv) : adv)
-      const oldDist = distRows(batch.oldDist, vectorTensor(idx))
-      const targets = heads.map((h) => ({
-        slot: h.slot,
-        returns: vectorTensor(pick(h.returns, idx)),
-        old: vectorTensor(pick(h.oldValues, idx)),
-      }))
-      const aux: Record<string, number> = {}
-      const loss = (tree: ParamTree): Value => {
-        const q = tree as ActorCriticParams
-        const dist = minibatch.dist(q.policy)
-        const head = net.head(dist)
-        const logProb = head.logProb(actions)
-        const objective = config.objective({
-          logProb,
-          oldLogProb,
-          advantages: advT,
-          kl: () => policyKl(oldDist, dist),
-        })
-        const entropy = mean(head.entropy())
-        let total = sub(mul(config.entCoef, neg1(entropy)), objective)
-        for (const t of targets) {
-          const net2 = q[t.slot]
-          if (net2 === undefined) continue
-          let v = minibatch.value(net2)
-          if (config.clipRangeVf !== undefined)
-            v = add(t.old, clip(sub(v, t.old), -config.clipRangeVf, config.clipRangeVf))
-          const vl = mean(square(sub(t.returns, v)))
-          aux[t.slot === 'value' ? 'valueLoss' : 'costValueLoss'] = item(primalOf(vl))
-          total = add(total, mul(config.vfCoef, vl))
-        }
-        const logRatio = toFlat(primalOf(sub(logProb, oldLogProb)))
-        let kl = 0
-        let clipped = 0
-        for (const r of logRatio) {
-          kl += (Math.exp(r) - 1 - r) / logRatio.length
-          if (Math.abs(Math.exp(r) - 1) > config.clipRange) clipped += 1 / logRatio.length
-        }
-        aux['policyLoss'] = -item(primalOf(objective))
-        aux['entropy'] = item(primalOf(entropy))
-        aux['approxKl'] = kl
-        aux['clipFraction'] = clipped
-        return total
+  // The minibatches of each epoch, drawn from its key once.
+  const drawn = new Map<number, readonly PpoMinibatch[]>()
+  const minibatchesOf = (epoch: number): readonly PpoMinibatch[] => {
+    const known = drawn.get(epoch)
+    if (known !== undefined) return known
+    const fresh = config.minibatches(foldIn(key, epoch))
+    drawn.set(epoch, fresh)
+    return fresh
+  }
+  const finished = (s: EpochState): boolean => s.stopped || s.epoch >= config.epochs
+  // One minibatch: its update, or the early stop before it.
+  const advance = (s: EpochState): EpochState => {
+    const minibatches = minibatchesOf(s.epoch)
+    const minibatch = minibatches[s.index]
+    const following =
+      s.index + 1 < minibatches.length ? { epoch: s.epoch, index: s.index + 1 } : { epoch: s.epoch + 1, index: 0 }
+    if (minibatch === undefined) return { ...s, ...following }
+    const idx = minibatch.rows
+    const actions = net.actions(pick(batch.actions, idx))
+    const oldLogProb = vectorTensor(pick(batch.logProbs, idx))
+    const adv = pick(advantages, idx)
+    const advT = vectorTensor(config.normalizeAdvantage ? standardize(adv) : adv)
+    const oldDist = distRows(batch.oldDist, vectorTensor(idx))
+    const targets = heads.map((h) => ({
+      slot: h.slot,
+      returns: vectorTensor(pick(h.returns, idx)),
+      old: vectorTensor(pick(h.oldValues, idx)),
+    }))
+    const aux: Record<string, number> = {}
+    const loss = (tree: ParamTree): Value => {
+      const q = tree as ActorCriticParams
+      const dist = minibatch.dist(q.policy)
+      const head = net.head(dist)
+      const logProb = head.logProb(actions)
+      const objective = config.objective({
+        logProb,
+        oldLogProb,
+        advantages: advT,
+        kl: () => policyKl(oldDist, dist),
+      })
+      const entropy = mean(head.entropy())
+      let total = sub(mul(config.entCoef, neg1(entropy)), objective)
+      for (const t of targets) {
+        const net2 = q[t.slot]
+        if (net2 === undefined) continue
+        let v = minibatch.value(net2)
+        if (config.clipRangeVf !== undefined)
+          v = add(t.old, clip(sub(v, t.old), -config.clipRangeVf, config.clipRangeVf))
+        const vl = mean(square(sub(t.returns, v)))
+        aux[t.slot === 'value' ? 'valueLoss' : 'costValueLoss'] = item(primalOf(vl))
+        total = add(total, mul(config.vfCoef, vl))
       }
-      const { grad } = valueAndGrad(loss)(p)
-      if (config.targetKl !== undefined && (aux['approxKl'] ?? 0) > 1.5 * config.targetKl) {
-        stopped = true
-        break
+      const logRatio = toFlat(primalOf(sub(logProb, oldLogProb)))
+      let kl = 0
+      let clipped = 0
+      for (const r of logRatio) {
+        kl += (Math.exp(r) - 1 - r) / logRatio.length
+        if (Math.abs(Math.exp(r) - 1) > config.clipRange) clipped += 1 / logRatio.length
       }
-      const step = applyGradient(grad, p, opt, state, config.scale)
-      p = step.params as ActorCriticParams
-      state = step.optState
-      for (const [k, v] of Object.entries(aux)) sums[k] = (sums[k] ?? 0) + v
-      count += 1
+      aux['policyLoss'] = -item(primalOf(objective))
+      aux['entropy'] = item(primalOf(entropy))
+      aux['approxKl'] = kl
+      aux['clipFraction'] = clipped
+      return total
+    }
+    const { grad } = valueAndGrad(loss)(s.params)
+    if (config.targetKl !== undefined && (aux['approxKl'] ?? 0) > 1.5 * config.targetKl)
+      return { ...s, stopped: true, last: aux }
+    const step = applyGradient(grad, s.params, opt, s.optState, config.scale)
+    const sums: Record<string, number> = { ...s.sums }
+    for (const [k, v] of Object.entries(aux)) sums[k] = (sums[k] ?? 0) + v
+    return {
+      ...s,
+      ...following,
+      params: step.params as ActorCriticParams,
+      optState: step.optState,
+      sums,
+      count: s.count + 1,
+      last: aux,
     }
   }
+  const start: EpochState = { params, optState, epoch: 0, index: 0, sums: {}, count: 0, stopped: false, last: {} }
+  const parent = innerRunOptions()
+  let s = start
+  if (parent.parent === undefined) {
+    while (!finished(s)) s = advance(s)
+  } else {
+    const steps = config.epochs * Math.max(1, minibatchesOf(0).length)
+    const algorithm: Algorithm<EpochState, string> = {
+      name: 'ppoEpochs',
+      config: {
+        epochs: config.epochs,
+        minibatches: minibatchesOf(0).length,
+        targetKl: config.targetKl ?? null,
+      } as Json,
+      schema: channels({ metrics: EPOCH_METRICS }),
+      init: () => start,
+      step: (state) => advance(state),
+      done: (state) => (state.stopped ? 'converged' : state.epoch >= config.epochs ? 'completed' : undefined),
+      reason: (state, _t, status) =>
+        status === 'converged'
+          ? `the approximate KL of a minibatch passed 1.5 times the target (${config.targetKl})`
+          : status === 'completed'
+            ? `all ${config.epochs} epochs are done`
+            : undefined,
+      observe: (state) => ({ metrics: state.last }),
+      // The weights and the optimiser's moments are the update's own business: a checkpoint of the epochs keeps none.
+      serialise: () => null,
+    }
+    s = runAlgorithm(algorithm, { key, maxSteps: steps, ...parent }).state
+  }
   const stats: Record<string, number> = {}
-  for (const [k, v] of Object.entries(sums)) stats[k] = v / Math.max(1, count)
+  for (const [k, v] of Object.entries(s.sums)) stats[k] = v / Math.max(1, s.count)
   stats['explainedVariance'] = explainedVariance(batch.reward.values, batch.reward.returns)
-  stats['earlyStop'] = stopped ? 1 : 0
-  return { params: p, optState: state, stats }
+  stats['earlyStop'] = s.stopped ? 1 : 0
+  return { params: s.params, optState: s.optState, stats }
 }
 
 const neg1 = (x: Value): Value => mul(x, -1)

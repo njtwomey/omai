@@ -432,8 +432,12 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
       }
       return s
     },
-    done: (s) => (s.status === 'fixpoint' ? 'converged' : s.facts >= maxFacts ? 'stopped' : undefined),
-    reason: (_, __, status) => (status === 'stopped' ? `the model grew past ${maxFacts} facts` : undefined),
+    // The cap on facts is a budget: completed, with the reason (the end-status rule).
+    done: (s) => (s.status === 'fixpoint' ? 'converged' : s.facts >= maxFacts ? 'completed' : undefined),
+    reason: (s, __, status) =>
+      status === 'completed' && s.status !== 'fixpoint' && s.facts >= maxFacts
+        ? `the model grew past ${maxFacts} facts`
+        : undefined,
     observe: (s): ObservationOf<DatalogChannels> => {
       const last = s.history[s.history.length - 1]
       return {

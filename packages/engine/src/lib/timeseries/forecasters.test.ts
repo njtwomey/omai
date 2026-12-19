@@ -4,7 +4,8 @@ import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { arimaFit, arimaForecast } from './arima.ts'
 import { arimaForecaster, etsForecaster, seasonalNaive } from './forecasters.ts'
-import { etsFit, etsForecast } from './smoothing.ts'
+import { etsFilter, etsFit, etsForecast } from './smoothing.ts'
+import { structuralForecaster } from './structural.ts'
 
 const passengers = toFlat(airPassengers().values)
 
@@ -71,11 +72,56 @@ describe('etsForecaster', () => {
     expect(seen.at(-1)).toBeGreaterThan(seen[0] ?? 0)
   })
 
+  it('is maximised by whichever solver it is given', () => {
+    const bfgs = etsForecaster(additive).fit({ x: passengers })
+    const lbfgs = etsForecaster({ ...additive, solver: { kind: 'lbfgs' } }).fit({ x: passengers })
+    expect(etsForecaster({ solver: { kind: 'lbfgs' } }).hyper.solver).toMatchObject({ kind: 'lbfgs', memory: 10 })
+    expect(lbfgs.params.logLikelihood).toBeGreaterThan(bfgs.params.logLikelihood - 0.5)
+  })
+
+  it('records the smoothing parameters and the states at every iterate', () => {
+    const watched = etsForecaster(additive).withObservables({ fit: 'all' }).fit({ x: passengers })
+    const smoothing = watched.observed['ets/smoothing'].values
+    expect(smoothing.length).toBeGreaterThan(3)
+    const { alpha, beta, gamma } = watched.params.params
+    expect(smoothing.at(-1)).toEqual({ alpha, beta, gamma })
+    const filtered = etsFilter(passengers, additive, watched.params.params)
+    const level = watched.observed['ets/level'].values.at(-1)
+    expect(level && toFlat(level)).toEqual(Array.from(filtered.level))
+    const fittedAt = watched.observed['ets/fitted'].values.at(-1)
+    const errors = watched.observed['ets/residuals'].values.at(-1)
+    expect(fittedAt && errors && (toFlat(fittedAt)[10] ?? 0) + (toFlat(errors)[10] ?? 0)).toBeCloseTo(
+      passengers[10] ?? 0,
+      8,
+    )
+    expect(watched.observed['ets/trend'].values.length).toBe(smoothing.length)
+  })
+
+  it('ends a fit with no finite likelihood failed, not converged', () => {
+    // A constant series has no variance: the likelihood is not finite at the start, and no step improves it.
+    const fitted = etsForecaster().fit({ x: Array.from({ length: 24 }, () => 5) })
+    const end = fitted.run.events.findLast((e) => e.type === 'end')
+    expect(end?.type === 'end' && end.status).toBe('failed')
+    expect(end?.type === 'end' && end.reason).toMatch(/precision loss/)
+    expect(fitted.params.converged).toBe(false)
+  })
+
   it('comes back from its parameters', () => {
     const estimator = etsForecaster(additive)
     const fitted = estimator.fit({ x: passengers })
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toFlat(revived.forecast(3).mean)).toEqual(toFlat(fitted.forecast(3).mean))
+  })
+})
+
+describe('a stall of the line search', () => {
+  it('ends the fit completed with the reason, not stopped', () => {
+    // P3-19: a seasonal structural model of a constant series moves, then its line search can make no further step.
+    const x = Array.from({ length: 24 }, () => 5)
+    const fitted = structuralForecaster({ seasonal: 'dummy', period: 4 }).fit({ x })
+    const end = fitted.run.events.findLast((e) => e.type === 'end')
+    expect(end?.type === 'end' && end.status).toBe('completed')
+    expect(end?.type === 'end' && end.reason).toMatch(/precision loss/)
   })
 })
 
@@ -93,6 +139,25 @@ describe('arimaForecaster', () => {
     const reference = arimaForecast(fit, passengers, 6)
     expect(toFlat(mean)).toEqual(reference.mean)
     expect(toFlat(interval?.upper ?? mean)).toEqual(reference.intervals[0]?.upper)
+  })
+
+  it('records the coefficients, the variance and the one-step errors at every iterate', () => {
+    const watched = arimaForecaster(airline).withObservables({ fit: 'all' }).fit({ x: passengers })
+    const coefficients = watched.observed['arima/coefficients'].values
+    expect(coefficients.length).toBeGreaterThan(3)
+    const last = coefficients.at(-1)
+    expect(last && toFlat(last)).toEqual([...watched.params.fit.ma, ...watched.params.fit.seasonalMa])
+    const sigma2 = toFlat(watched.observed['arima/sigma2'].values)
+    expect(sigma2.at(-1)).toBeCloseTo(watched.params.fit.sigma2, 10)
+    const innovations = watched.observed['arima/innovations'].values.at(-1)
+    // The differenced series loses one value to the difference and twelve to the seasonal one.
+    expect(innovations?.shape).toEqual([passengers.length - 13])
+  })
+
+  it('is maximised by whichever solver it is given', () => {
+    const bfgs = arimaForecaster(airline).fit({ x: passengers })
+    const lbfgs = arimaForecaster({ ...airline, solver: { kind: 'lbfgs' } }).fit({ x: passengers })
+    expect(lbfgs.params.fit.logLikelihood).toBeGreaterThan(bfgs.params.fit.logLikelihood - 0.5)
   })
 
   it('comes back from its parameters', () => {

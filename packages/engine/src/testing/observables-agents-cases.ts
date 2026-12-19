@@ -21,6 +21,7 @@ import { take, tensor } from '../lib/tensor/index.ts'
 import {
   estimatorCase,
   failureFixture,
+  methodCase,
   type ObservableCase,
   onlineCase,
   pathCase,
@@ -186,7 +187,34 @@ const selfLearner = () => {
 
 const fixedRounds = 'it runs the rounds it is given: it has no test of stationarity'
 
+// Every agent of the tables through the agent base, on an environment it fits, with networks of four units, rollouts
+// of eight steps and episodes of at most ten: the conformance of the agents' sessions (what they declare, write, and
+// how they seek and fork). The planners that solve a model run on the cliff, where nothing is random.
+const fits = (name: string): string => {
+  const needs = agents.agentTable.properties({ agent: name })
+  if (needs.model) return 'cliffWalking'
+  if (needs.discreteObservations || needs.family === 'planner') return 'frozenLake'
+  return needs.actions === 'continuous' ? 'pendulum' : 'cartPole'
+}
+const tableCases: readonly ObservableCase[] = agents.agentTable.names.map((name) => {
+  const needs = agents.agentTable.properties({ agent: name })
+  const deep = needs.family !== 'tabular' && needs.family !== 'planner'
+  const knobs = deep ? { width: 4, depth: 1 } : {}
+  const rollout = ['a2c', 'trpo', 'ppo'].includes(name) ? { nSteps: 8 } : {}
+  const search = name === 'mcts' ? { simulations: 4 } : {}
+  const agent = { agent: name, ...knobs, ...rollout, ...search }
+  return methodCase(
+    'online',
+    `agentMethod:${name}`,
+    () => agents.agentMethod({ environment: fits(name), agent, steps: 30, maxEpisodeSteps: 10 }).method(),
+    // The environment draws at every step (a slip, a start, an initial angle), whatever the agent does; on the cliff
+    // nothing draws.
+    needs.model ? {} : { randomSteps: true },
+  )
+})
+
 export const cases: readonly ObservableCase[] = [
+  ...tableCases,
   onlineCase('banditAlgorithm', () => agents.banditAlgorithm(coin(), ucb1(coin()), { pulls: 20 }), {
     randomSteps: true,
     failure: failureFixture(() => agents.banditAlgorithm(unrewarded(coin()), ucb1(coin()), { pulls: 20 })),

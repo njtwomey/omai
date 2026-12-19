@@ -767,6 +767,10 @@ export function continuationAlgorithm(
       eigenvalues: ev,
     }
   }
+  const outOfRange = (s: ContinuationState): boolean => {
+    const p = s.z[n] ?? 0
+    return options.pRange !== undefined && (p < options.pRange[0] || p > options.pRange[1])
+  }
   const algorithm: Algorithm<ContinuationState> = {
     name: 'continuation',
     config: { ds, steps, p0 },
@@ -829,14 +833,14 @@ export function continuationAlgorithm(
     },
     done: (s, t) => {
       if (s.failed) return 'failed'
-      const p = s.z[n] ?? 0
-      if (options.pRange !== undefined && (p < options.pRange[0] || p > options.pRange[1])) return 'stopped'
+      // Leaving the range asked for is the branch's own end, as the step count is (the end-status rule): completed.
+      if (outOfRange(s)) return 'completed'
       return t >= steps ? 'completed' : undefined
     },
-    reason: (_s, _t, status) => {
+    reason: (s, _t, status) => {
       if (status === 'failed') return 'the corrector did not converge from the predicted point'
-      if (status === 'stopped') return 'the parameter left the range asked for'
-      return status === 'completed' ? `the last of ${steps} steps was taken` : undefined
+      if (status !== 'completed') return undefined
+      return outOfRange(s) ? 'the parameter left the range asked for' : `the last of ${steps} steps was taken`
     },
     observe: (s) => ({
       metrics: { p: s.z[n] ?? 0, norm: rms(s.z.slice(0, n)) * Math.sqrt(n) },

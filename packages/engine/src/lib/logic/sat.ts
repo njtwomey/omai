@@ -470,8 +470,12 @@ function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
       s.assigned = s.trail.length
       return s
     },
-    done: (s) => (s.status !== 'running' ? 'converged' : s.stats.decisions >= maxDecisions ? 'stopped' : undefined),
-    reason: (_, __, status) => (status === 'stopped' ? `${maxDecisions} decisions made without an answer` : undefined),
+    // A budget spent without an answer ends completed with the reason (the end-status rule).
+    done: (s) => (s.status !== 'running' ? 'converged' : s.stats.decisions >= maxDecisions ? 'completed' : undefined),
+    reason: (s, __, status) =>
+      status === 'completed' && s.status === 'running' && s.stats.decisions >= maxDecisions
+        ? `${maxDecisions} decisions made without an answer`
+        : undefined,
     observe: (s) => observeSat(s, s.level, s.assigned),
   }
 }
@@ -758,9 +762,13 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
       syncStats(s)
       return s
     },
+    // A budget spent without an answer ends completed with the reason (the end-status rule).
     done: (s) =>
-      s.status !== 'running' ? 'converged' : s.core.stats.conflicts >= maxConflicts ? 'stopped' : undefined,
-    reason: (_, __, status) => (status === 'stopped' ? `${maxConflicts} conflicts met without an answer` : undefined),
+      s.status !== 'running' ? 'converged' : s.core.stats.conflicts >= maxConflicts ? 'completed' : undefined,
+    reason: (s, __, status) =>
+      status === 'completed' && s.status === 'running' && s.core.stats.conflicts >= maxConflicts
+        ? `${maxConflicts} conflicts met without an answer`
+        : undefined,
     observe: (s) => observeSat(s, s.level, s.assigned),
     conclude: (s, ctx) => {
       if (!ctx.wants('core')) return
@@ -1018,8 +1026,12 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
       }
       return s
     },
-    done: (s) => (s.status === 'sat' ? 'converged' : s.stats.flips >= maxFlips ? 'stopped' : undefined),
-    reason: (_, __, status) => (status === 'stopped' ? `${maxFlips} flips made without a model` : undefined),
+    // A budget spent without a model ends completed with the reason (the end-status rule).
+    done: (s) => (s.status === 'sat' ? 'converged' : s.stats.flips >= maxFlips ? 'completed' : undefined),
+    reason: (s, __, status) =>
+      status === 'completed' && s.status !== 'sat' && s.stats.flips >= maxFlips
+        ? `${maxFlips} flips made without a model`
+        : undefined,
     observe: (s): ObservationOf<WalksatChannels> => ({
       metrics: { flips: s.stats.flips, unsatisfied: s.unsatisfied },
       messages: s.events.map((e) => ({ kind: e.kind, payload: { literals: [...e.literals] } })),

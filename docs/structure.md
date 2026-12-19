@@ -487,6 +487,9 @@ every reader of the encyclopedia sees the same numbers.
 - A module built without a key inside a run takes its key from the run (`withBuildKey`, `lib/trace/build-keys.ts`: a
   session builds its method under its build key, a run draws its first state under its init key), never from the
   default context's counter, which serves only a module built at top level.
+- A loop that runs inside a step but is handed no step context (an agent's update epochs in `learn`, its solve in
+  `init`) takes its parent from the run that took the step (`withParentRun` and `innerRunOptions`,
+  `lib/trace/inner-runs.ts`), so it is on the tape under the step, kept by the session's `inner` policy.
 
 The conformance rules R11 to R14 (`lib/trace/observables.ts`) check this for every case: two runs on one seed record
 the same tape, a case whose steps draw (`randomSteps`) must leave the run when forked on another seed, and a case whose
@@ -702,6 +705,9 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   best-first search; `ordered: true` rebuilds a heap from a stored `toArray` without sifting it, as prioritised sweeping
   does at every update).
 - `once.ts`: `once(make)`, a value computed when first asked for and then kept (the steps of a prediction).
+- `edit-distance.ts`: `levenshtein` (moved from `text`, which re-exports it), `sequenceElements`, `nearestName` and
+  `unknownOption` (the "did you mean" error of an unknown option name, shared by the estimator option checks and the
+  session's check of a method's configuration names).
 - `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
   total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
   far in the concordance index).
@@ -2296,7 +2302,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `SmoothProblem` (an objective that may take a batch index set, `batches`, a start); `loggedSolver` (logs
   `solver/objective`, `solver/gradNorm`, `solver/step` and, for `gradient`, `solver/lr`; serialises the state),
   `solverContract`, `gradientContract`, `solverDefaults`, `gradientDefaults`; `loggedSolverOf` logs by the same
-  convention for any table whose states carry `x`, `value`, `grad` and `step`.
+  convention for any table whose states carry `x`, `value`, `grad` and `step`; `stallCompletes`, a minimiser as a
+  model's fit (a stalled line search, the minimisers' `stopped`, ends `completed` with the solver's message, by the
+  end-status rule), used by `loggedSolverOf` and `slotAlgorithm`.
 - `bounded-solvers.ts`: `boundedSolvers`, the solvers of a smooth objective on a box (`BoundedProblem`: an objective, a
   start, `lower`, `upper`) as one slot: `lbfgsb` (default), `slsqp`, and each first-order solver of `smoothSolvers` on a
   logistic/exponential reparametrisation of the box (`boxMap`), the state's `x` mapped back to the problem's own
@@ -2860,9 +2868,9 @@ frontiers reuse `graph`'s `BinaryHeap`.
     search (`numerics`' `kNearest`).
 - `swarm.ts`: ant colony optimisation for the travelling salesman (Ant System, elitist, MAX-MIN), discrete (binary)
   particle swarm (continuous swarms are `optim`'s).
-- `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, Monte Carlo
-  tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events;
-  tree search also writes the visits and mean return of each root move.
+- `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, traced node by
+  node with visit, value and prune events, and Monte Carlo tree search (UCT and PUCT with priors and value estimates:
+  `rl`'s `treeSearch` over `gameSimulator(game)`), which writes the visits and mean return of each root move.
 - `aec-game.ts`: `aecGame`, the adapter from a turn-based `AecEnv` (tic-tac-toe, connect four, nim, any environment with
   `currentAgent` and legal actions) to the `Game` contract of minimax, alpha-beta and MCTS; the utilities are the
   cumulative rewards of the player to move.
@@ -3308,8 +3316,9 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
 - `pde/operators.ts`: differential operators applied to functions by autodiff (gradient, divergence, Laplacian,
   time derivatives of networks): the residual machinery used by physics-informed networks.
 - `pde/problems.ts`: named equations with their conditions, exact solutions, lifts and envelopes (`poissonProblem`,
-  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`), for the solvers and for
-  `learn/physics-informed.ts`.
+  `heatProblem`, `burgersProblem` by Cole-Hopf, `layerProblem`, `convectionProblem`, `oscillatorProblem` with
+  `dampedOscillation`, the damped oscillator as a problem of one coordinate whose starting velocity is a known slope), for
+  the solvers and for `networks/physics-informed-network.ts`.
 - `pde/periodic-heat.ts`: the periodic heat equation in the Fourier basis, for operator learning: `FourierSeries` (a batch of
   periodic functions as mean, cosine and sine tensors, `fourierSeries`), `heatSeriesSolution` (the exact solution, each mode
   decayed), `evaluateSeries` (on a uniform grid by the inverse FFT, or at points), `fitPhysicsInformedMultiplier` (the
@@ -4021,8 +4030,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   its own) and `withAllChannels` (every channel on, for a run whose subscription chooses).
 - `rollout.ts`: rollouts as traced algorithms (episode events, optional frames), `runEpisode`, `evaluatePolicy`,
   `compareAgents` (common random numbers).
-- `_history.ts`: the append-only journals that the states of a training or rollout run share for their episode lists, so
-  a run of many short episodes costs time linear in the episodes (private).
+- `journal.ts`: the append-only journals that the states of a run share for their growing lists (episode returns,
+  bandit pulls), so a run of many short episodes costs time linear in the episodes and every state stays immutable.
 - `buffers.ts`: replay buffers (persistent, chunked), prioritised replay (sum trees), n-step buffers, on-policy rollout
   buffers, episode storage for sequence models.
 - `returns.ts`: discounted returns, GAE, TD targets, lambda returns, n-step returns, V-trace, Retrace.
@@ -4031,11 +4040,15 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `mdp.ts`: tabular MDPs (from arrays or environment models), value iteration, policy iteration, policy evaluation (exact
   and iterative: `policyEvaluationAlgorithm`, one sweep per step, `policyEvaluationContract`, the slot `sweepOrders`), Q from V, greedy policies, occupancy measures, `tabularEnv` (environments from `P` tables). modified policy iteration (`modifiedPolicyIterationAlgorithm`: a greedy improvement, keeping the current action on ties, then `m` warm-started expectation sweeps, so `m = 1` is value iteration and a large `m` is policy iteration). TODO:
   linear-programming solutions, once `optim/linear-programming.ts` provides `linprog`.
-- `planning.ts`: planning with models (MCTS over environment models, UCT and PUCT with priors and values, and two-player
-  game search with negamax backups; rollout planners (`rolloutPlannerAlgorithm`, one batch per step, `rolloutContract`), CEM over action sequences, MPPI). `gameMcts` stays separate from
-  `search.mcts`: it searches environments with rewards on any move, and its PUCT counts a node's visits as AlphaZero
-  does (the sum of its children's), where `search.mcts` also counts the expansion visit, which changes AlphaZero's
-  training; `search.mcts` also labels every path for its trace.
+- `mcts.ts`: the one Monte Carlo tree search, `treeSearch` over a `Simulator` (the player to move, the legal actions, a
+  step paying each player, an optional state key so stochastic steps branch): UCT or PUCT, a rollout or a value at the
+  leaves, each mover's discounted return backed up for that mover (negamax in a zero-sum game), a node's visits the sum
+  of its actions' tries as AlphaZero counts them, a persistent tree, one simulation a step and one channel table
+  (`treeSearchChannels`). `treeSearchSummary` reads the root.
+- `planning.ts`: planning with models: MCTS over environments (`mctsAlgorithm`, `mcts`, through `envSimulator`) and over
+  turn-based games (`gameMctsAlgorithm`, `gameMcts`, through `aecSimulator`), all `treeSearch` of `mcts.ts`, as
+  `search.mcts` is through `gameSimulator`; rollout planners (`rolloutPlannerAlgorithm`, one batch per step,
+  `rolloutContract`), CEM over action sequences, MPPI.
 - `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents; `ensembleSample` runs each member only on the rows it was drawn for.
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust and its switch form, fitted Q evaluation and
@@ -4674,6 +4687,10 @@ expected coverage.
   when bounded, unconstrained; optimiser, schedule, clipping and early stopping on held-out pairs), with the loss, the
   held-out loss, the gradient norm and the posterior at an observed `x` on the tape; `neuralPosteriorOf` reads a state
   as a posterior for any observation, `neuralPosterior` is the one call.
+- `sequential.ts`: truncated sequential NPE (TSNPE). `sequentialNeuralPosteriorMethod` runs one neural posterior session
+  per step (a round), each round's parameters drawn from the prior truncated to the last posterior's highest-density
+  region at the observation; the round's parameters, the share of the prior kept and the posterior at the observation
+  are on the tape. `sequentialNeuralPosteriorOf` reads a state as the posterior at that observation.
 - `calibration.ts`: `sbcOfPosterior` (the simulator and fit `sbc` and `sbcMethod` take) and `expectedCoverage`.
 
 **Benchmark models (`models/`, `omai-engine/probprog/models`).** Models with truth, written as specs where the spec layer
@@ -4902,8 +4919,9 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
 - `scored.ts`: a classifier's verbs from its class scores (`classifierFromScores`, `scoredAnswers`, `labelsFromScores`,
   `probaFromScores`) and the default scores (`accuracyOf`, `r2Of`), for every domain that builds a classifier from scores.
 - `members.ts`: what a composite does with the fits under it: `innerFitOptions` (a member fit nested under the parent
-  run), `fittedEnd` and `membersEnd` (the worst member status), and `brokenFit` with `BROKEN_BASE` (a base that diverges,
-  for the wrappers' tests of that status).
+  run), `fittedEnd` and `membersEnd` (the worst member status), `brokenFit` with `BROKEN_BASE` (a base that diverges,
+  for the wrappers' tests of that status), and `warmStarted` (an algorithm whose start is a child run of its first step:
+  ARIMA's css-mle, learned shapelets' Lloyd start).
 - `candidate.ts`: `candidateOf` and `withCandidate`, a search candidate as a flat record of options and back.
 - `_estimator.ts` (private): `bareEstimator`, the builder of the protocol with no channels that the bases wrap.
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
@@ -5340,9 +5358,6 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
   `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
   the margin, recall, distances within and between classes, spread, codes, class vectors).
-- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
-  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
-  pairs and non-pairs, codes).
 - `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
   examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
   `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
@@ -5354,9 +5369,6 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
   takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
   `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
-- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
-  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
-  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
 - `bayes-by-backprop.ts`: `bayesByBackpropRegressor` and `bayesByBackpropClassifier`, Bayesian neural networks
   (`nn/variational`) on the trainer base: hidden widths, activation, the forward estimator (`bayesEstimators`), prior scale,
   initial posterior scale, a known or learned noise, the KL weight and its warm-up, the optimiser and schedule as slots;
@@ -5378,11 +5390,16 @@ move to this entry point; `kan-progressive.ts` here builds on it.
   the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
 - `physics-informed-network.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
   soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
-  weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
+  weights, learned coefficients, the optimiser of the gradient steps a slot from `optimisers`) and the `physicsInformedNetwork`
+  estimator, on the problems of `dynamics/pde/problems.ts` (an ordinary equation is a problem of one coordinate: the damped
+  oscillator, whose starting velocity is a known slope).
 - `contrastive-dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
   `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
   temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
   space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
+  The towers' activation and the optimiser (`optimisers`) are slots; with no hidden layers the towers are linear heads
+  over frozen features (CLIP with locked encoders). Verbs `embed`, `retrieve`, `similarity`, `recall`. oracle:
+  `networks/dual_encoder` (torch).
 - `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
   between sets of weights.
 - `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,
@@ -5419,7 +5436,10 @@ one that loads `nn`.
   `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
   descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
 - `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
-  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
+  ratings, with `useValues`). The model is its objective (`svdppProblem`, the regularised squared error over the entries as a
+  `SmoothProblem`, over batches of entries for the stochastic solver) and `solver` is a slot (`svdppSolvers`, through
+  `familySolvers`): SVD++'s own SGD (`svdppAlgorithm` of `numerics/linalg/completion.ts`, one epoch per step, the default)
+  beside every solver of `smoothSolvers`, run by `slotAlgorithm` with the factors and biases as channels.
 - `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
   through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
   `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.
@@ -6962,11 +6982,9 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge), `tileWindow` (linear, hann, mean),
   `stitchAlgorithm` (a tile per step, `stitch/` channels: the tile, its corner, the weights, the picture so far) and
   `stitchTiles`.
-- `random-augment.ts`: on the warps of `_moves.ts` (private: an affine map applied to pixels, masks and boxes), the
-  second implementation of the random affine map and RandAugment (`withMovedAffine`, `withMovedRandAugment`, the one
-  operation on one image `augmentMovedImage`, torchvision's fourteen), and what exists only here: `withRandomRotation`
-  and `withTrivialAugment`. oracle: `vision/augment` (torchvision, scipy). `withRandomResizedCrop` of
-  `augmentations.ts` keeps boxes and masks through the crop by the same warps.
+- `_moves.ts` (private): an affine map applied to pixels, masks and boxes; `withRandomResizedCrop` of
+  `augmentations.ts` keeps boxes and masks through the crop by these warps. A random rotation is `withRandomAffine`
+  with `degrees` alone.
 - `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
   `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
   (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
@@ -6980,7 +6998,8 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   mask, warped together.
 - `rand-augment.ts`: RandAugment with torchvision's operations and strengths: `augmentOperations` (the table),
   `augmentImage`, `randAugmentAlgorithm` (one operation per step, channels `randAugmentChannels`) and
-  `withRandAugment`. oracle: `vision/augmentation` (torchvision).
+  `withRandAugment`; TrivialAugment is the same algorithm with one operation at a random level of the wide space
+  (`trivialAugmentOperations`, `withTrivialAugment`). oracle: `vision/augmentation` (torchvision).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect
@@ -7080,8 +7099,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `structural/variances`, the smoothed components and the one-step errors at every iterate).
 - `arima.ts`: `arimaFit(y, spec, options)` for ARIMA(p, d, q)(P, D, Q)_s with trend (`n`, `c`, `t`, `ct`) and exogenous
   regressors (regression with ARIMA errors, as statsmodels' `ARIMA`), by `mle`, `css` or `css-mle`; the fit is
-  `arimaFitAlgorithm` (BFGS on the unconstrained partial autocorrelations, so the polynomials stay stationary and
-  invertible; `logLikelihood` per iteration; the likelihood is that of the differenced series, the diffuse limit),
+  `arimaFitAlgorithm` (any solver of `smoothSolvers`, BFGS by default, on the unconstrained partial autocorrelations,
+  so the polynomials stay stationary and invertible; `logLikelihood` per iteration; the likelihood is that of the differenced series, the diffuse limit),
   `arimaResiduals`, `arimaForecast` (exact means and variances on the original scale by augmenting the state with the
   last observations that the differencing operator integrates; intervals by level). `ArimaFit` is plain data with
   standard errors from the numerical Hessian.
@@ -7092,14 +7111,15 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   (`simple`, `holt`, `damped`), `holtWintersAdditive`, `holtWintersMultiplicative`): `etsFilter` (fitted values,
   residuals, states and the concentrated log-likelihood at given parameters and initial states), `etsAlgorithm` (one
   observation per step: forecast, residual, states and the running likelihood as metrics; serialisable), `etsFitAlgorithm`
-  and `etsFit` (BFGS on logistic-bounded smoothing parameters and the initial states), `etsForecast` (point forecasts,
+  and `etsFit` (any solver of `smoothSolvers`, BFGS by default, on logistic-bounded smoothing parameters and the
+  initial states), `etsForecast` (point forecasts,
   analytic standard errors and intervals for additive models). Recursions and likelihood follow statsmodels' `ETSModel`.
 - `model-search.ts`: `modelSearchAlgorithm` (candidate models compared by an information criterion, one fitted a step
   as a child run; with a rule for neighbours the search is stepwise), `MODEL_SEARCH_CHANNELS`.
 - `auto.ts`: the automatic choice of a model: `arimaDifferences` (seasonal strength of an STL, then KPSS, as R's
   `auto.arima`), `autoArima` (stepwise as Hyndman and Khandakar, or a grid; AIC, AICc, BIC), `autoEts` (every
   admissible error, trend and season), their algorithms and the forecasters `autoArimaForecaster` and
-  `autoEtsForecaster`.
+  `autoEtsForecaster` (each candidate fitted by the solver of their `solver` slot).
 - `theta.ts`: the Theta method as statsmodels' `ThetaModel` (`thetaSeason` tests for a season and takes it out;
   `thetaForecaster` fits the smoothing weight with any solver of `smoothSolvers` and forecasts level, trend and season
   apart).
@@ -7113,7 +7133,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `decomposable.ts`: forecasting by parts, the model Prophet made popular: a piecewise linear trend whose changes of
   slope have a Laplace prior, Fourier seasons, holiday effects, additive or multiplicative
   (`decomposableForecaster`, `decomposableAlgorithm`; `decomposableSolvers` holds its alternating lasso, exact zeros,
-  beside the smooth solvers). `_decomposable.ts` holds the columns and the objective.
+  beside the smooth solvers; each inner lasso is a child run of its step, and one cut short keeps the fit from ending
+  converged). `_decomposable.ts` holds the columns and the objective.
 - series compared by dynamic time warping and by random kernels (`x` a matrix with one series a row, or a list of any
   lengths, read by `_series-list.ts`): `soft-dtw.ts` (`softDtw`, differentiable through a custom derivative;
   `softDtwAlignment`, `softDtwDivergence`), `barycentre.ts` (DTW barycentre averaging, `dtwBarycentreAlgorithm`/
@@ -7122,9 +7143,10 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `dtwKMeans`) and `rocket.ts` (`rocketKernels`, `rocketTransform` and the `rocket` transformer). DTW itself is
   `signal/similarity.ts`.
 - `forecasters.ts`: forecasters as estimators (`fit` takes a series, `forecast(horizon, { level, key })` gives the
-  means and a prediction interval): `seasonalNaive` (channel `solver/residuals`), `etsForecaster` and
-  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base (`session` steps through the fit,
-  channel `solver/logLikelihood`).
+  means and a prediction interval): `seasonalNaive` (channel `forecast/residuals`), `etsForecaster` and
+  `arimaForecaster` over `etsFitAlgorithm` and `arimaFitAlgorithm` on the iterative base, with a `solver` from
+  `smoothSolvers` (`session` steps through the fit; channels `ETS_FIT`: the smoothing parameters, level, trend, one-step
+  forecasts and errors at each iterate, and `ARIMA_FIT`: the coefficients, innovation variance and one-step errors).
 - `_forecaster.ts`: what the forecasters share (the checks of horizon and series, the normal interval).
 - `lag-forecaster.ts`: `lagForecaster`, forecasting with any regression estimator on the lags of the series, one step
   at a time, optionally on differences; conformal intervals from the errors at each step ahead on a part held back.
@@ -7175,11 +7197,11 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - `volatility.ts`: GARCH(p, o, q) in the `arch` convention (`GarchSpec`; ARCH, GJR through `o`; constant or zero
   mean; Gaussian or standardised Student-t): `garchVariance` (the recursion with the `arch` backcast),
   `garchLogLikelihood`, `garchFilterAlgorithm` (the recursion one observation per step with the running likelihood),
-  `garchFitAlgorithm`/`garchFit` (BFGS on parameters mapped into the stationary region, on the series scaled to unit
-  spread; standard errors from the numerical Hessian), `garchForecast` (variance forecasts relaxing to the unconditional
-  variance) and `garchSimulate`. The fit also takes a `solver` from the slot (`garchFitSlot`, or `garchFit` with
-  `options.solver`): the likelihood is a smooth objective of the unconstrained parameters (`_ml.ts`: `likelihoodSlot`,
-  `finiteDifferenceProblem`), BFGS by default, and L-BFGS, conjugate gradient and the rest reach the same optimum.
+  `garchFitAlgorithm`/`garchFitSlot`/`garchFit` (any solver of `smoothSolvers`, BFGS by default, on parameters mapped
+  into the stationary region, on the series scaled to unit spread; standard errors from the numerical Hessian),
+  `garchForecast` (variance forecasts relaxing to the unconditional variance) and `garchSimulate`. The likelihood is a
+  smooth objective of the unconstrained parameters (`_ml.ts`: `likelihoodSlot`, `finiteDifferenceProblem`, shared by
+  ARIMA, ETS, GARCH, EGARCH/APARCH, Theta and the structural model).
 - `asymmetric-volatility.ts`: EGARCH(p, o, q) (the log variance with |z| - E|z| and signed z terms, Gaussian or
   Student-t) and APARCH(p, q) (the power delta estimated): `asymmetricVariance`, `asymmetricLogLikelihood`,
   `asymmetricFitAlgorithm`/`asymmetricFit` (over the solver slot, on the unit-spread scaling with the parameters mapped
@@ -7384,7 +7406,9 @@ following the tree, and `channels.ts` declares what the CART trees can report. `
 (ids in preorder, as scikit-learn), breadth-first or best-first under a leaf limit, with depth, samples, minimum impurity
 decrease and a per-split feature subset (`maxFeatures`, for forests); a state, even a partial one, gives a `FittedTree`
 (`treeOfState`) and a `TreeRecord` (`treeRecordOf`) with every node's candidates, the best five per feature unless
-`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. The logs that read the whole tree
+`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. `tree.ts` turns a fitted tree into
+a record too (`fittedTreeRecord`, no candidates) and tells one from other parameters (`isFittedTree`); `channels.ts` has
+the value type of a record (`TREE_RECORD_TYPE`) for the ensembles' channels that carry whole trees. The logs that read the whole tree
 (`tree/leaves`, `tree/depth`, `tree/impurity`, `eval/accuracy` or `eval/r2`) come from figures kept from step to step
 (`_running.ts`: the sums over the leaves in node order, bit for bit what a rescan of the nodes gives, and the leaves' rows held
 flat for the R squared), so a step does not rescan the nodes. `prune.ts` has
@@ -7410,8 +7434,8 @@ over the shifts of a hyperplane as the line search), both also trying the best a
 temperature in units of the features' mean standard deviation), over constant leaves (class logits or means), the leaf reach
 probabilities being the gates multiplied down the tree; `softTreeProblem` is its loss as a `SmoothProblem` (log loss or half squared
 error plus a ridge on the leaves, summing over rows so the stochastic solvers draw batches), `softTreeAlgorithm` runs it over the solver
-slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule whose earlier stages give the start of
-the session), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
+slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule run in phases of the one
+algorithm, the state carrying the stage), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
 `softTreeRegressor` are the estimators, whose `predict`, `predictProba`, `gates` and `reach` take a temperature (0 is the hard tree) and
 whose `harden()` returns the oblique tree of the hard gates.
 `bayesian/` (flat in `omai-engine/trees`; design in `docs/probprog/bayesian-trees.md`) is the Bayesian tree: conjugate leaf models (`leaf.ts`: Normal-Gamma and
@@ -7432,11 +7456,13 @@ Every ensemble is a stepped algorithm on the iterative base, one member or stage
 bagging and forests: members on bootstrap samples (or samples without replacement), the running sum of outputs, the
 out-of-bag sum and the training and out-of-bag scores after each member; logs `ensemble/member`, `ensemble/oobError`,
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
-estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
-trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding; the fitted
-params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
+estimator of the library as the member (random subspaces and pasting as modes; with tree members, `ensemble/tree` on
+request). `forest.ts` has random forests and extra trees (`ensemble/importances`, each step's tree `ensemble/tree` on
+request, probes `model/proximity` and `model/importances`; `forestFit` is the fit apart from the estimator) and the random
+trees embedding; the fitted params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
 at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
-after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest).
+after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest, a session
+over its forest, one tree a step, with the forest's channels).
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression; the classifier's members read one feature
 matrix, so tree members share one split index) with the weighted stump search
 `bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
@@ -7444,7 +7470,8 @@ methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stump
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
-`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`; the staged verbs
+`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, the stage's trees `boost/trees` on request, probe
+`model/stagedPrediction`; the staged verbs
 (`stagedDecisionFunction`, `stagedPredict`, `stagedPredictProba`) add the stages to one running sum, so they cost one pass
 over the stages (not one per stage).
 `gradientBoostingSurvival` is the same loop on targets `[time, event]` with the Cox partial likelihood or an AFT
@@ -7827,11 +7854,11 @@ outlier factor (`averageChainingDistance` of the set-based nearest path, `cofAlg
 and the k-nearest-neighbour distance (`knnAlgorithm`, `knnDetector`, aggregation `largest`, `mean` or `median`), all over
 `neighbourIndex` of `learn` (any metric of `distances`, brute force or tree); a training row is left out of its own
 neighbourhood as `kneighbors()` does, the verbs score new rows (novelty mode). `combine.ts` is what every detector ends
-in: `outlierVerbs` (`scoreSamples` higher is more anomalous, `decisionFunction` as `threshold - score`, `predict` -1 or
+in: `outlierVerbs` (`anomalyScores` higher is more anomalous, `decisionFunction` as `threshold - score`, `predict` -1 or
 1), `outlierExposition`, the thresholds (`contaminationThreshold`, `quantileThreshold`, `potThreshold` peaks over
 threshold with a generalised Pareto tail, `iqrThreshold`, `madThreshold`), the normalisations (`zscoreNormalise`,
 `minmaxNormalise`, `rankNormalise`, `unifyScores`) and the combinations (`averageScores`, `maximizationScores`,
-`aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `scoreSamples` is the negative
+`aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `anomalyScores` is the negative
 of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one feature at a time and add up: `hbos` (a histogram per
 feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
 values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,
@@ -8249,6 +8276,17 @@ tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `sessi
 `policyAt(t)`, `train()` runs it to completion; `logs` may name `rl/observation` and `rl/action`, what each step's
 transition held. `agentSession(env, agent, options)` is that session for any agent and environment already made, with
 nothing to declare, running as `trainAgent` does under the same key. `_agent-base.ts` (private) lays the value and action maps out on a grid and makes an episode a record.
+The base's tape also holds `reward` and `return` per step, and the loops inside an agent (PPO's epochs, TRPO's line
+search, a planner's solve and sweeps) run under the step as runs of their own (`trace/inner-runs.ts`).
+
+`agent-tables.ts` holds the agents as option tables by family, like `banditStrategies`: `tabularAgents`,
+`valueBasedAgents`, `policyGradientAgents`, `actorCriticAgents` and `plannerAgents`, each entry a space of its knobs
+(step size, discount and exploration; the width and depth of the networks, the learning rate and an on-policy agent's
+rollout; a planner's discount and budget), properties of what it needs (actions, discrete observations, a model) and a
+builder over an environment made; `agentTable` holds them all under one tag. `agentMethod({ environment, agent, ... })`
+runs any of them on any registry environment as a method of the agent base, its options checked and `with` rebuilding
+it. The observables table of agents runs every entry through it. `_options.ts` (private) checks the ranges of the
+numbers agents take.
 
 In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzle`, `isSolvable` by permutation parity,
 `scrambledBoard`, `optimalMoves`) and `towersOfHanoi`; `tours.ts` has travelling-salesman instances with known optimal

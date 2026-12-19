@@ -33,9 +33,9 @@ import {
   type WrittenChoices,
   withContract,
 } from '../trace/index.ts'
-import { divergedReturn, emptyHead, type Head, headOf, pushHead, withHeads } from './_history.ts'
 import { type Agent, actAndRecord, greedyPolicyOf, learnAndRecord } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
+import { divergedReturn, emptyHead, type Head, headOf, pushHead, withHeads } from './journal.ts'
 import type { AgentObserved, NoAgentChannels, ObservableAgent } from './observable-agent.ts'
 import { type Episode, evaluatePolicy } from './rollout.ts'
 

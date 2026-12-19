@@ -4,10 +4,11 @@ import { key } from '../random/index.ts'
 import { type Agent, type Env, make, policyAgent, trainAgent } from '../rl/index.ts'
 import { dict, real } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { Log, messages, metricSeries, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { Log, messages, metricSeries, policies, type Run, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { agentSession, defineAgentMethod } from './agent-base.ts'
 import { ucb1 } from './bandits.ts'
-import { reinforce } from './policy-gradient.ts'
+import { mctsAgent, sweepingPlannerAgent, valueIterationAgent } from './planning.ts'
+import { ppo, reinforce, trpo } from './policy-gradient.ts'
 import { greedyTable, qLearning } from './tabular.ts'
 import { dqn } from './value-based.ts'
 
@@ -28,6 +29,60 @@ const q = defineAgentMethod<Hyper, ReturnType<ReturnType<typeof qLearning>['init
   agent: (env, h) => qLearning(env, { alpha: h.alpha, gamma: 0.95, epsilon: 0.2 }),
   schedule: (h) => ({ episodes: 250, maxEpisodeSteps: 50, evalEvery: 50, evalEpisodes: 10, unit: h.unit }),
   grid: () => ({ shape: [3, 4], actionNames: ACTIONS }),
+})
+
+describe('the agent base with agents that are not tabular', () => {
+  const lake = make(frozenLake)
+
+  it('runs PPO, whose update reports whether it stopped early, and logs that statistic', () => {
+    const pole = make(cartPole)
+    const agent = ppo(pole, { hidden: [8], nSteps: 16, batchSize: 8, nEpochs: 1 })
+    const s = agentSession(pole, agent, { maxSteps: 40, seed: 1, logs: { 'agent/earlyStop': Log() } })
+    s.advance()
+    expect(s.t).toBe(40)
+    expect(metricSeries(s.run(), 'agent/earlyStop').values.every((v) => v === 0 || v === 1)).toBe(true)
+  })
+
+  it("takes logs: 'all' for agents with no tables, and writes no maps for them", () => {
+    for (const agent of [ucb1(lake), dqn(lake, { hidden: [8], learningStarts: 8, batchSize: 8 }), reinforce(lake)]) {
+      const s = agentSession(lake, agent as Agent<unknown, number, number>, { maxSteps: 20, seed: 1, logs: 'all' })
+      s.advance()
+      expect(s.t).toBe(20)
+      expect(() => s.probe(20, 'agent/value-map')).toThrow(/not a derived path/)
+    }
+  })
+
+  it('gives a planner its value map and its greedy action map', () => {
+    const env = frozenLake.create()
+    const s = agentSession(env, valueIterationAgent(env, { gamma: 0.9 }), { maxSteps: 10, seed: 1, logs: 'all' })
+    s.advance()
+    const map = s.probe(10, 'agent/value-map') as { readonly grids: readonly { readonly values: number[][] }[] }
+    expect(map.grids[0]?.values[0]).toHaveLength(16)
+    expect(Math.max(...(map.grids[0]?.values[0] ?? []))).toBeGreaterThan(0)
+    expect(s.probe(10, 'agent/action-map')).toBeDefined()
+  })
+})
+
+describe('the agent base over environments that keep their truth', () => {
+  it('hosts a planner over a registered environment and shows the distance to the optimum', () => {
+    const planner = defineAgentMethod({
+      name: 'value-iteration/frozen-lake',
+      defaults: {},
+      environment: () => 'frozenLake',
+      agent: (env) => valueIterationAgent(env, { gamma: 0.9 }),
+      schedule: () => ({ episodes: 3, maxEpisodeSteps: 50 }),
+    })
+    const s = planner.session({ seed: 1, logs: 'all' })
+    s.advance()
+    expect(s.probe(s.t, 'eval/optimality-gap') as number).toBeCloseTo(0, 9)
+    const q = agentSession(make(frozenLake), qLearning(make(frozenLake), { gamma: 0.9 }), { maxSteps: 5, seed: 1 })
+    expect(q.probe(0, 'eval/optimality-gap') as number).toBeGreaterThan(0.01)
+  })
+
+  it('runs Monte Carlo tree search on a made environment', () => {
+    const env = make(frozenLake)
+    expect(() => trainAgent(env, mctsAgent(env, { simulations: 8 }), { maxSteps: 5, seed: 1 })).not.toThrow()
+  })
 })
 
 describe('the agent base', () => {
@@ -302,5 +357,93 @@ describe('a ready session for an agent of trainAgent', () => {
     runAlgorithm(m.make({}, key(0)), { maxSteps: 20, tracer: rec })
     const names = rec.events.flatMap((e) => (e.type === 'message' ? [e.kind] : e.type === 'metric' ? [e.name] : []))
     expect(names.filter((n) => n === 'rl/action' || n === 'rl/observation')).toEqual([])
+  })
+})
+
+// The runs of a tape by name, with their parents.
+const runsOf = (run: Run): { readonly name: string; readonly parent: string | undefined; readonly runId: string }[] =>
+  run.events.flatMap((e) => (e.type === 'run' ? [{ name: e.name, parent: e.parent, runId: e.runId }] : []))
+
+describe('the tape plays all of an agent', () => {
+  it('records the reward of every step and the return of the episode so far', () => {
+    const lake = make(frozenLake)
+    const s = agentSession(lake, qLearning(lake, { gamma: 0.95 }), { maxSteps: 60, seed: 3, logs: 'all' })
+    s.advance()
+    const run = s.run()
+    const reward = metricSeries(run, 'reward')
+    expect(reward.steps).toEqual(Array.from({ length: 60 }, (_, i) => i + 1))
+    // The rewards of an episode add up to its return.
+    const returns = metricSeries(run, 'episode/return').values
+    const lengths = metricSeries(run, 'episode/length').values
+    let at = 0
+    for (const [i, length] of lengths.entries()) {
+      const rewards = reward.values.slice(at, at + length)
+      expect(rewards.reduce((a, b) => a + b, 0)).toBeCloseTo(returns[i] ?? Number.NaN, 12)
+      at += length
+    }
+    expect(metricSeries(run, 'return').steps[0]).toBe(0)
+  })
+
+  it('in episode units has no step reward: the episode return is the reward of the step', () => {
+    const lake = make(frozenLake)
+    const s = defineAgentMethod({
+      name: 'q/lake/episodes',
+      defaults: {},
+      environment: () => lake,
+      agent: (env) => qLearning(env, { gamma: 0.95 }),
+      schedule: () => ({ episodes: 4, unit: 'episode' }),
+    }).session({ seed: 1, logs: 'all' })
+    s.advance()
+    expect(metricSeries(s.run(), 'reward').values).toEqual([])
+  })
+
+  it("runs PPO's epochs under the step, one inner step per minibatch, and trains as it does on its own", () => {
+    const pole = make(cartPole)
+    const options = { hidden: [4], nSteps: 16, batchSize: 8, nEpochs: 2 }
+    const s = agentSession(pole, ppo(pole, options), { maxSteps: 40, seed: 1, inner: policies.debug })
+    s.advance()
+    const run = s.run()
+    const epochs = runsOf(run).filter((r) => r.name === 'ppoEpochs')
+    // Two updates (at 16 and 32 steps), each of two epochs of two minibatches.
+    expect(epochs).toHaveLength(2)
+    for (const e of epochs) expect(e.parent).toBe(runsOf(run)[0]?.runId)
+    expect(metricSeries(run, 'approxKl', epochs[0]?.runId).values).toHaveLength(4)
+    const alone = trainAgent(pole, ppo(pole, options), { maxSteps: 40, seed: 1 })
+    expect(stateToJson(s.agentAt(40).params)).toEqual(stateToJson(alone.agent.params))
+  })
+
+  it("runs TRPO's line search under the step, one inner step per trial", () => {
+    const pole = make(cartPole)
+    const s = agentSession(pole, trpo(pole, { hidden: [4], nSteps: 16, batchSize: 8, criticUpdates: 1 }), {
+      maxSteps: 20,
+      seed: 1,
+      inner: policies.debug,
+    })
+    s.advance()
+    const search = runsOf(s.run()).filter((r) => r.name === 'trpoLineSearch')
+    expect(search).toHaveLength(1)
+    expect(metricSeries(s.run(), 'kl', search[0]?.runId).values.length).toBeGreaterThan(0)
+  })
+
+  it("runs a planner's solve under the session's run, and its sweeps under the steps that end its blocks", () => {
+    const lake = make(frozenLake)
+    const solved = agentSession(lake, valueIterationAgent(lake, { gamma: 0.9 }), {
+      maxSteps: 5,
+      seed: 1,
+      inner: policies.debug,
+    })
+    solved.advance()
+    const runs = runsOf(solved.run())
+    expect(runs.map((r) => r.name)).toEqual(['valueIterationAgent/FrozenLake-v1', 'valueIteration'])
+    expect(runs[1]?.parent).toBe(runs[0]?.runId)
+    expect(metricSeries(solved.run(), 'delta', runs[1]?.runId).values.length).toBeGreaterThan(1)
+    const swept = agentSession(lake, sweepingPlannerAgent(lake, { gamma: 0.9, sweeps: 3 }), {
+      episodes: 3,
+      seed: 1,
+      inner: policies.debug,
+    })
+    swept.advance()
+    expect(runsOf(swept.run()).filter((r) => r.name === 'valueIteration')).toHaveLength(3)
+    expect(swept.agentAt(swept.t).iterations).toBe(9)
   })
 })

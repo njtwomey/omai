@@ -5,15 +5,13 @@
 
 import { LOG_2PI, OmaiError } from '../../base/index.ts'
 import { lbinom, lgamma } from '../../numerics/special/index.ts'
-import { foldIn, type Key, normal as normalNoise, permutation } from '../../random/index.ts'
+import { foldIn, type Key, normal as normalNoise } from '../../random/index.ts'
 import {
   add,
-  arange,
-  bincount,
   cast,
-  cumsum,
   div,
   equal,
+  full,
   greater,
   greaterEqual,
   less,
@@ -23,7 +21,6 @@ import {
   mul,
   promoteFloat,
   reshape,
-  searchsorted,
   sliceAxis,
   sqrt,
   square,
@@ -31,14 +28,13 @@ import {
   stack,
   sub,
   sum,
-  type Tensor,
   type TensorLike,
-  take,
   toFlat,
   type Value,
   where,
 } from '../../tensor/index.ts'
 import { gammaSample } from '../_sampling.ts'
+import { hypergeometric } from '../discrete/counts.ts'
 import { type Distribution, defineDistribution, unavailable, validateParams } from '../distribution.ts'
 
 const coordinateOf = (x: Value, i: number): Value => squeeze(sliceAxis(x, -1, i, i + 1), -1)
@@ -91,14 +87,24 @@ export function multivariateHypergeometric(counts: TensorLike, draws: TensorLike
       return where(logicalAnd(sums, less(outside, 1)), lp, Number.NEGATIVE_INFINITY)
     },
     sample: (key: Key, shape) => {
-      // Label the balls with their colour, shuffle them and count the first `draws`.
-      const colours = searchsorted(cumsum(m), arange(balls), 'right') as Tensor<'int32'>
+      // Colour by colour: the balls of colour i among those still to take are hypergeometric over the balls left, and
+      // the last colour takes the rest. Each row costs the draws, not the balls in the urn.
       const rows = shape.reduce((a, b) => a * b, 1)
-      const draw = toFlat(arange(rows)).map((r) => {
-        const picked = take(colours, sliceAxis(permutation(foldIn(key, r), balls), 0, 0, taken) as Tensor<'int32'>, 0)
-        return cast(bincount(picked, k), 'float64')
-      })
-      return reshape(stack(draw, 0), [...shape, k])
+      const counts = toFlat(m)
+      let ballsLeft = balls
+      let left: Value = full([rows], taken)
+      const columns: Value[] = []
+      for (const [i, c] of counts.entries()) {
+        if (i === k - 1) {
+          columns.push(left)
+          break
+        }
+        const x = hypergeometric(full([rows], ballsLeft), full([rows], c), left).sample(foldIn(key, i))
+        columns.push(x)
+        left = sub(left, x)
+        ballsLeft -= c
+      }
+      return reshape(stack(columns, -1), [...shape, k])
     },
     mean: () => mul(share, n),
     variance: () => mul(mul(covarianceScale, share), sub(1, share)),
@@ -140,7 +146,8 @@ export function normalInverseGamma(mu: TensorLike, lambda: TensorLike, a: Tensor
   return defineDistribution({
     name: 'normalInverseGamma',
     params: { mu: m, lambda: l, a: shapeA, b: scaleB },
-    support: { kind: 'real' },
+    // x is real, s2 positive: a sampler moves s2 on its log.
+    support: { kind: 'product', parts: [{ kind: 'real' }, { kind: 'positive' }] },
     batchShape,
     eventShape: [2],
     logProb: (x) => {

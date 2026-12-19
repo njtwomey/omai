@@ -8,7 +8,7 @@
  */
 
 import { valueAndGrad } from '../autodiff/index.ts'
-import { OmaiError } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Chain,
   type ObservableEstimator,
@@ -18,10 +18,10 @@ import {
 import { checkOptions } from '../estimator/options.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { clipLoss, sigmoidContrastive } from '../losses/index.ts'
-import { type Functional, functional, mlp, type Params as NetworkParams } from '../nn/index.ts'
-import { adam, applyUpdates, chain as chainOptimisers, globalNorm } from '../optim/index.ts'
+import { type Functional, functional, mlp, type Params as NetworkParams, ReLU, Tanh } from '../nn/index.ts'
+import { applyUpdates, globalNorm, optimisers } from '../optim/index.ts'
 import { foldIn, permutation } from '../random/index.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   arange,
   argmax,
@@ -38,8 +38,10 @@ import {
   minimum,
   norm,
   primalOf,
+  reshape,
   sliceAxis,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
   take,
@@ -72,14 +74,18 @@ export type Tower = 'a' | 'b'
 
 /** Options of {@link contrastiveDualEncoderAlgorithm} and {@link contrastiveDualEncoder}. */
 export interface ContrastiveDualEncoderOptions {
-  /** The widths of the hidden layers of each tower (default `[16]`). */
+  /** The widths of the hidden layers of each tower (default `[16]`; none for linear heads over frozen features). */
   readonly hidden?: readonly number[]
+  /** The activation between the layers of a tower (default `relu`). */
+  readonly activation?: 'relu' | 'tanh'
   /** The width of the shared space (default 8). */
   readonly dim?: number
   /** `'softmax'` is CLIP's symmetric cross-entropy over the batch, `'sigmoid'` is SigLIP's loss over every pair (default `'softmax'`). */
   readonly loss?: 'softmax' | 'sigmoid'
   /** The temperature of the logits cos / tau: a number, or `'learned'` from 0.07 as CLIP does (default `'learned'`). */
   readonly temperature?: number | 'learned'
+  /** The starting bias of the sigmoid loss, learnt with the rest (default -10, as SigLIP). */
+  readonly bias?: number
   /** Hold one tower fixed: its parameters stay as they are started and its embeddings of the rows are computed once. */
   readonly freeze?: Tower
   /** Parameters to start a tower from, as a previous fit gives them (default: drawn from the key). */
@@ -88,20 +94,25 @@ export interface ContrastiveDualEncoderOptions {
   readonly batchSize?: number
   /** Minibatches (default 200). */
   readonly steps?: number
-  /** The Adam learning rate (default 0.01). */
+  /** An `optimisers` option (default Adam with torch's settings). */
+  readonly optimiser?: SpaceValue
+  /** The learning rate (default 0.01). */
   readonly learningRate?: number
 }
 
 /** Hyperparameters of {@link contrastiveDualEncoder}. */
 export interface ContrastiveDualEncoderHyper {
   readonly hidden: readonly number[]
+  readonly activation: 'relu' | 'tanh'
   readonly dim: number
   readonly loss: 'softmax' | 'sigmoid'
   readonly temperature: number | 'learned'
+  readonly bias: number
   readonly freeze?: Tower
   readonly start?: { readonly a?: TowerParams; readonly b?: TowerParams }
   readonly batchSize: number
   readonly steps: number
+  readonly optimiser: SpaceValue
   readonly learningRate: number
 }
 
@@ -117,12 +128,29 @@ export interface ContrastiveDualEncoderHyper {
  */
 export const CONTRASTIVE_DUAL_ENCODER_DEFAULTS: ContrastiveDualEncoderHyper = {
   hidden: [16],
+  activation: 'relu',
   dim: 8,
   loss: 'softmax',
   temperature: 'learned',
+  bias: -10,
   batchSize: 32,
   steps: 200,
+  optimiser: { kind: 'adam' },
   learningRate: 0.01,
+}
+
+const activations = { relu: ReLU, tanh: Tanh }
+
+/** A tower: an MLP of the given widths with the chosen activation. */
+const towerOf = (widths: readonly number[], activation: 'relu' | 'tanh'): Functional => {
+  const Activation = activations[activation]
+  return functional(mlp(widths, { activation: () => new Activation() }))
+}
+
+/** The options with their defaults, the optimiser's knobs filled in. */
+function completeHyper(options: ContrastiveDualEncoderOptions): ContrastiveDualEncoderHyper {
+  const h = { ...CONTRASTIVE_DUAL_ENCODER_DEFAULTS, ...options }
+  return { ...h, optimiser: completeOption(optimisers, h.optimiser) }
 }
 
 /** CLIP clamps the logit scale at 100. */
@@ -143,6 +171,8 @@ function check(h: ContrastiveDualEncoderHyper): void {
     throw new OmaiError('value', `${WHO}: the temperature must be positive or learned`)
   if (h.freeze !== undefined && h.freeze !== 'a' && h.freeze !== 'b')
     throw new OmaiError('value', `${WHO}: freeze must be a or b`)
+  if (!(h.activation in activations)) throw new OmaiError('value', `${WHO}: the activation is relu or tanh`)
+  if (!Number.isFinite(h.bias)) throw new OmaiError('value', `${WHO}: the bias must be a finite number`)
 }
 
 /** What is trained: the towers that are not frozen, the log logit scale if learned, the sigmoid loss's bias. */
@@ -231,7 +261,7 @@ function setup(
   data: { readonly a: TensorLike; readonly b: TensorLike },
   options: ContrastiveDualEncoderOptions,
 ): Setup {
-  const h = { ...CONTRASTIVE_DUAL_ENCODER_DEFAULTS, ...options }
+  const h = completeHyper(options)
   check(h)
   const a = rowsOf(data.a, `${WHO} (first view)`)
   const b = rowsOf(data.b, `${WHO} (second view)`)
@@ -241,8 +271,8 @@ function setup(
   return {
     h,
     nets: {
-      a: functional(mlp([a.shape[1] ?? 1, ...h.hidden, h.dim])),
-      b: functional(mlp([b.shape[1] ?? 1, ...h.hidden, h.dim])),
+      a: towerOf([a.shape[1] ?? 1, ...h.hidden, h.dim], h.activation),
+      b: towerOf([b.shape[1] ?? 1, ...h.hidden, h.dim], h.activation),
     },
     rows: { a, b },
   }
@@ -290,9 +320,9 @@ export function contrastiveDualEncoderAlgorithm(
   const perPass = Math.ceil(n / batch)
   const learned = h.temperature === 'learned'
   const sigmoid = h.loss === 'sigmoid'
-  const optimiser = chainOptimisers(adam({ learningRate: h.learningRate }))
+  const optimiser = optimisers.make(h.optimiser)(h.learningRate)
   const initialScale = Math.log(1 / (learned ? 0.07 : (h.temperature as number)))
-  const initialBias = sigmoid ? -10 : 0
+  const initialBias = sigmoid ? h.bias : 0
   const fixed: { a?: Value; b?: Value } = {}
 
   /** The embeddings the frozen tower gives every row, once. */
@@ -327,12 +357,15 @@ export function contrastiveDualEncoderAlgorithm(
     name: 'dual-encoder',
     config: {
       hidden: [...h.hidden],
+      activation: h.activation,
       dim: h.dim,
       loss: h.loss,
       temperature: h.temperature,
+      ...(sigmoid ? { bias: h.bias } : {}),
       freeze: h.freeze ?? 'none',
       batchSize: batch,
       steps: h.steps,
+      optimiser: h.optimiser as Json,
       learningRate: h.learningRate,
     },
     schema: channelSchema(contrastiveDualEncoderChannels),
@@ -423,6 +456,12 @@ export interface ContrastiveDualEncoderVerbs {
   readonly temperature: number
   /** The parameters of one tower, to start another model from or to freeze. */
   tower(which: Tower): TowerParams
+  /** The cosines between the first-view rows `x` and the second-view rows `y` `[rows of x, rows of y]`. */
+  similarity(x: TensorLike, y: TensorLike): Tensor
+  /** The share of the pairs `(x[i], y[i])` whose partner is among the `k` nearest of the second view (default 1). */
+  recall(data: { readonly x: TensorLike; readonly y?: TensorLike }, k?: number): number
+  /** The recall at 1 of the pairs. */
+  score(data: { readonly x: TensorLike; readonly y?: TensorLike }): number
 }
 
 interface PredictChannels {
@@ -487,16 +526,19 @@ export function contrastiveDualEncoder(
 > {
   checkOptions('networks/dual-encoder', hyper, {
     hidden: 'any',
+    activation: ['relu', 'tanh'],
     dim: 'number',
     loss: ['sigmoid', 'softmax'],
     temperature: 'any',
+    bias: 'number',
     freeze: ['a', 'b'],
     start: 'any',
     batchSize: 'number',
     steps: 'number',
+    optimiser: 'any',
     learningRate: 'number',
   })
-  const given = { ...CONTRASTIVE_DUAL_ENCODER_DEFAULTS, ...hyper }
+  const given = completeHyper(hyper)
   check(given)
   return observable<
     ContrastiveDualEncoderHyper,
@@ -515,8 +557,11 @@ export function contrastiveDualEncoder(
       hyperSpace: (c) =>
         dict({
           dim: int(2, 64, { default: c.dim, log: true, label: 'shared dimension' }),
+          activation: choice(['relu', 'tanh'], { default: c.activation, label: 'activation' }),
           loss: choice(['softmax', 'sigmoid'], { default: c.loss, label: 'loss' }),
-          steps: int(1, 5000, { default: c.steps, label: 'Adam steps' }),
+          batchSize: int(2, 4096, { default: c.batchSize, label: 'pairs per batch' }),
+          steps: int(1, 5000, { default: c.steps, label: 'steps' }),
+          optimiser: optimisers.space,
           learningRate: real(1e-4, 0.1, { default: c.learningRate, log: true, label: 'learning rate' }),
         }),
       algorithm: (data, c) => contrastiveDualEncoderAlgorithm({ a: data.x, b: data.y ?? [] }, c),
@@ -530,8 +575,8 @@ export function contrastiveDualEncoder(
       channels: { fit: FIT, predict: PREDICT },
       chain: (p, c) => {
         const nets = {
-          a: functional(mlp([p.inputs[0], ...c.hidden, c.dim])),
-          b: functional(mlp([p.inputs[1], ...c.hidden, c.dim])),
+          a: towerOf([p.inputs[0], ...c.hidden, c.dim], c.activation),
+          b: towerOf([p.inputs[1], ...c.hidden, c.dim], c.activation),
         }
         const params = { a: stateFromJson(p.a) as TowerParams, b: stateFromJson(p.b) as TowerParams }
         const chain: Chain<TransformerAnswers, PredictChannels> = (x, step) => {
@@ -542,16 +587,31 @@ export function contrastiveDualEncoder(
       },
       verbs: (p, c, chain) => {
         const nets = {
-          a: functional(mlp([p.inputs[0], ...c.hidden, c.dim])),
-          b: functional(mlp([p.inputs[1], ...c.hidden, c.dim])),
+          a: towerOf([p.inputs[0], ...c.hidden, c.dim], c.activation),
+          b: towerOf([p.inputs[1], ...c.hidden, c.dim], c.activation),
         }
         const params = { a: stateFromJson(p.a) as TowerParams, b: stateFromJson(p.b) as TowerParams }
         const embed = (x: TensorLike, tower: Tower): Tensor => {
           if (tower !== 'a' && tower !== 'b') throw new OmaiError('value', `${WHO}: the tower is a or b`)
           return unit(nets[tower].apply(params[tower], rowsOf(x, WHO))) as Tensor
         }
+        const similarity = (x: TensorLike, y: TensorLike): Tensor =>
+          matmul(embed(x, 'a'), transpose(embed(y, 'b'))) as Tensor
+        const recall = (data: { readonly x: TensorLike; readonly y?: TensorLike }, k = 1): number => {
+          if (data.y === undefined) throw new OmaiError('value', `${WHO}: recall needs the second view as y`)
+          const sim = similarity(data.x, data.y)
+          const n = sim.shape[0] ?? 0
+          if (n !== sim.shape[1])
+            throw new OmaiError('shape', `${WHO}: recall needs one second-view row for each first-view row`)
+          const nearest = topk(sim, Math.min(k, n), -1).indices as Tensor
+          const hit = equal(nearest, reshape(arange(n), [n, 1]))
+          return (item(sum(cast(hit, 'float64'))) as number) / n
+        }
         return {
           embed,
+          similarity,
+          recall,
+          score: (data) => recall(data, 1),
           transform: (x) => chain(x).answers.transformed(),
           retrieve: (x, tower, candidates, k = 1) => {
             const other: Tower = tower === 'a' ? 'b' : 'a'

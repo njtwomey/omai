@@ -403,11 +403,13 @@ function refinementEngine<P>(
       if (!(s.done || s.expanded >= maxExpansions)) return undefined
       // Finishing is not finding: with no quality that is a number there is no answer.
       if (noneScored(s.tally)) return 'diverged'
-      return s.done ? 'converged' : 'stopped'
+      return s.done ? 'converged' : 'completed'
     },
     tally: (s) => s.tally,
-    reason: (_s, _t, status) =>
-      status === 'stopped' ? `maximum number of expansions (${maxExpansions}) reached` : undefined,
+    reason: (s, _t, status) =>
+      status === 'completed' && !s.done && s.expanded >= maxExpansions
+        ? `maximum number of expansions (${maxExpansions}) reached`
+        : undefined,
     observe: (s): ObservationOf<RefinementChannels> => ({
       metrics: {
         // Until k patterns are held there is no quality to beat, and until one is held there is no best.

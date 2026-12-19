@@ -70,7 +70,6 @@ import {
   type ChannelTable,
   channelSchema,
   type RealSteps,
-  runAlgorithm,
   stepChannels,
   steps,
   type TensorSteps,
@@ -359,13 +358,22 @@ function startOf(p: Prepared, classifier: boolean, h: SoftTreeHyper, key: Key): 
 // ---------------------------------------------------------------------------------------------------------------
 // The fit as an algorithm over the solver slot
 
-/** The state of {@link softTreeAlgorithm}: the packed parameters, the loss and the solver's state. */
+/**
+ * The state of {@link softTreeAlgorithm}: the packed parameters, the loss and the solver's state, and, under a cooling
+ * schedule, the stage of the schedule, the steps taken in it and where it started.
+ */
 export interface SoftTreeState extends SlotState {
   /** The gate directions, the thresholds, then the leaves, row-major. */
   readonly x: number[]
   readonly value: number
   readonly evaluations: number
   readonly stalled: boolean
+  /** The stage of a schedule of temperatures (absent with one temperature). */
+  readonly stage?: number
+  /** The steps taken in the stage. */
+  readonly stageStep?: number
+  /** The parameters the stage started from. */
+  readonly start?: number[]
 }
 
 /** The options of {@link softTreeAlgorithm}: the hyperparameters of the estimators and the task. */
@@ -496,15 +504,61 @@ function stageAlgorithm(
 function softTreeAlgorithmOf(p: Prepared, h: SoftTreeHyper, classifier: boolean, key: Key): Algorithm<SoftTreeState> {
   checkOptions(h, 'softTree')
   const stages = stagesOf(h)
-  let start = startOf(p, classifier, h, key)
-  // The stages before the last run now, each from where the one before ended; the session steps through the last.
-  for (const [i, temperature] of stages.slice(0, -1).entries()) {
-    start = runAlgorithm(stageAlgorithm(p, h, classifier, temperature, start, foldIn(key, 100 + i)), {
-      maxSteps: h.maxIterations,
-      key: foldIn(key, 200 + i),
-    }).state.x
+  const first = startOf(p, classifier, h, key)
+  if (stages.length === 1) return stageAlgorithm(p, h, classifier, stages[0] as number, first, key)
+  // A cooling schedule is one algorithm in phases: each stage runs to its own stop or its budget of iterations, and the
+  // next starts where it ended, so the session steps through every stage. A stage's solver is made when it starts.
+  const last = stages.length - 1
+  const made = new Map<number, Algorithm<SoftTreeState>>()
+  const stageOf = (stage: number, start: number[]): Algorithm<SoftTreeState> => {
+    let algorithm = made.get(stage)
+    if (algorithm === undefined) {
+      algorithm = stageAlgorithm(p, h, classifier, stages[stage] as number, start, foldIn(key, 100 + stage))
+      made.set(stage, algorithm)
+    }
+    return algorithm
   }
-  return stageAlgorithm(p, h, classifier, stages.at(-1) as number, start, key)
+  const of = (s: SoftTreeState): Algorithm<SoftTreeState> => stageOf(s.stage ?? 0, s.start ?? first)
+  const begin = (stage: number, start: number[], k: Key): SoftTreeState => ({
+    ...stageOf(stage, start).init(k),
+    stage,
+    stageStep: 0,
+    start,
+  })
+  const base = stageOf(0, first)
+  return {
+    ...base,
+    config: { depth: h.depth, temperature: stages, ridge: h.ridge, solver: h.solver ?? null } as never,
+    init: (k) => begin(0, first, k),
+    step: (s, ctx) => {
+      const stage = s.stage ?? 0
+      const algorithm = of(s)
+      const stageStep = (s.stageStep ?? 0) + 1
+      const next: SoftTreeState = { ...algorithm.step(s, ctx), stage, stageStep, start: s.start ?? first }
+      const ended = algorithm.done?.(next, stageStep) !== undefined || stageStep >= h.maxIterations
+      if (stage === last || !ended || !Number.isFinite(next.value)) return next
+      return begin(stage + 1, next.x, foldIn(key, 200 + stage))
+    },
+    done: (s) => {
+      const stage = s.stage ?? 0
+      const stageStep = s.stageStep ?? 0
+      if (!Number.isFinite(s.value)) return 'diverged'
+      if (stage < last) return undefined
+      // The last stage ends by its own test, or by its budget of iterations as every stage does.
+      return of(s).done?.(s, stageStep) ?? (stageStep >= h.maxIterations ? 'completed' : undefined)
+    },
+    reason: (s, _t, status) => {
+      const stageStep = s.stageStep ?? 0
+      const own = of(s).reason?.(s, stageStep, status)
+      if (own !== undefined) return own
+      return status === 'completed'
+        ? `the last stage of the schedule took its ${h.maxIterations} iterations`
+        : status === 'diverged'
+          ? 'the loss is not finite'
+          : undefined
+    },
+    observe: (s, t) => of(s).observe?.(s, s.stageStep ?? t) ?? {},
+  }
 }
 
 /** What {@link softTreeAlgorithm} writes. */
@@ -537,8 +591,8 @@ export const softTreeChannels: ChannelTable<SoftTreeChannels> = {
 
 /**
  * The soft tree fit as an algorithm over the solver slot: any solver of `smoothSolvers` (L-BFGS by default) minimises the loss
- * from the starting gates, one iteration per step, at the last temperature of the schedule (the earlier stages are run first
- * and give its start). It logs the loss, the gradient norm and step, and the tensors `gates` (each gate's unit direction
+ * from the starting gates, one iteration per step. A schedule of temperatures is fitted in phases of the one algorithm: each
+ * stage runs to its own stop or `maxIterations`, the next starts where it ended, and the state carries the stage. It logs the loss, the gradient norm and step, and the tensors `gates` (each gate's unit direction
  * then threshold, `[2^depth - 1, d + 1]`) and `leaves`.
  *
  * @param data - Features, targets and optional weights.
@@ -749,7 +803,8 @@ function softEstimator<A>(name: string, classifier: boolean, hyper: Partial<Soft
         solver: smoothSolvers.space,
       }),
     algorithm: (learn, h, key) => softTreeAlgorithmOf(prepare(learn), soft(h), classifier, key),
-    maxSteps: (h) => h.maxIterations,
+    // Each stage of a schedule has its own budget of iterations.
+    maxSteps: (h) => h.maxIterations * stagesOf(soft(h)).length,
     params: (s, learn, h) => {
       const p = prepare(learn)
       const m = gateCount(h.depth)

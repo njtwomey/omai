@@ -8,6 +8,7 @@
  */
 
 import type { RegressorAnswers } from '../estimator/bases/observable.ts'
+import type { TreeRecord } from '../exposition/index.ts'
 import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,
@@ -21,7 +22,7 @@ import {
   type TensorSteps,
   valueTypes,
 } from '../trace/index.ts'
-import { type TreeAccountChannels, treeAccountChannels } from '../trees/channels.ts'
+import { TREE_RECORD_TYPE, type TreeAccountChannels, treeAccountChannels } from '../trees/channels.ts'
 
 const LEFT_OUT = 'members are fitted on samples that leave rows out'
 
@@ -43,6 +44,37 @@ export interface AveragingFitChannels {
   readonly 'ensemble/bootstrap': TensorSteps
 }
 
+/** The tree a step of an averaging ensemble added, when its members are trees. */
+export interface MemberTreeChannels {
+  /** The tree the step added, as a tree record. */
+  readonly 'ensemble/tree': Stepped<readonly TreeRecord[]>
+}
+
+/**
+ * The declaration of the tree a step added, for an averaging ensemble of trees (the forests, bagging over trees). It is
+ * large, about a kilobyte a tree, so the estimators declare it on request only.
+ *
+ * @example
+ * ```ts
+ * import { MEMBER_TREE } from 'omai-engine/ensembles'
+ * MEMBER_TREE['ensemble/tree'].written // => 'perStep'
+ * ```
+ */
+export const MEMBER_TREE: ChannelTable<MemberTreeChannels> = {
+  'ensemble/tree': stepChannel('the tree the step added', TREE_RECORD_TYPE),
+}
+
+/** The fit channels of bagging: those of the averaging ensembles and, when its members are trees, each tree. */
+export interface BaggingFitChannels extends AveragingFitChannels, MemberTreeChannels {}
+
+/** The fit channels of bagging, by task. */
+export function baggingChannels(classifier: boolean): ChannelTable<BaggingFitChannels> {
+  return {
+    ...averagingChannels(classifier),
+    'ensemble/tree': onlyWhen('the members are trees', MEMBER_TREE['ensemble/tree']),
+  }
+}
+
 /** The fit channels of an averaging ensemble, by task. */
 export function averagingChannels(classifier: boolean): ChannelTable<AveragingFitChannels> {
   const score = classifier ? 'accuracy' : 'R²'
@@ -61,8 +93,8 @@ export function averagingChannels(classifier: boolean): ChannelTable<AveragingFi
   }
 }
 
-/** The fit channels of the forests: those of the averaging ensembles and the importances so far. */
-export interface ForestFitChannels extends AveragingFitChannels {
+/** The fit channels of the forests: those of the averaging ensembles, each tree and the importances so far. */
+export interface ForestFitChannels extends AveragingFitChannels, MemberTreeChannels {
   /** The impurity importance of each feature, averaged over the trees so far `[features]`. */
   readonly 'ensemble/importances': TensorSteps
 }
@@ -71,6 +103,7 @@ export interface ForestFitChannels extends AveragingFitChannels {
 export function forestChannels(classifier: boolean): ChannelTable<ForestFitChannels> {
   return {
     ...averagingChannels(classifier),
+    ...MEMBER_TREE,
     'ensemble/importances': stepChannel(
       'the impurity importance of each feature, averaged over the trees so far',
       valueTypes.float64(['features']),
@@ -218,6 +251,8 @@ export interface BoostingFitChannels {
   readonly 'boost/refused': CountSteps
   /** The leaves of the stage whose value monotonic constraints moved. */
   readonly 'boost/clipped': CountSteps
+  /** The trees the stage added, one per output (one per class of a multiclass classifier), as tree records. */
+  readonly 'boost/trees': Stepped<readonly (readonly TreeRecord[])[]>
 }
 
 /** The splits of a stage that are by categories: split `s` sends left the codes from `offsets[s]` to `offsets[s + 1]`. */
@@ -269,6 +304,10 @@ export const BOOSTING_FIT: ChannelTable<BoostingFitChannels> = {
   'boost/clipped': onlyWhen(
     'monotonic constraints',
     stepChannels.integer('leaves of the stage whose value the monotonic constraints moved'),
+  ),
+  'boost/trees': stepChannel(
+    'the trees the stage added, one per output, fitted to the negative gradient',
+    valueTypes.list(TREE_RECORD_TYPE),
   ),
 }
 

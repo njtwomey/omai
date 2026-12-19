@@ -678,6 +678,38 @@ describe('a fork with an edited state', () => {
   })
 })
 
+describe('a fork where the session stands', () => {
+  /** Pushes the step onto a list it keeps in its state, in place, as the contract allows. */
+  const pushing = defineMethod<{ readonly seen: number[] }, Record<string, never>>({
+    name: 'pushing',
+    config: dict({}),
+    make: () => ({
+      name: 'pushing',
+      config: {},
+      init: () => ({ seen: [] }),
+      step: (s, ctx) => {
+        s.seen.push(ctx.t)
+        return s
+      },
+      serialise: (s) => s,
+      deserialise: (j) => j as { seen: number[] },
+    }),
+    contract: {},
+  })
+
+  it('leaves the parent as it was when the algorithm changes its state in place', () => {
+    const parent = session(pushing, { mode: 'live', steps: 10 })
+    parent.advance({ steps: 4 })
+    const fork = parent.fork(4, { seed: 9 })
+    fork.advance()
+    expect(parent.state.seen).toEqual([0, 1, 2, 3])
+    parent.advance()
+    expect(parent.state.seen).toHaveLength(10)
+    expect(fork.state.seen).toHaveLength(10)
+    expect(fork.state).not.toBe(parent.state)
+  })
+})
+
 describe('a saved run that describes itself', () => {
   const data = {
     x: [
@@ -757,5 +789,33 @@ describe('the seed a session draws from', () => {
     expect(branched.state).not.toEqual(derived.state)
     const fresh = session(walk, { mode: 'eager', steps: 30, seed: 0, logs: 'all' })
     expect(metricSeries(branched.run(), 'draw').values).toEqual(metricSeries(fresh.run(), 'draw').values.slice(10))
+  })
+})
+
+describe('configuration names', () => {
+  it('a session refuses a name outside the space, naming the nearest one', () => {
+    expect(() => session(counter, { config: { bye: 2 } as never })).toThrow(
+      "counter: unknown option 'bye' (did you mean 'by'?)",
+    )
+    expect(() => session(counter, { mode: 'eager', steps: 3 }).fork(1, { config: { bye: 2 } as never })).toThrow(
+      "unknown option 'bye'",
+    )
+    expect(session(counter, { mode: 'eager', steps: 3, config: { by: 2 } }).state).toBe(6)
+  })
+
+  it('a method that reads names of its own opts out with freeConfig', () => {
+    const free = defineMethod<number, Record<string, number>>({
+      name: 'free',
+      config: dict({}),
+      freeConfig: true,
+      make: (c) => ({
+        name: 'free',
+        config: {},
+        init: () => c['start'] ?? 0,
+        step: (s) => s + 1,
+      }),
+      contract: {},
+    })
+    expect(session(free, { mode: 'eager', steps: 2, config: { start: 5 } }).state).toBe(7)
   })
 })

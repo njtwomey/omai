@@ -9,6 +9,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { Key } from '../random/index.ts'
 import { type ObservableAgent, observableAgent } from '../rl/index.ts'
 import { fromVector } from '../tensor/index.ts'
@@ -137,6 +138,16 @@ export function offPolicyMonteCarloPrediction<O>(
   OffPolicyPredictionLearnChannels,
   OffPolicyPredictionActChannels
 > {
+  checkOptions('offPolicyMonteCarloPrediction', options, {
+    target: 'any',
+    behaviour: 'any',
+    weighting: ['weighted', 'ordinary'],
+    gamma: 'number',
+    firstVisit: 'boolean',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const coding = tabularCoding(env, options, 'offPolicyMonteCarloPrediction')
   const { nStates, nActions } = coding
   const gamma = options.gamma ?? 1
@@ -320,6 +331,15 @@ export function offPolicyMonteCarloControl<O>(
   env: TabularEnvLike<O>,
   options: OffPolicyControlOptions<O> = {},
 ): ObservableAgent<OffPolicyControlState, O, number, OffPolicyControlLearnChannels, OffPolicyControlActChannels> {
+  checkOptions('offPolicyMonteCarloControl', options, {
+    behaviour: 'any',
+    weighting: ['weighted', 'ordinary'],
+    gamma: 'number',
+    initialValue: 'number',
+    encode: 'any',
+    nStates: 'number',
+    nActions: 'number',
+  })
   const coding = tabularCoding(env, options, 'offPolicyMonteCarloControl')
   const { nStates, nActions } = coding
   const gamma = options.gamma ?? 1

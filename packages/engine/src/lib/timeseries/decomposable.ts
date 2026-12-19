@@ -17,6 +17,7 @@ import {
   observable,
   type Verbs,
 } from '../estimator/index.ts'
+import { type MemberEnd, membersEnd } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import {
@@ -70,8 +71,9 @@ import {
   type ModeTable,
   onlyWhen,
   type RealSteps,
-  runAlgorithm,
+  type StepContext,
   stepChannels,
+  subRun,
   type TensorSteps,
 } from '../trace/index.ts'
 import {
@@ -222,6 +224,8 @@ interface LassoState {
   readonly step: number
   readonly nfev: number
   readonly stop?: { readonly status: 'converged' }
+  /** The worst end of the inner lasso's runs so far, when one did not converge. */
+  readonly inner?: MemberEnd
 }
 
 /**
@@ -230,6 +234,9 @@ interface LassoState {
  * a closed form, and the two alternate. A multiplicative model is linearised at each step (Gauss-Newton), with the step
  * halved until the objective falls.
  */
+/** The budget of coordinate-descent sweeps of each inner lasso. */
+const INNER_STEPS = 2000
+
 function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown>>): Algorithm<LassoState> {
   const { design, priors, columns, y, x0 } = problem
   const smooth = smoothObjective(design, priors, columns, y)
@@ -245,7 +252,13 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
   const ridge = ridgeOf(design, priors)
   const absolute = (theta: Value): number => item(sum(mul(weights, abs(theta))))
 
-  const at = (theta: Tensor<'float64'>, step: number, nfev: number, previous: number): LassoState => {
+  const at = (
+    theta: Tensor<'float64'>,
+    step: number,
+    nfev: number,
+    previous: number,
+    inner?: MemberEnd,
+  ): LassoState => {
     const found = gradientOf(theta)
     const g = found.grad as Value
     // The smallest subgradient: a change at zero stays there unless the pull on it passes the weight of the prior. The
@@ -264,6 +277,7 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
       step,
       nfev,
       ...(settled ? { stop: { status: 'converged' as const } } : {}),
+      ...(inner === undefined ? {} : { inner }),
     }
   }
 
@@ -279,8 +293,15 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
     )
   }
 
-  /** The coefficients that solve the linearised problem at the noise `sigma`. */
-  const solveAt = (theta: Tensor<'float64'>, sigma: number): Value => {
+  /**
+   * The coefficients that solve the linearised problem at the noise `sigma`, and how the lasso on the changes ended (a
+   * child run of the step).
+   */
+  const solveAt = (
+    theta: Tensor<'float64'>,
+    sigma: number,
+    ctx: StepContext,
+  ): { readonly solved: Value; readonly end?: MemberEnd } => {
     const parts = partsOf(design, columns, theta)
     const X = jacobian(parts)
     const current = sliceAxis(theta, 0, 0, coefficients)
@@ -291,7 +312,7 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
     const rest = take(Q, restAt, 0)
     const Qoo = take(rest, restAt, 1)
     const bo = take(b, restAt, 0)
-    if (changes === 0) return solve(Qoo, bo)
+    if (changes === 0) return { solved: solve(Qoo, bo) }
     const Qod = take(rest, changeAt, 1)
     // Qoo^-1 [Qod | bo]: what the other parameters are, given the changes.
     const given = solve(Qoo, concat([Qod, reshape(bo, [restAt.length, 1])], 1))
@@ -302,17 +323,23 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
     const target = sub(take(b, changeAt, 0), matmul(transpose(Qod), c))
     const size = Math.max(1e-12, item(sum(square(z))) - item(sum(mul(bo, c))))
     // In the units of the squared error the Laplace prior weighs the noise variance over its scale.
-    const run = runAlgorithm(
-      lassoCoordinateDescentGramAlgorithm(reduced, target, size, variance / priors.change, {
-        tol: 1e-12,
-        x0: toFlat(sliceAxis(theta, 0, 2, 2 + changes)),
-      }),
-      { maxSteps: 2000 },
-    )
+    const lasso = lassoCoordinateDescentGramAlgorithm(reduced, target, size, variance / priors.change, {
+      tol: 1e-12,
+      x0: toFlat(sliceAxis(theta, 0, 2, 2 + changes)),
+    })
+    const run = subRun(ctx, lasso, { maxSteps: INNER_STEPS })
+    const status = run.status ?? 'completed'
+    const why = lasso.reason?.(run.state, run.steps, status)
+    const reason =
+      (typeof why === 'object' ? why.reason : why) ??
+      (status === 'completed' ? `the lasso on the changes took its ${INNER_STEPS} iterations` : undefined)
     const delta = asTensor(run.state.x, 'float64')
     const others = sub(c, matmul(A, delta))
     // The line comes first, then the changes, then the seasons and holidays.
-    return concat([sliceAxis(others, 0, 0, 2), delta, sliceAxis(others, 0, 2, restAt.length)])
+    return {
+      solved: concat([sliceAxis(others, 0, 0, 2), delta, sliceAxis(others, 0, 2, restAt.length)]),
+      end: { status, ...(reason === undefined ? {} : { reason }) },
+    }
   }
 
   const objectiveAt = (theta: Value): number => item(smooth(theta)) + absolute(theta)
@@ -321,9 +348,11 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
     name: 'alternating-lasso',
     config: { tol },
     init: () => at(asTensor(x0, 'float64') as Tensor<'float64'>, 0, 1, Number.POSITIVE_INFINITY),
-    step: (s) => {
+    step: (s, ctx) => {
       const x = asTensor(s.x, 'float64') as Tensor<'float64'>
-      const solved = solveAt(x, noiseOf(s.x))
+      const { solved, end } = solveAt(x, noiseOf(s.x), ctx)
+      // The worst of the inner lasso's ends is kept: an outer stop over a lasso cut short is not a convergence.
+      const inner = membersEnd([s.inner, end?.status === 'converged' ? undefined : end], 'inner lasso run')
       const old = sliceAxis(x, 0, 0, coefficients)
       let nfev = s.nfev
       let fraction = 1
@@ -339,9 +368,18 @@ function lassoAlgorithm(problem: Problem, knobs: Readonly<Record<string, unknown
       const fitted = partsOf(design, columns, next).fitted
       const noise = noiseLogOf(item(sum(square(sub(y, fitted)))), n)
       const refit = concat([sliceAxis(next, 0, 0, coefficients), tensor([noise])]) as Tensor<'float64'>
-      return at(refit, item(sqrt(sum(square(sub(refit, x))))), nfev + 1, s.value)
+      return at(refit, item(sqrt(sum(square(sub(refit, x))))), nfev + 1, s.value, inner)
     },
-    done: (s, t) => (t > 0 ? s.stop?.status : undefined),
+    done: (s, t) => {
+      const own = t > 0 ? s.stop?.status : undefined
+      return own === undefined ? undefined : (membersEnd([{ status: own }, s.inner], 'stage')?.status ?? own)
+    },
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? 'the objective fell by less than the tolerance'
+        : s.inner === undefined
+          ? undefined
+          : `the objective settled, but an inner lasso did not converge: ${s.inner.reason ?? s.inner.status}`,
   }
 }
 

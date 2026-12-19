@@ -1,6 +1,7 @@
-"""AdaBoost (SAMME) against scikit-learn: the member weights and errors, the decision function, the probabilities and
-the decision after each stage, for two and three classes, with decision stumps and depth-two trees as the base. The
-resampling AdaBoost.R2 draws random bootstraps and is property-tested instead."""
+"""AdaBoost (SAMME) against scikit-learn: the member weights and errors, the decision function, the probabilities, the
+decision after each stage and the importances (the members' weighted by their weights), for two and three classes, with
+decision stumps and depth-two trees as the base. The resampling AdaBoost.R2 draws random bootstraps and is
+property-tested instead."""
 
 import numpy as np
 import sklearn
@@ -42,6 +43,7 @@ def cases() -> list[Case]:
                     "proba": c.predict_proba(x[:6]),
                     "staged": staged(c, x[:6]),
                     "predict": c.predict(x[:6]),
+                    "importances": c.feature_importances_,
                 },
                 rtol=1e-9,
                 atol=1e-11,

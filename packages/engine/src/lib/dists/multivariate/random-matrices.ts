@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { det, qr } from '../../numerics/linalg/index.ts'
+import { det, haarOrthogonal } from '../../numerics/linalg/index.ts'
 import { lfactorial } from '../../numerics/special/index.ts'
 import { foldIn, type Key, normal as normalNoise, permutation } from '../../random/index.ts'
 import {
@@ -16,7 +16,6 @@ import {
   cast,
   concat,
   cumsum,
-  diagonal,
   div,
   equal,
   greater,
@@ -55,11 +54,8 @@ function batched(key: Key, shape: readonly number[], inner: readonly number[], m
   return reshape(stack(draws, 0), [...shape, ...inner])
 }
 
-/** One orthogonal matrix from the Haar measure: Q of a Gaussian matrix, its columns signed by R's diagonal. */
-function haar(key: Key, d: number): Value {
-  const { q, r } = qr(normalNoise(key, [d, d]))
-  return mul(q, reshape(sign(diagonal(r)), [1, d]))
-}
+/** One orthogonal matrix from the Haar measure: the library's one sampler of it. */
+const haar = (key: Key, d: number): Value => haarOrthogonal(key, d)
 
 /**
  * Orthogonal matrices drawn uniformly from O(d) (scipy.stats.ortho_group): the Q of a Gaussian matrix, signed so that
@@ -122,7 +118,8 @@ export interface ComplexMatrices {
  *
  * @param key - The random key.
  * @param d - The size.
- * @returns `{ re, im }`, each `[d, d]`.
+ * @param shape - How many matrices (default one).
+ * @returns `{ re, im }`, each `[...shape, d, d]`.
  * @index function Random unitary matrices, uniform on U(d).
  * @example
  * ```ts
@@ -133,7 +130,26 @@ export interface ComplexMatrices {
  * Math.abs(item(sum(square(u.re))) + item(sum(square(u.im))) - 3) < 1e-12 // => true
  * ```
  */
-export function randomUnitary(key: Key, d: number): ComplexMatrices {
+export function randomUnitary(key: Key, d: number, shape: readonly number[] = []): ComplexMatrices {
+  if (shape.length > 0) {
+    const draws = toFlat(arange(count(shape))).map((i) => randomUnitary(foldIn(key, i), d))
+    return {
+      re: reshape(
+        stack(
+          draws.map((u) => u.re),
+          0,
+        ),
+        [...shape, d, d],
+      ),
+      im: reshape(
+        stack(
+          draws.map((u) => u.im),
+          0,
+        ),
+        [...shape, d, d],
+      ),
+    }
+  }
   const re = normalNoise(foldIn(key, 0), [d, d])
   const im = normalNoise(foldIn(key, 1), [d, d])
   const real: Value[] = []
@@ -165,7 +181,8 @@ export function randomUnitary(key: Key, d: number): ComplexMatrices {
  *
  * @param key - The random key.
  * @param eigenvalues - The spectrum `[d]`: non-negative, summing to d.
- * @returns The `[d, d]` correlation matrix.
+ * @param shape - How many matrices (default one).
+ * @returns The `[...shape, d, d]` correlation matrices.
  * @throws OmaiError with code `value` when the eigenvalues are negative or do not sum to d.
  * @index function A random correlation matrix with a given spectrum.
  * @example
@@ -176,13 +193,18 @@ export function randomUnitary(key: Key, d: number): ComplexMatrices {
  * toArray(diagonal(randomCorrelation(key(0), [2, 0.7, 0.3]))) // => [1, 1, 1]
  * ```
  */
-export function randomCorrelation(key: Key, eigenvalues: TensorLike): Value {
+export function randomCorrelation(key: Key, eigenvalues: TensorLike, shape: readonly number[] = []): Value {
   const e = asTensor(eigenvalues)
   const spectrum = toFlat(e)
   const d = spectrum.length
   const total = spectrum.reduce((a, b) => a + b, 0)
   if (e.shape.length !== 1 || spectrum.some((v) => !(v >= 0)) || Math.abs(total - d) > 1e-7 * d)
     throw new OmaiError('value', 'randomCorrelation: the eigenvalues must be non-negative and sum to their number')
+  return batched(key, shape, [d, d], (k) => correlationWith(k, e, d))
+}
+
+/** One correlation matrix with the spectrum `e` (Davies and Higham's Givens rotations). */
+function correlationWith(key: Key, e: Value, d: number): Value {
   const q = haar(key, d)
   // Q diag(e) Q^T, then plane rotations that set one diagonal entry to 1 at a time (the matrix is a working copy).
   const c = toArray(matmul(mul(q, reshape(e, [1, d])), swapaxes(q, 0, 1)) as Tensor) as number[][]

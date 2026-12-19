@@ -10,6 +10,7 @@
 import { grad, jvp, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, meanOf, OmaiError, range } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { GRU, LSTM, type Params } from '../nn/index.ts'
 import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
@@ -50,10 +51,14 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import {
+  type Algorithm,
   type ChannelTable,
   type CountSteps,
+  channels,
+  innerRunOptions,
   type MetricChannel,
   type RealSteps,
+  runAlgorithm,
   type Steps,
   stepChannels,
   type TensorSteps,
@@ -78,9 +83,10 @@ import {
   rowMinibatches,
   standardize,
 } from './_on-policy.ts'
-
 import {
+  EPOCH_METRICS,
   initialState,
+  KL_METRICS,
   METRICS,
   onPolicyAgent,
   type PolicyGradientLearnChannels,
@@ -94,6 +100,7 @@ import {
   valueLossOf,
   withClip,
 } from './_on-policy-agent.ts'
+import { checkRanges } from './_options.ts'
 
 export type {
   ActionDistribution,
@@ -328,7 +335,51 @@ export function reinforce<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: ReinforceOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PolicyGradientLearnChannels, PolicyActChannels> {
+  checkOptions('reinforce', options, {
+    baseline: ['none', 'average', 'value'],
+    baselineRate: 'number',
+    rewardToGo: 'boolean',
+    normalizeReturns: 'boolean',
+    episodesPerUpdate: 'number',
+    valueLearningRate: 'number',
+    valueSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   const net = actorCritic(env, options, 'reinforce')
+  checkRanges('reinforce', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const baseline = options.baseline ?? 'value'
   const rate = options.baselineRate ?? 0.1
@@ -472,7 +523,49 @@ export function a2c<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: A2cOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PolicyGradientLearnChannels, PolicyActChannels> {
+  checkOptions('a2c', options, {
+    nSteps: 'number',
+    advantages: ['nstep', 'gae'],
+    gaeLambda: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   const net = actorCritic(env, options, 'a2c')
+  checkRanges('a2c', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const nSteps = options.nSteps ?? 5
   const lambda = options.advantages === 'gae' ? (options.gaeLambda ?? 0.95) : 1
@@ -610,6 +703,42 @@ export function trpoLineSearch(
   return { theta: start, fraction: 0, accepted: false, trials }
 }
 
+// The statistics of one trial of the line search, written by its run under the step.
+const LINE_SEARCH_METRICS = {
+  fraction: { description: 'the fraction of the full step the trial takes' },
+  kl: { description: 'the mean KL of the trial from the old policy' },
+  improvement: { description: 'the change of the surrogate from the old policy', direction: 'higher' as const },
+  accepted: { description: 'whether the trial was accepted (1) or not (0)' },
+}
+
+// Inside a step that names its run (an agent base's session), the trials of a line search as a run of their own under
+// it, one step per trial; elsewhere nothing.
+function lineSearchRun(search: TrpoLineSearchResult, k: Key): void {
+  const parent = innerRunOptions()
+  const n = search.trials.length
+  if (parent.parent === undefined || n === 0) return
+  const algorithm: Algorithm<number, string> = {
+    name: 'trpoLineSearch',
+    config: { trials: n } as Json,
+    schema: channels({ metrics: LINE_SEARCH_METRICS }),
+    init: () => 0,
+    step: (i) => i + 1,
+    done: (i) => (i < n ? undefined : search.accepted ? 'converged' : 'completed'),
+    reason: (_i, _t, status) =>
+      status === 'converged'
+        ? `the trial at fraction ${search.fraction} kept the KL in the region and improved the surrogate`
+        : status === 'completed'
+          ? `none of the ${n} trials was accepted`
+          : undefined,
+    observe: (i) => {
+      const t = search.trials[i - 1]
+      if (t === undefined) return { metrics: {} }
+      return { metrics: { fraction: t.fraction, kl: t.kl, improvement: t.improvement, accepted: t.accepted ? 1 : 0 } }
+    },
+  }
+  runAlgorithm(algorithm, { key: k, maxSteps: n, ...parent })
+}
+
 // ----------------------------------------------------------------------------------------------------------- TRPO
 
 /** Options of {@link trpo}. */
@@ -653,7 +782,54 @@ export function trpo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: TrpoOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, TrpoLearnChannels, PolicyActChannels> {
+  checkOptions('trpo', options, {
+    nSteps: 'number',
+    gaeLambda: 'number',
+    batchSize: 'number',
+    criticUpdates: 'number',
+    lineSearchShrink: 'number',
+    lineSearchSteps: 'number',
+    normalizeAdvantage: 'boolean',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+    maxKl: 'number',
+    damping: 'number',
+    cgIterations: 'number',
+  })
   const net = actorCritic(env, options, 'trpo')
+  checkRanges('trpo', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
   const nSteps = options.nSteps ?? 512
@@ -698,6 +874,7 @@ export function trpo<A extends PolicyAction = PolicyAction>(
         maxSteps: trials,
         baseline: base,
       })
+      lineSearchRun(search, foldIn(k, 0x6c73))
       const last = search.trials[search.trials.length - 1]
       if (search.accepted && last !== undefined) {
         next = unravel(search.theta)
@@ -740,7 +917,11 @@ export function trpo<A extends PolicyAction = PolicyAction>(
   return onPolicyAgent<A, TrpoLearnChannels>(
     'trpo',
     { hidden: [...(options.hidden ?? [64, 64])], gamma, gaeLambda: lambda, nSteps, maxKl } as Json,
-    { ...METRICS, lineSearchSuccess: { description: 'whether the line search accepted a step (1) or not (0)' } },
+    {
+      ...METRICS,
+      ...KL_METRICS,
+      lineSearchSuccess: { description: 'whether the line search accepted a step (1) or not (0)' },
+    },
     net,
     () => initialState(net, null, valueOpt.init(net.params.value)),
     (s) => s.pending.length >= nSteps,
@@ -810,6 +991,56 @@ export function ppo<A extends PolicyAction = PolicyAction>(
   env: Spaces,
   options: PpoOptions = {},
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, PolicyActChannels> {
+  checkOptions('ppo', options, {
+    nSteps: 'number',
+    batchSize: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+    actionMask: 'any',
+  })
   return ppoAgent<A, Record<never, never>>(env, options, 'ppo')
 }
 
@@ -852,6 +1083,56 @@ export function maskablePpo<A extends PolicyAction = number>(
   env: Spaces,
   options: MaskablePpoOptions,
 ): ObservableAgent<PolicyGradientState, readonly number[], A, PpoLearnChannels, MaskablePpoActChannels> {
+  checkOptions('maskablePpo', options, {
+    actionMask: 'any',
+    nSteps: 'number',
+    batchSize: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    entCoef: 'number',
+    maxGradNorm: 'number',
+    hidden: 'any',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+    squash: 'boolean',
+    key: 'any',
+  })
   const size = observationSize(env.observationSpace)
   const actions = actionCount(env.actionSpace, 'maskablePpo')
   return ppoAgent<A, { readonly 'act/mask': TensorSteps }>(env, options, 'maskablePpo', {
@@ -888,6 +1169,7 @@ function ppoRule<S extends PolicyGradientState>(
   name: string,
   read: (s: S, options: PpoReadOptions) => PpoRollout,
 ) {
+  checkRanges('ppoRule', options, { gamma: 'discount', learningRate: 'nonnegative' })
   const gamma = options.gamma ?? 0.99
   const lambda = options.gaeLambda ?? 0.95
   const nSteps = options.nSteps ?? 256
@@ -961,8 +1243,14 @@ function ppoRule<S extends PolicyGradientState>(
     },
     metrics: {
       ...METRICS,
-      clipFraction: { description: 'fraction of probability ratios outside the clip range' },
-      ...(variant === 'kl' ? { klCoef: { description: 'the adaptive KL penalty coefficient' } } : {}),
+      ...KL_METRICS,
+      ...EPOCH_METRICS,
+      ...(variant === 'kl'
+        ? {
+            kl: { description: 'KL divergence between the behaviour and the updated policy on the rollout' },
+            klCoef: { description: 'the adaptive KL penalty coefficient' },
+          }
+        : {}),
     } as Readonly<Record<string, MetricChannel>>,
     update,
   }
@@ -1167,6 +1455,57 @@ export function recurrentPpo<A extends PolicyAction = number>(
   env: Spaces,
   options: RecurrentPpoOptions = {},
 ): ObservableAgent<RecurrentPpoState, readonly number[], A, PpoLearnChannels, RecurrentPpoActChannels> {
+  checkOptions('recurrentPpo', options, {
+    cell: ['lstm', 'gru'],
+    hiddenSize: 'number',
+    squash: 'boolean',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    batchSize: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+    nSteps: 'number',
+    nEpochs: 'number',
+    gaeLambda: 'number',
+    objective: ['clip', 'kl'],
+    clipRange: 'number',
+    clipRangeVf: 'number',
+    vfCoef: 'number',
+    normalizeAdvantage: 'boolean',
+    targetKl: 'number',
+    klTarget: 'number',
+    klCoef: 'number',
+    annealLearningRate: 'boolean',
+    totalSteps: 'number',
+    entCoef: 'number',
+    valueHidden: 'any',
+    activation: [
+      'relu',
+      'relu6',
+      'leakyRelu',
+      'elu',
+      'celu',
+      'selu',
+      'gelu',
+      'geluTanh',
+      'silu',
+      'mish',
+      'softplus',
+      'softsign',
+      'tanh',
+      'sigmoid',
+      'logsigmoid',
+      'hardtanh',
+      'hardsigmoid',
+      'hardswish',
+      'tanhshrink',
+      'identity',
+    ],
+    logStdInit: 'number',
+    stateDependentStd: 'boolean',
+  })
   const mode = options.cell ?? 'lstm'
   const width = options.hiddenSize ?? 64
   if (!(Number.isInteger(width) && width >= 1)) {

@@ -12,7 +12,7 @@
  */
 
 import { maxOf, OmaiError, quantileOf } from '../base/index.ts'
-import { checkOptions } from '../estimator/options.ts'
+import { checkOptions, optionTable } from '../estimator/options.ts'
 import { fromView, type MatrixView } from '../estimator/validation.ts'
 import { any, arange, div, isnan, mul, toFlat } from '../tensor/index.ts'
 import {
@@ -28,10 +28,13 @@ import { ALL_PRESENT } from '../trees/criteria.ts'
 import type { FittedTree } from '../trees/tree.ts'
 import {
   type BoostEnv,
+  type BoostingSettings,
   boostingEstimator,
+  CLASSIFICATION_LOSSES,
+  type ClassificationLoss,
   type GradientBoostingClassifierEstimator,
   type GradientBoostingEstimator,
-  type GradientBoostingHyper,
+  REGRESSION_LOSSES,
   type RegressionLoss,
   type StageGrower,
   type StageTree,
@@ -535,36 +538,84 @@ function under(nodes: readonly HNode[], node: number, leaf: number): boolean {
   return left >= 0 && (under(nodes, left, leaf) || under(nodes, right, leaf))
 }
 
-/** Hyperparameters of the histogram boosters: those of gradient boosting, with leaf-wise growth by default. */
-export type HistGradientBoostingHyper = GradientBoostingHyper
+/**
+ * Hyperparameters of the histogram boosters: those of gradient boosting without the exact grower's knobs (no row
+ * subsample, no features per split, no minimum split size or decrease, and the leaf values are the loss's: Newton's for
+ * a smooth loss, the loss's own estimate otherwise), with the bins and the smallest hessian of a leaf. `alpha` (default
+ * 0.5) is the regressor's.
+ */
+export type HistGradientBoostingHyper = Omit<
+  BoostingSettings,
+  'minSamplesSplit' | 'minImpurityDecrease' | 'subsample' | 'maxFeatures' | 'leaves' | 'sigma' | 'alpha'
+> & { readonly alpha?: number }
 
-const histDefaults = (
-  hyper: Partial<GradientBoostingHyper>,
-  loss: GradientBoostingHyper['loss'],
-): GradientBoostingHyper => ({
-  nEstimators: hyper.nEstimators ?? 100,
-  learningRate: hyper.learningRate ?? 0.1,
-  maxDepth: hyper.maxDepth ?? 1000,
-  minSamplesLeaf: hyper.minSamplesLeaf ?? 20,
+/** A histogram booster. */
+export type HistGradientBoostingEstimator = GradientBoostingEstimator<HistGradientBoostingHyper>
+/** A histogram-boosting classifier: its queries answer `proba` as well. */
+export type HistGradientBoostingClassifierEstimator = GradientBoostingClassifierEstimator<HistGradientBoostingHyper>
+
+// The one normaliser of the histogram boosters: what the factory and `with` both apply.
+const histDefaults =
+  (regression: boolean, loss: RegressionLoss | ClassificationLoss) =>
+  (hyper: Partial<HistGradientBoostingHyper>): HistGradientBoostingHyper => ({
+    nEstimators: hyper.nEstimators ?? 100,
+    learningRate: hyper.learningRate ?? 0.1,
+    maxDepth: hyper.maxDepth ?? 1000,
+    minSamplesLeaf: hyper.minSamplesLeaf ?? 20,
+    maxLeafNodes: hyper.maxLeafNodes ?? 31,
+    loss: hyper.loss ?? loss,
+    ...(regression ? { alpha: hyper.alpha ?? 0.5 } : {}),
+    l2: hyper.l2 ?? 0,
+    validationFraction: hyper.validationFraction ?? 0,
+    ...(hyper.nIterNoChange === undefined ? {} : { nIterNoChange: hyper.nIterNoChange }),
+    tol: hyper.tol ?? 1e-7,
+    maxBins: hyper.maxBins ?? 255,
+    minHessian: hyper.minHessian ?? 1e-3,
+    ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
+    ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
+    categorical: hyper.categorical ?? [],
+  })
+
+// What a run of the histogram boosters reads: the exact grower's knobs at the values that leave them out.
+const histSettings = (h: HistGradientBoostingHyper): BoostingSettings => ({
+  ...h,
   minSamplesSplit: 2,
   minImpurityDecrease: 0,
   subsample: 1,
   maxFeatures: 'all',
-  maxLeafNodes: hyper.maxLeafNodes ?? 31,
-  loss: hyper.loss ?? loss,
-  alpha: hyper.alpha ?? 0.5,
+  alpha: h.alpha ?? 0.5,
   // A loss that is not smooth has no Newton step: the grower takes the loss's own estimate of each leaf.
-  leaves: ['absolute_error', 'quantile', 'huber'].includes(hyper.loss ?? loss) ? 'friedman' : 'newton',
-  l2: hyper.l2 ?? 0,
-  validationFraction: hyper.validationFraction ?? 0,
-  ...(hyper.nIterNoChange === undefined ? {} : { nIterNoChange: hyper.nIterNoChange }),
-  tol: hyper.tol ?? 1e-7,
-  maxBins: hyper.maxBins ?? 255,
-  minHessian: hyper.minHessian ?? 1e-3,
-  ...(hyper.monotonic === undefined ? {} : { monotonic: hyper.monotonic }),
-  ...(hyper.interactions === undefined ? {} : { interactions: hyper.interactions }),
-  categorical: hyper.categorical ?? [],
+  leaves: ['absolute_error', 'quantile', 'huber'].includes(h.loss) ? 'friedman' : 'newton',
 })
+
+// One histogram booster: the option table derived from its defaults, and one normaliser for the factory and `with`.
+function histBooster(
+  name: string,
+  regression: boolean,
+  loss: RegressionLoss | ClassificationLoss,
+  losses: readonly string[],
+  hyper: Partial<HistGradientBoostingHyper>,
+): HistGradientBoostingEstimator {
+  const normalise = histDefaults(regression, loss)
+  checkOptions(
+    name,
+    hyper,
+    optionTable<Partial<HistGradientBoostingHyper>>(normalise({}), {
+      loss: losses,
+      nIterNoChange: 'number',
+      monotonic: 'any',
+      interactions: 'any',
+    }),
+  )
+  return boostingEstimator({
+    name,
+    classifier: !regression,
+    defaults: normalise(hyper),
+    normalise,
+    settings: histSettings,
+    grower: histogramGrower,
+  })
+}
 
 /**
  * Histogram gradient boosting for regression (sklearn.ensemble.HistGradientBoostingRegressor): features binned once,
@@ -602,38 +653,9 @@ const histDefaults = (
  * ```
  */
 export function histGradientBoostingRegressor(
-  hyper: Partial<GradientBoostingHyper & { readonly loss: RegressionLoss }> = {},
-): GradientBoostingEstimator {
-  checkOptions('hist-gradient-boosting-regressor', hyper, {
-    nEstimators: 'number',
-    learningRate: 'number',
-    maxDepth: 'number',
-    minSamplesLeaf: 'number',
-    minSamplesSplit: 'number',
-    minImpurityDecrease: 'number',
-    subsample: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    loss: ['squared_error', 'absolute_error', 'poisson', 'huber', 'quantile'],
-    sigma: 'number',
-    alpha: 'number',
-    leaves: ['mean', 'friedman', 'newton'],
-    l2: 'number',
-    validationFraction: 'number',
-    nIterNoChange: 'number',
-    tol: 'number',
-    maxBins: 'number',
-    minHessian: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-    categorical: 'any',
-  })
-  return boostingEstimator(
-    'hist-gradient-boosting-regressor',
-    false,
-    histDefaults(hyper, 'squared_error'),
-    histogramGrower,
-  )
+  hyper: Partial<HistGradientBoostingHyper & { readonly loss: RegressionLoss }> = {},
+): HistGradientBoostingEstimator {
+  return histBooster('hist-gradient-boosting-regressor', true, 'squared_error', REGRESSION_LOSSES, hyper)
 }
 
 /**
@@ -658,48 +680,13 @@ export function histGradientBoostingRegressor(
  * ```
  */
 export function histGradientBoostingClassifier(
-  hyper: Partial<GradientBoostingHyper> = {},
-): GradientBoostingClassifierEstimator {
-  checkOptions('hist-gradient-boosting-classifier', hyper, {
-    nEstimators: 'number',
-    learningRate: 'number',
-    maxDepth: 'number',
-    minSamplesLeaf: 'number',
-    minSamplesSplit: 'number',
-    minImpurityDecrease: 'number',
-    subsample: 'number',
-    maxFeatures: 'any',
-    maxLeafNodes: 'number',
-    loss: [
-      'exponential',
-      'log_loss',
-      'squared_error',
-      'absolute_error',
-      'poisson',
-      'huber',
-      'quantile',
-      'cox',
-      'aft_normal',
-      'aft_logistic',
-      'aft_extreme',
-    ],
-    sigma: 'number',
-    alpha: 'number',
-    leaves: ['mean', 'friedman', 'newton'],
-    l2: 'number',
-    validationFraction: 'number',
-    nIterNoChange: 'number',
-    tol: 'number',
-    maxBins: 'number',
-    minHessian: 'number',
-    monotonic: 'any',
-    interactions: 'any',
-    categorical: 'any',
-  })
-  return boostingEstimator(
+  hyper: Partial<HistGradientBoostingHyper & { readonly loss: ClassificationLoss }> = {},
+): HistGradientBoostingClassifierEstimator {
+  return histBooster(
     'hist-gradient-boosting-classifier',
-    true,
-    histDefaults(hyper, 'log_loss'),
-    histogramGrower,
-  ) as GradientBoostingClassifierEstimator
+    false,
+    'log_loss',
+    CLASSIFICATION_LOSSES,
+    hyper,
+  ) as HistGradientBoostingClassifierEstimator
 }

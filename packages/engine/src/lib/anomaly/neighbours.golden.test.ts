@@ -19,7 +19,7 @@ learnGolden('the local outlier factor against scikit-learn', 'anomaly/lof', {
   novel: (inputs, p) => {
     const [x, q] = inputs as [Tensor, Tensor]
     const f = localOutlierFactor({ nNeighbors: num(p, 'k'), metric: metric(p) }).fit({ x })
-    return { scores: Array.from(toFlat(f.scoreSamples(q))) }
+    return { scores: Array.from(toFlat(f.anomalyScores(q))) }
   },
   contamination: (inputs, p) => {
     const [x, q] = inputs as [Tensor, Tensor]

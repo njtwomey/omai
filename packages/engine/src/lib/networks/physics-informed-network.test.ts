@@ -2,13 +2,28 @@ import { describe, expect, it } from 'vitest'
 import {
   burgersProblem,
   convectionProblem,
+  dampedOscillation,
   heatProblem,
   layerProblem,
+  oscillatorProblem,
   type PdeProblem,
   poissonProblem,
 } from '../dynamics/pde/index.ts'
-import { key, uniform } from '../random/index.ts'
-import { type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { key, normal, uniform } from '../random/index.ts'
+import {
+  add,
+  item,
+  linspace,
+  mean,
+  mul,
+  reshape,
+  sqrt,
+  square,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+} from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import {
   type PhysicsInformedOptions,
@@ -166,5 +181,61 @@ describe('refusals', () => {
     const problem = convectionProblem()
     const run = train(problem, problem.conditions(), { ...small, steps: 5, learningRate: 1e300 }, 5)
     expect(run.status).toBe('diverged')
+  })
+})
+
+describe('physics-informed training of an ordinary equation: the damped oscillator', () => {
+  const problem = oscillatorProblem()
+  const grid = reshape(linspace(0, 5, 101), [101, 1]) as Tensor
+  const truth = problem.solution(grid)
+  const apart = (a: TensorLike, b: TensorLike): number => item(sqrt(mean(square(sub(a, b))))) as number
+  const start = problem.conditions()
+  const settings = { hidden: [20, 20], points: 64, steps: 1500, polish: 1000, learningRate: 0.01, dataWeight: 0.1 }
+  const fit = (data: { readonly x: TensorLike; readonly y: TensorLike }, options: PhysicsInformedOptions = {}) =>
+    physicsInformedNetwork({ problem, ...settings, ...options }).fit(data, { key: key(0) })
+
+  it('finds the whole motion from the start and the equation alone, the velocity soft or built in', () => {
+    const soft = fit(start)
+    expect(apart(soft.predict(grid), truth)).toBeLessThan(0.02)
+    // Built in, the network is scaled by an envelope t^2 that reaches 25 at the end, which trains less evenly.
+    const hard = fit(start, { constraint: 'hard' })
+    expect(apart(hard.predict(grid), truth)).toBeLessThan(0.05)
+    // The residual is the equation's over frequency^2, checked here by differences of what the network predicts.
+    const h = 1e-4
+    const at = [0.7, 2.1, 4]
+    const u = (shift: number): number[] => toFlat(soft.predict(at.map((t) => [t + shift])))
+    const [before, now, after] = [u(-h), u(0), u(h)]
+    const reported = toFlat(soft.residual(at.map((t) => [t])))
+    for (const [i, r] of reported.entries()) {
+      const velocity = ((after[i] as number) - (before[i] as number)) / (2 * h)
+      const acceleration = ((after[i] as number) - 2 * (now[i] as number) + (before[i] as number)) / (h * h)
+      expect((acceleration + velocity + 16 * (now[i] as number)) / 16).toBeCloseTo(r, 5)
+    }
+  }, 60_000)
+
+  it('drifts from the solution when the equation weighs too little against the conditions, or too much', () => {
+    expect(apart(fit(start, { dataWeight: 1000 }).predict(grid), truth)).toBeGreaterThan(0.1)
+    expect(apart(fit(start, { dataWeight: 1e-6 }).predict(grid), truth)).toBeGreaterThan(0.1)
+  }, 60_000)
+
+  it('carries measurements of the early part to the rest, and holds noisy ones to the equation', () => {
+    const early = reshape(linspace(0, 1.4, 8), [8, 1]) as Tensor
+    const measured = dampedOscillation(reshape(early, [-1]), {
+      frequency: 4,
+      damping: 0.5,
+      initialValue: 1,
+      initialVelocity: 0,
+    })
+    expect(apart(fit({ x: early, y: measured }).predict(grid), truth)).toBeLessThan(0.05)
+    const noisy = { x: early, y: add(measured, mul(0.1, normal(key(3), [8]))) }
+    const held = apart(fit(noisy, { dataWeight: 0.1 }).predict(grid), truth)
+    const loose = apart(fit(noisy, { dataWeight: 100 }).predict(grid), truth)
+    expect(held).toBeLessThan(0.5 * loose)
+  }, 60_000)
+
+  it('takes the optimiser as a slot', () => {
+    const run = train(problem, start, { hidden: [6], points: 16, steps: 5, optimiser: { kind: 'sgd' } }, 5)
+    expect(run.status).toBe('completed')
+    expect(() => physicsInformedNetwork({ problem, optimiser: { kind: 'adam' }, steps: 2 }).fit(start)).not.toThrow()
   })
 })

@@ -185,9 +185,9 @@ export interface SvcState {
   readonly why?: string | StopReason
 }
 
-/** How bad a pair's verdict is, to keep the worst: a solver that gave up over a budget, a diverged one over both. */
+/** How bad a pair's verdict is, to keep the worst: a failed solver over one that stalled, a diverged one over both. */
 const gravity = (status: RunStatus | undefined): number =>
-  status === 'diverged' ? 3 : status === 'failed' ? 2 : status === 'stopped' ? 1 : 0
+  status === 'diverged' ? 3 : status === 'failed' ? 2 : status === 'completed' ? 1 : 0
 
 /** The layout of a fit: classes, the pairs of the decomposition with their rows, the resolved kernel. */
 interface Layout {

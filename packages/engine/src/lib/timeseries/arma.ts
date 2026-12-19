@@ -329,10 +329,10 @@ export function innovationsAlgorithm(gamma: ArrayLike<number>): Algorithm<Innova
     },
     done: (s) =>
       divergedIfNotFinite(s.v[s.v.length - 1] ?? 0, s.theta[s.theta.length - 1] ?? []) ??
-      (s.n > N ? 'converged' : undefined),
+      (s.n > N ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'a coefficient or a prediction error is not finite'
-      return status === 'converged' ? `all ${N} rows are computed` : undefined
+      return status === 'completed' ? `all ${N} rows are computed` : undefined
     },
     observe: (s): ObservationOf<InnovationsChannels> => ({
       metrics: { v: s.v[s.v.length - 1] ?? 0 },

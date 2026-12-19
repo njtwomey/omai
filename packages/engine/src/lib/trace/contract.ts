@@ -94,6 +94,11 @@ export interface EventSource {
   readonly kind: 'event'
   readonly description: string
   readonly context?: Readonly<Record<string, string>>
+  /**
+   * The event is the end of an episode, and the run writes an episode record (its return and length) beside each one,
+   * as an RL training loop does: the schema declares the records with it.
+   */
+  readonly episodes?: boolean
 }
 
 /** Anything a path can be. */
@@ -651,6 +656,7 @@ export function contractSchema<S>(contract: Contract<S>): TraceSchema {
     { readonly description: string; readonly payload?: Readonly<Record<string, string>> }
   > = {}
   let frames = false
+  let episodes = false
   for (const [path, source] of Object.entries(contract)) {
     switch (source.kind) {
       case 'scalar':
@@ -679,6 +685,7 @@ export function contractSchema<S>(contract: Contract<S>): TraceSchema {
           description: source.description,
           ...(source.context === undefined ? {} : { payload: source.context }),
         }
+        if (source.episodes === true) episodes = true
         break
       case 'frame':
         frames = true
@@ -687,5 +694,5 @@ export function contractSchema<S>(contract: Contract<S>): TraceSchema {
         break
     }
   }
-  return channels({ metrics, tensors, messages, frames })
+  return channels({ metrics, tensors, messages, frames, episodes })
 }

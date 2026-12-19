@@ -304,9 +304,9 @@ function graphplanEngine(
       if (s.levels >= maxLevels && s.status === 'running') s.status = 'budget'
       return s
     },
-    done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'running' ? undefined : 'stopped'),
+    done: (s) => (s.status === 'solved' ? 'converged' : s.status === 'running' ? undefined : 'completed'),
     reason: (s, _t, status) => {
-      if (status !== 'stopped') return undefined
+      if (status !== 'completed' || s.status === 'running') return undefined
       return s.status === 'failure'
         ? 'no plan exists: the planning graph has levelled off'
         : `the search budget ran out (at most ${maxLevels} levels and ${maxNodes} search nodes)`

@@ -22,14 +22,7 @@ const withoutCodec: readonly (readonly [readonly ObservableCase[], readonly stri
   [learnCases, ['puClassifier', 'labelProportionClassifier', 'entropyMinimisation', 'meanMapClassifier']],
   [
     networksCases,
-    [
-      'metricEncoder',
-      'fewShotNetwork',
-      'dualEncoder',
-      'semiSupervisedClassifier',
-      'federatedClassifier',
-      'continualClassifier',
-    ],
+    ['metricEncoder', 'fewShotNetwork', 'semiSupervisedClassifier', 'federatedClassifier', 'continualClassifier'],
   ],
   [linearCases, ['ransacRegressor']],
   [mixtureCases, ['dirichletProcessMixture']],

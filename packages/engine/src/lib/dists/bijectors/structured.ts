@@ -87,6 +87,48 @@ export function ordered(): Bijector {
 }
 
 /**
+ * Elementwise bijectors side by side along the last axis: coordinate j goes through `parts[j]` (TFP's Blockwise of
+ * scalar parts, torch's StackTransform). It is the bijector onto a `product` support, such as a (real, positive) pair.
+ *
+ * @param parts - One elementwise bijector per coordinate.
+ * @returns The bijector (vector-valued: the log-determinant sums the parts').
+ * @throws OmaiError with code `value` for a part that is not elementwise.
+ * @example
+ * ```ts
+ * import { bijectors } from 'omai-engine/dists'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(bijectors.coordinatewise([bijectors.identity(), bijectors.exp()]).forward([2, 0])) // => [2, 1]
+ * ```
+ */
+export function coordinatewise(parts: readonly Bijector[]): Bijector {
+  if (parts.some((b) => b.inputRank !== 0 || b.outputRank !== 0))
+    throw new OmaiError('value', 'coordinatewise: every part must be elementwise')
+  const each = (x: Value, f: (b: Bijector, column: Value) => Value): Value =>
+    concat(
+      parts.map((b, j) => f(b, lastSlice(x, j, j + 1))),
+      -1,
+    )
+  return defineBijector({
+    name: 'coordinatewise',
+    inputRank: 1,
+    domain: { kind: 'real' },
+    codomain: { kind: 'product', parts: parts.map((b) => b.codomain) },
+    forward: (x) => each(x, (b, c) => b.forward(c)),
+    inverse: (y) => each(y, (b, c) => b.inverse(c)),
+    forwardLogDetJacobian: (x) =>
+      sum(
+        each(x, (b, c) => b.forwardLogDetJacobian(c)),
+        -1,
+      ),
+    inverseLogDetJacobian: (y) =>
+      sum(
+        each(y, (b, c) => b.inverseLogDetJacobian(c)),
+        -1,
+      ),
+  })
+}
+
+/**
  * The stick-breaking bijector from R^(K-1) onto the K-simplex (NumPyro's StickBreakingTransform): z_i =
  * sigmoid(x_i - log(K - 1 - i)) breaks off a fraction of the remaining stick, so x = 0 maps to the uniform vector.
  *

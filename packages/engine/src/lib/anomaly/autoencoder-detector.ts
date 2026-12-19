@@ -24,7 +24,7 @@ import { asTensor, div, fromStorage, square, sub, sum, type Tensor, type TensorL
 import { type ChannelTable, type Config, type Method, type Steps, stateToJson } from '../trace/index.ts'
 import { fittedDetector, fromMethod } from './_fitted-detector.ts'
 import { RECONSTRUCTION_PREDICT, type ReconstructionPredictChannels } from './channels.ts'
-import type { FittedDetector } from './combine.ts'
+import { contaminationSpace, type FittedDetector } from './combine.ts'
 
 /** An autoencoder of the library: fitted through its method, rebuilt from its parameters. */
 export interface Reconstructor {
@@ -106,7 +106,7 @@ export type ReconstructionDetector = FittedDetector<
  * import { key } from 'omai-engine/random'
  * const x = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]
  * const model = variationalAutoencoder({ latent: 1, hidden: [4], epochs: 3 })
- * reconstructionDetector(model).fit({ x }, { key: key(0) }).scoreSamples(x).shape // => [6]
+ * reconstructionDetector(model).fit({ x }, { key: key(0) }).anomalyScores(x).shape // => [6]
  * ```
  */
 export function reconstructionDetector(
@@ -126,7 +126,7 @@ export function reconstructionDetector(
     {
       name: 'reconstruction-detector',
       defaults: full,
-      hyperSpace: (h) => dict({ contamination: real(0.01, 0.5, { default: h.contamination }) }),
+      hyperSpace: (h) => dict({ contamination: contaminationSpace(h.contamination) }),
       channels: { fit: FIT_CHANNELS[model.name] ?? TRAINER_FIT, predict: RECONSTRUCTION_PREDICT },
       fit: (data) => fitOf(model, data),
       features: (data) => asTensor(data.x).shape[1] ?? 1,
@@ -219,7 +219,7 @@ export function autoencoderDetector(hyper: Partial<AutoencoderDetectorHyper> = {
           noise: real(0, 10, { default: h.noise, label: 'input noise' }),
           solver: choice(['gradient', 'lbfgs'], { default: h.solver, label: 'solver' }),
           learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
-          contamination: real(0.01, 0.5, { default: h.contamination }),
+          contamination: contaminationSpace(h.contamination),
         }),
       channels: { fit: AUTOENCODER_FIT, predict: RECONSTRUCTION_PREDICT },
       fit: (data, h) => fitOf(inner(h), data),

@@ -11,6 +11,7 @@
  */
 
 import { argmaxOf, type Json, maxOf, OmaiError } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { applyUpdates, type GradientTransformation } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -430,6 +431,19 @@ export function semiGradientTd<O>(
   env: { readonly actionSpace: Space },
   options: SemiGradientTdOptions<O>,
 ): ObservableAgent<LinearTdState, O, number, SemiGradientTdLearnChannels, LinearTdActChannels> {
+  checkOptions('semiGradientTd', options, {
+    lambda: 'number',
+    trace: ['accumulating', 'replacing', 'dutch'],
+    offline: 'boolean',
+    optimiser: 'any',
+    features: 'any',
+    nActions: 'number',
+    behaviour: 'any',
+    target: 'any',
+    alpha: 'number',
+    gamma: 'number',
+    initialWeights: 'any',
+  })
   const lambda = options.lambda ?? 0
   const kind = options.trace ?? 'accumulating'
   if (kind === 'dutch' && (options.target !== undefined || options.optimiser !== undefined || options.offline === true))
@@ -522,6 +536,17 @@ export function gradientTd<O>(
   env: { readonly actionSpace: Space },
   options: GradientTdOptions<O>,
 ): ObservableAgent<LinearTdState, O, number, GradientTdLearnChannels, LinearTdActChannels> {
+  checkOptions('gradientTd', options, {
+    variant: ['tdc', 'gtd2'],
+    beta: 'number',
+    features: 'any',
+    nActions: 'number',
+    behaviour: 'any',
+    target: 'any',
+    alpha: 'number',
+    gamma: 'number',
+    initialWeights: 'any',
+  })
   const variant = options.variant ?? 'tdc'
   const beta = options.beta ?? options.alpha ?? 0.01
   return linearPrediction<O, GradientTdLearnChannels>(
@@ -601,6 +626,17 @@ export function emphaticTd<O>(
   env: { readonly actionSpace: Space },
   options: EmphaticTdOptions<O>,
 ): ObservableAgent<LinearTdState, O, number, EmphaticTdLearnChannels, LinearTdActChannels> {
+  checkOptions('emphaticTd', options, {
+    lambda: 'number',
+    interest: 'any',
+    features: 'any',
+    nActions: 'number',
+    behaviour: 'any',
+    target: 'any',
+    alpha: 'number',
+    gamma: 'number',
+    initialWeights: 'any',
+  })
   const lambda = options.lambda ?? 0
   return linearPrediction<O, EmphaticTdLearnChannels>(
     'emphaticTd',
@@ -863,6 +899,17 @@ export function semiGradientSarsa<O>(
   env: { readonly actionSpace: Space },
   options: SemiGradientSarsaOptions<O>,
 ): ObservableAgent<LinearSarsaState, O, number, LinearSarsaLearnChannels, LinearSarsaActChannels> {
+  checkOptions('semiGradientSarsa', options, {
+    features: 'any',
+    nActions: 'number',
+    alpha: 'number',
+    gamma: 'number',
+    epsilon: 'any',
+    lambda: 'number',
+    trace: ['accumulating', 'replacing'],
+    initialWeights: 'number',
+    optimiser: 'any',
+  })
   const nActions = actionCount(env, options.nActions, 'semiGradientSarsa')
   const alpha = options.alpha ?? 0.1
   const gamma = options.gamma ?? 1

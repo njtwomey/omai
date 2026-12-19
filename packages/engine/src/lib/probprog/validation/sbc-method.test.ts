@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest'
 import { foldIn, key, normal } from '../../random/index.ts'
 import { full, item } from '../../tensor/index.ts'
-import { decodeState, encodeState, session } from '../../trace/index.ts'
+import { decodeState, encodeState, metricSeries, session, tensorSeries } from '../../trace/index.ts'
 import { runAnytimeAsync } from '../inference/index.ts'
 import { type SbcOptions, sbcReplication, sbcSummary } from './sbc.ts'
-import { sbcMethod } from './sbc-method.ts'
+import { coverageOf, sbcMethod } from './sbc-method.ts'
 
 // m ~ N(0, 1), y ~ N(m, 1): the posterior is N(y / 2, 1 / 2). `narrow` scales the posterior's width.
 const problem = (narrow: number) => ({
@@ -48,7 +48,15 @@ describe('sbcMethod', () => {
     expect(s.state.lost).toBeGreaterThan(0)
     expect(s.state.lost).toBeLessThan(30)
     expect([s.t, s.status]).toEqual([30, 'diverged'])
-    expect(s.state.ranks['m']).toEqual(ranksOf(patchy, 30))
+    // The lost replications are left out of the ranks, and the result says how many there were.
+    const good = ranksOf(p, 30).filter((_, t) => {
+      const y = p.simulate(foldIn(foldIn(foldIn(foldIn(key(0), 1), t), 0), 0)).data
+      return y <= 1
+    })
+    expect(s.state.ranks['m']).toEqual(good)
+    expect(s.state.ranks['m']).toHaveLength(30 - (s.state.lost ?? 0))
+    expect(method.result(s.state)?.lost).toBe(s.state.lost)
+    expect(method.result(s.state)?.replications).toBe(30 - (s.state.lost ?? 0))
   })
 
   it('stops at the tenth replication when the fit never gives a number', () => {
@@ -97,5 +105,38 @@ describe('sbcMethod', () => {
     const result = method.result(s.state)
     expect(result?.passes).toBe(false)
     expect(result?.quantities[0]?.diagnosis).toMatch(/U-shaped/)
+  })
+})
+
+describe('sbcMethod on the tape, with coverage from the same replications', () => {
+  it('logs the rank of each replication and the replications lost by default', () => {
+    const p = problem(1)
+    const patchy = { ...p, fit: (y: number, k: ReturnType<typeof key>) => (y > 1.5 ? lostDraws() : p.fit(y, k)) }
+    const s = session(sbcMethod({ ...patchy, replications: 20 }), { steps: 20, mode: 'eager' })
+    const tape = s.run()
+    const ranks = tensorSeries(tape, 'sbc/rank').map((e) => e.values?.[0])
+    expect(ranks).toEqual(s.state.ranks['m'])
+    expect(metricSeries(tape, 'sbc/lost').values.at(-1)).toBe(s.state.lost ?? 0)
+    expect(ranks.length + (s.state.lost ?? 0)).toBe(20)
+  })
+
+  it('reads the expected coverage from the shares of the same state', () => {
+    const p = problem(1)
+    // The exact posterior N(y / 2, 1 / 2): the mass denser than the truth is uniform.
+    const share = (y: number, truth: Readonly<Record<string, number>>, k: ReturnType<typeof key>): number => {
+      const draws = Array.from(normal(k, [200], { loc: y / 2, scale: Math.SQRT1_2 }).data)
+      const gap = Math.abs((truth['m'] as number) - y / 2)
+      return draws.filter((d) => Math.abs(d - y / 2) < gap).length / draws.length
+    }
+    const method = sbcMethod({ ...p, share, replications: 200 })
+    const s = session(method, { steps: 200, mode: 'eager' })
+    const got = method.coverage(s.state, [0.5, 0.9])
+    expect(got?.replications).toBe(200)
+    expect(Math.abs((got?.coverage[0] ?? 0) - 0.5)).toBeLessThan(3 * (got?.standardErrors[0] ?? 0))
+    expect(Math.abs((got?.coverage[1] ?? 0) - 0.9)).toBeLessThan(3 * (got?.standardErrors[1] ?? 0))
+    expect(metricSeries(s.run(), 'sbc/share').values).toEqual(s.state.shares)
+    expect(sbcMethod(p).coverage(s.state)).toBeDefined()
+    expect(method.coverage({ ranks: {}, done: 0 })).toBeUndefined()
+    expect(coverageOf([0.1, 0.3, 0.6, 0.9], [0.5]).coverage).toEqual([0.5])
   })
 })

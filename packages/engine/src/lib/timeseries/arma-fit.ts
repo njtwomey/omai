@@ -237,10 +237,10 @@ export function arOrderAlgorithm(
       if (ctx.wants('select/best')) ctx.log('select/best', best)
       return { p: p + 1, scores, best }
     },
-    done: (s) => (lost(s) ? 'diverged' : s.p > maxOrder ? 'converged' : undefined),
+    done: (s) => (lost(s) ? 'diverged' : s.p > maxOrder ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'the criterion of an order is not finite'
-      return status === 'converged' ? `every order up to ${maxOrder} is tried` : undefined
+      return status === 'completed' ? `every order up to ${maxOrder} is tried` : undefined
     },
   }
 }

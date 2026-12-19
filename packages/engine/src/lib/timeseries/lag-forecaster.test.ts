@@ -103,7 +103,7 @@ describe('lagForecaster', () => {
       .withObservables({ fit: 'all' })
       .fit({ x: passengers })
     expect(watched.observed['calibration/error'].shape).toEqual([36])
-    expect(watched.observed['solver/residuals'].shape).toEqual([142])
+    expect(watched.observed['forecast/residuals'].shape).toEqual([142])
     expect(watched.params).toEqual(lagForecaster({ lags: [1, 2] }).fit({ x: passengers }).params)
     const x = passengers.slice(0, 20)
     expect(() => lagForecaster({ estimator: kNeighboursClassifier() }).fit({ x })).toThrow('regressor')

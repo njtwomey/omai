@@ -73,14 +73,14 @@ export type LagForecasterParams = {
 /** What the fit of {@link lagForecaster} can report. */
 export interface LagForecasterFitChannels {
   /** The errors one step ahead on the rows the regressor was fitted to, in what it models. */
-  readonly 'solver/residuals': Tensor<'float64'>
+  readonly 'forecast/residuals': Tensor<'float64'>
   /** The mean absolute error at each number of steps ahead on the part held back `[steps]`. */
   readonly 'calibration/error': Tensor<'float64'>
 }
 
 /** The fit channels of {@link lagForecaster}. */
 export const LAG_FORECASTER_FIT: ChannelTable<LagForecasterFitChannels> = {
-  'solver/residuals': onceChannel('the errors one step ahead on the fitted rows', valueTypes.float64(['rows'])),
+  'forecast/residuals': onceChannel('the errors one step ahead on the fitted rows', valueTypes.float64(['rows'])),
   'calibration/error': onceChannel('mean absolute error at each step ahead', valueTypes.float64(['steps'])),
 }
 
@@ -293,7 +293,7 @@ export function lagForecaster(hyper: Partial<LagForecasterHyper> = {}): LagForec
           )
         }
         const final = train(n)
-        report.at(0)('solver/residuals', () => column(final.residuals()))
+        report.at(0)('forecast/residuals', () => column(final.residuals()))
         const params: LagForecasterParams = {
           lags: [...lags],
           difference,

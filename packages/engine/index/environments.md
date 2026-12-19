@@ -8,7 +8,7 @@ The reinforcement-learning environments, constructables over the contracts of `r
 - structure `models.ts` (file): Differentiable models of control environments for planners. `src/lib/environments/models.ts:1` `omai-engine/environments`
 
 - function `controlModelEnv`: A differentiable control model as an environment. `src/lib/environments/models.ts:764` `omai-engine/environments`
-- function `findEnvironment`: Look up an environment registry entry by name. `src/lib/environments/registry.ts:521` `omai-engine/environments`
+- function `findEnvironment`: Look up an environment registry entry by name. `src/lib/environments/registry.ts:544` `omai-engine/environments`
 - function `generateMaze`: Generate a maze from a key. `src/lib/environments/procedural.ts:141` `omai-engine/environments`
 - function `linearize`: Linearise a control model at a state. `src/lib/environments/models.ts:572` `omai-engine/environments`
 - function `makeBitFlipping`: The bit-flipping goal-conditioned environment, the benchmark of hindsight replay. `src/lib/environments/goal-reaching.ts:315` `omai-engine/environments`
@@ -19,7 +19,7 @@ The reinforcement-learning environments, constructables over the contracts of `r
 - function `makeProcedural`: Procedural maze family as an environment. `src/lib/environments/procedural.ts:419` `omai-engine/environments`
 - function `rolloutModel`: Roll a control model out under actions. `src/lib/environments/models.ts:691` `omai-engine/environments`
 - function `shortCorridorReturn`: Expected return of a stochastic policy on the short corridor. `src/lib/environments/short-corridor.ts:91` `omai-engine/environments`
-- function `whereEnvironments`: Registry entries matching a query. `src/lib/environments/registry.ts:476` `omai-engine/environments`
+- function `whereEnvironments`: Registry entries matching a query. `src/lib/environments/registry.ts:499` `omai-engine/environments`
 
 - structure `acrobot`: Acrobot environment. `src/lib/environments/classic-control.ts:678` `omai-engine/environments`
 - structure `adversarialBandit`: Adversarial bandit environment. `src/lib/environments/bandits.ts:253` `omai-engine/environments`
@@ -77,4 +77,4 @@ The reinforcement-learning environments, constructables over the contracts of `r
 - structure `ticTacToe`: Tic-tac-toe game. `src/lib/environments/games.ts:94` `omai-engine/environments`
 - structure `windyGridWorld`: Windy grid world. `src/lib/environments/gridworlds.ts:381` `omai-engine/environments`
 
-- table `environmentRegistry`: Tagged registry of every environment, with action and observation kinds. `src/lib/environments/registry.ts:321` `omai-engine/environments`
+- table `environmentRegistry`: Tagged registry of every environment, with action and observation kinds. `src/lib/environments/registry.ts:337` `omai-engine/environments`

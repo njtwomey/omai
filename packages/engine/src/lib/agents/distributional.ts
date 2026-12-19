@@ -8,6 +8,7 @@
 
 import { type Json, linspaceNumbers, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ndtr, ndtri } from '../numerics/special/index.ts'
 import { foldIn, type Key, key as makeKey, uniform } from '../random/index.ts'
 import type { ObservableAgent } from '../rl/index.ts'
@@ -415,6 +416,34 @@ export function c51(
   env: Spaces,
   options: C51Options = {},
 ): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, CategoricalActChannels> {
+  checkOptions('c51', options, {
+    atoms: 'number',
+    vMin: 'number',
+    vMax: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    gradientSteps: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    double: 'boolean',
+    prioritized: 'any',
+    nStep: 'number',
+    huberDelta: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+    dueling: 'boolean',
+    noisy: 'boolean',
+    sigma0: 'number',
+  })
   const { head } = categoricalHead(env, options)
   return distributionalAgent('c51', env, options, head, {
     atoms: options.atoms ?? 51,
@@ -447,6 +476,34 @@ export function rainbow(
   env: Spaces,
   options: RainbowOptions = {},
 ): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, CategoricalActChannels> {
+  checkOptions('rainbow', options, {
+    atoms: 'number',
+    vMin: 'number',
+    vMax: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    gradientSteps: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    double: 'boolean',
+    prioritized: 'any',
+    nStep: 'number',
+    huberDelta: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+    dueling: 'boolean',
+    noisy: 'boolean',
+    sigma0: 'number',
+  })
   const full: C51Options = {
     double: true,
     dueling: true,
@@ -536,6 +593,34 @@ export function qrDqn(
   env: Spaces,
   options: QrDqnOptions = {},
 ): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, QuantileActChannels> {
+  checkOptions('qrDqn', options, {
+    quantiles: 'number',
+    kappa: 'number',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    gradientSteps: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    double: 'boolean',
+    prioritized: 'any',
+    nStep: 'number',
+    huberDelta: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+    dueling: 'boolean',
+    noisy: 'boolean',
+    sigma0: 'number',
+    atoms: 'number',
+  })
   const nA = actionCount(env.actionSpace, 'qrDqn')
   const N = options.quantiles ?? 200
   const kappa = options.kappa ?? 1
@@ -654,6 +739,34 @@ export function iqn(
   env: Spaces,
   options: IqnOptions = {},
 ): ObservableAgent<DistributionalState, readonly number[], number, DqnLearnChannels, ImplicitQuantileActChannels> {
+  checkOptions('iqn', options, {
+    embedding: 'number',
+    quantiles: 'number',
+    targetQuantiles: 'number',
+    policySamples: 'number',
+    kappa: 'number',
+    distortion: 'any',
+    learningRate: 'number',
+    optimizer: 'any',
+    gamma: 'number',
+    bufferSize: 'number',
+    batchSize: 'number',
+    learningStarts: 'number',
+    trainFrequency: 'number',
+    gradientSteps: 'number',
+    targetUpdateInterval: 'number',
+    tau: 'number',
+    epsilonStart: 'number',
+    epsilonEnd: 'number',
+    explorationSteps: 'number',
+    double: 'boolean',
+    prioritized: 'any',
+    nStep: 'number',
+    huberDelta: 'number',
+    maxGradNorm: 'number',
+    key: 'any',
+    hidden: 'any',
+  })
   const d = observationSize(env.observationSpace)
   const nA = actionCount(env.actionSpace, 'iqn')
   const N = options.quantiles ?? 64

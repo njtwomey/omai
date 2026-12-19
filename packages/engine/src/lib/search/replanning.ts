@@ -469,7 +469,7 @@ export function dStarLiteAlgorithm<S>(
       else move(s)
       return s
     },
-    done: (s) => (s.status === 'arrived' ? 'converged' : s.status === 'failure' ? 'stopped' : undefined),
+    done: (s) => (s.status === 'arrived' ? 'converged' : s.status === 'failure' ? 'completed' : undefined),
     reason: (s) => {
       if (s.status === 'arrived') return 'the robot reached the goal'
       return s.status === 'failure' ? 'no way to the goal is left' : undefined
@@ -773,8 +773,8 @@ export function lrtaStarAlgorithm<S, A>(
     },
     done: (s) => {
       if (s.status === 'converged') return 'converged'
-      if (s.status === 'failure') return 'stopped'
-      return s.arrived && s.trial >= maxTrials ? 'stopped' : undefined
+      if (s.status === 'failure') return 'completed'
+      return s.arrived && s.trial >= maxTrials ? 'completed' : undefined
     },
     reason: (s) => {
       if (s.status === 'converged') return 'a trial changed no estimate: its walk is a shortest path'

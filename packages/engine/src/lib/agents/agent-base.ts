@@ -18,7 +18,7 @@ import { lookup, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { environmentRegistry } from '../environments/index.ts'
 import { extendSession, type SessionWith } from '../estimator/bases/session-verbs.ts'
-import { estimatorOptions } from '../estimator/options.ts'
+import { checkOptions, estimatorOptions } from '../estimator/options.ts'
 import { type Exposition, valueGrids } from '../exposition/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
@@ -27,14 +27,18 @@ import {
   type EnvDefinition,
   greedyPolicyOf,
   make,
+  mdpFromEnv,
   type Policy,
   recentEpisodes,
   runEpisode,
+  suboptimality,
   type TrainState,
   type Transition,
   timeLimit,
   trainingAlgorithm,
+  trainingChannels,
   trainingTransitionChannels,
+  valueIteration,
   withAllChannels,
 } from '../rl/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../space/index.ts'
@@ -63,6 +67,7 @@ import {
   stateToJson,
   type TracePolicy,
   withBuildKey,
+  withParentRun,
 } from '../trace/index.ts'
 import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent-base.ts'
 
@@ -105,6 +110,8 @@ export interface AgentSchedule {
  */
 export type AgentPath<K extends string = string> =
   | K
+  | 'reward'
+  | 'return'
   | 'episode/return'
   | 'episode/length'
   | 'rl/episode/end'
@@ -113,6 +120,7 @@ export type AgentPath<K extends string = string> =
   | 'env/frame'
   | 'eval/return'
   | 'eval/episode'
+  | 'eval/optimality-gap'
   | 'train/loss'
   | `agent/${string}`
   | `learn/${string}`
@@ -307,13 +315,16 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     return {
       ...inner,
       name: p.name,
+      // What the agent runs inside its first state (a planner's solve) is a child of the session's run.
+      init: (k, watching, run) => withParentRun(run, () => inner.init(k, watching, run)),
       step: (st, ctx) => {
         session = ctx
         keepsMessages = (path) => ctx.run.wants('message', path)
         held.clear()
-        let next = inner.step(st, ctx)
+        // What the agent runs inside a step (its update epochs, a plan) is a child of the step's run.
+        let next = withParentRun(ctx.run, () => inner.step(st, ctx))
         while (s.unit === 'episode' && next.episode === st.episode && inner.done?.(next, ctx.t) === undefined)
-          next = inner.step(next, ctx)
+          next = withParentRun(ctx.run, () => inner.step(next, ctx))
         for (const [path, value] of held) ctx.log(path as AgentPath, value)
         if (next.episode > st.episode) {
           const last = recentEpisodes(next, 1)
@@ -325,6 +336,10 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
           ctx.log('eval/return', evaluated.meanReturn)
         if (agent.stats !== undefined && ctx.run.enabled) {
           for (const [name, value] of Object.entries(agent.stats(next.agent))) {
+            // A statistic is logged under the metric the agent declares for it: one it does not declare is the
+            // agent's error, named here rather than as a path missing from the contract.
+            if (agent.metrics?.[name] === undefined)
+              throw new OmaiError('value', `${agent.name}: the statistic '${name}' is not among the agent's metrics`)
             ctx.log(`agent/${name}`, value)
             if (name === 'loss') ctx.log('train/loss', value)
           }
@@ -341,10 +356,19 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     const out: Record<string, Contract<TrainState<G, unknown, O>>[string]> = {
       'episode/return': scalar({ description: 'return of each finished episode', direction: 'higher' }),
       'episode/length': scalar({ description: 'steps of each finished episode' }),
-      'rl/episode/end': event({ context: { episode: 'index', return: 'its return', length: 'its steps' } }),
+      'rl/episode/end': event({
+        description: trainingChannels['rl/episode/end'].description,
+        context: { episode: 'index', return: 'its return', length: 'its steps' },
+        episodes: true,
+      }),
       ...channelSources(trainingTransitionChannels),
       'env/frame': frame({ description: 'the environment’s scene' }),
+      // The return so far of the episode under way, as the training loop observes it at every step.
+      return: channelSources(trainingChannels).return,
     }
+    // The reward of each environment step, which the training loop writes at its step: a session step is one only in
+    // step units (in episode units an episode's rewards are its `episode/return`).
+    if (s.unit !== 'episode') out['reward'] = channelSources(trainingChannels).reward
     if (s.evalEvery !== undefined)
       out['eval/return'] = scalar({ description: 'mean return of the greedy policy', direction: 'higher' })
     for (const name of metricNames(agent as Agent<unknown, never, never>))
@@ -362,19 +386,46 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
         return episodeRecordOf(env.spec.id, agent.name, st.episode, ep, gridMaps(st.agent, p.grid?.(h)))
       },
     })
+    // Where the environment has a model, its optimum is known: the greedy policy's distance from it, at the agent's
+    // discount (`config.gamma`, else 0.99). At discount 1 a greedy policy that never ends has no value: null.
+    const model = env.model
+    if (model !== undefined) {
+      const given = (agent.config as { readonly gamma?: unknown } | null | undefined)?.gamma
+      const gamma = typeof given === 'number' ? given : 0.99
+      let optimal: readonly number[] | undefined
+      out['eval/optimality-gap'] = derived<TrainState<G, unknown, O>>({
+        description:
+          'the optimal value of the start less the greedy policy’s exact value (an environment with a model)',
+        cost: 'dear',
+        compute: (st) => {
+          optimal ??= valueIteration(mdpFromEnv(env, gamma), { tol: 1e-12 }).V
+          const greedy = (o: O): A => agent.greedy(st.agent, o)
+          if (gamma < 1) return suboptimality(env, greedy, { gamma, optimal }).gap
+          try {
+            return suboptimality(env, greedy, { gamma, optimal }).gap
+          } catch {
+            return null
+          }
+        },
+      })
+    }
+    // Only a tabular agent or a planner has maps, so only theirs declare the paths: what the agent starts from says.
     const mapsOf = (st: TrainState<G, unknown, O>): GridMaps => {
       const maps = gridMaps(st.agent, p.grid?.(h))
-      if (maps === undefined) throw new OmaiError('value', `${p.name}: only tabular agents have value and action maps`)
+      if (maps === undefined) throw new OmaiError('value', `${p.name}: the agent's state has no value or action maps`)
       return maps
     }
-    out['agent/value-map'] = derived<TrainState<G, unknown, O>>({
-      description: 'a tabular agent’s state values as a grid',
-      compute: (st) => valueGrids({ grids: [{ name: 'value', values: mapsOf(st).value }], valueName: 'value' }),
-    })
-    out['agent/action-map'] = derived<TrainState<G, unknown, O>>({
-      description: 'a tabular agent’s action values, one grid per action, and its greedy action',
-      compute: (st) => valueGrids({ grids: mapsOf(st).actions, valueName: 'action value', diverging: true }),
-    })
+    if (gridMaps(agent.init(foldIn(key, 3)), p.grid?.(h)) !== undefined) {
+      out['agent/value-map'] = derived<TrainState<G, unknown, O>>({
+        description: 'a tabular agent’s or a planner’s state values as a grid',
+        compute: (st) => valueGrids({ grids: [{ name: 'value', values: mapsOf(st).value }], valueName: 'value' }),
+      })
+      out['agent/action-map'] = derived<TrainState<G, unknown, O>>({
+        description:
+          'a tabular agent’s action values, one grid per action, and its greedy action (a planner’s: the action)',
+        compute: (st) => valueGrids({ grids: mapsOf(st).actions, valueName: 'action value', diverging: true }),
+      })
+    }
     // The agent's statistics and channels depend on the agent, so `out` is a plain record of `AgentPath` keys.
     const full = {
       ...out,
@@ -511,6 +562,20 @@ export function agentSession<G, O, A>(
   agent: Agent<G, O, A>,
   options: ReadySessionOptions,
 ): AgentSession<G, O, A, AgentPath> {
+  checkOptions('agentSession', options, {
+    episodes: 'number',
+    maxSteps: 'number',
+    evalEvery: 'number',
+    evalEpisodes: 'number',
+    grid: 'any',
+    seed: 'number',
+    key: 'any',
+    logs: 'any',
+    mode: ['live', 'eager'],
+    steps: 'number',
+    inner: 'any',
+    parent: 'any',
+  })
   const { episodes, maxSteps, evalEvery, evalEpisodes, grid, ...rest } = options
   if (episodes === undefined && maxSteps === undefined)
     throw new OmaiError('value', 'agentSession: give episodes or maxSteps')

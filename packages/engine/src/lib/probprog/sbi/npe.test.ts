@@ -15,7 +15,7 @@ import {
   type Tensor,
   toFlat,
 } from '../../tensor/index.ts'
-import { session, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { session, stateFromJson, stateToJson, tensorSeries } from '../../trace/index.ts'
 import { observe, plate, sample } from '../primitives.ts'
 import { sbc } from '../validation/sbc.ts'
 import { expectedCoverage, sbcOfPosterior } from './calibration.ts'
@@ -176,5 +176,43 @@ describe('neural posterior estimation', () => {
     const at = (s: NpeState): number[] => toFlat(neuralPosteriorOf(five, s).logProb([[0.3]], [1, 1, 1, 1, 1]))
     expect(at(rest.state)).toEqual(at(whole.state))
     expect(toFlat(sliceAxis(rest.state.scaling.xMean, 0, 0, 5))).toEqual(toFlat(whole.state.scaling.xMean))
+  })
+})
+
+describe('the option names of neural posterior estimation', () => {
+  it('a slip is refused with the nearest name, not trained on the default', () => {
+    expect(() => session(neuralPosteriorMethod(five), { config: { simulatons: 100 } as never })).toThrow(
+      "unknown option 'simulatons' (did you mean 'simulations'?)",
+    )
+  })
+})
+
+describe('the tape of neural posterior estimation', () => {
+  it('holds a thinned bank at the first step and, given an observation, the posterior at it by default', () => {
+    const method = neuralPosteriorMethod(five, { observed: observations[1] as number[] })
+    const run = session(method, { mode: 'eager', steps: 30, config: { simulations: 400, patience: 0 } })
+    const tape = run.run()
+    const bank = tensorSeries(tape, 'npe/bank/theta')
+    expect(bank.map((e) => [e.step, e.shape])).toEqual([[0, [256, 1]]])
+    expect(tensorSeries(tape, 'npe/bank/x').map((e) => e.shape)).toEqual([[256, 5]])
+    expect(tensorSeries(tape, 'npe/observed/mean').length).toBe(30)
+    expect(tensorSeries(tape, 'npe/observed/sd').length).toBe(30)
+    // The bank on the tape is the first pairs the run trains on: draws of the prior and their simulations.
+    const theta = bank[0]?.values ?? []
+    expect(theta.length).toBe(256)
+    expect(Math.abs(theta.reduce((a, b) => a + b, 0) / theta.length)).toBeLessThan(0.2)
+    const plain = session(neuralPosteriorMethod(five), { mode: 'eager', steps: 3, config: { simulations: 100 } })
+    const names = new Set(plain.run().events.flatMap((e) => ('name' in e ? [e.name] : [])))
+    expect([names.has('npe/bank/theta'), names.has('npe/observed/mean')]).toEqual([true, false])
+  })
+
+  it('a posterior reports how its run ended', () => {
+    const broken = simulatorProblem({
+      priors: { mean: normal(0, 1) },
+      simulate: (theta) => mul(broadcastTo(theta, [theta.shape[0] ?? 0, 5]), Number.NaN),
+    })
+    const fit = neuralPosterior(broken, { steps: 20, config: { simulations: 100 } })
+    expect(fit.status).toBe('diverged')
+    expect(fit.at([0, 0, 0, 0, 0]).status).toBe('diverged')
   })
 })

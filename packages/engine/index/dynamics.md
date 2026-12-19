@@ -4,7 +4,7 @@
 
 Differential equations, nonlinear dynamics, control and filtering: ODE and PDE solvers with dense output, events and adjoint gradients; vector fields, named systems (predator and prey, Lorenz, Van der Pol, a pendulum, an epidemic), maps and chaos; LQR, MPC, PID and trajectory optimisation; Kalman, particle and changepoint filters; and system identification.
 
-207 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+209 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## dynamics
@@ -124,6 +124,6 @@ Files in `src/lib/dynamics/pde/`; import from `omai-engine/dynamics/pde`. One li
 - `fokker-planck.ts`: `fokkerPlanck`, `stationaryDensity`, `fokkerPlanckAlgorithm`
 - `mesh-heat.ts`: `meshHeatRollout`, `messageWeights`, `meshHeatAlgorithm`
 - `periodic-heat.ts`: `applyModeMultiplier`, `evaluateSeries`, `fitPhysicsInformedMultiplier`, `fourierSeries`, `heatSeriesSolution`
-- `problems.ts`: `burgersProblem`, `convectionProblem`, `heatProblem`, `layerProblem`, `poissonProblem`
+- `problems.ts`: `dampedOscillation`, `burgersProblem`, `convectionProblem`, `heatProblem`, `layerProblem`, `oscillatorProblem`, `poissonProblem`
 - `spectral.ts`: `allenCahn`, `chebyshevBvp`, `kdv`, `kuramotoSivashinsky`, `spectralEtdrk4Algorithm`
 - `stability.ts`: `vonNeumann`

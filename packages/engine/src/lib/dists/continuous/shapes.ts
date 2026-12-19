@@ -42,6 +42,7 @@ import {
   less,
   log,
   log1p,
+  logicalAnd,
   mul,
   neg,
   pow,
@@ -59,7 +60,16 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { locationScale } from '../_location-scale.ts'
-import { concreteTwin, integrate, numericEntropy, numericMode, numericMoments, numericPpf } from '../_numeric.ts'
+import {
+  concreteTwin,
+  integrate,
+  numericEntropy,
+  numericMode,
+  numericMoments,
+  numericPpf,
+  polishIsf,
+  quantileEntropy,
+} from '../_numeric.ts'
 import { batchShapeOf, type Distribution, defineDistribution, validateParams } from '../distribution.ts'
 import { inverseGaussian } from './gamma.ts'
 
@@ -346,12 +356,12 @@ export function exponentiallyModifiedNormal(k: TensorLike, loc: TensorLike = 0, 
       cdf,
       sf,
       ppf: quantile,
-      isf: (q) => quantile(sub(1, q)),
+      isf: (q) => polishIsf(quantile(sub(1, q)), q, sf, logPdf),
       draw: (key, full) => add(normalNoise(foldIn(key, 0), full), mul(exponentialNoise(foldIn(key, 1), full), rate)),
       mean: () => rate,
       variance,
       mode: () => numericMode(standard(), concrete, -3, add(rate, 3)),
-      entropy: () => numericEntropy(standard(), { kind: 'real', center: rate, scale: sqrt(variance()) }),
+      entropy: () => quantileEntropy(logPdf, quantile, (q) => quantile(sub(1, q)), rate.shape.length),
     },
     mu,
     s,
@@ -564,8 +574,14 @@ export function tukeyLambda(lambda: TensorLike, loc: TensorLike = 0, scale: Tens
   // At zero the quantile function is its limit, the logit.
   const zero = equal(lam, 0)
   const power = where(zero, 1, lam)
+  // (q^lambda - (1 - q)^lambda) / lambda as a difference of expm1s, which keeps every figure as lambda nears 0 (a
+  // difference of powers cancels catastrophically below |lambda| = 1e-11).
   const quantile = (q: Value): Value =>
-    where(zero, sub(log(q), log1p(neg(q))), div(sub(pow(q, power), pow(sub(1, q), power)), power))
+    where(
+      zero,
+      sub(log(q), log1p(neg(q))),
+      div(sub(expm1(mul(power, log(q))), expm1(mul(power, log1p(neg(q))))), power),
+    )
   // dQ/dq = q^(lambda - 1) + (1 - q)^(lambda - 1).
   const slope = (q: Value): Value => add(pow(q, sub(lam, 1)), pow(sub(1, q), sub(lam, 1)))
   // The probability whose quantile is z: bisection on its logit, which keeps relative accuracy in both tails.
@@ -594,7 +610,16 @@ export function tukeyLambda(lambda: TensorLike, loc: TensorLike = 0, scale: Tens
     const safe = where(exists, power, 1)
     const beta = exp(sub(mul(lgamma(add(safe, 1)), 2), lgamma(add(mul(safe, 2), 2))))
     const value = mul(div(2, square(safe)), sub(div(1, add(mul(safe, 2), 1)), beta))
-    return where(zero, (Math.PI * Math.PI) / 3, where(exists, value, Number.POSITIVE_INFINITY))
+    // Near 0 the closed form cancels (a difference of order lambda^2 over lambda^2): integrate Q(p)^2 instead.
+    const small = less(abs(lam), 0.01)
+    // Nodes that round onto 0 or 1 are left out: there Q is the bound -1/lambda, of no weight but huge near 0.
+    const inside = (q: Value): Value => logicalAnd(greater(q, 0), less(q, 1))
+    const integral = integrate(
+      (q) => where(inside(q), square(quantile(q)), 0),
+      { kind: 'finite', low: 0, high: 1 },
+      lam.shape.length,
+    )
+    return where(zero, (Math.PI * Math.PI) / 3, where(small, integral, where(exists, value, Number.POSITIVE_INFINITY)))
   }
   return locationScale(
     {
@@ -619,7 +644,7 @@ export function tukeyLambda(lambda: TensorLike, loc: TensorLike = 0, scale: Tens
  * The wrapped Cauchy distribution on [loc, loc + 2 pi scale] (scipy.stats.wrapcauchy): a Cauchy wound round the circle,
  * concentrated near loc as c nears one.
  *
- * @param c - Concentration, in (0, 1).
+ * @param c - Concentration, in [0, 1): 0 is the uniform law.
  * @param loc - Where the circle starts, the mode.
  * @param scale - Scale (positive).
  * @returns The distribution.
@@ -634,7 +659,8 @@ export function tukeyLambda(lambda: TensorLike, loc: TensorLike = 0, scale: Tens
  */
 export function wrappedCauchy(c: TensorLike, loc: TensorLike = 0, scale: TensorLike = 1): Distribution {
   const [r] = promoteFloat(c) as [Value]
-  validateParams('wrappedCauchy', { c: [r, 'unitInterval'] })
+  // 0 is the uniform law; at 1 the law is a point mass, with no density.
+  validateParams('wrappedCauchy', { c: [r, 'nonNegative'], '1 - c': [sub(1, r), 'positive'] })
   const [mu, s] = spread(loc, scale, 'wrappedCauchy')
   const ratio = div(add(1, r), sub(1, r))
   const half = (z: Value): Value => div(arctan(mul(ratio, tan(mul(z, 0.5)))), Math.PI)
@@ -697,7 +723,8 @@ export function wrappedCauchy(c: TensorLike, loc: TensorLike = 0, scale: TensorL
  */
 export function continuousBernoulli(probs: TensorLike): Distribution {
   const p = shapeParam('continuousBernoulli', 'probs', probs)
-  validateParams('continuousBernoulli', { probs: [p, 'unitInterval'] })
+  // Open at both ends, alike: at 0 and at 1 the law is a point mass, with no density.
+  validateParams('continuousBernoulli', { probs: [p, 'openUnitInterval'] })
   // Near a half the closed forms are 0 / 0: series in x = probs - 1/2 take over (torch's).
   const x = sub(p, 0.5)
   const near = greater(0.001, abs(x))

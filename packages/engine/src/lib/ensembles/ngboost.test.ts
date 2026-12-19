@@ -293,7 +293,8 @@ describe('ngboost', () => {
     const y = x.map(([a = 0], i) => a + 0.3 * Math.sin(i))
     const model = ngboost({ nEstimators: 400, learningRate: 0.3 })
     const session = model.session({ x, y }, { key: key(0), mode: 'eager' })
-    expect(session.status).toBe('stopped')
+    // The line search finding no scale is NGBoost's own stop test: converged (the end-status rule of pass 3).
+    expect(session.status).toBe('converged')
     const fitted = model.fit({ x, y }, { key: key(0) })
     expect(fitted.scalings.length).toBeGreaterThan(10)
     expect(fitted.scalings.length).toBeLessThan(400)

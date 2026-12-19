@@ -6,7 +6,7 @@
  * @index structure The environment contract: pure reset and step functions with keys.
  */
 
-import type { Json } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import type { DictSpace, Space } from '../space/index.ts'
@@ -128,6 +128,42 @@ export function unwrapped(env: Env<unknown, unknown, unknown>): Env<unknown, unk
   let e = env
   while (e.wrapped !== undefined) e = e.wrapped
   return e
+}
+
+/**
+ * The model state an observation shows: the state of `env.model` whose observation (`env.observe`) it is. An agent that
+ * plans on the model reads its observations this way, so it plans on a wrapped environment (a time limit, an observation
+ * map) as on the bare one. Without a model or `observe` the observation is taken as the state itself.
+ *
+ * @param env - The environment.
+ * @returns The map from an observation to its model state.
+ * @throws OmaiError with code `value`, when the map is used, for an observation no model state shows, or one two
+ *   states show (the observation does not identify the state: give the agent a `toState` of its own).
+ * @concept environments
+ * @example
+ * ```ts
+ * import { modelStateOf, timeLimit } from 'omai-engine/rl'
+ * import { frozenLake } from 'omai-engine/environments'
+ * modelStateOf(timeLimit(frozenLake.create(), 10))(5) // => { inner: 5, t: 0 }
+ * ```
+ */
+export function modelStateOf<S, O, A>(env: Env<S, O, A>): (observation: O) => S {
+  const { model, observe } = env
+  if (model === undefined || observe === undefined) return (o) => o as unknown as S
+  const name = (o: unknown): string | number => (typeof o === 'number' ? o : JSON.stringify(o))
+  let shown: Map<string | number, S | null> | undefined
+  return (o) => {
+    if (shown === undefined) {
+      shown = new Map()
+      // A state shown by two observations' worth of states is ambiguous: null marks it.
+      for (const s of model.states) shown.set(name(observe(s)), shown.has(name(observe(s))) ? null : s)
+    }
+    const s = shown.get(name(o))
+    if (s === undefined) throw new OmaiError('value', `${env.spec.id}: no model state shows the observation ${name(o)}`)
+    if (s === null)
+      throw new OmaiError('value', `${env.spec.id}: the observation ${name(o)} does not identify a model state`)
+    return s
+  }
 }
 
 /**

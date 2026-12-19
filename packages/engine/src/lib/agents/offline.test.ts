@@ -63,7 +63,9 @@ describe('offline learners on discrete tasks', () => {
   it('behaviour cloning recovers the expert from noisy demonstrations, as an agent too', { timeout: 60_000 }, () => {
     const env = lake()
     const data = collectDataset(env as never, tabularExpert(env as never, 0.99, 0.3), { episodes: 50 })
-    const r = behaviourCloning(env as never, data, options)
+    // Behaviour cloning has no discount: the shared options less gamma.
+    const { gamma: _gamma, ...cloning } = options
+    const r = behaviourCloning(env as never, data, cloning)
     expect(evaluatePolicy(env as never, r.policy as never, { episodes: 1 }).meanReturn).toBe(1)
     expect(evaluatePolicy(env as never, greedyPolicyOf(r.agent, r.state) as never, { episodes: 1 }).meanReturn).toBe(1)
     // The agent view works with the online machinery and ignores what it is shown.

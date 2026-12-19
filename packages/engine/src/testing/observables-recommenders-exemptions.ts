@@ -18,7 +18,7 @@ export const exemptions: ObservableExemptions = {
     ['userKnnRecommender', 0, 0, 2, 0],
     ['easeRecommender', 0, 0, 3, 0],
     ['slimRecommender', 2, 0, 1, 1],
-    ['svdppRecommender', 2, 0, 5, 1],
+    ['svdppRecommender', 3, 0, 5, 1],
     ['lightGcnRecommender', 2, 0, 3, 1],
   ],
 }

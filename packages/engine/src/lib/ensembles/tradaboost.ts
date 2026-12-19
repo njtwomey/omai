@@ -27,6 +27,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
+import { fittedEnd, innerFitOptions, type MemberEnd, membersFault } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf } from '../estimator/validation.ts'
 import { foldIn } from '../random/index.ts'
@@ -88,6 +89,8 @@ export interface TrAdaBoostState {
   readonly sourceShares: readonly number[]
   /** The row weights each member was fitted to, normalised to sum to one. */
   readonly fittedTo: readonly Float64Array[]
+  /** How each member's fit ended (null for one with no run), for the ensemble's end. */
+  readonly ends?: readonly (MemberEnd | null)[]
 }
 
 /** Parameters of a fitted TrAdaBoost ensemble. */
@@ -310,10 +313,7 @@ export function trAdaBoostClassifier<E extends Estimator = Estimator>(
         let total = 0
         for (const v of s.weights) total += v
         const p = Float64Array.from(s.weights, (v) => v / total)
-        const fitted = h.estimator.fit(
-          { x: data.x, y, weights: p },
-          { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run },
-        )
+        const fitted = h.estimator.fit({ x: data.x, y, weights: p }, innerFitOptions({}, foldIn(ctx.key, 0), ctx.run))
         const predicted = toFlat((fitted.predict as NonNullable<Verbs['predict']>)(data.x))
         let targetWeight = 0
         let targetMiss = 0
@@ -345,10 +345,12 @@ export function trAdaBoostClassifier<E extends Estimator = Estimator>(
           targetErrors: [...s.targetErrors, raw],
           sourceShares: [...s.sourceShares, sourceShare],
           fittedTo: [...s.fittedTo, p],
+          ends: [...(s.ends ?? []), fittedEnd(fitted) ?? null],
         }
       },
-      done: (s) => (s.members.length >= h.rounds ? 'completed' : undefined),
-      reason: () => `all ${h.rounds} rounds done`,
+      // A count of rounds: completed, unless a member's fit broke down (membersFault).
+      done: (s) => (s.members.length >= h.rounds ? (membersFault(s.ends ?? [])?.status ?? 'completed') : undefined),
+      reason: (s) => membersFault(s.ends ?? [])?.reason ?? `all ${h.rounds} rounds done`,
     }
   }
   return holding(

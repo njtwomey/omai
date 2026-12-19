@@ -9,13 +9,20 @@ import { add, sub, type TensorLike, type Value } from '../../tensor/index.ts'
 import type { Distribution, Support } from '../distribution.ts'
 import { type Bijector, chain } from './bijector.ts'
 import { affine, exp, identity, sigmoid, tanh } from './elementwise.ts'
-import { choleskyOuterProduct, correlationCholesky, lowerCholesky, ordered, stickBreaking } from './structured.ts'
+import {
+  choleskyOuterProduct,
+  coordinatewise,
+  correlationCholesky,
+  lowerCholesky,
+  ordered,
+  stickBreaking,
+} from './structured.ts'
 
 /**
  * The bijector from unconstrained reals onto a support, as samplers and variational families need (NumPyro's
  * `biject_to`, TFP's default event-space bijectors): identity on the reals; exp onto (0, inf) and [0, inf); sigmoid
  * then affine onto intervals; exp then affine above or below a bound; sigmoid onto (0, 1); pi tanh onto angles;
- * stick-breaking onto the simplex; ordered onto increasing vectors; lowerCholesky, correlationCholesky and the outer
+ * stick-breaking onto the simplex; ordered onto increasing vectors; each coordinate's own onto a product; lowerCholesky, correlationCholesky and the outer
  * products onto Cholesky factors, covariances and correlations.
  *
  * @param support - The support.
@@ -50,6 +57,8 @@ export function bijectorForSupport(support: Support): Bijector {
       return stickBreaking()
     case 'ordered':
       return ordered()
+    case 'product':
+      return coordinatewise(support.parts.map(bijectorForSupport))
     case 'lowerCholesky':
       return lowerCholesky()
     case 'correlationCholesky':
