@@ -12,8 +12,10 @@ import {
   roll,
   type Tensor,
   type TensorLike,
+  toFlat,
   toVector,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import { rootOfUnity, smoothLength } from './_kernel.ts'
 
@@ -188,8 +190,8 @@ export function dft(re: TensorLike, im: TensorLike = []): { re: number[]; im: nu
   const imFlat = toVector(im, 'dft')
   const reFlat = toVector(re, 'dft')
   const n = reFlat.length
-  const outRe = new Array<number>(n).fill(0)
-  const outIm = new Array<number>(n).fill(0)
+  const outRe = toFlat(zeros([n]))
+  const outIm = toFlat(zeros([n]))
   for (let k = 0; k < n; k++) {
     for (let t = 0; t < n; t++) {
       const [c, s] = unitRoot((k * t) % n, n)

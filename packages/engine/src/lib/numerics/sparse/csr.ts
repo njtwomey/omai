@@ -9,6 +9,7 @@ import { OmaiError } from '../../base/index.ts'
 import {
   add,
   allocate,
+  arange,
   arg,
   batchRows,
   bincount,
@@ -143,7 +144,7 @@ export function fromCoo(
 ): CsrMatrix {
   const colsFlat = toVector(cols, 'fromCoo')
   const [v] = promoteFloat(values) as [Value]
-  const order = Array.from({ length: rows.length }, (_, i) => i).sort(
+  const order = toFlat(arange(rows.length)).sort(
     (a, b) => (rows[a] ?? 0) - (rows[b] ?? 0) || (colsFlat[a] ?? 0) - (colsFlat[b] ?? 0),
   )
   const segment = new Int32Array(order.length)

@@ -6,10 +6,10 @@ Interpolation, scipy.interpolate style: polynomial interpolation in barycentric 
 
 Part of [numerics](../numerics.md).
 
-- function `cubicSpline`: Cubic spline with not-a-knot, natural, clamped or periodic ends. `src/lib/numerics/interpolate/splines.ts:129` `omai-engine/numerics/interpolate`
+- function `cubicSpline`: Cubic spline with not-a-knot, natural, clamped or periodic ends. `src/lib/numerics/interpolate/splines.ts:130` `omai-engine/numerics/interpolate`
 - function `differentiationMatrix`: Differentiation matrix of the polynomial through nodes, any order `src/lib/numerics/interpolate/polynomial.ts:173` `omai-engine/numerics/interpolate`
 - function `interp1d`: 1-D interpolation: linear, nearest, previous, next or spline. `src/lib/numerics/interpolate/grid.ts:444` `omai-engine/numerics/interpolate`
 - function `lebesgueFunction`: Lebesgue function: sum of |Lagrange basis| at points `src/lib/numerics/interpolate/polynomial.ts:215` `omai-engine/numerics/interpolate`
 - function `rbfInterpolator`: Radial-basis interpolation of scattered data. `src/lib/numerics/interpolate/scattered.ts:134` `omai-engine/numerics/interpolate`
 
-- algorithm `univariateSplineAlgorithm`: FITPACK smoothing spline by knot insertion. `src/lib/numerics/interpolate/smoothing.ts:255` `omai-engine/numerics/interpolate`
+- algorithm `univariateSplineAlgorithm`: FITPACK smoothing spline by knot insertion. `src/lib/numerics/interpolate/smoothing.ts:256` `omai-engine/numerics/interpolate`

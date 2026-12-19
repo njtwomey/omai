@@ -5,7 +5,7 @@
  */
 
 import { type Json, maxOf } from '../../base/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -161,8 +161,8 @@ export function remezAlgorithm(
     init: () => ({
       // Initial reference: Chebyshev extrema of degree size - 1.
       reference: Array.from({ length: size }, (_, i) => -Math.cos((i * Math.PI) / (size - 1))),
-      numerator: new Array<number>(m + 1).fill(0),
-      denominator: [1, ...new Array<number>(n).fill(0)],
+      numerator: toFlat(zeros([m + 1])),
+      denominator: [1, ...toFlat(zeros([n]))],
       error: 0,
       maxError: Number.POSITIVE_INFINITY,
       iterations: 0,

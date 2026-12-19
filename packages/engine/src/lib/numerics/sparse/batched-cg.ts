@@ -9,6 +9,7 @@
 import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   add,
+  arange,
   asTensor,
   div,
   fromStorage,
@@ -259,7 +260,7 @@ export function batchedCg(
   const [n, t] = rhs.shape as [number, number]
   const run = { ...tracingOf(options), maxSteps: options.maxIterations ?? Math.min(n, 1000) }
   const s = runAlgorithm(algorithm, run).state
-  const columns = Array.from({ length: t }, (_, c) => c)
+  const columns = toFlat(arange(t))
   const lanczos = columns.map((c) => {
     const used = s.alphaLog.map(
       (row, j) => [row[c] as number, (s.betaLog[j] as readonly number[])[c] as number] as const,

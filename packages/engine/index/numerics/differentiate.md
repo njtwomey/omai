@@ -6,4 +6,4 @@ Numerical differentiation by finite differences: extrapolated derivatives with e
 
 Part of [numerics](../numerics.md).
 
-- function `derivative`: Derivative of a scalar function by Richardson-extrapolated differences. `src/lib/numerics/differentiate/finite-differences.ts:60` `omai-engine/numerics/differentiate`
+- function `derivative`: Derivative of a scalar function by Richardson-extrapolated differences. `src/lib/numerics/differentiate/finite-differences.ts:62` `omai-engine/numerics/differentiate`

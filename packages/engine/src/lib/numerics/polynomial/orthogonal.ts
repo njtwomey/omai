@@ -15,8 +15,10 @@ import {
   sub,
   type Tensor,
   type TensorLike,
+  toFlat,
   toVector,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import { vectorOf } from '../_vector.ts'
 import { gaussHermite, gaussJacobi, gaussLaguerre, gaussLegendre, type QuadratureRule } from '../quadrature/index.ts'
@@ -212,7 +214,7 @@ export function orthoToPower(
 ): Tensor<'float64', [number]> {
   const series = toVector(c, 'orthoToPower')
   const basis = basisInPower(family, series.length - 1, params)
-  const out = new Array<number>(series.length).fill(0)
+  const out = toFlat(zeros([series.length]))
   series.forEach((ck, k) => {
     ;(basis[k] as number[]).forEach((v, j) => {
       out[j] = (out[j] ?? 0) + ck * v
@@ -248,7 +250,7 @@ export function powerToOrtho(
   const deg = power.length - 1
   const basis = basisInPower(family, deg, params)
   const rest = [...power]
-  const out = new Array<number>(power.length).fill(0)
+  const out = toFlat(zeros([power.length]))
   for (let k = deg; k >= 0; k--) {
     const pk = basis[k] as number[]
     const coefficient = (rest[k] ?? 0) / (pk[k] ?? 1)

@@ -8,6 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   type Aval,
+  arange,
   batchAtFront,
   bind,
   bind1,
@@ -25,6 +26,7 @@ import {
   sliceAxis,
   type Tensor,
   type TensorLike,
+  toFlat,
   toVector,
   type Value,
   zeros,
@@ -424,7 +426,7 @@ function multi(
   const list =
     axes ??
     (shape === undefined
-      ? Array.from({ length: rank }, (_, i) => i)
+      ? toFlat(arange(rank))
       : Array.from({ length: shape.length }, (_, i) => rank - shape.length + i))
   list.forEach((axis, i) => {
     z = run(z, shape?.[i], axis, norm, inverse)
