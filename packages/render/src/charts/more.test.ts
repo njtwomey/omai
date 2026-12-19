@@ -146,7 +146,9 @@ describe('evaluation', () => {
     ).toHaveLength(3)
   })
   it('draws learning curves, residuals, intervals and metric bars', () => {
-    expect(opt(learningCurveChart([1, 2], { mean: [1, 1] }, { mean: [0, 0], std: [0.1, 0.1] })).series).toHaveLength(3)
+    // Through the figure spec: the spread band, the two curves, and their markers as point series.
+    const learning = opt(learningCurveChart([1, 2], { mean: [1, 1] }, { mean: [0, 0], std: [0.1, 0.1] })).series
+    expect(learning.map((s: { type: string }) => s.type)).toEqual(['custom', 'line', 'scatter', 'line', 'scatter'])
     expect(opt(residualChart([1, 2], [0, 1])).series).toHaveLength(2)
     const o = opt(
       intervalChart([{ name: 'a', value: { metric: 'm', estimate: { value: 1 }, n: 3 } }], { reference: 0 }),

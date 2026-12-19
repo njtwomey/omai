@@ -8,12 +8,15 @@ import type { EChartsOption, SeriesOption } from 'echarts'
 import { maxOf, minOf, OmaiError } from 'omai-engine/base'
 import { type Distribution, normal } from 'omai-engine/dists'
 import { ecdf, gaussianKde, quantile } from 'omai-engine/stats'
-import { type TensorLike, toFlat } from 'omai-engine/tensor'
+import { linspace, type TensorLike, toFlat } from 'omai-engine/tensor'
 import type { Range } from '../figure/aspect.ts'
 import { extentOf, padRange } from '../figure/limits.ts'
+import { plotChart } from '../spec/plot.ts'
+import { lineMark } from '../spec/spec.ts'
 import type { ColourMode } from '../theme/tokens.ts'
 import { colourFor, modeOf, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
+import { plainPlot } from './_spec.ts'
 import { band, lines } from './lines.ts'
 import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
 import { points } from './points.ts'
@@ -550,6 +553,23 @@ export function densityChart(
   const mode = modeOf(options)
   const ranges = dists.map((d) => distributionRange(d.dist))
   const range: Range = options.range ?? [minOf(ranges.map((r) => r[0])), maxOf(ranges.map((r) => r[1]))]
+  const { range: _, n: count, ...plot } = options
+  if (plainPlot(plot)) {
+    // Drawn through the figure spec: each density a line keyed by its name, on one grid of x values.
+    const x = linspace(range[0], range[1], Math.max(2, count ?? 200))
+    const xs = toFlat(x)
+    return plotChart(
+      dists.map((d) =>
+        lineMark({
+          x: xs,
+          y: toFlat(d.dist.prob(x)),
+          key: d.name,
+          ...(d.colour === undefined ? {} : { colour: d.colour }),
+        }),
+      ),
+      { tooltip: 'axis', ...plot },
+    )
+  }
   const layers = dists.map((d, i) =>
     density(d.dist, {
       range,
