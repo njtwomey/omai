@@ -10,6 +10,7 @@ Part of [learn](../learn.md).
 
 - function `crossValidate`: Cross-validate an estimator with several scorers. `src/lib/learn/model-selection/cross-validation.ts:450` `omai-engine/learn/model-selection`
 - function `kFold`: K-fold splitter; stratified, group and shuffle variants beside it. `src/lib/learn/model-selection/splitters.ts:130` `omai-engine/learn/model-selection`
+- function `memberSeries`: One recorded curve of every member fit, NaN padded, on named axes. `src/lib/learn/model-selection/member-runs.ts:89` `omai-engine/learn/model-selection`
 
 - estimator `fixedThresholdClassifier`: Cut a binary classifier's probabilities or scores at a fixed threshold. `src/lib/learn/model-selection/threshold.ts:235` `omai-engine/learn/model-selection`
 - estimator `tunedThresholdClassifierCV`: Choose a binary classifier's decision threshold by cross-validation to maximise a metric. `src/lib/learn/model-selection/threshold.ts:325` `omai-engine/learn/model-selection`

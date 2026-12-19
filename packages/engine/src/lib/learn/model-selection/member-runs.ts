@@ -76,6 +76,7 @@ export function runOfFitted(fitted: unknown): Run | undefined {
  * @param coords - The values along each leading axis.
  * @returns The series.
  * @throws OmaiError with code `value` when no member recorded the path (its estimator did not switch it on).
+ * @index function One recorded curve of every member fit, NaN padded, on named axes.
  * @example
  * ```ts
  * import { memberSeries } from 'omai-engine/learn/model-selection'
