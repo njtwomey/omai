@@ -16,6 +16,7 @@ import { heatmapChart } from '../../charts/matrices.ts'
 import { cartesian, type Layer } from '../../charts/plot.ts'
 import { type PointSet, points } from '../../charts/points.ts'
 import type { Figure } from '../../figure/index.ts'
+import type { LinkStore } from '../../figure/linking.ts'
 import { categoricalColour } from '../../theme/palettes.ts'
 import { parameterTrajectories, stepPositions } from '../../trace/tensors.ts'
 import { type MatrixMark, matrixMarksView } from '../../views/matrix-marks.ts'
@@ -56,6 +57,11 @@ export interface PanelContext {
   readonly y?: Tensor
   /** The inner sessions the layout's `inner` panels draw, by name (see `InnerSessionSpec`). */
   readonly inner?: Readonly<Record<string, InnerSessionSpec>>
+  /**
+   * The store the page's figures share (`useStepLink` gives `at`, `onScrub` and this from one store): figures inside
+   * the panels (a `SpecChart`, a `SceneView`) read it from the step cursor, so they play with the session.
+   */
+  readonly link?: LinkStore
 }
 
 // What a panel of one variant gets: the page's context with that variant's session and label.
@@ -113,7 +119,11 @@ export function SessionPanels(
   const single = variants.length === 1 ? variants[0] : undefined
   const head = live.head
   const viewed = ctx.at === null ? head : Math.min(ctx.at, head)
-  const cursor = useMemo(() => ({ viewed, head, scrub: ctx.onScrub ?? (() => undefined) }), [viewed, head, ctx.onScrub])
+  const link = ctx.link
+  const cursor = useMemo(
+    () => ({ viewed, head, scrub: ctx.onScrub ?? (() => undefined), ...(link === undefined ? {} : { link }) }),
+    [viewed, head, ctx.onScrub, link],
+  )
   const grid = (
     <StepCursorProvider value={cursor}>
       <div
