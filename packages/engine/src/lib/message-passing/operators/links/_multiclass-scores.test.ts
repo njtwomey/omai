@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { logNdtr } from '../../../numerics/special/_kernels.ts'
+import { logNdtrOf as logNdtr } from '../../../numerics/special/scalar.ts'
 import { massOf, messageArg } from '../../core/args.ts'
 import { gaussian, gaussianEta } from '../../core/families.ts'
 import type { Arg } from '../../core/types.ts'

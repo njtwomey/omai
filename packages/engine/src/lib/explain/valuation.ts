@@ -13,7 +13,7 @@ import { innerFitOptions } from '../estimator/members.ts'
 import { matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { type Scorer, type Scoring, scorersOf } from '../learn/scoring.ts'
 import { solve } from '../numerics/linalg/index.ts'
-import { lgamma as logGamma } from '../numerics/special/_kernels.ts'
+import { lgammaOf as logGamma } from '../numerics/special/scalar.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import { add, asTensor, fromStorage, type Tensor, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
 import {

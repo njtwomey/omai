@@ -8,7 +8,7 @@
  * approximation. A step is one start (the first is plain EP), so a snapshot is the mixture of the modes found so far.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { logSumExpOf, OmaiError } from '../../base/index.ts'
 import {
   beliefOf,
   type CompiledGraph,
@@ -253,11 +253,6 @@ interface Mode {
 }
 
 /** The log of a sum of exponentials. */
-function logSumExp(xs: readonly number[]): number {
-  const top = Math.max(...xs)
-  return top + Math.log(xs.reduce((a, v) => a + Math.exp(v - top), 0))
-}
-
 /**
  * The fixed points as the components of the posterior, each with its EP evidence as its weight. With relabelling each is put in
  * canonical form first (the components sorted by the mean of the first vector of parameters, `key`): the labellings of a reading
@@ -605,7 +600,7 @@ export function epMultiStartMethod(
             ctx.log('ep-multistart/starts', state.runs.length)
             ctx.log('ep-multistart/modes', modes.length)
             if (modes.length > 0 && !unweighed(state.runs))
-              ctx.log('ep-multistart/logEvidence', logSumExp(modes.map((m) => m.logEvidence)))
+              ctx.log('ep-multistart/logEvidence', logSumExpOf(modes.map((m) => m.logEvidence)))
             return state
           },
           done: (s) => {

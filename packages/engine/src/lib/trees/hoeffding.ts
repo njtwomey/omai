@@ -17,6 +17,7 @@ import {
 import { type LearnData, withDefaultScore } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf } from '../estimator/validation.ts'
+import { ndtrOf } from '../numerics/special/scalar.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
@@ -107,14 +108,6 @@ function impurityOf(counts: readonly number[], criterion: 'entropy' | 'gini'): n
   return criterion === 'gini' ? 1 - s : s
 }
 
-/** The standard normal CDF (Abramowitz and Stegun 26.2.17, accurate to 1e-7: enough to rank splits). */
-function normalCdf(z: number): number {
-  const t = 1 / (1 + 0.2316419 * Math.abs(z))
-  const d = 0.3989423 * Math.exp((-z * z) / 2)
-  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))))
-  return z > 0 ? 1 - p : p
-}
-
 function emptyStats(d: number, k: number): LeafStats {
   return {
     counts: new Array<number>(k).fill(0),
@@ -164,7 +157,7 @@ function suggestions(stats: LeafStats, options: HoeffdingOptions, categorical: R
         const g = stats.gauss[j]?.[c] as Gauss
         if (g.n === 0) return 0
         const sd = Math.sqrt(g.m2 / g.n)
-        return g.n * (sd > 0 ? normalCdf((t - g.mean) / sd) : t >= g.mean ? 1 : 0)
+        return g.n * (sd > 0 ? ndtrOf((t - g.mean) / sd) : t >= g.mean ? 1 : 0)
       })
       consider(j, t, [], left)
     }

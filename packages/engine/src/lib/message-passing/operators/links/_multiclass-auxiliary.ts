@@ -19,7 +19,7 @@
 // number of classes. The power of the factor is not representable (a power of the integral over `c` is not an integral), so the
 // rule takes the factor whole.
 
-import { logNdtr } from '../../../numerics/special/_kernels.ts'
+import { logNdtrOf as logNdtr } from '../../../numerics/special/scalar.ts'
 import { div, exp, mul, sub } from '../../../tensor/index.ts'
 import { ImproperMessageError, ParameterError } from '../../core/errors.ts'
 import { float64Of, gridArray, zeroArray } from '../../numerics/_arrays.ts'

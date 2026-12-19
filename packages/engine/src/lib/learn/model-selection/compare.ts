@@ -12,7 +12,7 @@ import { resolveKey } from '../../context/index.ts'
 import { studentisedRange } from '../../dists/index.ts'
 import type { Estimator, LearnData } from '../../estimator/estimator.ts'
 import { takeData } from '../../estimator/validation.ts'
-import { fdtrc, ndtr, stdtr, stdtrit } from '../../numerics/special/index.ts'
+import { fdtrc, stdtr, stdtrit } from '../../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../../random/index.ts'
 import { ranksOf } from '../../stats/index.ts'
 import { friedman, holm, type TestOptions, testResult } from '../../stats/tests/index.ts'
@@ -23,7 +23,8 @@ import { repeatedKFold, type Splitter, splitIndices } from './splitters.ts'
 
 const tCdf = (df: number, t: number): number => item(stdtr(df, t))
 const tPpf = (df: number, p: number): number => item(stdtrit(df, p))
-const normCdf = (x: number): number => item(ndtr(x))
+
+import { ndtrOf as normCdf } from '../../numerics/special/scalar.ts'
 
 function vector(who: string, x: TensorLike, min: number): Float64Array {
   const v = Float64Array.from(toFlat(asTensor(x)))

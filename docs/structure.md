@@ -1238,6 +1238,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `zeta.ts`: `zeta`, `hurwitzZeta`, `lambertW`, `expn`, `expi`, `sici`, `fresnel`.
 - `stable.ts`: `stablePdf` and `stableCdf`, the standard stable laws by Nolan's integrals over an angle (S1, tanh-sinh on each
   side of the peak; kernels in `_stable.ts`).
+- `scalar.ts`: the scalar kernels of `_kernels.ts` on one number, for code outside the folder that works number by
+  number (message-passing rules, references): `lgammaOf`, `digammaOf`, `trigammaOf`, `erfOf`, `ndtrOf`, `logNdtrOf`.
 - `cdf.ts`: CDFs and inverses for test statistics (`stdtr`, `stdtrit`, `chdtr`, `chdtrc`, `fdtr`, `kolmogorov`,
   `smirnov`, and the exact law of the one-sample Kolmogorov-Smirnov statistic `kolmogn` with its density `kolmognp`,
   from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).

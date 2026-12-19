@@ -7,7 +7,7 @@
  * decreases (with a zero covariance prior). With one component per state it is the Gaussian Baum-Welch exactly.
  */
 
-import { maxOf, OmaiError } from '../../base/index.ts'
+import { logSumExpOf, OmaiError } from '../../base/index.ts'
 import { initialCentres } from '../../cluster/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
@@ -82,16 +82,10 @@ function emissions(
     chain: {
       logInitial: params.start.map(Math.log),
       logTransition: params.transition.map((r) => r.map(Math.log)),
-      logEmission: joint.map((perState) => perState.map((terms) => logsumexp(terms))),
+      logEmission: joint.map((perState) => perState.map((terms) => logSumExpOf(terms))),
     },
     joint,
   }
-}
-
-function logsumexp(xs: readonly number[]): number {
-  const m = maxOf(xs)
-  if (m === NEG) return NEG
-  return m + Math.log(xs.reduce((a, v) => a + Math.exp(v - m), 0))
 }
 
 /**
@@ -230,7 +224,7 @@ export function gmmHmmAlgorithm(
             for (let j = 0; j < K; j++) (moves[i] as number[])[j] = (moves[i]?.[j] ?? 0) + (xi[i]?.[j] ?? 0)
         for (const [t, o] of x.entries())
           for (let k = 0; k < K; k++) {
-            const total = logsumexp(joint[t]?.[k] ?? [])
+            const total = logSumExpOf(joint[t]?.[k] ?? [])
             for (let m = 0; m < M; m++) {
               const g = (fb.posteriors[t]?.[k] ?? 0) * Math.exp((joint[t]?.[k]?.[m] ?? NEG) - total)
               ;(n[k] as number[])[m] = (n[k]?.[m] ?? 0) + g

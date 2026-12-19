@@ -2,7 +2,7 @@
 // probit. `multiclass.ts` (one Gaussian message per class score) and `multiclass-row.ts` (one joint message on the vector the scores are
 // made of) both read them, and integrate with the adaptive Gauss-Hermite rule of `numerics/_product.ts`.
 
-import { logNdtr, ndtr } from '../../../numerics/special/_kernels.ts'
+import { logNdtrOf as logNdtr, ndtrOf as ndtr } from '../../../numerics/special/scalar.ts'
 import { numberParam } from '../../core/args.ts'
 import { ParameterError } from '../../core/errors.ts'
 import type { Params } from '../../core/types.ts'
@@ -20,16 +20,6 @@ export function classesOf(params: Params): { readonly classes: number; readonly 
   if (link !== 'logit' && link !== 'probit')
     throw new ParameterError("multiclass-site: the link is 'logit' or 'probit'")
   return { classes, y, probit: link === 'probit' }
-}
-
-/** log of the sum of `exp(v)` (`-Infinity` for none). */
-export function logSumExp(v: readonly number[]): number {
-  let top = Number.NEGATIVE_INFINITY
-  for (const x of v) if (x > top) top = x
-  if (!Number.isFinite(top)) return top
-  let s = 0
-  for (const x of v) s += Math.exp(x - top)
-  return top + Math.log(s)
 }
 
 /** log P(y | z) under the softmax. */

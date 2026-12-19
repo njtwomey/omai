@@ -13,6 +13,7 @@
  * the rows (the compiler makes each score a Gaussian variable).
  */
 
+import { logSumExpOf } from '../../../base/index.ts'
 import { errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { allProper, gaussianOf, massOf, numberParam } from '../../core/args.ts'
 import { defineOperator, messageRule, siteRule } from '../../core/define.ts'
@@ -28,7 +29,7 @@ import {
   quadraturePorts,
 } from '../kernel/variational-numeric.ts'
 import { probitAuxiliary, softmaxAuxiliary } from './_multiclass-auxiliary.ts'
-import { classesOf, logProbit, logSoftmax, logSumExp, scoreLog } from './_multiclass-scores.ts'
+import { classesOf, logProbit, logSoftmax, scoreLog } from './_multiclass-scores.ts'
 import {
   type ProbitBound,
   probitBound,
@@ -83,7 +84,7 @@ function integrate(c: OperatorContext): Tilt {
       cavities: cavity,
       observed,
       observedScore: fixed[y] as number,
-      fixedLogSum: logSumExp(fixed.filter((_, k) => !free.includes(k))),
+      fixedLogSum: logSumExpOf(fixed.filter((_, k) => !free.includes(k))),
       fixedOthers: fixed.filter((_, k) => k !== y && !free.includes(k)),
       power: c.power,
     }

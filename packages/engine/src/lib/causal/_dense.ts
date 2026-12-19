@@ -5,13 +5,15 @@
 import { OmaiError } from '../base/index.ts'
 import { matrixView, targetVector } from '../estimator/validation.ts'
 import { dgesv, weightedGram } from '../numerics/linalg/index.ts'
-import { betainc, chdtrc, fdtrc, ndtr, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
+import { betainc, chdtrc, fdtrc, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 
 const item = (v: Parameters<typeof toFlat>[0]): number => toFlat(primalOf(v))[0] ?? Number.NaN
 
 /** The standard normal CDF. */
-export const normCdf = (x: number): number => item(ndtr(x))
+import { ndtrOf as normCdf } from '../numerics/special/scalar.ts'
+
+export { normCdf }
 /** The standard normal quantile. */
 export const normPpf = (p: number): number => item(ndtri(p))
 /** Student's t CDF. */

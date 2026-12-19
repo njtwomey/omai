@@ -23,7 +23,7 @@
 // optimum puts (`W(c)`, the mixture over the observed class's belief of its posteriors), to the observed class's score the value of
 // the bound at each of its nodes. One grid, a trapezoid rule in `c`: the integrand is analytic and decays as a Gaussian.
 
-import { logNdtr } from '../../../numerics/special/_kernels.ts'
+import { logNdtrOf as logNdtr } from '../../../numerics/special/scalar.ts'
 import { add, arange, exp, mul, neg } from '../../../tensor/index.ts'
 import { ImproperMessageError } from '../../core/errors.ts'
 import { float64Of } from '../../numerics/_arrays.ts'
