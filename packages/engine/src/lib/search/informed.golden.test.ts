@@ -37,7 +37,8 @@ function problemOf(p: Readonly<Record<string, unknown>>): SearchProblem<unknown,
 function run(fn: string, problem: SearchProblem<unknown, unknown>): SearchResult<unknown, unknown> {
   if (fn === 'aStar' || fn === 'networkx') return aStarSearch(problem, { tieBreak: pythonOrder })
   if (fn === 'greedy') return greedyBestFirstSearch(problem, { tieBreak: pythonOrder })
-  return recursiveBestFirstSearch(problem)
+  // aima-python's recursive best-first search is a tree search: no check for cycles along the path.
+  return recursiveBestFirstSearch(problem, { cycleCheck: false })
 }
 
 describe('informed search against aima-python', () => {
@@ -59,6 +60,12 @@ describe('informed search against aima-python', () => {
       expect(r.actions).toEqual(e.actions)
       expect(r.depth).toBe(e.depth)
       if (e.cost !== null) expect(r.cost).toBe(e.cost)
+      if (c.fn === 'recursiveBestFirst') {
+        // With the cycle check (the default) it finds the same answer, expanding no more.
+        const checked = recursiveBestFirstSearch(problem)
+        expect([checked.actions, checked.cost]).toEqual([r.actions, r.cost])
+        expect(checked.stats.expanded).toBeLessThanOrEqual(e.expanded)
+      }
       expect(r.stats.expanded).toBe(e.expanded)
       expect(r.stats.goalTests).toBe(e.goalTests)
       expect(r.stats.generated).toBe(e.generated)

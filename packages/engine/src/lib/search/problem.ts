@@ -307,6 +307,7 @@ export function effectiveBranchingFactor(generated: number, depth: number): numb
  * @param target - The goal node.
  * @param options - A heuristic on node indices (default 0).
  * @returns The problem; states are labelled by the graph's node labels.
+ * @throws OmaiError with code `value` for a negative or missing edge weight.
  * @example
  * ```ts
  * import { graph } from 'omai-engine/graph'
@@ -324,6 +325,15 @@ export function graphProblem(
   const s = nodeIndex(g, source)
   const t = nodeIndex(g, target)
   const a = g.out
+  // A path search adds step costs and stops at the first goal it pops, so a negative weight anywhere can hide a cheaper
+  // path behind a goal already found: refuse it here, where every weight is known (networkx's Dijkstra refuses too).
+  for (const [k, w] of a.weights.entries()) {
+    if (!(w >= 0))
+      throw new OmaiError(
+        'value',
+        `graphProblem: the edge weight ${w} (edge ${k}) is negative; path search needs non-negative step costs (use bellmanFord from omai-engine/graph)`,
+      )
+  }
   const weight = (u: number, v: number): number => {
     let best = Number.POSITIVE_INFINITY
     for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {

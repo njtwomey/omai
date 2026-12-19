@@ -313,10 +313,7 @@ function ida<S, A>(
     s.nextLimit = Number.POSITIVE_INFINITY
     s.bound = s.limit
   }
-  const onPath = (node: SearchNode<S, A>, k: StateKey): boolean => {
-    for (let n: SearchNode<S, A> | null = node; n !== null; n = n.parent) if (key(n.state) === k) return true
-    return false
-  }
+  const onPath = (node: SearchNode<S, A>, k: StateKey): boolean => pathHolds(key, node, k)
   return {
     name: 'ida-star',
     config: {},
@@ -508,11 +505,28 @@ interface RbfsState<S, A> extends Core<S, A> {
   readonly stack: RbfsFrame<S, A>[]
 }
 
+/** Options of {@link recursiveBestFirstSearch}. */
+export interface RecursiveBestFirstOptions extends SearchOptions {
+  /**
+   * Skip a successor whose state is already on the current path (default true). `false` is aima-python's tree search,
+   * which can go round a cycle until its budget is spent.
+   */
+  readonly cycleCheck?: boolean
+}
+
+/** Whether a state with key `k` lies on the path from the root to `node` (the cycle check of a depth-first search). */
+function pathHolds<S, A>(key: (state: S) => StateKey, node: SearchNode<S, A>, k: StateKey): boolean {
+  for (let n: SearchNode<S, A> | null = node; n !== null; n = n.parent) if (key(n.state) === k) return true
+  return false
+}
+
 function rbfs<S, A>(
   problem: SearchProblem<S, A>,
-  options: SearchOptions,
+  options: RecursiveBestFirstOptions,
 ): Algorithm<SearchState<S, A> & RbfsState<S, A>> {
   const h = hOf(problem)
+  const key = stateKeyOf(problem)
+  const checks = options.cycleCheck ?? true
   const maxExpansions = budgetOf(options, 'recursiveBestFirstSearch')
   // Return a backed-up value to the parent frame: the parent's best successor takes it (aima-python's `best.f`).
   const back = (s: RbfsState<S, A>, value: number): void => {
@@ -551,11 +565,15 @@ function rbfs<S, A>(
           }
           s.stats.expanded += 1
           s.current = node
-          const successors = problem.actions(node.state).map((a) => {
+          // A successor already on the current path closes a cycle: skipped, as IDA* here and AIMA's graph-aware variants
+          // do, so that the search cannot go round a loop until its budget is spent.
+          const successors: Scored<S, A>[] = []
+          for (const a of problem.actions(node.state)) {
             const child = childNode(problem, node, a)
-            generatedChild(s, child, true)
-            return { node: child, f: Math.max(child.pathCost + h(child.state), top.item.f) }
-          })
+            const fresh = !(checks && pathHolds(key, node, key(child.state)))
+            generatedChild(s, child, fresh)
+            if (fresh) successors.push({ node: child, f: Math.max(child.pathCost + h(child.state), top.item.f) })
+          }
           if (successors.length === 0) {
             back(s, Number.POSITIVE_INFINITY)
             return s
@@ -588,10 +606,11 @@ function rbfs<S, A>(
 /**
  * Recursive best-first search as a traced algorithm (aima-python's `recursive_best_first_search`, with its recursion
  * held on an explicit stack): best-first search in linear space that backs up the best f of forgotten subtrees, so it
- * can return to them. Optimal with an admissible heuristic.
+ * can return to them. Optimal with an admissible heuristic. A successor already on the current path is skipped (as
+ * IDA* here does), unless `cycleCheck` is false.
  *
  * @param problem - The problem (its `heuristic` is used).
- * @param options - The expansion budget and tree recording.
+ * @param options - The expansion budget, the cycle check and tree recording.
  * @returns The algorithm.
  * @concept informed-search
  * @index algorithm Recursive best-first search.
@@ -604,7 +623,7 @@ function rbfs<S, A>(
  */
 export function recursiveBestFirstSearchAlgorithm<S, A>(
   problem: SearchProblem<S, A>,
-  options: SearchOptions = {},
+  options: RecursiveBestFirstOptions = {},
 ): Algorithm<SearchState<S, A>, keyof SearchChannels> {
   return rbfs(problem, options)
 }
@@ -625,7 +644,7 @@ export function recursiveBestFirstSearchAlgorithm<S, A>(
  */
 export function recursiveBestFirstSearch<S, A>(
   problem: SearchProblem<S, A>,
-  options: SearchOptions = {},
+  options: RecursiveBestFirstOptions = {},
 ): SearchResult<S, A> {
   return runSearch(rbfs(problem, options), options)
 }

@@ -818,9 +818,10 @@ export function policyIterationAlgorithm(
 export function policyIteration(
   mdp: TabularMdp,
   options: { readonly policy?: readonly number[]; readonly gamma?: number; readonly maxIterations?: number } & Partial<
-    Omit<RunOptions, 'maxSteps'>
+    Omit<RunOptions, 'maxSteps' | 'policy'>
   > = {},
 ): MdpSolution {
+  // `policy` is the starting policy here, so the run's trace policy is not an option (run the algorithm for that).
   const { policy, gamma, maxIterations, ...run } = options
   const alg = policyIterationAlgorithm(mdp, {
     ...(policy === undefined ? {} : { policy }),
