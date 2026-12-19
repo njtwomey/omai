@@ -56,7 +56,6 @@ import {
 import {
   type Algorithm,
   channelSchema,
-  channels,
   type ObservationOf,
   runAlgorithm,
   type TraceTarget,

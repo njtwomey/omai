@@ -15,7 +15,6 @@ import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
-  type channels,
   divergedIfNotFinite,
   type ObservationOf,
   toleranceStop,
@@ -348,9 +347,6 @@ export type MiniBatchNmfState = {
   readonly converged: boolean
 }
 
-const miniBatchNmfSchema = (k: number, d: number, n: number): ReturnType<typeof channels> =>
-  channelSchema(miniBatchNmfChannels)
-
 /**
  * Mini-batch NMF as a traced algorithm, one batch per step, as scikit-learn's `MiniBatchNMF` does it: the batches in
  * order and cycling, W of the batch updated (or solved afresh) by the multiplicative rule, the batch cost recorded, then
@@ -401,7 +397,7 @@ export function miniBatchNmfAlgorithm(
   const budget = maxIter * perPass
   return {
     name: 'mini-batch-nmf',
-    schema: miniBatchNmfSchema(k, d, n),
+    schema: channelSchema(miniBatchNmfChannels),
     config: { beta, batchSize: batch, tol, maxIter, forgetFactor: options.forgetFactor ?? 0.7, freshRestarts: fresh },
     init: () => ({
       w: w0.map((r) => [...r]),

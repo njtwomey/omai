@@ -42,7 +42,6 @@ import {
 } from '../tensor/index.ts'
 import {
   channelSchema,
-  channels,
   openRun,
   type RunHandle,
   type Span,

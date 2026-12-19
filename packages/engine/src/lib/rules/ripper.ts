@@ -24,7 +24,7 @@ import {
   type TraceSchema,
 } from '../trace/index.ts'
 import { conflicts, countClasses, type LiteralPool, literalPool, type RuleData, ruleData } from './_table.ts'
-import { type RipperChannels, type RipperStep, ripperChannels } from './channels.ts'
+import { type RipperChannels, ripperChannels } from './channels.ts'
 import { coverageOf, type Literal, literalText, type Rule, type RuleModel } from './rule.ts'
 
 /** Options of RIPPER. */

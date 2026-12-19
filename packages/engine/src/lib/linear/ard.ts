@@ -15,7 +15,6 @@ import { fromStorage, item, type Tensor, type TensorLike, toFlat } from '../tens
 import {
   type Algorithm,
   channelSchema,
-  type channels,
   type ObservationOf,
   stateFromJson,
   stateToJson,
@@ -150,8 +149,6 @@ function posteriorMean(
   return coef
 }
 
-const ardSchema = (d: number): ReturnType<typeof channels> => channelSchema(ardChannels)
-
 /**
  * Evidence maximisation for automatic relevance determination as a traced algorithm, one iteration of
  * scikit-learn's loop per step: the posterior of the kept weights under the current precisions, then the updates
@@ -186,7 +183,7 @@ export function ardAlgorithm(design: Design, options: ArdOptions = {}): Algorith
   for (const v of y) variance += (v - mean) ** 2 / n
   return {
     name: 'ard-regression',
-    schema: ardSchema(d),
+    schema: channelSchema(ardChannels),
     config: { alpha1, alpha2, lambda1, lambda2, thresholdLambda, tol, fitIntercept },
     init: () => ({
       coef: new Array<number>(d).fill(0),

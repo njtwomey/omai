@@ -27,7 +27,7 @@ import {
   withRole,
 } from '../trace/index.ts'
 
-const { real, integer, float64 } = stepChannels
+const { real, integer } = stepChannels
 
 /** A kernel model on the observable base: `A` its answers, `F` and `Q` its fit and predict channels. */
 export type KernelEstimator<

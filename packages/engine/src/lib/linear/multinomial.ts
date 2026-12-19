@@ -51,14 +51,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type ObservationOf,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-} from '../trace/index.ts'
+import type { Algorithm, ObservationOf } from '../trace/index.ts'
 import { outputsChain } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import {

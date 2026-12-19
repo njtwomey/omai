@@ -8,21 +8,9 @@
  */
 
 import type { Tensor } from '../tensor/index.ts'
-import {
-  type ChannelTable,
-  onceChannel,
-  onlyWhen,
-  type PrefixedChannels,
-  prefixChannels,
-  type RealSteps,
-  stepChannels,
-  type TensorSteps,
-  valueTypes,
-} from '../trace/index.ts'
+import { type ChannelTable, onceChannel, type PrefixedChannels, prefixChannels, valueTypes } from '../trace/index.ts'
 import { type GamOuterChannels, gamOuterChannels } from './outer.ts'
 import { type GamChannels, gamChannels } from './pirls.ts'
-
-const { real, float64 } = stepChannels
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.

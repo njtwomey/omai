@@ -12,7 +12,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channelSchema,
-  channels,
   type ObservationOf,
   type RealSteps,
   runAlgorithm,

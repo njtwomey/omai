@@ -25,7 +25,6 @@ import {
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   steps,

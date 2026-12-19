@@ -22,7 +22,6 @@ import {
   type Algorithm,
   type ChannelTable,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   type RealSteps,

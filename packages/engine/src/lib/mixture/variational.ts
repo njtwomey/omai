@@ -11,7 +11,7 @@ import { type MatrixView, matrixView } from '../learn/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { item, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { type VariationalMixtureChannels, variationalMixtureChannels } from './channels.ts'
 import { type CovarianceType, componentLogDensities, gaussianMStep, normaliseLogDensities } from './gaussian.ts'
 

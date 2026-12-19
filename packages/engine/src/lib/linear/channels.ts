@@ -44,7 +44,6 @@ import {
   valueTypes,
   withRole,
 } from '../trace/index.ts'
-import type { LarsEvent } from './lars.ts'
 
 /** A yes or no per row or feature at each step. */
 type Indicators = TensorSteps<'bool'>

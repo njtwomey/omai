@@ -8,7 +8,7 @@ import { OmaiError } from '../base/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../learn/index.ts'
 import { dict } from '../space/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { clusterCount } from './_support.ts'
 import {

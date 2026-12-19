@@ -12,17 +12,9 @@ import { type LearnData, observable, type RegressorAnswers, takeColumns, targetV
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channelSchema,
-  channels,
-  type ObservationOf,
-  runAlgorithm,
-  type TraceTarget,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, runAlgorithm, type TraceTarget } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import {
-  type ActiveSetChange,
   LARS_FIT,
   type LarsChannels,
   type LarsFitChannels,

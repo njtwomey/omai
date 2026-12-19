@@ -60,7 +60,6 @@ import {
   type Algorithm,
   type ChannelTable,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   onceChannel,
   onlyWhen,

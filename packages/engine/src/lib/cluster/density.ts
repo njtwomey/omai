@@ -43,7 +43,6 @@ import {
   type Contract,
   type CountSteps,
   channelSchema,
-  channels,
   channelWriter,
   defineContract,
   derived,

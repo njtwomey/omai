@@ -15,7 +15,6 @@ import { asTensor, fromStorage, item, type Tensor, type TensorLike, toFlat } fro
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   toleranceStop,

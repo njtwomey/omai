@@ -27,16 +27,10 @@ import { bool, dict, real, type SpaceValue } from '../../space/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
   channelSchema,
-  type MetricChannel,
   type ModeSpec,
   type ModeTable,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../../trace/index.ts'

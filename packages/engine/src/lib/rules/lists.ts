@@ -29,8 +29,6 @@ import {
   bayesianRuleListChannels,
   type CorelsChannels,
   corelsChannels,
-  type ExpandedPrefix,
-  type RuleListMove,
 } from './channels.ts'
 import { argmaxOf, type Literal, type Rule, type RuleModel } from './rule.ts'
 

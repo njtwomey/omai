@@ -33,7 +33,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   onceChannel,

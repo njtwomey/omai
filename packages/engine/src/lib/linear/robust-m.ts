@@ -16,7 +16,6 @@ import { item } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
-  channels,
   type ObservationOf,
   stateFromJson,
   stateToJson,

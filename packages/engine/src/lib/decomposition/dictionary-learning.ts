@@ -17,14 +17,7 @@ import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import {
-  type Algorithm,
-  channelSchema,
-  channels,
-  type ObservationOf,
-  runAlgorithm,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import {
   asRows,
   coherenceOf,

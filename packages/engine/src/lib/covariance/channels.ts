@@ -24,7 +24,7 @@ import {
   withRole,
 } from '../trace/index.ts'
 
-const { real, integer, float64, int32 } = stepChannels
+const { real, float64 } = stepChannels
 
 /** The answers of a covariance estimator's query. */
 export interface MahalanobisAnswers {
@@ -69,10 +69,6 @@ export const MAHALANOBIS_PREDICT: ChannelTable<MahalanobisPredictChannels> = {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
-
-const covariance = float64('the estimated covariance matrix', 'features', 'features')
-const precision = float64('the precision matrix', 'features', 'features')
-const logdet = real('log-determinant of the estimated covariance matrix')
 
 /** What `shrinkageAlgorithm` writes. */
 export interface ShrinkageChannels {

@@ -13,14 +13,7 @@ import { type Chain, type ClustererAnswers, matrixView, observable } from '../le
 import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
 import { fromStorage, full, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channelSchema,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  runAlgorithm,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf, runAlgorithm } from '../trace/index.ts'
 import { centreChain, predictVerbs } from './_chains.ts'
 import { canonicalLabels, clusterCount, divergedTree, rowsTensor, smallestOfRows, squaredRows } from './_support.ts'
 import {

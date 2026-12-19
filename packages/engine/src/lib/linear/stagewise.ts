@@ -32,7 +32,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channelSchema,
-  channels,
   type ObservationOf,
   observedRun,
   type RealSteps,

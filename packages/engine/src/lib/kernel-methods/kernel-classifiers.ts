@@ -19,7 +19,7 @@ import { type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import { permutation } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels } from '../trace/index.ts'
+import { type Algorithm, channelSchema } from '../trace/index.ts'
 import {
   type ClassificationSetup,
   classificationSetup,

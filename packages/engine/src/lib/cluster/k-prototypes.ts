@@ -51,7 +51,7 @@ import {
   unstack,
   where,
 } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { predictVerbs } from './_chains.ts'
 import { clusterCount, rowsTensor } from './_support.ts'
 import {

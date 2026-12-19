@@ -11,7 +11,6 @@ import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/ind
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   toleranceStop,

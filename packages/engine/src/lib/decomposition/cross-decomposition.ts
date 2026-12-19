@@ -45,14 +45,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  channelSchema,
-  channels,
-  type ObservationOf,
-  type Steps,
-} from '../trace/index.ts'
+import { type Algorithm, type ChannelTable, channelSchema, type ObservationOf, type Steps } from '../trace/index.ts'
 import { contributionsOf, matrixTensor } from './_chains.ts'
 import { mm, pinvRows, thinSvd, tr } from './_linear.ts'
 import {

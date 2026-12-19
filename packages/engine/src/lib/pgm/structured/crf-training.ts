@@ -20,14 +20,9 @@ import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import {
   type Algorithm,
-  type ChannelTable,
-  type CountSteps,
   channelSchema,
   type ModeTable,
-  type RealSteps,
   runAlgorithm,
-  stepChannels,
-  type TensorSteps,
   type TraceTarget,
   traceTarget,
 } from '../../trace/index.ts'

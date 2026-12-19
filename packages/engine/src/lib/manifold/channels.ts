@@ -30,8 +30,6 @@ import {
 } from '../trace/index.ts'
 import type { EmbeddingParams, EmbeddingVerbs } from './_support.ts'
 
-const { real, integer, float64 } = stepChannels
-
 /** An embedding fitted in one call, on the observable base: `H` its hyperparameters. */
 export type EmbeddingModel<H extends object> = ObservableDirectEstimator<
   H,
@@ -55,8 +53,6 @@ export type EmbeddingSolver<H extends object, S, F> = ObservableEstimator<
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Fit channels.
-
-const embedding = float64('the embedding of the training rows', 'rows', 'components')
 
 /** What `smacofAlgorithm` writes. */
 export interface SmacofChannels {

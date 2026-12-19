@@ -31,7 +31,6 @@ import {
   PREQUENTIAL_FIT,
   type PrequentialFitChannels,
   type TanChannels,
-  type TanTreeEdge,
   TREE_FIT,
   type TreeFitChannels,
   tanChannels,

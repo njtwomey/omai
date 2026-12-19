@@ -14,7 +14,6 @@ import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../te
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   runAlgorithm,

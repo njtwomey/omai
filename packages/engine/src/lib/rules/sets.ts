@@ -19,14 +19,7 @@ import {
 } from '../trace/index.ts'
 import type { FittedTree } from '../trees/index.ts'
 import { countClasses, type RuleData, ruleData } from './_table.ts'
-import {
-  type AddedFeature,
-  type DecisionTableChannels,
-  decisionTableChannels,
-  type ExaminedFeature,
-  type OneRChannels,
-  oneRChannels,
-} from './channels.ts'
+import { type DecisionTableChannels, decisionTableChannels, type OneRChannels, oneRChannels } from './channels.ts'
 import { argmaxOf, type Literal, type Rule, type RuleModel } from './rule.ts'
 
 const allRows = (rd: RuleData): Int32Array => Int32Array.from({ length: rd.n }, (_, i) => i)

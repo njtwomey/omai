@@ -22,7 +22,6 @@ import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/ind
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   type Step,

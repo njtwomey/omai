@@ -35,7 +35,7 @@ import {
   toFlat,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, type ObservationOf, toleranceStop } from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, toleranceStop } from '../trace/index.ts'
 import { contributionsOf } from './_chains.ts'
 import {
   CONTRIBUTION_PREDICT,

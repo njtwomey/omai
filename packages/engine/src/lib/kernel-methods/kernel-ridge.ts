@@ -28,7 +28,7 @@ import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, divergedIfNotFinite } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite } from '../trace/index.ts'
 import { invRidged } from './_ridged.ts'
 import {
   KERNEL_RIDGE_FIT,

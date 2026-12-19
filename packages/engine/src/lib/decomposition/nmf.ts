@@ -11,14 +11,7 @@ import { dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channelSchema,
-  channels,
-  divergedIfNotFinite,
-  type ObservationOf,
-  runAlgorithm,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf, runAlgorithm } from '../trace/index.ts'
 import { solveChain } from './_chains.ts'
 import { mm, thinSvd, tr } from './_linear.ts'
 import {

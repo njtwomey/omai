@@ -29,15 +29,7 @@ import { linearModel } from '../linear/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  type ChannelTable,
-  type CountSteps,
-  channelSchema,
-  type ObservationOf,
-  type RealSteps,
-  steps,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, steps } from '../trace/index.ts'
 import {
   OBLIQUE_FIT,
   OBLIQUE_PREDICT,

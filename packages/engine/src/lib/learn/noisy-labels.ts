@@ -23,7 +23,7 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
 import { accuracyOf } from './_classify.ts'
 import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from './bases/observable.ts'

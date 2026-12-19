@@ -196,7 +196,7 @@ export interface NoveltySolverChannels extends DualChannels {
  * @example
  * ```ts
  * import { noveltySolverChannels } from 'omai-engine/svm'
- * Object.keys(noveltySolverChannels(true)).length // => 6
+ * Object.keys(noveltySolverChannels(true)).length // => 7
  * ```
  */
 export function noveltySolverChannels(smooth: boolean): ChannelTable<NoveltySolverChannels> {

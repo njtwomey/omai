@@ -13,7 +13,6 @@ import {
   type Contract,
   type CountSteps,
   channelSchema,
-  channels,
   defineContract,
   type ObservationOf,
   type RealSteps,

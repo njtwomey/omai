@@ -229,6 +229,35 @@ Behaviour changes from the design review of December 2026 (D3, one way to record
   parent and a policy, such a run now takes the policy (it used to take the parent's).
 - Tests: the observability conformance judges an estimator with no session on `fitted.run`; its floors moved up.
 
+Behaviour changes from the design review of December 2026 (D4, one declaration per channel):
+- omai-engine `trace`: a typed channel table is the one declaration of what a model reports. `channelSchema(table, {
+  omit })` derives an algorithm's schema from its table (through `channelSources` and `contractSchema`), and
+  `prefixChannels('solver', table)` (type `PrefixedChannels<'solver', V>`) puts a solver's table under `solver/` in an
+  estimator's fit table. A channel declaration can carry what the schema said: `stepChannels.real(description,
+  direction, quantity)`, `withRole(role, decl)` and `withUnit(unit, decl)`. Before: an algorithm wrote
+  `schema: channels({ metrics: { cost: { description: pamChannels.cost.description, direction: 'lower', quantity:
+  'objective' } }, tensors: { ... } })` beside `pamChannels`, and `MEDOID_FIT` restated `'solver/cost'` and the rest.
+  After: `schema: channelSchema(pamChannels)` and `MEDOID_FIT = { ...prefixChannels('solver', pamChannels), ... }`;
+  a slot model passes `channels: table` to `slotAlgorithm`.
+- omai-engine, every area with typed observables (svm, gam, trees, pgm/structured, mixture, survival, gp, rules,
+  anomaly, kernel-methods, manifold, covariance, decomposition, cluster, linear, learn): about 180 algorithm schemas are
+  derived from their tables and 816 restated `solver/...` lines are gone from the `channels.ts` files (943 to 127; the
+  rest are channels only the estimator writes, conditions with `onlyWhen`, and tables of solvers with no typed table).
+  Algorithm tables that estimators inherit moved into their folder's `channels.ts`; the import paths
+  (`omai-engine/<area>`) are the same. Removed exports: `structuredTrainMetrics` (use `structuredTrainChannels`),
+  `dualMetrics` (use the svm solver tables) and `AtomFitChannels`. Some counts are now integers (the MM estimator's
+  `active`, decomposition's `unused` and deflation `rounds`); the perceptron's table lists `votes` and
+  `pocketErrors`, written by their variants only.
+- omai-engine: the run event's schema is unchanged for 1741 of the 1869 conformance cases. In the other 128, tensor shapes
+  are the table's axis names (`['rows']` for `[40]` or `['n']`), some tensors that had no shape gain one, estimator
+  paths that only the fit table declared take the algorithm's description and role, message payloads gain their field
+  descriptions, and two SMO-only `solver/pair` paths are listed under a smooth solver too. No path was lost and no
+  direction or quantity changed. `packages/engine/src/testing/run-schemas.test.ts` holds every case to its digest.
+- omai-engine `learn` bases: the iterative base derives a method's `solver/` contract from its algorithm's schema; a
+  `solver/` metric that only the fit table declares no longer carries a quantity.
+- `defineContract` stays: it declares what a table cannot (derived, event, frame and tap sources) and the paths of
+  methods with no table; `channelSources(table)` is the contract a table gives.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

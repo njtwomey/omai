@@ -10,7 +10,7 @@ import { matrixView, observable, type TransformerAnswers } from '../learn/index.
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
 import { linearMapChain } from './_chains.ts'
 import { flipSigns, project, reconstruct, thinSvd } from './_linear.ts'
 import {

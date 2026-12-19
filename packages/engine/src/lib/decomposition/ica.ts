@@ -11,7 +11,7 @@ import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { type TensorLike, toArray, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, type ObservationOf, toleranceStop } from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, toleranceStop } from '../trace/index.ts'
 import { projectionChain } from './_chains.ts'
 import { centred, columnMeans, mm, namingData, pinvRows, reconstruct, thinSvd, tr } from './_linear.ts'
 import {

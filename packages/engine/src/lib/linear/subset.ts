@@ -10,7 +10,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type LearnData, modelSelection, observable, type RegressorAnswers } from '../learn/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
-import { type Algorithm, channelSchema, channels, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
 import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 import {

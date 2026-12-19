@@ -23,7 +23,6 @@ import { fromStorage, type Tensor, type TensorLike, take, toFlat } from '../tens
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   toleranceStop,

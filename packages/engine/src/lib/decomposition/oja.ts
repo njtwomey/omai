@@ -38,7 +38,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, channelSchema, channels, type ObservationOf } from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf } from '../trace/index.ts'
 import { flipSigns } from './_linear.ts'
 import {
   type ObservableTransformer,

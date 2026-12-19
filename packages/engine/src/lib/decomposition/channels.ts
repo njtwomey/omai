@@ -38,8 +38,6 @@ import {
   withRole,
 } from '../trace/index.ts'
 
-const { real, integer, float64 } = stepChannels
-
 /**
  * A transformer on the observable base: its queries answer `transformed`. `F` and `Q` are the fit and predict
  * channels, `A` the answers, `K` the paths its contract adds beside the fit channels and `O` the options of its verbs.
@@ -485,8 +483,6 @@ export const fastIcaDeflationChannels: ChannelTable<FastIcaDeflationChannels> = 
 
 /** What a fit of principal components records: `pca`, `sparsePca` and `probabilisticPca`. */
 export interface PcaFitChannels extends PrefixedChannels<'solver', PcaChannels> {}
-
-const components = (description: string) => float64(description, 'components', 'features')
 
 /** The fit channels of {@link PcaFitChannels}. */
 export const PCA_FIT: ChannelTable<PcaFitChannels> = {

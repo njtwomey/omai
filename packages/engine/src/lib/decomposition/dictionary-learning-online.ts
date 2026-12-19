@@ -14,14 +14,7 @@ import { componentsRecord } from '../exposition/index.ts'
 import { observable, type TransformerAnswers } from '../learn/index.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import {
-  type Algorithm,
-  channelSchema,
-  channels,
-  type ObservationOf,
-  runAlgorithm,
-  toleranceStop,
-} from '../trace/index.ts'
+import { type Algorithm, channelSchema, type ObservationOf, runAlgorithm, toleranceStop } from '../trace/index.ts'
 import {
   asRows,
   coherenceOf,

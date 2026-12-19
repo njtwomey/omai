@@ -18,7 +18,6 @@ import {
   type Algorithm,
   type Contract,
   channelSchema,
-  channels,
   defineContract,
   derived,
   divergedIfNotFinite,

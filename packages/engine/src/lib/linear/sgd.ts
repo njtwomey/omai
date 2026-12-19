@@ -13,7 +13,6 @@ import { arange, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   stateFromJson,

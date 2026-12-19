@@ -18,7 +18,6 @@ import { primalOf, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   channelSchema,
-  channels,
   divergedIfNotFinite,
   type ObservationOf,
   stateFromJson,

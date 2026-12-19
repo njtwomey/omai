@@ -61,9 +61,7 @@ import {
   withRole,
 } from '../trace/index.ts'
 import {
-  GAUSSIAN_MIXTURE_FIT,
   type GaussianEmChannels,
-  type GaussianMixtureFitChannels,
   gaussianEmChannels,
   MIXTURE_PREDICT,
   type MixturePredictChannels,

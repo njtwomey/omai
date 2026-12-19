@@ -31,7 +31,6 @@ import {
   type ChannelTable,
   type CountSteps,
   channelSchema,
-  type MetricChannel,
   type ModeSpec,
   type ModeTable,
   modes,
