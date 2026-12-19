@@ -258,8 +258,8 @@ export function shapeletDiscoveryAlgorithm(
       best = best.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0)).slice(0, keep)
       return { index: s.index + 1, best, skipped, work, lastGain: split.gain }
     },
-    done: (s) => (s.index >= list.length ? 'converged' : undefined),
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${list.length} candidates are scored` : undefined),
+    done: (s) => (s.index >= list.length ? 'completed' : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${list.length} candidates are scored` : undefined),
     // Before the first candidate there is no gain and no work to share.
     observe: (s) => ({
       metrics:

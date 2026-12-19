@@ -371,6 +371,7 @@ const emMode: ModeSpec<MarkovSwitchingProblem, EmState, VectorParams> = {
       },
       // A step that moves nothing: the point is fixed even where a variance rests on its floor.
       done: (s) => (s.gain < 1e-12 ? 'converged' : undefined),
+      reason: (_s, _t, status) => (status === 'converged' ? 'the gain of an EM step fell below 1e-12' : undefined),
     }
   },
   params: (s) => ({ x: Array.from(s.x) }),
@@ -778,7 +779,8 @@ export function markovSwitchingForecaster(
           logLikelihood: at.logLikelihood,
           aic: 2 * free - 2 * at.logLikelihood,
           bic: Math.log(layout.T) * free - 2 * at.logLikelihood,
-          converged: s.gradient <= h.tol,
+          // The run's own verdict on the state it ended at (EM's gain, or the solver's test), as the tape says.
+          converged: markovSwitchingAlgorithm(y, h).done?.(s, Number.MAX_SAFE_INTEGER) === 'converged',
         }
       },
       verbs: (p) => ({

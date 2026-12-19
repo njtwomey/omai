@@ -27,6 +27,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
+import { fittedEnd, innerFitOptions, type MemberEnd, membersFault } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
@@ -187,6 +188,10 @@ export interface AdaBoostState {
   readonly stopped: boolean
   /** What ended boosting before its rounds were done. */
   readonly why?: string
+  /** How that stop ends the run: converged for a perfect member, completed for one no better than chance. */
+  readonly verdict?: 'converged' | 'completed'
+  /** How each member's fit ended (null for one with no run), for the ensemble's end. */
+  readonly ends?: readonly (MemberEnd | null)[]
 }
 
 /** Parameters of a fitted AdaBoost ensemble. */
@@ -594,10 +599,13 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         let weight: number
         let next: Float64Array
         let contribution: Float64Array
+        let end: MemberEnd | undefined
         let stopNow = false
         if (classifier) {
           const fitData = h.balance === undefined ? { ...data, weights: sw } : balancedData(sw, foldIn(ctx.key, 1))
-          fitted = h.estimator.fit(fitData, { key: foldIn(ctx.key, 0), explain: false, parent: ctx.run }).params
+          const made = h.estimator.fit(fitData, innerFitOptions({}, foldIn(ctx.key, 0), ctx.run))
+          fitted = made.params
+          end = fittedEnd(made)
           const out = outputsOf(fitted)
           const samme = h.algorithm === 'SAMME'
           // The member's labels, for its weighted error.
@@ -613,7 +621,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
             if (s.members.length === 0)
               throw new OmaiError('value', `${name}: the first weak learner is no better than chance`)
             ctx.emit('boost/stopped', { round: s.members.length, reason: 'no better than chance', error: err })
-            return { ...s, stopped: true, why: 'a member no better than chance' }
+            return { ...s, stopped: true, why: 'a member no better than chance', verdict: 'completed' }
           } else if (samme) {
             weight = h.learningRate * (Math.log((1 - err) / err) + Math.log(k - 1))
             next = Float64Array.from(sw, (v, i) => (wrong[i] && v > 0 ? v * Math.exp(weight) : v))
@@ -634,11 +642,9 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           const rows = Array.from(
             toFlat(drawRows(foldIn(ctx.key, 0), n, n, { replace: true, weights: Array.from(sw) })),
           )
-          fitted = h.estimator.fit(takeData(data, rows), {
-            key: foldIn(ctx.key, 1),
-            explain: false,
-            parent: ctx.run,
-          }).params
+          const made = h.estimator.fit(takeData(data, rows), innerFitOptions({}, foldIn(ctx.key, 1), ctx.run))
+          fitted = made.params
+          end = fittedEnd(made)
           const pred = cachedOutputsOf(fitted)
           contribution = pred
           const abs = Array.from(pred, (p, i) => Math.abs(p - (y[i] ?? 0)))
@@ -655,7 +661,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           } else if (err >= 0.5) {
             if (s.members.length === 0) throw new OmaiError('value', `${name}: the first weak learner is too weak`)
             ctx.emit('boost/stopped', { round: s.members.length, reason: 'error of one half or more', error: err })
-            return { ...s, stopped: true, why: 'a member with an error of one half or more' }
+            return { ...s, stopped: true, why: 'a member with an error of one half or more', verdict: 'completed' }
           } else {
             const beta = err / (1 - err)
             weight = h.learningRate * Math.log(1 / beta)
@@ -710,17 +716,25 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           decision,
           scores: [...s.scores, score],
           stopped: stopNow,
-          ...(stopNow ? { why: 'a perfect member' } : {}),
+          ...(stopNow ? { why: 'a perfect member', verdict: 'converged' as const } : {}),
+          ends: [...(s.ends ?? []), end ?? null],
         }
       },
+      // Its own tests end the boosting: a perfect member converges it; a member no better than chance ends it
+      // completed, with that reason; the rounds running out end it completed. A member whose fit diverged or
+      // failed makes it so (membersEnd); the members' counts do not lower it.
       done: (s) => {
         const lost = divergedIfNotFinite(s.errors.at(-1) ?? 0)
         if (lost !== undefined) return lost
-        return s.stopped ? 'stopped' : s.members.length >= h.nEstimators ? 'completed' : undefined
+        const own = s.stopped ? (s.verdict ?? 'completed') : s.members.length >= h.nEstimators ? 'completed' : undefined
+        if (own === undefined) return undefined
+        return membersFault(s.ends ?? [])?.status ?? own
       },
       reason: (s, _t, status) => {
-        if (status === 'diverged') return 'the weighted error of a member is not finite'
-        return status === 'stopped' ? s.why : `all ${h.nEstimators} rounds done`
+        if (status === 'diverged' && !Number.isFinite(s.errors.at(-1) ?? 0))
+          return 'the weighted error of a member is not finite'
+        if (status === 'diverged' || status === 'failed') return membersFault(s.ends ?? [])?.reason
+        return s.stopped ? s.why : `all ${h.nEstimators} rounds done`
       },
     }
   }

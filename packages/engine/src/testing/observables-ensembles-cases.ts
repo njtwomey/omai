@@ -25,6 +25,8 @@ const y = add(sin(mul(i, 1.3)), mul(cos(mul(i, 0.7)), 0.5))
 const labels = where(greater(y, 0), 1, 0)
 const regression = { x, y }
 const binary = { x, y: labels }
+// Labels a stump on the first feature separates exactly.
+const separable = { x, y: where(greater(sin(mul(i, 1.3)), 0), 1, 0) }
 const unlabelled = { x }
 // Targets so large that their squares overflow.
 const hugeRegression = { x, y: mul(y, 1e200) }
@@ -152,6 +154,10 @@ export const cases: readonly ObservableCase[] = [
     },
   }),
   estimatorCase('adaBoostClassifier', () => E.adaBoostClassifier({ nEstimators: 5 }), binary, { skip: reweighting }),
+  // A perfect member ends boosting: its own stop test, so converged.
+  estimatorCase('adaBoostClassifier:perfect-member', () => E.adaBoostClassifier({ nEstimators: 5 }), separable, {
+    skip: reweighting,
+  }),
   estimatorCase('adaBoostRegressor', () => E.adaBoostRegressor({ nEstimators: 5 }), regression, {
     randomSteps: true,
     skip: reweighting,
@@ -211,6 +217,14 @@ export const cases: readonly ObservableCase[] = [
     skip: count,
     failure: failureFixture(() => algorithmOf(E.gradientBoostingRegressor({ nEstimators: 5 }), hugeRegression)),
   }),
+  // Early stopping is the booster's own stop test: it ends converged, with the reason (the end-status rule).
+  estimatorCase(
+    'gradientBoostingRegressor:early-stopping',
+    () =>
+      E.gradientBoostingRegressor({ nEstimators: 60, nIterNoChange: 2, validationFraction: 0.25, learningRate: 0.5 }),
+    regression,
+    { skip: count },
+  ),
   estimatorCase('gradientBoostingClassifier', () => E.gradientBoostingClassifier({ nEstimators: 5 }), binary, {
     skip: count,
   }),

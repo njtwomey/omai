@@ -12,7 +12,8 @@ describe('matrix-profile algorithms as sessions', () => {
     const alg = T.stumpAlgorithm(t, m, { batch: 6 })
     const rec = recorder()
     const run = runAlgorithm(alg, { maxSteps: 1000, tracer: rec })
-    expect(run.status).toBe('converged')
+    // Every diagonal evaluated is a count, not a stop test: completed, with the reason (the end-status rule).
+    expect(run.status).toBe('completed')
     expect(metricSeries(rec.run(), 'fraction').values.at(-1)).toBeCloseTo(1, 12)
     expect(Array.from(run.state.profile.P)).toEqual(
       Array.from(T.stomp(t, m).P).map((v, i) => run.state.profile.P[i] ?? v),

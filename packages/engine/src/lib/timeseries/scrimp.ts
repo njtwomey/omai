@@ -205,7 +205,7 @@ export function scrumpAlgorithm(
     config: { m, k: s.k, normalize: s.normalize, fraction, preScrump: seed, batch } as Json,
     schema: PROFILE_SCHEMA,
     reason: (_s, _t, status) =>
-      status === 'converged' ? `${count} of ${all.length} diagonals are sampled` : undefined,
+      status === 'completed' ? `${count} of ${all.length} diagonals are sampled` : undefined,
     init: (key) => {
       const perm = permutation(key, all.length).data
       const order = Array.from({ length: count }, (_, i) => all[perm[i] ?? 0] ?? 0)
@@ -228,7 +228,7 @@ export function scrumpAlgorithm(
       const part = diagonalProfile(s, m, st.order.slice(st.done, next))
       return { profile: mergeProfiles(st.profile, part), done: next, order: st.order }
     },
-    done: (st) => (st.done >= st.order.length ? 'converged' : undefined),
+    done: (st) => (st.done >= st.order.length ? 'completed' : undefined),
     observe: (st) => observeProfile<ScrumpChannels>(st.profile, st.done / Math.max(1, all.length)),
   }
 }

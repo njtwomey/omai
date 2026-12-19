@@ -145,10 +145,10 @@ export function cusumAlgorithm(
       }
       return { ...s, t: n, high, low, alarms }
     },
-    done: (s) => divergedIfNotFinite(s.high, s.low, s.mean, s.m2) ?? (s.t >= data.length ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.high, s.low, s.mean, s.m2) ?? (s.t >= data.length ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'an observation or a cumulative sum is not finite'
-      return status === 'converged' ? `all ${data.length} observations are read` : undefined
+      return status === 'completed' ? `all ${data.length} observations are read` : undefined
     },
     observe: (s): ObservationOf<CusumChannels> => ({
       metrics: { high: s.high, low: s.low, alarm: s.alarms.at(-1)?.index === s.t - 1 && s.t > 0 ? 1 : 0 },
@@ -305,10 +305,10 @@ export function pageHinkleyAlgorithm(
       const alarms = [...s.alarms, { index: s.t, direction: rise ? ('up' as const) : ('down' as const) }]
       return reset ? fresh(s.t + 1, alarms) : { ...next, alarms }
     },
-    done: (s) => divergedIfNotFinite(s.mean, s.up, s.down) ?? (s.t >= data.length ? 'converged' : undefined),
+    done: (s) => divergedIfNotFinite(s.mean, s.up, s.down) ?? (s.t >= data.length ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'an observation or the statistic is not finite'
-      return status === 'converged' ? `all ${data.length} observations are read` : undefined
+      return status === 'completed' ? `all ${data.length} observations are read` : undefined
     },
     observe: (s): ObservationOf<PageHinkleyChannels> => ({
       metrics: {

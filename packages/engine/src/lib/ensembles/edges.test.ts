@@ -74,7 +74,7 @@ describe('early stopping in gradient boosting', () => {
     const mean = kept.reduce((a, b) => a + b, 0) / kept.length
     const all = y.reduce((a, b) => a + b, 0) / y.length
     expect(Math.abs(mean - all)).toBeGreaterThan(1e-6)
-    s.advance(4)
+    s.advance({ steps: 4 })
     expect(s.fittedAt(s.t).params.init[0]).toBeCloseTo(mean, 12)
   })
 })

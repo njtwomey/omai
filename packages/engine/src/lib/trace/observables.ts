@@ -157,9 +157,10 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
   R4: {
     summary:
       'the root run ends with a status of the vocabulary and, unless it converged, a reason; it ends converged with ' +
-      'no reason only when it declares a stop quantity (a count or a budget ends completed)',
+      'no reason only when it declares a stop quantity (a count or a budget ends completed), and never stopped (the ' +
+      'checker stops nothing from outside)',
     checklist: 'C5, C6, S10, F1',
-    parts: ['end', 'status', 'reason', 'converged'],
+    parts: ['end', 'status', 'reason', 'converged', 'stopped'],
     kinds: {
       solver: 'required',
       estimator: 'required',
@@ -968,6 +969,13 @@ function endProblems(rule: 'R4' | 'R7.budget', end: EndEvent | undefined, declar
     return [`${part('status')}: the end status ${String(end.status)} is not in the vocabulary`]
   if (end.status !== 'converged' && (end.reason === undefined || end.reason.trim() === ''))
     return [`${part('reason')}: the run ended ${end.status} with no reason`]
+  // The checker stops nothing from outside: a run of its own that ends stopped names the wrong actor (its own test ends
+  // converged, a count or a budget completed).
+  if (rule === 'R4' && end.status === 'stopped')
+    return [
+      'R4.stopped: the run ended stopped although nothing stopped it from outside: its own stop test ends converged, ' +
+        'a count or a budget completed, with the reason',
+    ]
   if (
     rule === 'R4' &&
     declared !== undefined &&

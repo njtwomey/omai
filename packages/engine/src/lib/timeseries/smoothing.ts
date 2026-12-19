@@ -357,10 +357,10 @@ export function etsAlgorithm(
         residual: e,
       }
     },
-    done: (st) => divergedIfNotFinite(st.level, st.trend, st.sse) ?? (st.t >= n ? 'converged' : undefined),
+    done: (st) => divergedIfNotFinite(st.level, st.trend, st.sse) ?? (st.t >= n ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'an observation, the level or the trend is not finite'
-      return status === 'converged' ? `all ${n} observations are filtered` : undefined
+      return status === 'completed' ? `all ${n} observations are filtered` : undefined
     },
     // Before the first observation there is no forecast, no residual and no likelihood.
     observe: (st): ObservationOf<EtsChannels> => ({

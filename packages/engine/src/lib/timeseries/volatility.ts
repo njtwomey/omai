@@ -270,10 +270,10 @@ export function garchFilterAlgorithm(
     },
     done: (s) =>
       (s.t === 0 ? undefined : divergedIfNotFinite(s.variance, s.logLikelihood)) ??
-      (s.t >= x.length ? 'converged' : undefined),
+      (s.t >= x.length ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'the conditional variance or the log-likelihood is not finite'
-      return status === 'converged' ? `all ${x.length} observations are filtered` : undefined
+      return status === 'completed' ? `all ${x.length} observations are filtered` : undefined
     },
     // Before the first observation there is no variance and no residual.
     observe: (s): ObservationOf<GarchFilterChannels> => ({

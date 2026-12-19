@@ -374,10 +374,10 @@ function algorithmOf(
       return { t, season, trend, weights, robustPass }
     },
     done: (s) =>
-      (s.t === 0 ? undefined : divergedIfNotFinite(s.season, s.trend)) ?? (s.t >= total ? 'converged' : undefined),
+      (s.t === 0 ? undefined : divergedIfNotFinite(s.season, s.trend)) ?? (s.t >= total ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'the seasonal or the trend component is not finite'
-      return status === 'converged' ? `all ${total} passes are done` : undefined
+      return status === 'completed' ? `all ${total} passes are done` : undefined
     },
     observe: (s) => ({
       metrics: { residualVariance: residualVariance(x, s) },
@@ -533,10 +533,10 @@ export function mstlAlgorithm(
     },
     done: (s) =>
       (s.t === 0 ? undefined : divergedIfNotFinite(s.trend, s.deseasonalised)) ??
-      (s.t >= total ? 'converged' : undefined),
+      (s.t >= total ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'a component is not finite'
-      return status === 'converged' ? `all ${total} decompositions are done` : undefined
+      return status === 'completed' ? `all ${total} decompositions are done` : undefined
     },
     observe: (s) => {
       const r = s.deseasonalised.map((v, k) => v - (s.trend[k] ?? 0))

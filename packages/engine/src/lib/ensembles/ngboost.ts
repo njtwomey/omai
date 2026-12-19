@@ -496,15 +496,16 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
         trainScore: [...s.trainScore, train],
       }
     },
+    // No scale of the step lowers the loss on the whole data: the model's own stop test, so it ends converged.
     done: (s) => {
-      if (s.stalled === true) return divergedIfNotFinite(s.theta) ?? 'stopped'
+      if (s.stalled === true) return divergedIfNotFinite(s.theta) ?? 'converged'
       return (
         divergedIfNotFinite(s.theta) ?? (s.stages.length + (s.empty ?? 0) >= h.nEstimators ? 'completed' : undefined)
       )
     },
     reason: (s, _t, status) => {
       if (status === 'diverged') return 'a parameter left the finite numbers'
-      if (status === 'stopped')
+      if (status === 'converged')
         return `the line search found no scale that lowers the loss: ${s.stages.length} of ${h.nEstimators} rounds kept`
       const left = s.empty ?? 0
       return left === 0

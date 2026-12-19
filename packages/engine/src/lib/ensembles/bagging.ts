@@ -27,6 +27,7 @@ import {
   withDefaultScore,
 } from '../estimator/estimator.ts'
 import { classNamesOf, decisionSurfaceOf, featureNamesOf } from '../estimator/explained.ts'
+import { fittedEnd, innerFitOptions } from '../estimator/members.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, fromView, matrixView, takeColumns, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
@@ -34,7 +35,7 @@ import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/res
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, take, toFlat } from '../tensor/index.ts'
-import { type Contract, defineContract, derived } from '../trace/index.ts'
+import { type Contract, defineContract, derived, type RunHandle } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/decision-tree.ts'
 import { memberProba, stagesFromRun } from './_stages.ts'
 import {
@@ -242,21 +243,23 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
     const d = matrixView(data.x, name, { allowNaN: true }).d
     const classes = classesOf(data)
     const nf = h.maxFeatures <= 1 ? Math.max(1, Math.round(h.maxFeatures * d)) : Math.min(d, Math.round(h.maxFeatures))
+    const fitMember = (counts: Float64Array, key: Key, parent?: RunHandle) => {
+      const rows: number[] = []
+      counts.forEach((c, i) => {
+        for (let r = 0; r < c; r++) rows.push(i)
+      })
+      const features =
+        nf >= d ? Array.from({ length: d }, (_, j) => j) : Array.from(toFlat(subsample(foldIn(key, 2), d, nf)))
+      const fitted = h.estimator.fit(
+        columnsOf(takeData(data, rows), features),
+        innerFitOptions({}, foldIn(key, 3), parent),
+      )
+      const end = fittedEnd(fitted)
+      return { params: { features, params: fitted.params }, ...(end === undefined ? {} : { end }) }
+    }
     return {
-      fit: (counts, key: Key, parent) => {
-        const rows: number[] = []
-        counts.forEach((c, i) => {
-          for (let r = 0; r < c; r++) rows.push(i)
-        })
-        const features =
-          nf >= d ? Array.from({ length: d }, (_, j) => j) : Array.from(toFlat(subsample(foldIn(key, 2), d, nf)))
-        const fitted = h.estimator.fit(columnsOf(takeData(data, rows), features), {
-          key: foldIn(key, 3),
-          explain: false,
-          ...(parent === undefined ? {} : { parent }),
-        })
-        return { features, params: fitted.params }
-      },
+      fit: (counts, key: Key, parent) => fitMember(counts, key, parent).params,
+      fitMember,
       outputs: (m) => {
         const f = memberFitted(h.estimator, m)
         return classifier

@@ -114,6 +114,29 @@ export function membersEnd(ends: readonly (MemberEnd | undefined)[], what = 'mem
 }
 
 /**
+ * The fault among a sequential composite's members: their fold ({@link membersEnd}) when a member diverged or failed,
+ * otherwise `undefined`. A composite with a stop test or a count of its own (boosting) ends by it, and its members'
+ * counts or verdicts do not lower that; a member that broke down does.
+ *
+ * @param ends - The members' ends (`undefined` or `null` for a member with none).
+ * @param what - What a member is called in the reason (default `member`).
+ * @returns The fold of the members when it is `diverged` or `failed`, else `undefined`.
+ * @example
+ * ```ts
+ * import { membersFault } from 'omai-engine/estimator'
+ * membersFault([{ status: 'completed', reason: 'no node is left to split' }]) // => undefined
+ * membersFault([{ status: 'converged' }, { status: 'diverged', reason: 'the loss is not finite' }])?.status // => 'diverged'
+ * ```
+ */
+export function membersFault(ends: readonly (MemberEnd | null | undefined)[], what = 'member'): MemberEnd | undefined {
+  const fold = membersEnd(
+    ends.map((e) => e ?? undefined),
+    what,
+  )
+  return fold !== undefined && (fold.status === 'diverged' || fold.status === 'failed') ? fold : undefined
+}
+
+/**
  * The reason of a run that ends `diverged` because an inner fit of its base estimator did.
  *
  * @example

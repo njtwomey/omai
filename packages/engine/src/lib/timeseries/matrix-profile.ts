@@ -109,14 +109,14 @@ export function stumpAlgorithm(
     name: 'stump',
     config: { m, k: s.k, normalize: s.normalize, p: s.p, selfJoin: s.selfJoin, batch } as Json,
     schema: PROFILE_SCHEMA,
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${order.length} diagonals are evaluated` : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${order.length} diagonals are evaluated` : undefined),
     init: () => ({ profile: emptyProfile(s.lA, s.k, m, s.exclusion), done: 0, order }),
     step: (st) => {
       const next = Math.min(order.length, st.done + batch)
       const part = diagonalProfile(s, m, order.slice(st.done, next))
       return { profile: mergeProfiles(st.profile, part), done: next, order }
     },
-    done: (st) => (st.done >= order.length ? 'converged' : undefined),
+    done: (st) => (st.done >= order.length ? 'completed' : undefined),
     observe: (st) => observeProfile<DiagonalChannels>(st.profile, order.length === 0 ? 1 : st.done / order.length),
   }
 }
@@ -179,7 +179,7 @@ export function stompAlgorithm(
     name: 'stomp',
     config: { m, k: s.k, selfJoin: s.selfJoin, batch } as Json,
     schema: PROFILE_SCHEMA,
-    reason: (_s, _t, status) => (status === 'converged' ? `all ${s.lA} rows are evaluated` : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `all ${s.lA} rows are evaluated` : undefined),
     init: () => ({ profile: emptyProfile(s.lA, s.k, m, s.exclusion), done: 0, order, qt: new Float64Array(s.lB) }),
     step: (st) => {
       const profile = cloneProfile(st.profile)
@@ -217,7 +217,7 @@ export function stompAlgorithm(
       }
       return { profile, done: stop, order, qt }
     },
-    done: (st) => (st.done >= s.lA ? 'converged' : undefined),
+    done: (st) => (st.done >= s.lA ? 'completed' : undefined),
     observe: (st) => observeProfile<DiagonalChannels>(st.profile, st.done / s.lA),
   }
 }
@@ -285,7 +285,7 @@ export function stampAlgorithm(
     name: 'stamp',
     config: { m, selfJoin: s.selfJoin, rows, exclusion, normalize: s.normalize, batch } as Json,
     schema: PROFILE_SCHEMA,
-    reason: (_s, _t, status) => (status === 'converged' ? `${rows} of ${s.lA} rows are evaluated` : undefined),
+    reason: (_s, _t, status) => (status === 'completed' ? `${rows} of ${s.lA} rows are evaluated` : undefined),
     init: (key) => ({
       profile: emptyProfile(s.lA, 1, m, exclusion),
       done: 0,
@@ -313,7 +313,7 @@ export function stampAlgorithm(
       }
       return { ...st, profile, done: stop }
     },
-    done: (st) => (st.done >= rows ? 'converged' : undefined),
+    done: (st) => (st.done >= rows ? 'completed' : undefined),
     observe: (st) => observeProfile<DiagonalChannels>(st.profile, st.done / s.lA),
   }
 }

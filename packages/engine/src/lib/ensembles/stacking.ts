@@ -21,7 +21,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
-import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
+import { BROKEN_BASE, brokenFit, fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
 import { checkOptions, type OptionSpec } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
@@ -96,6 +96,8 @@ export interface StackingState {
   readonly final: Json | null
   /** The rows held out for blending, in order; null otherwise. */
   readonly holdout: readonly number[] | null
+  /** How each member's fit ended (the bases, then a stack's final estimator), folded into the ensemble's end. */
+  readonly ends: readonly (MemberEnd | null)[]
 }
 
 /** Parameters of a fitted voting or stacking ensemble. */
@@ -324,17 +326,25 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
     return {
       name,
       config: { mode: h.mode, bases: h.estimators.map(([id]) => id), voting: h.voting },
-      init: () => ({ bases: [], meta: [], labels: [], baseScores: [], scores: [], final: null, holdout: null }),
+      init: () => ({
+        bases: [],
+        meta: [],
+        labels: [],
+        baseScores: [],
+        scores: [],
+        final: null,
+        holdout: null,
+        ends: [],
+      }),
       step: (s, ctx) => {
         const b = s.bases.length
         if (b < nBases) {
           const [, est] = h.estimators[b] as NamedEstimator
           const holdout = blend === undefined ? null : (s.holdout ?? heldOut(blend, n, foldIn(ctx.key, 0)))
-          const fitted = est.fit(holdout === null ? data : takeData(data, kept(holdout, n)), {
-            key: foldIn(ctx.key, 1),
-            explain: false,
-            parent: ctx.run,
-          })
+          const fitted = est.fit(
+            holdout === null ? data : takeData(data, kept(holdout, n)),
+            innerFitOptions({}, foldIn(ctx.key, 1), ctx.run),
+          )
           const method = methodOf(fitted, classifier)
           // A stack trains on out-of-fold (or held-out) predictions; a vote shows the bases as fitted.
           const meta = stack
@@ -376,15 +386,13 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
             scores: [...s.scores, score],
             final: null,
             holdout,
+            ends: [...s.ends, fittedEnd(fitted) ?? null],
           }
         }
         // The final estimator of a stack, on the out-of-fold (or held-out) predictions.
         const rows = s.holdout === null ? data : takeData(data, s.holdout)
         const features = levelOne(s, rows, h.passthrough)
-        const final = h.final.fit(
-          { ...rows, x: features },
-          { key: foldIn(ctx.key, 2), explain: false, parent: ctx.run },
-        )
+        const final = h.final.fit({ ...rows, x: features }, innerFitOptions({}, foldIn(ctx.key, 2), ctx.run))
         const fits = s.bases.map((p, i) => (h.estimators[i] as NamedEstimator)[1].revive(p))
         const methods = fits.map((f) => methodOf(f, classifier))
         const parts = fits.map((f, i) => {
@@ -411,16 +419,29 @@ function stackingEstimator(name: string, classifier: boolean, defaults: Stacking
         write('ensemble/trainScore', () => score)
         write('ensemble/weights', () => vectorOf(weightsOf(final.params, final.featureImportances, s.bases.length)))
         write('ensemble/outOfFold', () => features as Tensor<'float64'>)
-        return { ...s, scores: [...s.scores, score], final: final.params }
+        return { ...s, scores: [...s.scores, score], final: final.params, ends: [...s.ends, fittedEnd(final) ?? null] }
       },
+      // The ensemble ends as the worst of its members (membersEnd): converged only when every member did.
       done: (s) => {
         if (s.bases.length < nBases || (stack && s.final === null)) return undefined
         const broken = s.bases.some((p, i) => brokenFit((h.estimators[i] as NamedEstimator)[1], p, data.x))
-        return broken ? 'diverged' : 'completed'
+        if (broken) return 'diverged'
+        return (
+          membersEnd(
+            s.ends.map((e) => e ?? undefined),
+            'member',
+          )?.status ?? 'completed'
+        )
       },
-      reason: (_s, _t, status) => {
+      reason: (s, _t, status) => {
         if (status === 'diverged') return BROKEN_BASE
-        return stack ? `all ${nBases} base estimators and the final one fitted` : `all ${nBases} base estimators fitted`
+        return (
+          membersEnd(
+            s.ends.map((e) => e ?? undefined),
+            'member',
+          )?.reason ??
+          (stack ? `all ${nBases} base estimators and the final one fitted` : `all ${nBases} base estimators fitted`)
+        )
       },
     }
   }

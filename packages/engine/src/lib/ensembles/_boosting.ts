@@ -994,12 +994,13 @@ export function boostingAlgorithm(
         init: s.init,
       }
     },
+    // Early stopping is the model's own stop test: it ends converged; running out of rounds ends completed.
     done: (s) =>
       divergedIfNotFinite(s.trainLoss.at(-1) ?? 0) ??
-      (s.stopped ? 'stopped' : s.stages.length >= h.nEstimators ? 'completed' : undefined),
+      (s.stopped ? 'converged' : s.stages.length >= h.nEstimators ? 'completed' : undefined),
     reason: (_s, _t, status) => {
       if (status === 'diverged') return 'the training loss is not finite'
-      return status === 'stopped'
+      return status === 'converged'
         ? `the held-out loss did not improve in ${h.nIterNoChange} rounds`
         : `all ${h.nEstimators} rounds done`
     },
