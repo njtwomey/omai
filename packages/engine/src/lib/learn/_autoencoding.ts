@@ -19,7 +19,7 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
-import { heldOut } from '../nn/trainer/_trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
 import type { TrainerSettings } from '../nn/trainer/trainer.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -191,7 +191,7 @@ export const settingsOf = (h: AutoencodingTraining, data: LearnData): TrainerSet
   return {
     learningRate: h.learningRate,
     epochs: h.epochs,
-    batchSize: Math.min(h.batchSize ?? 100, n - heldOut(n, h.validationFraction)),
+    batchSize: Math.min(h.batchSize ?? 100, n - heldOutRows(n, h.validationFraction)),
     ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
     ...(h.steps === undefined ? {} : { steps: h.steps }),
     ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),

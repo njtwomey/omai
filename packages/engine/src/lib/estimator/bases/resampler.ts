@@ -23,7 +23,6 @@ import {
   standardChannels,
 } from '../../trace/index.ts'
 import type { AnyChannels, FitOptions, LearnData } from '../estimator.ts'
-import { fitChoice, fitTape } from './_observed.ts'
 import { type OneCallFit, type OneCallSession, type OneCallState, oneCallMethod, oneCallSession } from './_one-call.ts'
 import type { NothingToObserve } from './defined.ts'
 import type { IterativeSessionOptions } from './iterative.ts'
@@ -35,6 +34,7 @@ import {
   type ObservableFitOptions,
   type WrittenChoices,
 } from './observable.ts'
+import { fitChoice, fitTape } from './observed.ts'
 
 /** The result of resampling: new rows and labels, and for each row the original row it copies (-1 if synthetic). */
 export interface Resampled {

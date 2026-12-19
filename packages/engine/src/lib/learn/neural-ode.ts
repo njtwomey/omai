@@ -16,7 +16,6 @@ import type { ClassifierAnswers } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { blocks, Linear, type Module, mlp, type Params, ReLU, Residual, Sequential, Tanh } from '../nn/index.ts'
-import { heldOut } from '../nn/trainer/_trainer.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -24,6 +23,7 @@ import {
   type ObservableTrainerEstimator,
   observableTrainer,
 } from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
 import type { TrainerParticular } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as keyOf } from '../random/index.ts'
@@ -291,7 +291,7 @@ const neuralOdeParticular: TrainerParticular<NeuralOdeHyper> = {
   objective: () => (p, t) => crossEntropy(p, t),
   optimiser: (lr, h) => optimisers.make(h.optimiser)(lr),
   settings: (h, data) => {
-    const rows = rowsOf(data) - heldOut(rowsOf(data), h.validationFraction)
+    const rows = rowsOf(data) - heldOutRows(rowsOf(data), h.validationFraction)
     return {
       learningRate: h.learningRate,
       epochs: h.epochs,

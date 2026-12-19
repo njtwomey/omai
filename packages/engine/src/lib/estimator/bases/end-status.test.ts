@@ -4,7 +4,7 @@ import { moons } from '../../datasets/index.ts'
 import { linearModel } from '../../linear/index.ts'
 import { key } from '../../random/index.ts'
 import type { EndEvent, Run } from '../../trace/index.ts'
-import { fitEnd } from './_observed.ts'
+import { fitEnd } from './observed.ts'
 
 // The end of a fit's run carries its solver's verdict (decision D3 of the December 2026 review), so the tape and the
 // fitted parameters never disagree: converged, completed with the reason it stopped, diverged, or completed for a fit

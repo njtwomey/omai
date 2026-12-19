@@ -7,9 +7,9 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { rowCount, type TabularData, take } from '../../data/index.ts'
-import { fitLogs } from '../../estimator/bases/_observed.ts'
 import { fittedSession, type IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
 import { kindProbes } from '../../estimator/bases/kinds.ts'
+import { fitLogs } from '../../estimator/bases/observed.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import { withInputRows } from '../../estimator/explained.ts'
 import { estimatorOptions } from '../../estimator/options.ts'
@@ -49,15 +49,13 @@ import {
   defaultMetrics,
   evaluate,
   hasOutput,
-  heldOut,
-  type Layer,
-  layersOf,
   type Metrics,
   networkVerbs,
   ownParams,
   recordLayers,
-  tabular,
 } from './_trainer.ts'
+import { type Layer, layersOf } from './layers.ts'
+import { heldOutRows, trainerRows } from './rows.ts'
 import type {
   LearnStream,
   TrainerEstimator,
@@ -154,7 +152,7 @@ export function defineTrainer<H extends object, K extends string = string>(
     if (stream && (settings.steps === undefined || settings.batchSize === undefined))
       throw new OmaiError('value', `${p.name}: a stream needs settings.steps and settings.batchSize`)
     const n = stream ? (settings.steps ?? 1) * (settings.batchSize ?? 1) : (asTensor(src.x).shape[0] ?? 0)
-    const rows = stream || p.validation !== undefined ? n : n - heldOut(n, settings.validationFraction)
+    const rows = stream || p.validation !== undefined ? n : n - heldOutRows(n, settings.validationFraction)
     const batch = Math.min(settings.batchSize ?? rows, rows)
     const perEpoch = Math.ceil(rows / batch)
     if (settings.phases !== undefined) {
@@ -183,13 +181,13 @@ export function defineTrainer<H extends object, K extends string = string>(
     const src = p.source?.(data, h) ?? data
     // Class labels become indices into the sorted labels of the rows given to `fit` (a stream's are taken as indices).
     const labels = isStream(src) ? undefined : classesOf(data)
-    let rows = tabular(p.kind, isStream(src) ? src.draw(plan.total * plan.batch, foldIn(key, 3)) : src, labels)
+    let rows = trainerRows(p.kind, isStream(src) ? src.draw(plan.total * plan.batch, foldIn(key, 3)) : src, labels)
     let validation: TabularData | undefined
     const given = p.validation?.(data, h, foldIn(key, 4))
-    if (given !== undefined) validation = tabular(p.kind, given, labels)
+    if (given !== undefined) validation = trainerRows(p.kind, given, labels)
     else if ((settings.validationFraction ?? 0) > 0 && !isStream(src)) {
       const order = Array.from(permutation(foldIn(key, 4), rowCount(rows)).data)
-      const cut = order.length - heldOut(order.length, settings.validationFraction)
+      const cut = order.length - heldOutRows(order.length, settings.validationFraction)
       validation = take(rows, order.slice(cut))
       rows = take(rows, order.slice(0, cut))
     }

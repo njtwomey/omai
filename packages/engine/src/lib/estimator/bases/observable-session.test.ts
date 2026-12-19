@@ -7,7 +7,7 @@ import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
 import type { Config, Run, Session } from '../../trace/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
-import { upTo } from './_observed.ts'
+import { tapeUpTo } from './observed.ts'
 import { extendSession, type SessionForkOptions } from './session-verbs.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]
@@ -36,7 +36,7 @@ describe('the tape up to a step', () => {
     { type: 'end', runId: 'r', status: 'completed', steps: 3, summary: {} },
   ])
   const shown = (t: number): string[] =>
-    upTo(tape, t).events.map((e) =>
+    tapeUpTo(tape, t).events.map((e) =>
       e.type === 'metric' ? `metric ${e.step}` : e.type === 'episode' ? `episode ${e.episode}` : e.type,
     )
 
@@ -52,7 +52,7 @@ describe('the tape up to a step', () => {
   it('has no end in the tape of a session at an earlier step', () => {
     const s = multinomial({ alpha: 0.1 }).session(data, { key: key(2), mode: 'eager' })
     expect(s.run().events.at(-1)?.type).toBe('end')
-    const before = upTo(s.run(), 1).events
+    const before = tapeUpTo(s.run(), 1).events
     expect(before.some((e) => e.type === 'end')).toBe(false)
     expect(before.every((e) => !('step' in e) || e.step <= 1)).toBe(true)
   })

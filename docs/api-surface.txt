@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	180	209e85ee1972
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	228	1ea59b8694c9
 omai-engine/environments	283	3df653c9a9ca
-omai-engine/estimator	146	5cc5ad3356c9
+omai-engine/estimator	161	5769e34fadc9
 omai-engine/explain	452	3e7c7310f527
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	f9cf1d45abdc
@@ -52,7 +52,7 @@ omai-engine/manifold	124	8a4f630a3909
 omai-engine/message-passing	448	d31bf2ad8448
 omai-engine/metrics	357	b2610e66f9f0
 omai-engine/mixture	110	a59c834d67f8
-omai-engine/nn	1224	1af58907393b
+omai-engine/nn	1230	21135708adc2
 omai-engine/nn/blocks	325	ecde5b5a4a1d
 omai-engine/numerics/approximation	45	ec06b0db5b55
 omai-engine/numerics/convolution	22	b55fba6d51e6
@@ -132,4 +132,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27172	c497d9dee627
+total	27193	7378c3ad6085

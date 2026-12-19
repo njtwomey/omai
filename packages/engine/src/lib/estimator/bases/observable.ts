@@ -36,16 +36,6 @@ export type { WrittenChoices }
 
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { iterative } from './_iterative.ts'
-import {
-  answering,
-  answeringSession,
-  cached,
-  EMPTY_RUN,
-  fitChoice,
-  listing,
-  queries,
-  withStandard,
-} from './_observed.ts'
 import type {
   IterativeEstimator,
   IterativeFitted,
@@ -55,6 +45,16 @@ import type {
   IterativeSessionOptions,
 } from './iterative.ts'
 import type { KindPath } from './kinds.ts'
+import {
+  answeringFitted,
+  answeringSession,
+  cachedByParams,
+  channelListing,
+  EMPTY_RUN,
+  fitChoice,
+  modelQuery,
+  withStandardChannels,
+} from './observed.ts'
 
 /** The channels of a model: what a fit can report, and what a query can. */
 export interface ModelChannels<F, Q> {
@@ -357,7 +357,7 @@ export function observable<
   hyper: H = p.defaults,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
 ): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O> {
-  const tables = withStandard(p.channels)
+  const tables = withStandardChannels(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
   const predictChosen = choices.predict as unknown as PredictChoices
@@ -365,7 +365,7 @@ export function observable<
   // A wrong predict choice is refused here, when the model is made, not at its first query.
   channelLogs(tables.predict, predictChosen, p.name)
   // The chain of each set of parameters, built once and shared by the verbs and every query.
-  const chainOf = cached((params: P) => p.chain(params, hyper))
+  const chainOf = cachedByParams((params: P) => p.chain(params, hyper))
   type Verbs_ = V & Queryable<A, Q & StandardChannels, C, O>
   const recorded = { ...(p.curves as object), ...(chosen.logs as object) } as Subscription
   const base = iterative<H, S, P, Verbs_, K>(
@@ -388,7 +388,7 @@ export function observable<
         const chain = chainOf(params)
         return {
           ...p.verbs(params, h, (x, options) => chain(x, steps(), options)),
-          query: queries<A, Q, C, O>(p.name, tables.predict, predictChosen, chain),
+          query: modelQuery<A, Q, C, O>(p.name, tables.predict, predictChosen, chain),
         }
       },
     },
@@ -399,16 +399,14 @@ export function observable<
     fitted: IterativeFitted<P, Verbs_>,
     observed: Readonly<Record<string, unknown>>,
   ): ObservableFitted<P, V, A, F, Q, FC, C, O> =>
-    answering(fitted, observed, p.name, tables.predict, predictChosen, chainOf(fitted.params)) as ObservableFitted<
-      P,
-      V,
-      A,
-      F,
-      Q,
-      FC,
-      C,
-      O
-    >
+    answeringFitted(
+      fitted,
+      observed,
+      p.name,
+      tables.predict,
+      predictChosen,
+      chainOf(fitted.params),
+    ) as ObservableFitted<P, V, A, F, Q, FC, C, O>
   const withLogs = <T extends { readonly logs?: unknown }>(options: T): T =>
     options.logs === undefined && chosen.names.length > 0
       ? // `explain: false` records no curves; what is switched on is recorded all the same.
@@ -416,7 +414,7 @@ export function observable<
       : options
   return {
     ...base,
-    channels: listing(tables),
+    channels: channelListing(tables),
     withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
       observable(p, hyper, next),
     fit: (data: LearnData, options: FitOptions = {}) => {

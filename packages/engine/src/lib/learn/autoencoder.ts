@@ -25,7 +25,7 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
-import { heldOut, type Layer, layersOf, under } from '../nn/trainer/_trainer.ts'
+import { type Layer, layersOf, layerTree } from '../nn/trainer/layers.ts'
 import {
   type NetworkSteps,
   type ObservableTrainerEstimator,
@@ -33,6 +33,7 @@ import {
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
 } from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -225,8 +226,8 @@ function halves(model: Module, state: State, h: AutoencoderHyper): AutoencoderVe
     (part: readonly Layer[]) =>
     (x: TensorLike): Tensor =>
       part.reduce<Value>((v, layer) => {
-        const at = { train: false, buffers: under(state.buffers, layer) }
-        return layer.module.apply(under(state.params, layer), v, at)
+        const at = { train: false, buffers: layerTree(state.buffers, layer) }
+        return layer.module.apply(layerTree(state.params, layer), v, at)
       }, asTensor(x) as Value) as Tensor
   const after = codeLayer(h) + 1
   return { transform: through(layers.slice(0, after)), inverseTransform: through(layers.slice(after)) }
@@ -235,7 +236,7 @@ function halves(model: Module, state: State, h: AutoencoderHyper): AutoencoderVe
 /** The minibatch size: the one asked for, else `min(100, n)`; all the training rows for L-BFGS. */
 const batchOf = (h: AutoencoderHyper, data: LearnData): number => {
   const n = asTensor(data.x).shape[0] ?? 0
-  const rows = n - heldOut(n, h.validationFraction)
+  const rows = n - heldOutRows(n, h.validationFraction)
   return h.solver === 'lbfgs' ? rows : Math.min(h.batchSize ?? 100, rows)
 }
 

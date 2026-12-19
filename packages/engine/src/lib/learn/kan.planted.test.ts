@@ -3,8 +3,7 @@ import { generate } from '../data/index.ts'
 import { additiveModel, kanFunctions } from '../datasets/index.ts'
 import { additiveRegressor } from '../gam/index.ts'
 import { mse } from '../losses/index.ts'
-import { mlp, Tanh } from '../nn/index.ts'
-import { defineTrainer } from '../nn/trainer/_define-trainer.ts'
+import { mlp, observableTrainer, Tanh, TRAINER_FIT } from '../nn/index.ts'
 import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { reshape, type Tensor, toFlat } from '../tensor/index.ts'
@@ -68,10 +67,12 @@ describe('the paper’s examples on planted truths', () => {
     expect(kan.network.parameterCount()).toBe(30)
     let best = Number.POSITIVE_INFINITY
     for (const lr of [0.03, 0.1]) {
-      const net = defineTrainer({
+      const net = observableTrainer({
         name: 'mlp',
         kind: 'regressor',
         defaults: {},
+        channels: { fit: TRAINER_FIT, predict: {} },
+        query: () => () => ({}),
         model: (_d, _h, k) => mlp([2, 8, 1], { activation: () => new Tanh(), key: k }),
         objective: () => (p, t) => mse(p, reshape(t, p.shape)),
         optimiser: (l) => adam({ learningRate: l }),

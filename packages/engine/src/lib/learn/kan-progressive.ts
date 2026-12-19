@@ -42,7 +42,8 @@ import {
   trainState,
   updateGrid,
 } from '../nn/index.ts'
-import { sideBySideLayers, tabular } from '../nn/trainer/_trainer.ts'
+import { sideBySideLayers } from '../nn/trainer/layers.ts'
+import { trainerRows } from '../nn/trainer/rows.ts'
 import { optimisers, schedules } from '../optim/index.ts'
 import { foldIn, key as makeKey } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -210,7 +211,7 @@ function progressiveAlgorithm(
   data: LearnData,
   h: ProgressiveKanHyper,
 ): Algorithm<ProgressiveKanState, ProgressiveKanPath> {
-  const rows = tabular('regressor', data)
+  const rows = trainerRows('regressor', data)
   const x = rows.x as Value
   const plan = progressivePlan(h)
   const reference = referenceRows(x, h.regRows)

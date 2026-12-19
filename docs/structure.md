@@ -4899,7 +4899,9 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
   estimators fitted in one call (`observableEstimator`, `observableExplained`), each with a `method` and a `session` of
   one step whose step is the fit (`OneCallSession`, `OneCallState`; the machinery is the private `_one-call.ts`, the
-  method says `oneCall`); `_observed.ts` (private) is what the two share. `resampler.ts`: the protocol of the samplers
+  method says `oneCall`); `observed.ts` is what the bases share, public so that the trainer base in `nn/trainer` is built from the same parts
+  (`withStandardChannels`, `channelListing`, `fitChoice`, `fitTape`, `fitEnd`, `modelQuery`, `answeringFitted`,
+  `answeringSession`, `tapeUpTo`, `cachedByParams`, `fitLogs`, `partOptions`, `EMPTY_RUN`). `resampler.ts`: the protocol of the samplers
   that change the rows (`Resampler`, `fitResample`, `observableResampler`, `defineResampler`, `isResampler`), with a
   one-step session as a one-call fit has; the resamplers themselves are in `learn/preprocessing`. Every estimator lists its typed channels: every base that makes one requires the declaration
   (`mandate.test-d.ts`). `iterative.ts`: the iterative base
@@ -5861,9 +5863,11 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   activations when its output can be read, and they are computed on probe rows only when due), the events `train/step/end` and `train/epoch/end`, `model/params` and the kind's probes; the state serialises
   with the optimiser's moments, so `session.fittedAt(t)`, `probe` and `fork` work at any reached step, and `fit`
   returns the verbs of the kind over the trained network, the training `curves` record and the tape); `observable-trainer.ts`: the same with typed, opt-in channels (`observableTrainer`,
-  `TRAINER_FIT` and its forms by kind), the base of the network estimators of `learn`, `gam` and `anomaly`. Private:
-  `_define-trainer.ts` (the loop) and `_trainer.ts` (plan arithmetic, the rows of a classifier with its labels as indices
-  into the sorted training labels, layer records, evaluation, curves and the verbs of a network).
+  `TRAINER_FIT` and its forms by kind), the base of the network estimators of `learn`, `gam` and `anomaly`; `layers.ts`:
+  the layers of a network as the base reads them (`Layer`, `layersOf`, `layerTree`, `sideBySideLayers`); `rows.ts`: the
+  rows a network trains on (`heldOutRows`, `trainerRows`, a classifier's labels as indices into the sorted training
+  labels); both public for the network estimators of `learn`. Private: `_define-trainer.ts` (the loop) and `_trainer.ts`
+  (plan arithmetic, layer records, evaluation, curves and the verbs of a network).
 - `decoding/` (inline): `processors.ts` (temperature, top-k, top-p, min-p, repetition, frequency and presence
   penalties, composition), `constraints.ts` (allowed-token masks from automata and tries, so regular grammars; a
   pushdown automaton fits the same interface. TODO: compiling context-free grammars to automata), `json-schema.ts`

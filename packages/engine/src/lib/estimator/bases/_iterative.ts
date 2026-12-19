@@ -33,7 +33,6 @@ import {
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
 import { estimatorOptions } from '../options.ts'
-import { fitLogs } from './_observed.ts'
 import {
   fittedSession,
   type IterativeEstimator,
@@ -44,6 +43,7 @@ import {
   type IterativeSessionOptions,
 } from './iterative.ts'
 import { kindProbes } from './kinds.ts'
+import { fitLogs } from './observed.ts'
 
 /** An estimator on the iterative loop without its observable surface. */
 export type BareIterativeEstimator<

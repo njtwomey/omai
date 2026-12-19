@@ -10,7 +10,7 @@ import { Log, tensorSeries } from '../../trace/index.ts'
 import { ReLU } from '../module/activations.ts'
 import { mlp, Sequential } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
-import { layersOf } from './_trainer.ts'
+import { layersOf } from './layers.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]
 const y = x.map(([a = 0, b = 0]) => (a + b > 0 ? 1 : 0))

@@ -11,16 +11,6 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import {
-  answering,
-  answeringSession,
-  cached,
-  EMPTY_RUN,
-  fitChoice,
-  listing,
-  queries,
-  withStandard,
-} from '../../estimator/bases/_observed.ts'
 import type { IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
 import type {
   ChannelListing,
@@ -31,6 +21,16 @@ import type {
   PredictChain,
   WrittenChoices,
 } from '../../estimator/bases/observable.ts'
+import {
+  answeringFitted,
+  answeringSession,
+  cachedByParams,
+  channelListing,
+  EMPTY_RUN,
+  fitChoice,
+  modelQuery,
+  withStandardChannels,
+} from '../../estimator/bases/observed.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import { estimatorOptions } from '../../estimator/options.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat, treePaths } from '../../tensor/index.ts'
@@ -380,7 +380,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> },
   sites?: SiteRequest,
 ): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C> {
-  const tables = withStandard(p.channels)
+  const tables = withStandardChannels(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
   const predictChosen = choices.predict as unknown as PredictChoices
@@ -409,7 +409,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
   type Chained = (x: TensorLike, step: Steps) => PredictChain<A, Q>
   // The chain behind each query handed out, so that `withObservables` on a fitted value can ask it again.
   const chains = new WeakMap<object, Chained>()
-  const build = cached((made: { params: Params; model: Module; buffers: Params; data: LearnData }): Chained => {
+  const build = cachedByParams((made: { params: Params; model: Module; buffers: Params; data: LearnData }): Chained => {
     const { model, data } = made
     const state = { params: made.params, buffers: made.buffers }
     const own: Verbs = p.verbs?.(model, state, data, hyper) ?? {}
@@ -456,7 +456,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
         }) as unknown as Contract<TrainState, K>,
       verbs: (model, state, data, h) => {
         const chain = build({ params: state.params, buffers: state.buffers, model, data })
-        const query = queries<A, Q, C, never>(p.name, tables.predict, predictChosen, chain)
+        const query = modelQuery<A, Q, C, never>(p.name, tables.predict, predictChosen, chain)
         chains.set(query, chain)
         return { ...p.verbs?.(model, state, data, h), query }
       },
@@ -466,7 +466,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
   type Value_ = ObservableTrainerFitted<B, A, F, Q, FC, C>
   const finish = (fitted: TrainerFitted, observed: Readonly<Record<string, unknown>>): Value_ => {
     const chain = chains.get((fitted as unknown as { readonly query: object }).query) as Chained
-    return answering(fitted, observed, p.name, tables.predict, predictChosen, chain) as Value_
+    return answeringFitted(fitted, observed, p.name, tables.predict, predictChosen, chain) as Value_
   }
   // `explain: false` records no curves, as on the trainer base; what is switched on is recorded all the same.
   const withLogs = <T extends { readonly logs?: unknown; readonly explain?: boolean }>(options: T): T =>
@@ -475,7 +475,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
       : options
   return {
     ...base,
-    channels: listing(tables),
+    channels: channelListing(tables),
     withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
       observableTrainer(p, hyper, next),
     fit: (data: LearnData, options: FitOptions & { readonly sites?: SiteRequest } = {}): unknown => {

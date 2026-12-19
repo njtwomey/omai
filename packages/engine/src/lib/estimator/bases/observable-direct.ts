@@ -41,7 +41,6 @@ import type { IterativeSessionOptions } from './iterative.ts'
 
 export type { OneCallPath, OneCallSession, OneCallState } from './_one-call.ts'
 
-import { answering, cached, EMPTY_RUN, fitChoice, fitTape, listing, withStandard } from './_observed.ts'
 import type {
   Chain,
   ChannelListing,
@@ -53,6 +52,15 @@ import type {
   PredictChain,
   WrittenChoices,
 } from './observable.ts'
+import {
+  answeringFitted,
+  cachedByParams,
+  channelListing,
+  EMPTY_RUN,
+  fitChoice,
+  fitTape,
+  withStandardChannels,
+} from './observed.ts'
 
 /** What a particular declares over the direct observable surface. */
 export interface DirectParticular<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, A, F, Q, O = never> {
@@ -159,14 +167,14 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
   explained: boolean,
   again: (hyper: H, choices: object) => unknown,
 ): unknown {
-  const tables = withStandard(p.channels)
+  const tables = withStandardChannels(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
   const predictChosen = choices.predict as unknown as PredictChoices
   const chosen = fitChoice(tables.fit, choices.fit as unknown as FitChoices, p.name)
   // A wrong predict choice is refused here, when the model is made, not at its first query.
   channelLogs(tables.predict, predictChosen, p.name)
-  const chainOf = cached((params: P) => p.chain(params, hyper))
+  const chainOf = cachedByParams((params: P) => p.chain(params, hyper))
   const base = bareEstimator<H, P, V>(
     {
       name: p.name,
@@ -183,7 +191,7 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
     hyper,
   )
   const finish = (params: P, run: Run, observed: Readonly<Record<string, unknown>>, extra: object): unknown =>
-    answering(
+    answeringFitted(
       { ...base.revive(params), run, ...extra },
       observed,
       p.name,
@@ -230,7 +238,7 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
     kind: base.kind,
     hyper,
     ...(base.hyperSpace === undefined ? {} : { hyperSpace: base.hyperSpace }),
-    channels: listing(tables),
+    channels: channelListing(tables),
     withObservables: (next: object) => again(hyper, next),
     with: (changes: Readonly<Record<string, unknown>>) =>
       again(estimatorOptions(p.name, hyper, changes, p.update), choices),
@@ -365,7 +373,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
   p: CompositeParticular<H, B, A, F, Q>,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
 ): ObservableDirectEstimator<H, B & { readonly run: Run }, A, F, Q> {
-  const tables = withStandard(p.channels)
+  const tables = withStandardChannels(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
   const predictChosen = choices.predict as unknown as PredictChoices
@@ -374,7 +382,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
   const finish = (built: B, run: Run, observed: Readonly<Record<string, unknown>>): unknown => {
     const chain = p.chain(built)
     const verbs = p.verbs(built, (x) => chain(x, steps()))
-    return answering({ ...built, ...verbs, run }, observed, p.name, tables.predict, predictChosen, chain)
+    return answeringFitted({ ...built, ...verbs, run }, observed, p.name, tables.predict, predictChosen, chain)
   }
   const fit = (data: LearnData, options: FitOptions = {}): unknown => {
     const logs = options.logs ?? chosen.logs
@@ -403,7 +411,7 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
     kind: p.kind,
     hyper: p.hyper,
     ...(p.hyperSpace === undefined ? {} : { hyperSpace: p.hyperSpace }),
-    channels: listing(tables),
+    channels: channelListing(tables),
     withObservables: (next: object) => observableComposite(p, next),
     with: (changes: Readonly<Record<string, unknown>>) =>
       observableComposite(p.with(estimatorOptions(p.name, {}, changes)), choices),

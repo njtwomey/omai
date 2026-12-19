@@ -13,8 +13,6 @@ import {
   sweepMethod,
 } from '../../learn/sweep.ts'
 import { lars } from '../../linear/index.ts'
-import type { TrainState as NetState } from '../../nn/index.ts'
-import { type BareTrainerEstimator, defineTrainer } from '../../nn/trainer/_define-trainer.ts'
 import type { TrainerEstimator, TrainerPath, TrainerSession } from '../../nn/trainer/trainer.ts'
 import type { TrainState } from '../../rl/index.ts'
 import { dict } from '../../space/index.ts'
@@ -249,29 +247,6 @@ describe('the trainer base', () => {
     })
     // @ts-expect-error not a path of the trainer
     net.session(data, { logs: { 'train/gradnorm': Log() } })
-  })
-
-  it('infers the particular`s paths from its contract', () => {
-    const t = defineTrainer({
-      name: 'gan',
-      kind: 'other',
-      defaults: { lr: 0.1 },
-      model: () => {
-        throw new Error('unused')
-      },
-      objective: () => () => {
-        throw new Error('unused')
-      },
-      optimiser: () => {
-        throw new Error('unused')
-      },
-      settings: () => ({ learningRate: 0.1 }),
-      contract: (): Contract<NetState, CriticPath> => defineContract({ 'gan/critic': scalar() }),
-    })
-    expectTypeOf(t).toExtend<BareTrainerEstimator<{ readonly lr: number }, CriticPath>>()
-    t.session(data, { logs: { 'gan/critic': Log() } })
-    // @ts-expect-error not a path of the trainer
-    t.session(data, { logs: { 'gan/critic2': Log() } })
   })
 })
 

@@ -4,7 +4,7 @@
  */
 
 import type { Module, TrainState } from '../nn/index.ts'
-import { layersOf } from '../nn/trainer/_trainer.ts'
+import { layersOf } from '../nn/trainer/layers.ts'
 import { type Contract, event, scalar, tensor as tensorPath } from '../trace/index.ts'
 
 /**

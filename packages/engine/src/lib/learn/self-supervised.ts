@@ -33,7 +33,6 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
-import { heldOut } from '../nn/trainer/_trainer.ts'
 import {
   type NetworkSteps,
   type ObservableTrainerEstimator,
@@ -41,6 +40,7 @@ import {
   TRAINER_FIT,
   type TrainerFitChannels,
 } from '../nn/trainer/observable-trainer.ts'
+import { heldOutRows } from '../nn/trainer/rows.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { bool, choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -347,7 +347,7 @@ const viewOf = (data: LearnData, h: SelfSupervisedHyper): ViewOfRows => viewMake
 /** The minibatch: the one asked for, else 128, and no more than the training rows. */
 const batchOf = (h: SelfSupervisedHyper, data: LearnData, who: string): number => {
   const n = asTensor(data.x).shape[0] ?? 0
-  const batch = Math.min(h.batchSize ?? 128, n - heldOut(n, h.validationFraction))
+  const batch = Math.min(h.batchSize ?? 128, n - heldOutRows(n, h.validationFraction))
   if (batch < 2)
     throw new OmaiError('value', `${who}: two views of at least two rows are needed, got a batch of ${batch}`)
   return batch

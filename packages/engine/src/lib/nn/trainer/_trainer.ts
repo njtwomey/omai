@@ -4,51 +4,28 @@
  * training curves of a tape, and the verbs of a classifier or regressor over a network's parameters.
  */
 
-import { type TabularData, xy, xyClasses } from '../../data/index.ts'
-import {
-  type EstimatorKind,
-  type FittedFacts,
-  type LearnData,
-  requireTargets,
-  type Verbs,
-} from '../../estimator/estimator.ts'
+import type { TabularData } from '../../data/index.ts'
+import { type EstimatorKind, type FittedFacts, requireTargets, type Verbs } from '../../estimator/estimator.ts'
 import { type CurveSeries, curveSet, type Exposition } from '../../exposition/index.ts'
 import { accuracyScore, r2Score } from '../../metrics/index.ts'
 import {
   argmax,
   asTensor,
-  concat,
-  cumsum,
   fromStorage,
   item,
   reshape,
-  searchsorted,
   softmax,
   type Tensor,
   type TensorLike,
-  tensor,
   toFlat,
   treePaths,
   type Value,
-  zeros,
 } from '../../tensor/index.ts'
 import { Log, metricSeries, type Run, type StepContext, tapContext } from '../../trace/index.ts'
 import { Sequential } from '../module/containers.ts'
 import type { Module, Params } from '../module/module.ts'
 import type { TrainState } from '../training/state.ts'
-
-/** The rows held out of `n` by a fraction (at least one when a fraction is asked for). */
-export const heldOut = (n: number, fraction: number | undefined): number =>
-  fraction === undefined || fraction <= 0 ? 0 : Math.max(1, Math.round(n * fraction))
-
-/**
- * Rows for `fitAlgorithm`: for a classifier the labels as indices into the sorted labels of the training rows
- * (`classes`, so labels need not be `0 .. k - 1`), else targets (the features themselves without any).
- */
-export const tabular = (kind: EstimatorKind, d: LearnData, classes?: readonly number[]): TabularData =>
-  kind === 'classifier' && d.y !== undefined
-    ? xyClasses(d.x, classes === undefined ? d.y : searchsorted(classes, d.y))
-    : xy(d.x, d.y ?? d.x)
+import { type Layer, layerTree } from './layers.ts'
 
 export type Metrics = Readonly<Record<string, (prediction: Value, target: Value) => number>>
 
@@ -69,46 +46,9 @@ export const defaultMetrics = (kind: EstimatorKind): Metrics =>
         },
       }
 
-/** A layer of a network: a module of its tree with no parts, or one with parameters of its own beside its parts. */
-export interface Layer {
-  readonly index: number
-  /** Its path in the tree (`layers.0.norm`); `undefined` for a network that is itself the one layer. */
-  readonly name: string | undefined
-  readonly module: Module
-  /** The parameters that are its own, when it also has parts. */
-  readonly own?: readonly string[]
-}
-
-/**
- * The layers of a module, in the order of its tree: every module below it that computes or holds parameters. A flat
- * `Sequential` is numbered by its children, as it always was. Any other network (a sequence model, a KAN, an additive
- * net, a `Sequential` with another inside it) is numbered by the parts of its whole tree, so `layer/0` is its first
- * part and no longer the whole network (before, such a network was the one layer `layer/0`).
- */
-export const layersOf = (model: Module): readonly Layer[] => {
-  const out: Layer[] = []
-  const visit = (module: Module, name: string | undefined): void => {
-    const parts = module.children() as readonly (readonly [string, Module])[]
-    const own = Object.keys(module.params).filter((k) => !parts.some(([n]) => n === k))
-    if (parts.length === 0 || own.length > 0)
-      out.push({ index: out.length, name, module, ...(parts.length === 0 ? {} : { own }) })
-    for (const [n, part] of parts) visit(part, name === undefined ? n : `${name}.${n}`)
-  }
-  visit(model, undefined)
-  return out
-}
-
-/** The part of a parameter or buffer tree that is at a layer's path. */
-export const under = (tree: Params, l: Layer): Params => {
-  if (l.name === undefined) return tree
-  let at: Params | undefined = tree
-  for (const part of l.name.split('.')) at = at?.[part] as Params | undefined
-  return at ?? {}
-}
-
 /** A layer's own parameters. */
 export const ownParams = (tree: Params, l: Layer): Params => {
-  const at = under(tree, l)
+  const at = layerTree(tree, l)
   return l.own === undefined ? at : Object.fromEntries(l.own.filter((k) => k in at).map((k) => [k, at[k]]))
 }
 
@@ -147,7 +87,7 @@ export function recordLayers(
   if (isChain(model)) {
     let h: Value = probe
     for (const l of layers) {
-      h = l.module.apply(under(state.params, l), h, { train: false, buffers: under(state.buffers, l) })
+      h = l.module.apply(layerTree(state.params, l), h, { train: false, buffers: layerTree(state.buffers, l) })
       ctx.log(`layer/${l.index}/activations`, h as Tensor)
     }
     return
@@ -185,23 +125,6 @@ export function curveLogs(known: Readonly<Record<string, unknown>>): Record<stri
   for (const path of Object.keys(known))
     if (path.startsWith('eval/')) out[path] = Log({ every: ['train/epoch/end', 1] })
   return out
-}
-
-/**
- * The outputs of a network's layers side by side, `values` `[rows, units]`, and the column each layer starts at (the
- * last offset is the number of units): what a query reports of layers of different widths.
- */
-export function sideBySideLayers(
-  outputs: readonly Value[],
-  rows: number,
-): { readonly values: Tensor<'float64'>; readonly offsets: Tensor<'int32'> } {
-  const flat = outputs.map((o) => reshape(o, [rows, -1]) as Tensor)
-  // The widths are those of the flattened layers: a layer of edges `[rows, in, out]` takes `in * out` columns.
-  const widths = tensor([0, ...flat.map((o) => o.shape[1] ?? 0)], { dtype: 'int32' })
-  return {
-    values: (flat.length === 0 ? zeros([rows, 0]) : concat(flat, 1)) as Tensor<'float64'>,
-    offsets: cumsum(widths) as Tensor<'int32'>,
-  }
 }
 
 /**

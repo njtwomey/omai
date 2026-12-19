@@ -48,7 +48,7 @@ export { completeOption }
 import type { IterativeSession } from '../estimator/bases/iterative.ts'
 import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
-import { sideBySideLayers } from '../nn/trainer/_trainer.ts'
+import { sideBySideLayers } from '../nn/trainer/layers.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
