@@ -159,3 +159,9 @@ describe('fitRange options', () => {
     expect(fitRange([3, 7])).toEqual(niceRange(padRange([3, 7])))
   })
 })
+
+describe('a zero baseline with no data above it', () => {
+  it('gives an axis from zero up, not one below zero', () => {
+    expect(resolveLimits({ kind: 'auto', includeZero: true }, [0, 0])).toEqual([0, 1])
+  })
+})

@@ -16,6 +16,7 @@ import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { headerLayout, legendRows } from './_header.ts'
 import { atMode } from './_mode.ts'
+import { positiveExtent } from './_positive.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
@@ -230,10 +231,11 @@ function stepTicks(r: Range, step: number): number[] | undefined {
 
 /**
  * The range of a log axis under a limit policy: padding and `nice` (whole decades) work on the logarithms, and a fitted
- * range (auto or expand) ends on 1, 2 or 5 times a power of ten. Non-positive values are ignored.
+ * range (auto or expand) ends on 1, 2 or 5 times a power of ten. Only positive values can be shown: an extent whose
+ * low end is zero or below is fitted to its high end, and one with nothing positive gives the default range.
  *
  * @param limits - The policy, or a fixed range.
- * @param extent - The data's extent.
+ * @param extent - The data's extent (best the extent of its positive values, as `cartesian` passes it).
  * @param previous - The range shown before (for `expand`).
  * @returns The range.
  * @example
@@ -244,8 +246,10 @@ function stepTicks(r: Range, step: number): number[] | undefined {
  * ```
  */
 export function logRange(limits: Limits, extent: Range | undefined, previous?: Range): Range {
-  const positive =
-    extent === undefined ? undefined : ([Math.max(extent[0], 1e-300), Math.max(extent[1], 1e-300)] as const)
+  // Only the positive part of the extent can be shown: a low end at zero or below is unknown, so the range is fitted
+  // to the high end (callers that hold the data pass the extent of its positive values).
+  const positive: Range | undefined =
+    extent === undefined || !(extent[1] > 0) ? undefined : extent[0] > 0 ? extent : [extent[1], extent[1]]
   const toLog = (r: Range | undefined): Range | undefined =>
     r === undefined ? undefined : [Math.log10(Math.max(r[0], 1e-300)), Math.log10(Math.max(r[1], 1e-300))]
   const policy: Limits = Array.isArray(limits) ? (toLog(limits as Range) ?? [0, 1]) : limits
@@ -337,8 +341,11 @@ export function panelParts(
         : (given ?? { kind: 'auto' as const, pad, includeZero: zero && scale === 'linear' })
     return scale === 'log' ? logRange(limits, extent, prev) : legibleRange(resolveLimits(limits, extent, prev))
   }
-  let xr = range(xScale, options.x, xExtent, options.previous?.x, 'x')
-  let yr = range(yScale, options.y, yExtent, options.previous?.y, 'y')
+  // A log axis shows the positive values only: its range comes from them, not from an extent that reaches zero.
+  const xFit = xScale === 'log' ? positiveExtent(layers, 'x') : xExtent
+  const yFit = yScale === 'log' ? positiveExtent(primary, 'y') : yExtent
+  let xr = range(xScale, options.x, xFit, options.previous?.x, 'x')
+  let yr = range(yScale, options.y, yFit, options.previous?.y, 'y')
   let rect: Rect = area
   if (xr !== undefined && yr !== undefined && xScale === 'linear' && yScale === 'linear') {
     if (options.adjustable === 'box') {
@@ -419,7 +426,15 @@ export function panelParts(
   const hasSecondary = layers.some((l) => l.secondary === true)
   if (hasSecondary) {
     const y2Scale = options.y2?.scale ?? 'linear'
-    yAxes.push(axis('y', y2Scale, options.y2, range(y2Scale, options.y2, y2Extent), undefined, index, 'right'))
+    const y2Fit =
+      y2Scale === 'log'
+        ? positiveExtent(
+            layers.filter((l) => l.secondary === true),
+            'y',
+            (l) => l.extent.y2 ?? l.extent.y,
+          )
+        : y2Extent
+    yAxes.push(axis('y', y2Scale, options.y2, range(y2Scale, options.y2, y2Fit), undefined, index, 'right'))
   }
   const series: SeriesOption[] = []
   const visualMap: Record<string, unknown>[] = []

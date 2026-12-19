@@ -14,7 +14,7 @@ Animation: building timelines of frames from runs, sweeps and structure overlays
 - function `runTimeline`: A timeline from the frame events of a run: `runTimeline(run)`. `src/animation/timeline.ts:192` `omai-render/animation`
 - function `structureTimeline`: A timeline of overlays on one structure: `structureTimeline(structure, overlays)`. `src/animation/timeline.ts:224` `omai-render/animation`
 - function `sweepTimeline`: A timeline from a parameter sweep: `sweepTimeline(values, (v) => scene)`. `src/animation/timeline.ts:160` `omai-render/animation`
-- function `timelineFrames`: Pixel frames of a timeline for GIF or video: `await timelineFrames(tl)`. `src/animation/frames.ts:83` `omai-render/animation`
+- function `timelineFrames`: Pixel frames of a timeline for GIF or video: `await timelineFrames(tl)`. `src/animation/frames.ts:84` `omai-render/animation`
 - function `timelineScenes`: Every frame of an animation timeline as a scene. `src/animation/frames.ts:29` `omai-render/animation`
 - function `tweenTimeline`: Add in-between frames to a timeline: `tweenTimeline(tl, 4)`. `src/animation/timeline.ts:128` `omai-render/animation`
 

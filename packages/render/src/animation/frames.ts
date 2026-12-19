@@ -71,8 +71,9 @@ export async function rasteriseScene(s: Scene, options: FrameOptions = {}): Prom
 }
 
 /**
- * Every frame of a timeline as RGBA pixels, all the size of the first (see {@link timelineScenes} and
- * {@link rasteriseScene}): the input of `encodeGif` and `encodeWebm`.
+ * Every frame of a timeline as RGBA pixels, all of one size: each scene drawn at its own scale on the canvas of
+ * {@link sceneCanvas} (see {@link timelineScenes} and {@link rasteriseScene}): the input of `encodeGif` and
+ * `encodeWebm`.
  *
  * @param tl - The timeline.
  * @param options - Colour mode, output width and background.
@@ -82,12 +83,34 @@ export async function rasteriseScene(s: Scene, options: FrameOptions = {}): Prom
  */
 export async function timelineFrames(tl: Timeline, options: FrameOptions = {}): Promise<Pixels[]> {
   const scenes = timelineScenes(tl)
-  const first = scenes[0]
-  if (first === undefined) throw new OmaiError('value', 'timelineFrames: the timeline has no frames')
-  const width = Math.round(options.width ?? first.width)
+  if (scenes.length === 0) throw new OmaiError('value', 'timelineFrames: the timeline has no frames')
+  const canvas = sceneCanvas(scenes)
+  const width = Math.round(options.width ?? canvas.width)
   const out: Pixels[] = []
-  // Later scenes are drawn at the first one's size, so every frame matches.
-  for (const s of scenes)
-    out.push(await rasteriseScene({ ...s, width: first.width, height: first.height }, { ...options, width }))
+  for (const s of scenes) out.push(await rasteriseScene({ ...s, ...canvas }, { ...options, width }))
   return out
+}
+
+/**
+ * The canvas every frame of an animation is drawn on: as wide as the widest scene and as tall as the tallest. Each
+ * scene keeps its own units on it, from the top left, so a scene that grows (a tree adding nodes) is never cropped or
+ * shrunk, and the frames share one size.
+ *
+ * @param scenes - The frames' scenes.
+ * @returns The width and height of the canvas, in scene units.
+ * @example
+ * ```ts
+ * import { scene } from 'omai-engine/scene'
+ * import { sceneCanvas } from 'omai-render/animation'
+ * sceneCanvas([scene(10, 10, []), scene(30, 20, [])]) // => { width: 30, height: 20 }
+ * ```
+ */
+export function sceneCanvas(scenes: readonly Scene[]): { readonly width: number; readonly height: number } {
+  let width = 0
+  let height = 0
+  for (const s of scenes) {
+    width = Math.max(width, s.width)
+    height = Math.max(height, s.height)
+  }
+  return { width, height }
 }

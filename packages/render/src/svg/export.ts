@@ -43,17 +43,36 @@ export function chartToSvg(
     height: size.height,
   })
   try {
-    return typesetSvg(
-      option,
-      (set) => {
-        chart.setOption({ ...set, animation: false })
-        return chart.renderToSVGString()
-      },
-      size.macros === undefined ? {} : { macros: size.macros },
+    return stableNames(
+      typesetSvg(
+        option,
+        (set) => {
+          chart.setOption({ ...set, animation: false })
+          return chart.renderToSVGString()
+        },
+        size.macros === undefined ? {} : { macros: size.macros },
+      ),
     )
   } finally {
     chart.dispose()
   }
+}
+
+// ECharts' renderer names the classes and clip paths of an SVG with counters that run on from one chart to the next
+// (`zr0-cls-0` in the first, `zr1-cls-5` in the second), so the same option drew to different text each time. Renamed
+// in the order they first appear, the names depend on the drawing alone, and a name and its uses stay paired.
+function stableNames(svg: string): string {
+  const names = new Map<string, string>()
+  const counts = new Map<string, number>()
+  return svg.replace(/\bzr\d+-([a-z]+)(-?)(\d+)\b/g, (name: string, kind: string, dash: string) => {
+    const known = names.get(name)
+    if (known !== undefined) return known
+    const n = counts.get(kind) ?? 0
+    counts.set(kind, n + 1)
+    const next = `zr0-${kind}${dash}${n}`
+    names.set(name, next)
+    return next
+  })
 }
 
 /** One part of a composed figure: SVG text (a chart) or HTML (a label, typeset maths) placed in a box. */

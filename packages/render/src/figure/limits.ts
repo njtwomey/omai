@@ -205,6 +205,8 @@ export function resolveLimits(limits: Limits, extent: Range | undefined, previou
       const p = padRange(base, policy.pad ?? 0.05)
       // A baseline at zero stays at zero: bars and densities start on the axis rather than below it.
       const padded: Range = policy.includeZero === true ? [base[0] === 0 ? 0 : p[0], base[1] === 0 ? 0 : p[1]] : p
+      // Nothing above or below the baseline (an empty histogram): the axis runs from zero up, not across it.
+      if (padded[0] === 0 && padded[1] === 0) return [0, 1]
       return policy.nice === true ? niceRange(padded) : padded
     }
     case 'expand': {

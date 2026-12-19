@@ -15,7 +15,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `calendarHeatmap`: Calendar heatmap of daily values. `src/charts/time.ts:26` `omai-render/charts`
 - function `calibrationChart`: Calibration (reliability) chart. `src/charts/evaluation.ts:161` `omai-render/charts`
 - function `candlestickChart`: Candlestick chart. `src/charts/time.ts:97` `omai-render/charts`
-- function `cartesian`: Draw layers on one pair of axes: `cartesian([lines(curves), points(sets)])`. `src/charts/plot.ts:697` `omai-render/charts`
+- function `cartesian`: Draw layers on one pair of axes: `cartesian([lines(curves), points(sets)])`. `src/charts/plot.ts:712` `omai-render/charts`
 - function `columns`: A layer of bars of precomputed heights at numeric positions. `src/charts/bars.ts:367` `omai-render/charts`
 - function `confusionMatrixChart`: A labelled confusion matrix: `confusionMatrixChart(counts, ['cat', 'dog'])`. `src/charts/matrices.ts:707` `omai-render/charts`
 - function `contourChart`: Contour of a study's objective over two parameters. `src/charts/tuning.ts:258` `omai-render/charts`
@@ -43,7 +43,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `intermediateChart`: Intermediate values of every trial. `src/charts/tuning.ts:334` `omai-render/charts`
 - function `intervalChart`: Forest plot of estimates with intervals. `src/charts/evaluation.ts:296` `omai-render/charts`
 - function `kde`: A kernel density estimate layer of samples: `kde(samples)`. `src/charts/distributions.ts:127` `omai-render/charts`
-- function `layer`: Make a chart layer. `src/charts/plot.ts:90` `omai-render/charts`
+- function `layer`: Make a chart layer. `src/charts/plot.ts:91` `omai-render/charts`
 - function `learningCurveChart`: Train and validation scores against training size: `learningCurveChart(sizes, train, test)`. `src/charts/evaluation.ts:210` `omai-render/charts`
 - function `lineChart`: A line chart of curves: `lineChart([{ y: [3, 1, 2], name: 'loss' }])`. `src/charts/lines.ts:348` `omai-render/charts`
 - function `lines`: A layer of lines, steps or areas to combine: `lines([{ y: [1, 3, 2] }])`. `src/charts/lines.ts:63` `omai-render/charts`
@@ -57,7 +57,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `pareto`: Pareto bar and cumulative-share layers. `src/charts/bars.ts:429` `omai-render/charts`
 - function `paretoChart`: Pareto chart. `src/charts/bars.ts:478` `omai-render/charts`
 - function `pieChart`: Pie or donut chart. `src/charts/parts.ts:33` `omai-render/charts`
-- function `plotRectOf`: The pixel rectangle and ranges of a cartesian plot: `plotRectOf(layers, options)`. `src/charts/plot.ts:673` `omai-render/charts`
+- function `plotRectOf`: The pixel rectangle and ranges of a cartesian plot: `plotRectOf(layers, options)`. `src/charts/plot.ts:688` `omai-render/charts`
 - function `pmf`: The probability mass function of a discrete distribution as stems with markers. `src/charts/distributions.ts:196` `omai-render/charts`
 - function `points`: Scatter layer with group colours and bubble sizes. `src/charts/points.ts:98` `omai-render/charts`
 - function `polar`: A polar curve r(θ) drawn in cartesian coordinates. `src/charts/functions.ts:139` `omai-render/charts`
@@ -81,7 +81,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `sliceChart`: Slice plots of a study's trials. `src/charts/tuning.ts:196` `omai-render/charts`
 - function `stackedAreas`: Series stacked into bands over a shared x. `src/charts/stacks.ts:30` `omai-render/charts`
 - function `streamlines`: Streamlines as lines. `src/charts/fields.ts:400` `omai-render/charts`
-- function `subplots`: Draw panels of layers on a grid spec: `subplots(grid, panels)`. `src/charts/compose.ts:99` `omai-render/charts`
+- function `subplots`: Draw panels of layers on a grid spec: `subplots(grid, panels)`. `src/charts/compose.ts:113` `omai-render/charts`
 - function `sunburstChart`: Sunburst of a hierarchy. `src/charts/hierarchies.ts:94` `omai-render/charts`
 - function `tangentLine`: The tangent line of a function at a point. `src/charts/functions.ts:214` `omai-render/charts`
 - function `taylor`: Taylor polynomial of a function about a point. `src/charts/functions.ts:370` `omai-render/charts`
