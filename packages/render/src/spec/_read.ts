@@ -5,7 +5,7 @@
  * and the values a colour or size scale sees. `scaleDomains` and `resolveFigure` both read marks through here.
  */
 
-import { numbers } from '../charts/_data.ts'
+import { grid2d, numbers } from '../charts/_data.ts'
 import type { Range } from '../figure/aspect.ts'
 import { extentOf } from '../figure/limits.ts'
 import { indices, isNames, positionsOf } from './_scales.ts'
@@ -202,7 +202,16 @@ export function reachOf(m: Mark, axis: 'x' | 'y', panel: PanelSpec, cats: Catego
       const [a, b] = axis === 'x' ? [numbers(m.x0), numbers(m.x1)] : [numbers(m.y0), numbers(m.y1)]
       return { values: [...a, ...b], tight: false, zero: a.length > 0 && a.every((v) => v === 0) }
     }
-    case 'field':
+    case 'field': {
+      // A field of cells reaches half a cell beyond its first and last nodes, as its image is painted.
+      const [lo, hi] = axis === 'x' ? m.x : m.y
+      if (m.values === undefined) return { values: [lo, hi], tight: true, zero: false }
+      const g = grid2d(m.values, 'fieldMark')
+      const n = axis === 'x' ? g.cols : g.rows
+      const blocky = m.smooth === 'cells' || g.rows < 2 || g.cols < 2
+      const half = !blocky ? 0 : n > 1 ? (hi - lo) / (n - 1) / 2 : 0.5
+      return { values: [lo - half, hi + half], tight: true, zero: false }
+    }
     case 'contours':
       return { values: [...(axis === 'x' ? m.x : m.y)], tight: true, zero: false }
     case 'vectors': {
