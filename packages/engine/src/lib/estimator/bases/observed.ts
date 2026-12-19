@@ -30,6 +30,7 @@ import {
   steps,
   type TimingChoice,
   type TimingSpan,
+  type TracePolicy,
   timingOf,
   untimed,
 } from '../../trace/index.ts'
@@ -218,8 +219,42 @@ export function modelQuery<A, Q, C, O>(
 }
 
 /**
- * What a fit keeps: what it was asked to (`logs`, else the default, `off` when `explain` is false), and whatever
- * that is, its run and how it ended: `off` keeps no channel, but a tape.
+ * Whether a fit keeps only what its estimator's `withObservables` switched on (its run and end always), not the
+ * defaults of a fit of its own: a member of a composite (`member`, which `innerFitOptions` sets), or a fit told not to
+ * explain itself (`explain: false`).
+ *
+ * @param options - The options of the fit.
+ * @returns `true` for a member or a fit with `explain: false`.
+ * @example
+ * ```ts
+ * import { chosenOnly } from 'omai-engine/estimator'
+ * ;[chosenOnly({}), chosenOnly({ member: true }), chosenOnly({ explain: false })] // => [false, true, true]
+ * ```
+ */
+export function chosenOnly(options: Pick<FitOptions, 'explain' | 'member'>): boolean {
+  return options.member === true || options.explain === false
+}
+
+/**
+ * What the runs inside a fit keep, as options to spread: its `inner` as given, else nothing of them when its members
+ * are off (`members: 'off'`), else nothing said (they follow the fit's own subscription).
+ *
+ * @param options - The options of the fit.
+ * @returns `{ inner }`, or nothing.
+ * @example
+ * ```ts
+ * import { innerRuns } from 'omai-engine/estimator'
+ * ;[innerRuns({}), innerRuns({ members: 'off' })] // => [{}, { inner: 'off' }]
+ * ```
+ */
+export function innerRuns(options: Pick<FitOptions, 'inner' | 'members'>): { readonly inner?: TracePolicy | 'off' } {
+  const inner = options.inner ?? (options.members === 'off' ? 'off' : undefined)
+  return inner === undefined ? {} : { inner }
+}
+
+/**
+ * What a fit keeps: what it was asked to (`logs`, else the default, `off` for a member or when `explain` is false),
+ * and whatever that is, its run and how it ended: `off` keeps no channel, but a tape.
  *
  * @param options - The options of the fit.
  * @param defaults - What a fit keeps when it is not asked (`defaults`).
@@ -229,10 +264,11 @@ export function modelQuery<A, Q, C, O>(
  * import { fitLogs } from 'omai-engine/estimator'
  * fitLogs({}) // => 'defaults'
  * fitLogs({ explain: false }) // => {}
+ * fitLogs({ member: true }) // => {}
  * ```
  */
 export function fitLogs(options: FitOptions, defaults: Subscription = 'defaults'): Subscription {
-  const asked = options.logs ?? (options.explain === false ? 'off' : defaults)
+  const asked = options.logs ?? (chosenOnly(options) ? 'off' : defaults)
   return asked === 'off' ? {} : asked
 }
 
@@ -286,7 +322,7 @@ export function fitTape<F>(
 ): Run {
   const tape = channelRun(`${name}/fit`, table, logs, {
     ...(options.parent === undefined ? {} : { parent: options.parent }),
-    ...(options.inner === undefined ? {} : { inner: options.inner }),
+    ...innerRuns(options),
     ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
   })
   let result: unknown

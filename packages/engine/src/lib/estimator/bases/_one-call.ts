@@ -33,6 +33,7 @@ import {
 import type { EstimatorKind, FitOptions, Fitted, LearnData } from '../estimator.ts'
 import type { IterativeSessionOptions } from './iterative.ts'
 import { type KindPath, kindProbes } from './kinds.ts'
+import { chosenOnly, innerRuns } from './observed.ts'
 import { extendSession } from './session-verbs.ts'
 
 /** The state of a one-call session: nothing before its step; the parameters, the fit's tape and its end after. */
@@ -175,8 +176,9 @@ export function oneCallSession<V>(
   data: LearnData,
   options: IterativeSessionOptions & { readonly key: NonNullable<FitOptions['key']> },
 ): OneCallSession<V> {
-  const { logs, mode, steps, past, parent, inner, explain, key, ctx: _ctx } = options
-  const asked: Subscription = (logs as Subscription | undefined) ?? (explain === false ? 'off' : 'defaults')
+  const { logs, mode, steps, past, parent, explain, key, ctx: _ctx } = options
+  const { inner } = innerRuns(options)
+  const asked: Subscription = (logs as Subscription | undefined) ?? (chosenOnly(options) ? 'off' : 'defaults')
   const kept = new WeakMap<OneCallState, V>()
   const fitOptions: FitOptions = {
     key,

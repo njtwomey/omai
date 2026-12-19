@@ -20,13 +20,16 @@ export interface MemberEnd {
 }
 
 /**
- * Fit options for an inner fit: a derived key, nested under `parent` (or the caller's parent), and recording no training
- * steps unless `explain` (a refit of the chosen model keeps the caller's choice).
+ * Fit options for the fit of a member of a composite: a derived key, nested under `parent` (or the caller's parent), and
+ * fitted as a member (`member`): it records what its own estimator's `withObservables` switched on and nothing else
+ * (its run and end always), so a model given `withObservables({ fit: { 'train/loss': true } })` brings its curve into
+ * every fold, trial and ensemble it is fitted in. It builds no exposition records unless `explain` (a refit of the chosen
+ * model keeps the caller's choice). With the caller's `members: 'off'` it is put under no run and keeps nothing.
  *
  * @param options - The caller's fit options.
  * @param key - The key of the inner fit.
  * @param parent - The run to nest under (default the caller's parent).
- * @param explain - Whether the inner fit keeps the caller's `explain` (default `false`: it records no steps).
+ * @param explain - Whether the inner fit keeps the caller's `explain` (default `false`: it builds no exposition).
  * @returns The options of the inner fit.
  * @example
  * ```ts
@@ -34,6 +37,8 @@ export interface MemberEnd {
  * import { key } from 'omai-engine/random'
  * innerFitOptions({ explain: true }, key(1)).explain // => false
  * innerFitOptions({ explain: true }, key(1), undefined, true).explain // => true
+ * innerFitOptions({}, key(1)).member // => true
+ * innerFitOptions({ members: 'off' }, key(1)).logs // => 'off'
  * ```
  */
 export function innerFitOptions(
@@ -42,11 +47,13 @@ export function innerFitOptions(
   parent: RunOptions['parent'] = options.parent,
   explain = false,
 ): FitOptions {
+  const off = options.members === 'off'
   return {
     key,
+    member: true,
     ...(explain ? (options.explain === undefined ? {} : { explain: options.explain }) : { explain: false }),
     ...(options.ctx === undefined ? {} : { ctx: options.ctx }),
-    ...(parent === undefined ? {} : { parent }),
+    ...(off ? { logs: 'off' as const } : parent === undefined ? {} : { parent }),
   }
 }
 

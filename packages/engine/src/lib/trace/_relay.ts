@@ -5,7 +5,7 @@
  */
 
 import type { TraceEvent } from './events.ts'
-import { nullTracer, type Recorder, type Tracer } from './tracer.ts'
+import { nullTracer, passOn, type Recorder, type Tracer } from './tracer.ts'
 
 /**
  * The own tape with another tracer beside it: the tape alone when the other records nothing, the other alone when there
@@ -23,6 +23,11 @@ export function relay(tape: Recorder | undefined, also: Tracer | undefined): Tra
     emit: (event) => {
       tape.emit(event)
       also.emit(event)
+    },
+    // An adopted run's event is kept on the tape and handed on as one, so a gate further up lets it through too.
+    pass: (event: TraceEvent) => {
+      tape.emit(event)
+      passOn(also, event)
     },
     forget: (event: TraceEvent) => {
       tape.forget(event)

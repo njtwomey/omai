@@ -16,7 +16,7 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - structure `shapes.ts` (file): Value types of typed channels, and the check of a value. `src/lib/trace/shapes.ts:1` `omai-engine/trace`
 - structure `tape.ts` (file): The recorder's tape: a log with an index built on read. `src/lib/trace/tape.ts:1` `omai-engine/trace`
 
-- function `channelRun`: Record a run that writes a channel table on a tape of its own. `src/lib/trace/record.ts:109` `omai-engine/trace`
+- function `channelRun`: Record a run that writes a channel table on a tape of its own. `src/lib/trace/record.ts:110` `omai-engine/trace`
 - function `checkObservables`: Check one method against the observability rules; the case tables live in the domains. `src/lib/trace/observables.ts:1466` `omai-engine/trace`
 - function `dataCard`: Say the shape and column names of a run's data. `src/lib/trace/session.ts:190` `omai-engine/trace`
 - function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:188` `omai-engine/trace`
@@ -37,7 +37,7 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `observedRun`: Run an algorithm with chosen channels, typed. `src/lib/trace/observed-run.ts:195` `omai-engine/trace`
 - function `openRun`: Open the run of a call, under the caller's run or on a tracer. `src/lib/trace/record.ts:44` `omai-engine/trace`
 - function `parseRun`: Parse and validate a run from JSON text or an unknown value. `src/lib/trace/replay.ts:96` `omai-engine/trace`
-- function `recorder`: A tracer that keeps events in memory to replay or plot. `src/lib/trace/tracer.ts:72` `omai-engine/trace`
+- function `recorder`: A tracer that keeps events in memory to replay or plot. `src/lib/trace/tracer.ts:96` `omai-engine/trace`
 - function `replay`: Feed a recorded run's events, in order, to handlers. `src/lib/trace/replay.ts:128` `omai-engine/trace`
 - function `resume`: Continue a run exactly from a stored checkpoint. `src/lib/trace/checkpoint.ts:57` `omai-engine/trace`
 - function `runAlgorithm`: Run an Algorithm and record a traced run. `src/lib/trace/algorithm.ts:537` `omai-engine/trace`

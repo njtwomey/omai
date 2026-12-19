@@ -8,7 +8,7 @@ The estimator protocol every model domain builds on: the `Estimator` and `Fitted
 - structure `stepped.ts` (file): Sessions for one-call fits that iterate: the fit's loop, stepped. `src/lib/estimator/stepped.ts:1` `omai-engine/estimator`
 
 - function `checkOptions`: Check a factory's options: unknown names and wrong kinds throw. `src/lib/estimator/options.ts:118` `omai-engine/estimator`
-- function `cloneEstimator`: Copy an estimator with some hyperparameters changed. `src/lib/estimator/estimator.ts:279` `omai-engine/estimator`
+- function `cloneEstimator`: Copy an estimator with some hyperparameters changed. `src/lib/estimator/estimator.ts:293` `omai-engine/estimator`
 - function `steppedEstimator`: Give a one-call estimator that iterates a session of its loop. `src/lib/estimator/stepped.ts:173` `omai-engine/estimator`
 
 ## estimator/bases
@@ -25,7 +25,7 @@ The bases estimators are built on (`docs/methods_port/bases.md`): each owns the 
 - function `defineEstimator`: Build an estimator with nothing to observe from a spec. `src/lib/estimator/bases/defined.ts:152` `omai-engine/estimator`
 - function `defineExplainedEstimator`: Build an estimator with nothing to observe whose fits carry records. `src/lib/estimator/bases/defined.ts:195` `omai-engine/estimator`
 - function `defineResampler`: Build a resampler with nothing to observe from a spec. `src/lib/estimator/bases/resampler.ts:261` `omai-engine/estimator`
-- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/estimator/bases/observable.ts:343` `omai-engine/estimator`
+- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/estimator/bases/observable.ts:344` `omai-engine/estimator`
 - function `observableComposite`: Give a composite estimator typed observables. `src/lib/estimator/bases/observable-direct.ts:372` `omai-engine/estimator`
 - function `observableEstimator`: Build a one-call estimator with typed observables. `src/lib/estimator/bases/observable-direct.ts:304` `omai-engine/estimator`
 - function `observableExplained`: Build a one-call estimator with exposition and typed observables. `src/lib/estimator/bases/observable-direct.ts:448` `omai-engine/estimator`

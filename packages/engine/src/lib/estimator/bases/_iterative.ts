@@ -43,7 +43,7 @@ import {
   type IterativeSessionOptions,
 } from './iterative.ts'
 import { kindProbes } from './kinds.ts'
-import { fitLogs } from './observed.ts'
+import { chosenOnly, fitLogs, innerRuns } from './observed.ts'
 
 /** An estimator on the iterative loop without its observable surface. */
 export type BareIterativeEstimator<
@@ -219,11 +219,11 @@ export function iterative<
       session(method(data), {
         key,
         config: configOf(hyper),
-        logs: options.logs ?? (options.explain === false ? 'off' : 'defaults'),
+        logs: options.logs ?? (chosenOnly(options) ? 'off' : 'defaults'),
         mode: options.mode ?? 'live',
         steps: options.steps ?? steps,
         ...(options.past === undefined ? {} : { past: options.past }),
-        ...(options.inner === undefined ? {} : { inner: options.inner }),
+        ...innerRuns(options),
         ...(options.parent === undefined ? {} : { parent: options.parent }),
         ...(p.timing === undefined ? {} : { timing: p.timing }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),

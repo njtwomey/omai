@@ -26,6 +26,7 @@ import {
   answeringSession,
   cachedByParams,
   channelListing,
+  chosenOnly,
   EMPTY_RUN,
   fitChoice,
   modelQuery,
@@ -463,9 +464,11 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
     const chain = chains.get((fitted as unknown as { readonly query: object }).query) as Chained
     return answeringFitted(fitted, observed, p.name, tables.predict, predictChosen, chain) as Value_
   }
-  // `explain: false` records no curves, as on the trainer base; what is switched on is recorded all the same.
-  const withLogs = <T extends { readonly logs?: unknown; readonly explain?: boolean }>(options: T): T =>
-    options.logs === undefined && options.explain === false && chosen.names.length > 0
+  // A member (or `explain: false`) records no curves, as on the trainer base; what is switched on is recorded all the same.
+  const withLogs = <T extends { readonly logs?: unknown; readonly explain?: boolean; readonly member?: boolean }>(
+    options: T,
+  ): T =>
+    options.logs === undefined && chosenOnly(options) && chosen.names.length > 0
       ? { ...options, logs: chosen.logs }
       : options
   return {
