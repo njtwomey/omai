@@ -1,13 +1,15 @@
 /** A trainer's layers are those of its whole module tree, and what the training loop knows of them can be asked for. */
 
 import { describe, expect, it } from 'vitest'
-import { Linear, mlp, ReLU, Sequential } from '../../nn/index.ts'
+import { kanClassifier } from '../../learn/kan.ts'
+import { mlpClassifier, mlpRegressor } from '../../learn/mlp.ts'
+import { sequenceModelTrainer } from '../../learn/sequence-model.ts'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
 import { Log, tensorSeries } from '../../trace/index.ts'
-import { kanClassifier } from '../kan.ts'
-import { mlpClassifier, mlpRegressor } from '../mlp.ts'
-import { sequenceModelTrainer } from '../sequence-model.ts'
+import { ReLU } from '../module/activations.ts'
+import { mlp, Sequential } from '../module/containers.ts'
+import { Linear } from '../module/layers.ts'
 import { layersOf } from './_trainer.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]

@@ -3,8 +3,8 @@
  */
 
 import { describe, expectTypeOf, it } from 'vitest'
-import { choice, dict, int, real } from '../../space/index.ts'
-import { type CountSteps, type Method, observedRun, type RealSteps, type Stepped } from '../../trace/index.ts'
+import { choice, dict, int, real } from '../space/index.ts'
+import { type CountSteps, type Method, observedRun, type RealSteps, type Stepped } from '../trace/index.ts'
 import { knobsOf, sweep, sweepChannels, sweepMethod } from './sweep.ts'
 
 type Knobs = {

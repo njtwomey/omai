@@ -15,12 +15,15 @@ import type { IterativeSession, IterativeSessionOptions } from '../../estimator/
 import type { KindPath } from '../../estimator/bases/kinds.ts'
 import type { Estimator, EstimatorKind, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import type { Exposition } from '../../exposition/index.ts'
-import type { Callback, FitPhase, Module, Params, Readout, TrainState } from '../../nn/index.ts'
 import type { GradientTransformation, LearningRate } from '../../optim/index.ts'
 import type { Key } from '../../random/index.ts'
 import type { DictSpace, SpaceValue } from '../../space/index.ts'
 import type { Value } from '../../tensor/index.ts'
 import type { Config, Contract, Method, Run, Subscription, TimingChoice } from '../../trace/index.ts'
+import type { Module, Params } from '../module/module.ts'
+import type { Callback } from '../training/callbacks.ts'
+import type { FitPhase, Readout } from '../training/fit.ts'
+import type { TrainState } from '../training/state.ts'
 import type { LayerPath } from './_trainer.ts'
 
 /** Data that arrives rather than sits: `draw(n, key)` gives `n` fresh rows, and a trainer draws what its budget needs. */
@@ -34,7 +37,7 @@ export interface LearnStream {
  *
  * @example
  * ```ts
- * import type { TrainerReadout } from 'omai-engine/learn'
+ * import type { TrainerReadout } from 'omai-engine/nn'
  * import { tensor } from 'omai-engine/tensor'
  * // The network's output at three inputs, every fifth step: a tensor.
  * const field: TrainerReadout = { every: 5, tensor: true, read: (_params, scope) => scope.apply(tensor([[0], [0.5], [1]])) }
@@ -87,7 +90,7 @@ export interface TrainerSettings {
  *
  * @example
  * ```ts
- * import type { TrainerPath } from 'omai-engine/learn'
+ * import type { TrainerPath } from 'omai-engine/nn'
  * type P = TrainerPath<'gan/critic'>   // 'gan/critic' | 'train/loss' | 'train/gradNorm' | ...
  * ```
  */

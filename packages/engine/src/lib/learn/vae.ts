@@ -14,6 +14,12 @@ import type { RegressorAnswers, TransformerAnswers } from '../estimator/bases/ob
 import type { LearnData } from '../estimator/estimator.ts'
 import { gaussianKl, vectorQuantise } from '../losses/index.ts'
 import { type ApplyContext, Module, type Params, type Sequential, type TrainState } from '../nn/index.ts'
+import {
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, permutation, uniform } from '../random/index.ts'
 import { choice, completeOption, dict, int, real } from '../space/index.ts'
@@ -65,12 +71,6 @@ import {
   widthOf,
 } from './_autoencoding.ts'
 import { described } from './_trainer-paths.ts'
-import {
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
 import { referenceRows } from './kan.ts'
 
 export type { AutoencodingTraining } from './_autoencoding.ts'

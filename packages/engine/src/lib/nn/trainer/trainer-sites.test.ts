@@ -1,14 +1,15 @@
 /** A trainer's fit records at the sites asked for by name, with no edit to any layer. */
 
 import { describe, expect, it } from 'vitest'
+import { mlpClassifier } from '../../learn/mlp.ts'
+import { sequenceModelTrainer } from '../../learn/sequence-model.ts'
 import { crossEntropy } from '../../losses/index.ts'
-import { type Module, mlp } from '../../nn/index.ts'
 import { adam } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { full, type Tensor, toArray, toFlat } from '../../tensor/index.ts'
 import { type ChannelTable, onceChannel, valueTypes } from '../../trace/index.ts'
-import { mlpClassifier } from '../mlp.ts'
-import { sequenceModelTrainer } from '../sequence-model.ts'
+import { mlp } from '../module/containers.ts'
+import type { Module } from '../module/module.ts'
 import { observableTrainer, type SiteRequest, TRAINER_FIT } from './observable-trainer.ts'
 
 const x = toArray(normal(key(1), [40, 3])) as number[][]

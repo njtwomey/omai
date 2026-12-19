@@ -14,7 +14,6 @@ import {
 } from '../../estimator/estimator.ts'
 import { type CurveSeries, curveSet, type Exposition } from '../../exposition/index.ts'
 import { accuracyScore, r2Score } from '../../metrics/index.ts'
-import { type Module, type Params, Sequential, type TrainState } from '../../nn/index.ts'
 import {
   argmax,
   asTensor,
@@ -34,6 +33,9 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { Log, metricSeries, type Run, type StepContext, tapContext } from '../../trace/index.ts'
+import { Sequential } from '../module/containers.ts'
+import type { Module, Params } from '../module/module.ts'
+import type { TrainState } from '../training/state.ts'
 
 /** The rows held out of `n` by a fraction (at least one when a fraction is asked for). */
 export const heldOut = (n: number, fraction: number | undefined): number =>

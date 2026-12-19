@@ -41,6 +41,7 @@ import {
   trainState,
   updateGrid,
 } from '../nn/index.ts'
+import { sideBySideLayers, tabular } from '../nn/trainer/_trainer.ts'
 import { optimisers, schedules } from '../optim/index.ts'
 import { foldIn, key as makeKey } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -56,7 +57,6 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { sideBySideLayers, tabular } from './bases/_trainer.ts'
 import {
   KAN_PREDICT,
   type KanPredictChannels,

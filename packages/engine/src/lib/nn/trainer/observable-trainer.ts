@@ -32,16 +32,6 @@ import type {
   WrittenChoices,
 } from '../../estimator/bases/observable.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
-import {
-  activationLogger,
-  type Callback,
-  gradNormLogger,
-  type Module,
-  type NormSteps,
-  type Params,
-  type TrainState,
-  updateLogger,
-} from '../../nn/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat, treePaths } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
@@ -61,6 +51,9 @@ import {
   stepChannels,
   valueTypes,
 } from '../../trace/index.ts'
+import type { Module, Params } from '../module/module.ts'
+import { activationLogger, type Callback, gradNormLogger, type NormSteps, updateLogger } from '../training/callbacks.ts'
+import type { TrainState } from '../training/state.ts'
 import { defineTrainer } from './_define-trainer.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
 import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
@@ -92,7 +85,7 @@ const byName = (description: string) =>
  *
  * @example
  * ```ts
- * import { TRAINER_FIT } from 'omai-engine/learn'
+ * import { TRAINER_FIT } from 'omai-engine/nn'
  * Object.keys(TRAINER_FIT).slice(0, 4) // => ['train/loss', 'train/gradNorm', 'train/lr', 'eval/loss']
  * Object.keys(TRAINER_FIT).slice(4) // => ['gradNorm/*', 'updateNorm/*', 'updateRatio/*', 'activation_zeros/*']
  * ```
@@ -138,7 +131,8 @@ export type SiteMeasure = 'gradNorm' | 'updateNorm' | 'updateRatio' | 'zeros'
  * @index structure Which network sites a fit records, chosen by name pattern.
  * @example
  * ```ts
- * import { mlpClassifier, type SiteRequest } from 'omai-engine/learn'
+ * import { mlpClassifier } from 'omai-engine/learn'
+ * import { type SiteRequest } from 'omai-engine/nn'
  * const sites: SiteRequest = { '*.weight': ['gradNorm', 'updateRatio'], '*.relu': ['zeros'] }
  * const data = { x: [[0, 0], [1, 1], [0, 1], [1, 0]], y: [0, 1, 0, 1] }
  * const fitted = mlpClassifier({ hidden: [3], epochs: 2 }).fit(data, { sites })
@@ -222,7 +216,7 @@ export interface RegressorTrainerFitChannels extends TrainerFitChannels {
  *
  * @example
  * ```ts
- * import { REGRESSOR_TRAINER_FIT } from 'omai-engine/learn'
+ * import { REGRESSOR_TRAINER_FIT } from 'omai-engine/nn'
  * REGRESSOR_TRAINER_FIT['eval/rmse'].when // => 'with validation rows'
  * ```
  */
@@ -241,7 +235,7 @@ export interface ClassifierTrainerFitChannels extends TrainerFitChannels {
  *
  * @example
  * ```ts
- * import { CLASSIFIER_TRAINER_FIT } from 'omai-engine/learn'
+ * import { CLASSIFIER_TRAINER_FIT } from 'omai-engine/nn'
  * CLASSIFIER_TRAINER_FIT['eval/accuracy'].written // => 'perStep'
  * ```
  */
@@ -345,7 +339,7 @@ const classesOf = (kind: string, data: LearnData): number[] | undefined =>
  * @index function Build a network estimator with typed, opt-in observables.
  * @example
  * ```ts
- * import { observableTrainer, TRAINER_FIT } from 'omai-engine/learn'
+ * import { observableTrainer, TRAINER_FIT } from 'omai-engine/nn'
  * import { crossEntropy } from 'omai-engine/losses'
  * import { mlp } from 'omai-engine/nn'
  * import { adam } from 'omai-engine/optim'

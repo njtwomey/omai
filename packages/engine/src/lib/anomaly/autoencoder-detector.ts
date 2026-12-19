@@ -14,13 +14,11 @@ import {
   type AutoencoderFitChannels,
   type AutoencoderHyper,
   autoencoder,
-  TRAINER_FIT,
-  type TrainerFitChannels,
-  type TrainerParams,
   VAE_FIT,
   VQ_VAE_FIT,
 } from '../learn/index.ts'
 import type { TrainState } from '../nn/index.ts'
+import { TRAINER_FIT, type TrainerFitChannels, type TrainerParams } from '../nn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, div, fromStorage, square, sub, sum, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type ChannelTable, type Config, type Method, type Steps, stateToJson } from '../trace/index.ts'

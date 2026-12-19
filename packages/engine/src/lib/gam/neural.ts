@@ -1,5 +1,5 @@
 /**
- * Additive networks as estimators on the trainer base (`learn/bases`): GAMs and GAMLSS whose terms are learnable splines
+ * Additive networks as estimators on the trainer base (`nn/trainer`): GAMs and GAMLSS whose terms are learnable splines
  * (knots that train with the weights), neural additive model feature nets, interactions and sub-networks, trained by
  * minibatch gradient descent with the optimiser, its schedule and the batch size as slots, and the smoothness penalty
  * inside the loss. `additiveRegressor` (Gaussian, identity link), `additiveClassifier` (a logit predictor per class) and
@@ -14,32 +14,30 @@ import type { Json } from '../base/index.ts'
 import { families } from '../dists/index.ts'
 import type { ClassifierAnswers, LearnData, ModelChannels, RegressorAnswers } from '../estimator/index.ts'
 import { type Dependence, dependence, type Exposition } from '../exposition/index.ts'
-import {
-  CLASSIFIER_TRAINER_FIT,
-  type ClassifierTrainerFitChannels,
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-  TRAINER_FIT,
-  type TrainerFitChannels,
-  type TrainerFitted,
-} from '../learn/index.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import {
   AdditiveModel,
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
   classLogitFamily,
   DistributionalAdditive,
   type HeadFamily,
   type Heredity,
   headFamily,
   type Module,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
   type Params,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
   type SplineLayer,
   splineTerm,
   type TermSpec,
+  TRAINER_FIT,
+  type TrainerFitChannels,
+  type TrainerFitted,
   type TrainState,
 } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'

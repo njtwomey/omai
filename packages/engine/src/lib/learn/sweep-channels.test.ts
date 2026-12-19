@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { choice, dict, int, real, type SpaceValue } from '../../space/index.ts'
-import { toFlat } from '../../tensor/index.ts'
-import { type Method, observedRun, runAlgorithm, scalar, session } from '../../trace/index.ts'
+import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
+import { toFlat } from '../tensor/index.ts'
+import { type Method, observedRun, runAlgorithm, scalar, session } from '../trace/index.ts'
 import { sweep, sweepChannels, sweepMethod, sweepTrials } from './sweep.ts'
 
 type Knobs = { readonly a: number; readonly n: number; readonly solver: string; readonly flag: boolean }

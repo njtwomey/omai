@@ -13,7 +13,6 @@ import { kindProbes } from '../../estimator/bases/kinds.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import { withInputRows } from '../../estimator/explained.ts'
 import type { Exposition } from '../../exposition/index.ts'
-import { fitAlgorithm, type Module, type Params, type TrainState } from '../../nn/index.ts'
 import { type LearningRate, schedules } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
@@ -40,6 +39,9 @@ import {
   tensor,
   withBuildKey,
 } from '../../trace/index.ts'
+import type { Module, Params } from '../module/module.ts'
+import { fitAlgorithm } from '../training/fit.ts'
+import type { TrainState } from '../training/state.ts'
 import {
   curveLogs,
   curvesOf,

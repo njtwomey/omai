@@ -15,19 +15,19 @@ import { crossEntropy } from '../losses/index.ts'
 import { SequenceModel, sequenceMixers } from '../nn/blocks/index.ts'
 import type { TrainState } from '../nn/index.ts'
 import type { Module, Params } from '../nn/module/module.ts'
-import { optimisers } from '../optim/index.ts'
-import { type Key, key as makeKey } from '../random/index.ts'
-import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
-import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat, treePaths, type Value } from '../tensor/index.ts'
-import { type Contract, derived, stateFromJson, tapContext } from '../trace/index.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
   type NetworkSteps,
   type ObservableTrainerEstimator,
   observableTrainer,
-} from './bases/observable-trainer.ts'
-import type { TrainerParams } from './bases/trainer.ts'
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerParams } from '../nn/trainer/trainer.ts'
+import { optimisers } from '../optim/index.ts'
+import { type Key, key as makeKey } from '../random/index.ts'
+import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
+import { asTensor, sliceAxis, type Tensor, type TensorLike, toFlat, treePaths, type Value } from '../tensor/index.ts'
+import { type Contract, derived, stateFromJson, tapContext } from '../trace/index.ts'
 import { SEQUENCE_PREDICT, type SequencePredictChannels } from './channels.ts'
 
 /** The hyperparameters of the sequence-model trainer. */

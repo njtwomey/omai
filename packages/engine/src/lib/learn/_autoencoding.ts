@@ -19,6 +19,8 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import { heldOut } from '../nn/trainer/_trainer.ts'
+import type { TrainerSettings } from '../nn/trainer/trainer.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
@@ -35,8 +37,6 @@ import {
   type TensorLike,
   type Value,
 } from '../tensor/index.ts'
-import { heldOut } from './bases/_trainer.ts'
-import type { TrainerSettings } from './bases/trainer.ts'
 
 /** The mean squared reconstruction error of the rows of `x`, over every entry. */
 export const errorOf = (x: TensorLike, rebuilt: TensorLike): number =>

@@ -33,6 +33,14 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import { heldOut } from '../nn/trainer/_trainer.ts'
+import {
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  TRAINER_FIT,
+  type TrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { bool, choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -80,14 +88,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { described } from './_trainer-paths.ts'
-import { heldOut } from './bases/_trainer.ts'
-import {
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  TRAINER_FIT,
-  type TrainerFitChannels,
-} from './bases/observable-trainer.ts'
 import { alignment, effectiveRank, uniformity } from './representation.ts'
 import { type ViewOfRows, viewMakers } from './views.ts'
 

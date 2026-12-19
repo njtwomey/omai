@@ -12,8 +12,8 @@
  * @index structure Sweep and race: run an inner method over a grid of knobs.
  */
 
-import { type Json, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key } from '../../random/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
 import {
   type BoolSpace,
   type ChoiceSpace,
@@ -28,7 +28,7 @@ import {
   type Space,
   type SpaceValue,
   sample,
-} from '../../space/index.ts'
+} from '../space/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -65,7 +65,7 @@ import {
   stepChannels,
   valueTypes,
   withContract,
-} from '../../trace/index.ts'
+} from '../trace/index.ts'
 
 /** What of the inner tapes a sweep keeps: none (summaries only), the last trial's, or every trial's. */
 export type SweepKeep = 'none' | 'last' | 'all'

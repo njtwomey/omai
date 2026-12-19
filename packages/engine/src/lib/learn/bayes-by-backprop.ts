@@ -1,5 +1,5 @@
 /**
- * Bayes by Backprop (Blundell et al. 2015) as estimators on the trainer base (`learn/bases`): `bayesByBackpropRegressor`
+ * Bayes by Backprop (Blundell et al. 2015) as estimators on the trainer base (`nn/trainer`): `bayesByBackpropRegressor`
  * (a Gaussian likelihood with a known or a learned observation noise) and `bayesByBackpropClassifier` (a categorical
  * likelihood). The network is `nn`'s `bayesianMlp`: every weight and bias has a mean-field Gaussian posterior and a Gaussian
  * prior, and the forward estimator (`bayesEstimators`: weight sampling, local reparameterisation, flipout) is a
@@ -40,6 +40,16 @@ import {
   Tanh,
   type TrainState,
 } from '../nn/index.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerFitted, TrainerParams, TrainerPath } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -58,16 +68,6 @@ import {
   where,
 } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, derived } from '../trace/index.ts'
-import {
-  CLASSIFIER_TRAINER_FIT,
-  type ClassifierTrainerFitChannels,
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
 import { BAYES_FIT, BAYES_PREDICT, type BayesFitChannels, type BayesPredictChannels } from './channels.ts'
 
 /** The paths a Bayes by Backprop trainer's session adds to the trainer base's. */

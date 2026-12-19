@@ -6,12 +6,12 @@
  * and a fitted value with `predict`, `predictMarginals`, `score` (flat token accuracy, as sklearn-crfsuite),
  * `stateFeatures` and `transitionFeatures` (the weights as dictionaries, as `state_features_` and
  * `transition_features_`), the sequence score and log-likelihood, and the top features. Underneath it is the iterative
- * base of `learn/bases`: the fit is a traced run of the solver slot (`crfEstimatorSolvers`: L-BFGS, OWL-QN for L1, every
+ * base of `estimator/bases`: the fit is a traced run of the solver slot (`crfEstimatorSolvers`: L-BFGS, OWL-QN for L1, every
  * smooth solver, the perceptron family and the structured SVMs), so `method` and `session` give the training tape
  * (objective, gradient, sequence error, nonzero weights) and `fittedAt(t)` the model at any step. CRFsuite's feature
  * generation is reproduced by a mask of the weights that stay at zero (a state or transition feature that never
  * occurs, or occurs less than `minFreq` times), so the weights equal CRFsuite's for the same penalties. The estimator
- * protocol of `learn/estimator.ts` is tensors in and tensors out; sequences of dictionaries are not tensors, so this
+ * protocol of `estimator/estimator.ts` is tensors in and tensors out; sequences of dictionaries are not tensors, so this
  * estimator has the protocol's shape (`name`, `hyper`, `fit`, `revive`, `with`, `method`, `session`) over its own data
  * type (`crfData`) and its own verbs, and the `CRF` class wraps it for `new CRF(...).fit(X, y).predict(X)` code.
  */

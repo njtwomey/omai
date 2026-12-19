@@ -1,6 +1,6 @@
 /**
  * The multilayer perceptron estimators of scikit-learn (`MLPClassifier`, `MLPRegressor`) on the trainer base
- * (`learn/bases`): fully connected layers of the hidden widths (`nn`'s `mlp`) with one activation between them, and
+ * (`nn/trainer`): fully connected layers of the hidden widths (`nn`'s `mlp`) with one activation between them, and
  * a logit per class (the classifier, trained on the mean cross-entropy) or one linear output per target (the regressor,
  * trained on half the mean squared error, scikit-learn's `squared_error`), plus scikit-learn's L2 penalty
  * `alpha |W|^2 / (2 n)` on the weights (not the biases; `n` the rows of the minibatch), by a gradient optimiser from the
@@ -20,6 +20,17 @@ import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/obs
 import type { LearnData } from '../estimator/estimator.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { type FitPhase, Identity, type Module, mlp, type Params, ReLU, Sigmoid, Tanh } from '../nn/index.ts'
+import { heldOut, layersOf, sideBySideLayers, under } from '../nn/trainer/_trainer.ts'
+import {
+  CLASSIFIER_TRAINER_FIT,
+  type ClassifierTrainerFitChannels,
+  type NetworkSteps,
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerParticular } from '../nn/trainer/trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
 import {
@@ -34,17 +45,6 @@ import {
   treePaths,
   type Value,
 } from '../tensor/index.ts'
-import { heldOut, layersOf, sideBySideLayers, under } from './bases/_trainer.ts'
-import {
-  CLASSIFIER_TRAINER_FIT,
-  type ClassifierTrainerFitChannels,
-  type NetworkSteps,
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { TrainerParticular } from './bases/trainer.ts'
 import { NETWORK_PREDICT, type NetworkPredictChannels } from './channels.ts'
 
 /**

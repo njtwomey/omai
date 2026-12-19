@@ -1,6 +1,6 @@
 /**
  * The agent base: a method whose run is an agent learning in an environment. A particular declares the environment
- * (a registry name with options, or a definition), the agent (from `lib/agents`, built over the environment), and the
+ * (a registry name with options, or a definition), the agent (one of this domain's, built over the environment), and the
  * schedule (episodes or steps, the steps of an episode, how often and how long to evaluate); the base owns the loop
  * (`trainingAlgorithm`, one step an environment step or, as an option, an episode), the standard paths
  * (`episode/return`, `episode/length`, `train/loss`, `agent/<statistic>`, `eval/return`, `env/frame`), the typed
@@ -14,12 +14,12 @@
  * @index structure Agent base: an RL agent learning in an environment, as a session.
  */
 
-import { lookup, OmaiError } from '../../base/index.ts'
-import { resolveKey } from '../../context/index.ts'
-import { environmentRegistry } from '../../environments/index.ts'
-import { extendSession, type SessionWith } from '../../estimator/bases/_session.ts'
-import { type Exposition, valueGrids } from '../../exposition/index.ts'
-import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { lookup, OmaiError } from '../base/index.ts'
+import { resolveKey } from '../context/index.ts'
+import { environmentRegistry } from '../environments/index.ts'
+import { extendSession, type SessionWith } from '../estimator/bases/_session.ts'
+import { type Exposition, valueGrids } from '../exposition/index.ts'
+import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
   type Agent,
   type Env,
@@ -35,8 +35,8 @@ import {
   trainingAlgorithm,
   trainingTransitionChannels,
   withAllChannels,
-} from '../../rl/index.ts'
-import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
+} from '../rl/index.ts'
+import { type DictSpace, dict, type SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
   buildKeyOf,
@@ -62,11 +62,11 @@ import {
   stateToJson,
   type TracePolicy,
   withBuildKey,
-} from '../../trace/index.ts'
-import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent.ts'
+} from '../trace/index.ts'
+import { episodeRecordOf, type GridLayout, type GridMaps, gridMaps } from './_agent-base.ts'
 
-export type { SessionWith } from '../../estimator/bases/_session.ts'
-export type { GridLayout } from './_agent.ts'
+export type { SessionWith } from '../estimator/bases/_session.ts'
+export type { GridLayout } from './_agent-base.ts'
 
 /** Where an environment comes from: a registry name (with options), a definition, or an environment already made. */
 export type EnvironmentChoice<O, A> =
@@ -98,7 +98,7 @@ export interface AgentSchedule {
  *
  * @example
  * ```ts
- * import type { AgentPath } from 'omai-engine/learn'
+ * import type { AgentPath } from 'omai-engine/agents'
  * type P = AgentPath<'dqn/replay'>   // 'dqn/replay' | 'episode/return' | 'episode/length' | ...
  * ```
  */
@@ -198,7 +198,7 @@ const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.ke
  * @concept log-contract
  * @example
  * ```ts
- * import { defineAgentMethod } from 'omai-engine/learn'
+ * import { defineAgentMethod } from 'omai-engine/agents'
  * import { qLearning } from 'omai-engine/agents'
  * import { metricSeries } from 'omai-engine/trace'
  * const q = defineAgentMethod({
@@ -493,7 +493,7 @@ export interface ReadySessionOptions extends AgentSessionOptions<AgentPath> {
  * @index function A session of any agent's training run, with agentAt and fork.
  * @example
  * ```ts
- * import { agentSession } from 'omai-engine/learn'
+ * import { agentSession } from 'omai-engine/agents'
  * import { qLearning } from 'omai-engine/agents'
  * import { frozenLake } from 'omai-engine/environments'
  * import { make, trainAgent } from 'omai-engine/rl'

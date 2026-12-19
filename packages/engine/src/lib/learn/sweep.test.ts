@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { loggedSolver, solverContract } from '../../optim/index.ts'
-import { normal, split } from '../../random/index.ts'
-import { choice, dict, int, real } from '../../space/index.ts'
-import { add, matmul, mean, mul, square, sub, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { loggedSolver, solverContract } from '../optim/index.ts'
+import { normal, split } from '../random/index.ts'
+import { choice, dict, int, real } from '../space/index.ts'
+import { add, matmul, mean, mul, square, sub, sum, tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
   defineMethod,
   encodeState,
@@ -13,7 +13,7 @@ import {
   type StepContext,
   scalar,
   session,
-} from '../../trace/index.ts'
+} from '../trace/index.ts'
 import { knobsOf, race, sweep, sweepBest, sweepConfigurations, sweepMethod, sweepTrials } from './sweep.ts'
 
 /**

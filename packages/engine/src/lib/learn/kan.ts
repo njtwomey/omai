@@ -1,5 +1,5 @@
 /**
- * Kolmogorov-Arnold networks as estimators on the trainer base (`learn/bases`): `kanRegressor` (squared error) and
+ * Kolmogorov-Arnold networks as estimators on the trainer base (`nn/trainer`): `kanRegressor` (squared error) and
  * `kanClassifier` (cross-entropy over a logit per class). The network is `nn`'s `KAN`, with every choice a slot or a
  * hyperparameter: the widths, the grid and degree of the edge functions, the family of the edges (`kanBases`: B-spline,
  * radial, Chebyshev, Fourier), the residual base function (`kanBaseFunctions`), the knots (`splineKnots`: fixed, at
@@ -47,9 +47,7 @@ export { completeOption }
 import type { IterativeSession } from '../estimator/bases/iterative.ts'
 import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
-import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
-import { sideBySideLayers } from './bases/_trainer.ts'
+import { sideBySideLayers } from '../nn/trainer/_trainer.ts'
 import {
   CLASSIFIER_TRAINER_FIT,
   type ClassifierTrainerFitChannels,
@@ -58,8 +56,10 @@ import {
   observableTrainer,
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
-import type { TrainerFitted, TrainerParams, TrainerPath } from './bases/trainer.ts'
+} from '../nn/trainer/observable-trainer.ts'
+import type { TrainerFitted, TrainerParams, TrainerPath } from '../nn/trainer/trainer.ts'
+import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
+import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
 import { KAN_FIT, KAN_PREDICT, type KanFitChannels, type KanPredictChannels } from './channels.ts'
 
 /** The paths a KAN trainer's session adds to the trainer base's. */

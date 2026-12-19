@@ -11,6 +11,12 @@ import { OmaiError } from '../base/index.ts'
 import type { RegressorAnswers } from '../estimator/bases/observable.ts'
 import { fieldDerivatives, initialConditionLoss, mse, pdeResidualLoss } from '../losses/index.ts'
 import { type FitPhase, Lambda, type Module, mlp, ReLU, Sequential, Tanh, type TrainState } from '../nn/index.ts'
+import {
+  type ObservableTrainerEstimator,
+  observableTrainer,
+  REGRESSOR_TRAINER_FIT,
+  type RegressorTrainerFitChannels,
+} from '../nn/trainer/observable-trainer.ts'
 import { optimisers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { choice, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
@@ -43,12 +49,6 @@ import {
   valueTypes,
 } from '../trace/index.ts'
 import { described } from './_trainer-paths.ts'
-import {
-  type ObservableTrainerEstimator,
-  observableTrainer,
-  REGRESSOR_TRAINER_FIT,
-  type RegressorTrainerFitChannels,
-} from './bases/observable-trainer.ts'
 
 /** A damped oscillator and how it starts. */
 export interface Oscillator {

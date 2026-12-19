@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { dqn, greedyTable, qLearning, reinforce, ucb1 } from '../../agents/index.ts'
-import { bernoulliBandit, cartPole, frozenLake } from '../../environments/index.ts'
-import { key } from '../../random/index.ts'
-import { type Agent, type Env, make, policyAgent, trainAgent } from '../../rl/index.ts'
-import { dict, real } from '../../space/index.ts'
-import { toFlat } from '../../tensor/index.ts'
-import { Log, messages, metricSeries, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
-import { agentSession, defineAgentMethod } from './agent.ts'
+import { bernoulliBandit, cartPole, frozenLake } from '../environments/index.ts'
+import { key } from '../random/index.ts'
+import { type Agent, type Env, make, policyAgent, trainAgent } from '../rl/index.ts'
+import { dict, real } from '../space/index.ts'
+import { toFlat } from '../tensor/index.ts'
+import { Log, messages, metricSeries, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { agentSession, defineAgentMethod } from './agent-base.ts'
+import { ucb1 } from './bandits.ts'
+import { reinforce } from './policy-gradient.ts'
+import { greedyTable, qLearning } from './tabular.ts'
+import { dqn } from './value-based.ts'
 
 interface Hyper {
   readonly alpha: number
