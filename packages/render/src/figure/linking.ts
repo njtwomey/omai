@@ -1,17 +1,25 @@
 /**
- * Linked brushing and hover across figures: a small store of shared state (the hovered item and position, the selected
- * items, a brushed region) that figures read and update, with helpers for toggling a selection and finding the points
- * inside a brush.
+ * Linked brushing, hover and playback across figures: a small store of shared state (the step a run is shown at, the
+ * hovered item and position, the selected items, a brushed region) that figures read and update, with helpers for
+ * toggling a selection and finding the points inside a brush.
  */
 
 import type { Range } from './aspect.ts'
 
-/** What linked figures share: the hovered item and data position, the selected items, and a brushed region. */
+/**
+ * What linked figures share: the step of the run they show, the hovered item and data position, the selected items,
+ * and a brushed region.
+ */
 export interface LinkState {
+  /** The step of the run the figures show (their playhead), if they play one; figures on one store move together. */
+  readonly step?: number
   /** The hovered item (a point index or id), if any. */
   readonly hover?: string | number
-  /** The hovered data position, if any. */
-  readonly pointer?: { readonly x?: number; readonly y?: number }
+  /**
+   * The hovered data position, if any, and the name of the scale its x is on (`omai-render/spec`), so figures that
+   * share the scale can mark it.
+   */
+  readonly pointer?: { readonly x?: number; readonly y?: number; readonly scale?: string }
   /** The selected items. */
   readonly selection: readonly (string | number)[]
   /** The brushed rectangle in data coordinates, if any. */
@@ -43,6 +51,8 @@ export interface LinkStore {
  * const link = linkStore()
  * link.set({ hover: 3 })
  * link.get().hover // => 3
+ * link.set({ step: 40 })
+ * [link.get().step, link.get().hover] // => [40, 3]
  * ```
  */
 export function linkStore(initial: Partial<LinkState> = {}): LinkStore {

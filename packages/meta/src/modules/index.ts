@@ -197,6 +197,7 @@ export const moduleLoaders: Readonly<Record<string, ModuleLoader>> = {
   'omai-render/layout': () => import('omai-render/layout'),
   'omai-render/maths': () => import('omai-render/maths'),
   'omai-render/producer': () => import('omai-render/producer'),
+  'omai-render/spec': () => import('omai-render/spec'),
   'omai-render/structures': () => import('omai-render/structures'),
   'omai-render/svg': () => import('omai-render/svg'),
   'omai-render/theme': () => import('omai-render/theme'),

@@ -187,24 +187,33 @@ export interface DecisionRegionOptions {
   readonly mode?: ColourMode
 }
 
+/** Decision regions painted as one image: the pixels, the rectangle they cover and the grid's coordinates. */
+export interface RegionImage {
+  readonly pixels: Pixels
+  readonly x: Range
+  readonly y: Range
+  /** The grid's column and row coordinates (where the class grids are sampled). */
+  readonly xs: readonly number[]
+  readonly ys: readonly number[]
+}
+
 /**
- * Decision regions of a classifier from per-class probability (or score) grids: each pixel takes the colour of the
- * winning class, faded towards the background where the classifier is unsure, drawn smoothly as one image (the grids
- * are upsampled bicubically before the argmax), with the boundaries as the zero contours of the argmax margins.
+ * Decision regions painted as one image, as {@link decisionRegions} paints them (each pixel the winning class's colour,
+ * faded towards the background where the classifier is unsure, the grids upsampled bicubically first), without any
+ * series or boundaries: for a drawing of any backend.
  *
  * @param probabilities - K grids `[rows, cols]`, one per class.
- * @param options - Coordinates, colours, confidence shading, boundaries, resolution and opacity.
- * @returns The layer.
- * @index function A classifier's decision regions from class probability grids: `decisionRegions(probs, { x, y })`.
+ * @param options - Coordinates, colours, confidence shading, resolution, opacity and colour mode.
+ * @returns The image, its rectangle and the grid's coordinates.
+ * @throws OmaiError with code `value` when no class is given.
  * @example
  * ```ts
- * import { decisionRegions } from 'omai-render/charts'
- * const l = decisionRegions([[[0.9, 0.1], [0.8, 0.3]], [[0.1, 0.9], [0.2, 0.7]]], { x: [-1, 1], y: [-1, 1] })
- * l.extent // => { x: [-1, 1], y: [-1, 1], tight: true }
+ * import { regionImage } from 'omai-render/charts'
+ * const r = regionImage([[[0.9, 0.1], [0.8, 0.3]], [[0.1, 0.9], [0.2, 0.7]]], { x: [-1, 1], y: [-1, 1], resolution: 4 })
+ * [r.pixels.width, r.x] // => [4, [-1, 1]]
  * ```
  */
-export function decisionRegions(probabilities: readonly TensorLike[], options: DecisionRegionOptions = {}): Layer {
-  if (isModeless(options)) return deferMode((mode) => decisionRegions(probabilities, { ...options, mode }))
+export function regionImage(probabilities: readonly TensorLike[], options: DecisionRegionOptions = {}): RegionImage {
   const mode = options.mode ?? 'light'
   const grids: Grid2D[] = probabilities.map((p) => grid2d(p, 'decisionRegions'))
   const first = grids[0]
@@ -250,6 +259,30 @@ export function decisionRegions(probabilities: readonly TensorLike[], options: D
   const pixels: Pixels = { width: cols, height: rows, rgba }
   const xr: Range = [x[0] ?? 0, x[x.length - 1] ?? 1]
   const yr: Range = [y[0] ?? 0, y[y.length - 1] ?? 1]
+  return { pixels, x: xr, y: yr, xs: x, ys: y }
+}
+
+/**
+ * Decision regions of a classifier from per-class probability (or score) grids: each pixel takes the colour of the
+ * winning class, faded towards the background where the classifier is unsure, drawn smoothly as one image (the grids
+ * are upsampled bicubically before the argmax), with the boundaries as the zero contours of the argmax margins.
+ *
+ * @param probabilities - K grids `[rows, cols]`, one per class.
+ * @param options - Coordinates, colours, confidence shading, boundaries, resolution and opacity.
+ * @returns The layer.
+ * @index function A classifier's decision regions from class probability grids: `decisionRegions(probs, { x, y })`.
+ * @example
+ * ```ts
+ * import { decisionRegions } from 'omai-render/charts'
+ * const l = decisionRegions([[[0.9, 0.1], [0.8, 0.3]], [[0.1, 0.9], [0.2, 0.7]]], { x: [-1, 1], y: [-1, 1] })
+ * l.extent // => { x: [-1, 1], y: [-1, 1], tight: true }
+ * ```
+ */
+export function decisionRegions(probabilities: readonly TensorLike[], options: DecisionRegionOptions = {}): Layer {
+  if (isModeless(options)) return deferMode((mode) => decisionRegions(probabilities, { ...options, mode }))
+  const mode = options.mode ?? 'light'
+  const K = probabilities.length
+  const { pixels, x: xr, y: yr, xs: x, ys: y } = regionImage(probabilities, options)
   const series: SeriesOption[] = [imageSeries(pixels, xr, yr, { name: '__regions' })]
   if ((options.boundaries ?? true) && K > 1) {
     const margins = K === 2 ? argmaxMargins(probabilities).slice(0, 1) : argmaxMargins(probabilities)

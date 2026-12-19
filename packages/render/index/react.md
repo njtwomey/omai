@@ -2,9 +2,9 @@
 
 # react
 
-React 19 bindings of omai-render. Figures: `Chart` (an ECharts option), `SceneView`, `Scene3DView` and `StructureView`, in a `FigureFrame` (fixed size, expand, export) or a `FigureGrid`; typeset and live maths (`Tex`, `Equation`, `Derivation`); `ContingencyTable` and `ThresholdExplorer`; playback (`usePlayback`, `useLiveRun` and the `Player` over their controller); the colour-mode theme (`ThemeProvider`, `useColourMode`) and the pixel ratio hosts magnify figures at (`PixelRatioProvider`). Subfolders: `session` (`useSession`, `SessionPlayer`, `SessionPanels`: run a method live and draw it), `controls` (inputs and controls generated from a `Space`), `interaction` (draggable overlays on a figure) and `views` (`ExpositionView` and one view per exposition record kind).
+React 19 bindings of omai-render. Figures: `Chart` (an ECharts option), `SceneView`, `Scene3DView` and `StructureView`, in a `FigureFrame` (fixed size, expand, export) or a `FigureGrid`; typeset and live maths (`Tex`, `Equation`, `Derivation`); `ContingencyTable` and `ThresholdExplorer`; playback (`usePlayback`, `useLiveRun` and the `Player` over their controller); the colour-mode theme (`ThemeProvider`, `useColourMode`) and the pixel ratio hosts magnify figures at (`PixelRatioProvider`). Subfolders: `session` (`useSession`, `SessionPlayer`, `SessionPanels`: run a method live and draw it), `controls` (inputs and controls generated from a `Space`), `interaction` (draggable overlays on a figure), `spec` (`SpecChart` and `useClockPlayback`: figure clocks played in step on a link store) and `views` (`ExpositionView` and one view per exposition record kind).
 
-202 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+204 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## react
@@ -102,6 +102,15 @@ Files in `src/react/session/`; import from `omai-render/react`. One line per nam
 - `slots.ts`: `variantsOfSlot`
 - `useSession.ts`: `useSession`, `useSessions`, `LiveSession`, `LiveSessions`
 - `useTape.ts`: `useTape`
+
+## react/spec
+
+Figure specs (`omai-render/spec`) live in React: `SpecChart` draws a figure clock at the step a link store holds, with hover shared through the store and click to seek, and `useClockPlayback` gives a `Player` the controller that moves that step ...
+
+Files in `src/react/spec/`; import from `omai-render/react`. One line per name: [react/spec.md](react/spec.md).
+
+- `SpecChart.tsx`: `SpecChart`
+- `useClockPlayback.ts`: `useClockPlayback`
 
 ## react/views
 
