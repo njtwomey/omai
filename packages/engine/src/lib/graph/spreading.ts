@@ -10,6 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { eigsh } from '../numerics/sparse/index.ts'
 import { foldIn, type Key, subsample, uniform, uniformStream } from '../random/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -482,7 +483,7 @@ export function vaccinationSet(g: Graph, count: number, strategy: VaccinationStr
   const degree = (v: number): number => (g.out.indptr[v + 1] ?? 0) - (g.out.indptr[v] ?? 0)
   if (strategy === 'random') return Array.from(subsample(key, g.n, count).data).sort((a, b) => a - b)
   if (strategy === 'degree')
-    return Array.from({ length: g.n }, (_, v) => v)
+    return toFlat(arange(g.n))
       .sort((a, b) => degree(b) - degree(a) || a - b)
       .slice(0, count)
       .sort((a, b) => a - b)

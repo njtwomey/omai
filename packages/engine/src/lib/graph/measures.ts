@@ -6,7 +6,7 @@
 
 import { maxOf, meanOf, minOf, OmaiError } from '../base/index.ts'
 import { ddot, eigvalsh } from '../numerics/linalg/index.ts'
-import { concreteOrThrow, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { arange, concreteOrThrow, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
 import { hopBuffers, hopDistances } from './_hops.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { degree, type Graph, inDegree, type NodeId, nodeIndex, outDegree } from './graph.ts'
@@ -110,7 +110,7 @@ export function radius(g: Graph, options: { readonly weighted?: boolean } = {}):
 export function center(g: Graph, options: { readonly weighted?: boolean } = {}): number[] {
   const e = eccentricity(g, options)
   const r = g.n === 0 ? 0 : minOf(e)
-  return Array.from({ length: g.n }, (_, v) => v).filter((v) => e[v] === r)
+  return toFlat(arange(g.n)).filter((v) => e[v] === r)
 }
 
 /**
@@ -129,7 +129,7 @@ export function center(g: Graph, options: { readonly weighted?: boolean } = {}):
 export function periphery(g: Graph, options: { readonly weighted?: boolean } = {}): number[] {
   const e = eccentricity(g, options)
   const d = Math.max(0, maxOf(e))
-  return Array.from({ length: g.n }, (_, v) => v).filter((v) => e[v] === d)
+  return toFlat(arange(g.n)).filter((v) => e[v] === d)
 }
 
 /**
@@ -643,9 +643,9 @@ export function cheegerConstant(
       bestCode = code
     }
   }
-  const set = Array.from({ length: g.n }, (_, v) => v).filter((v) => ((bestCode >> v) & 1) === 1)
+  const set = toFlat(arange(g.n)).filter((v) => ((bestCode >> v) & 1) === 1)
   // Report the side with the smaller denominator (the side the minimum is attained on).
-  const other = Array.from({ length: g.n }, (_, v) => v).filter((v) => ((bestCode >> v) & 1) === 0)
+  const other = toFlat(arange(g.n)).filter((v) => ((bestCode >> v) & 1) === 0)
   return { value: best, set: set.length <= other.length ? set : other }
 }
 

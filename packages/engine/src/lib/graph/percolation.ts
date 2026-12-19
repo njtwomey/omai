@@ -9,6 +9,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -324,7 +325,7 @@ export interface Lattice {
 export function latticeSides(width: number, height: number): Lattice {
   return {
     graph: gridGraph(height, width),
-    top: Array.from({ length: width }, (_, j) => j),
+    top: toFlat(arange(width)),
     bottom: Array.from({ length: width }, (_, j) => (height - 1) * width + j),
   }
 }

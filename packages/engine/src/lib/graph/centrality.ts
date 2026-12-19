@@ -8,6 +8,7 @@
 import { type Json, kahanSum, maxOf, OmaiError } from '../base/index.ts'
 import { dasum, daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, subsample } from '../random/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -295,7 +296,7 @@ export interface BetweennessState {
 
 function brandesSources(g: Graph, sampling: BetweennessSampling): number[] {
   if (sampling.sources !== undefined) return [...new Set(sampling.sources.map((v) => nodeIndex(g, v)))]
-  if (sampling.samples === undefined) return Array.from({ length: g.n }, (_, v) => v)
+  if (sampling.samples === undefined) return toFlat(arange(g.n))
   if (sampling.key === undefined) throw new OmaiError('value', 'betweenness: sampling sources needs a key')
   if (!(Number.isInteger(sampling.samples) && sampling.samples >= 1 && sampling.samples <= g.n))
     throw new OmaiError('value', `betweenness: cannot draw ${sampling.samples} sources from ${g.n} nodes`)
@@ -794,7 +795,7 @@ export function pagerankAlgorithm(
       strength[u] = (strength[u] ?? 0) + (weighted ? (a.weights[k] ?? 0) : 1)
     }
   }
-  const dangling = Array.from({ length: n }, (_, u) => u).filter((u) => strength[u] === 0)
+  const dangling = toFlat(arange(n)).filter((u) => strength[u] === 0)
   const w = Float64Array.from(a.weights, (x, k) => (weighted ? x : 1) / (strength[sourceRow(g, k)] || 1))
   return {
     name: 'pagerank',
