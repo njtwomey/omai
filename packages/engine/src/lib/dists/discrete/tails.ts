@@ -11,7 +11,6 @@ import {
   gammaincc,
   hurwitzZeta,
   lbeta,
-  lgamma,
   log1mexp,
   logIv,
   zeta,
@@ -409,13 +408,14 @@ export function zipf(a: TensorLike): Distribution {
     ppf: (q) => ppfOf(twin, q, 1),
     sample: (key: Key, shape) =>
       elementwiseSample(key, [s], shape, batchShape, (k, e = 2) => {
-        // Devroye's rejection from the floor of a Pareto draw.
-        const b = 2 ** (e - 1)
+        // Devroye's rejection from the floor of a Pareto draw. Near a = 1 the draws reach past 2^53, where 1 + 1/x is 1:
+        // t - 1 is taken as expm1((a - 1) log1p(1 / x)) so that the test still sees how far x is in the tail.
+        const bLess = Math.expm1((e - 1) * Math.LN2)
         for (let attempt = 0; ; attempt++) {
           const [u = 0, v = 0] = uniformNoise(foldIn(k, attempt), [2]).data
           const x = Math.floor((1 - u) ** (-1 / (e - 1)))
-          const t = (1 + 1 / x) ** (e - 1)
-          if ((v * x * (t - 1)) / (b - 1) <= t / b) return x
+          const tLess = Math.expm1((e - 1) * Math.log1p(1 / x))
+          if ((v * x * tLess) / bLess <= (1 + tLess) / (1 + bLess)) return x
         }
       }),
     mean: () => moment(1),
@@ -586,7 +586,9 @@ export function betaNegativeBinomial(n: TensorLike, a: TensorLike, b: TensorLike
   const beta = positive('betaNegativeBinomial', 'b', b)
   const batchShape = batchShapeOf(r, alpha, beta)
   const formula = (k: Value): Value => {
-    const choose = sub(sub(lgamma(add(r, k)), lgamma(add(k, 1))), lgamma(r))
+    // log C(n + k - 1, k) = -log B(n, k + 1) - log(n + k): the beta function's own large-argument form keeps it exact
+    // at any count, where a difference of log-gammas loses every figure once k is large.
+    const choose = neg(add(lbeta(r, add(k, 1)), log(add(r, k))))
     return sub(add(choose, lbeta(add(alpha, r), add(beta, k))), lbeta(alpha, beta))
   }
   const logPmf = countLaw(0, formula)
