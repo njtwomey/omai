@@ -16,6 +16,7 @@ import {
   zpk2sos,
   zpk2tf,
 } from '../../systems/index.ts'
+import { toFlat, zeros } from '../../tensor/index.ts'
 import {
   type BesselNorm,
   besselap,
@@ -371,8 +372,8 @@ export function iircomb(
   const passZero = options.passZero ?? false
   const negative = (ftype === 'peak' && passZero) || (ftype === 'notch' && !passZero)
   const sgn = negative ? -1 : 1
-  const b = new Array<number>(n + 1).fill(0)
-  const a = new Array<number>(n + 1).fill(0)
+  const b = toFlat(zeros([n + 1]))
+  const a = toFlat(zeros([n + 1]))
   b[0] = bx
   b[n] = sgn * cx
   a[0] = 1

@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { complexOps as C, type ComplexNumber } from '../numerics/differentiate/index.ts'
-import { type ComplexValue, flip, mul, sliceAxis, type TensorLike, type Value } from '../tensor/index.ts'
+import { type ComplexValue, flip, mul, sliceAxis, type TensorLike, toFlat, type Value, zeros } from '../tensor/index.ts'
 import { constant, float, samples } from './_shared.ts'
 import { istft, stft } from './time-frequency.ts'
 import { type DwtOptions, dwt, idwt, type WaveletMode } from './wavelets/dwt.ts'
@@ -63,7 +63,7 @@ export function waveletBank(w: WaveletSpec): TwoChannelBank {
 }
 
 function polyMul(a: readonly number[], b: readonly number[]): number[] {
-  const out = new Array<number>(a.length + b.length - 1).fill(0)
+  const out = toFlat(zeros([a.length + b.length - 1]))
   for (const [i, x] of a.entries()) for (const [j, y] of b.entries()) out[i + j] = (out[i + j] ?? 0) + x * y
   return out
 }

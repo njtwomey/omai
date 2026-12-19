@@ -8,7 +8,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { fft, fftfreq, ifft } from '../numerics/fourier/index.ts'
 import { type Key, permutation } from '../random/index.ts'
-import { type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 
 /**
  * The complex Fourier coefficients of a closed curve sampled at N points round one loop: c_k = (1/N) sum_n z_n
@@ -138,8 +138,8 @@ export function partialSum(
   const keptFlat = toVector(kept, 'partialSum')
   const top = Math.max(0, maxOf(keptFlat.map((b) => Math.abs(s.k[b] ?? 0))))
   if (!(Number.isInteger(m) && m > 2 * top)) throw new OmaiError('value', `partialSum: m must exceed ${2 * top}`)
-  const re = new Array<number>(m).fill(0)
-  const im = new Array<number>(m).fill(0)
+  const re = toFlat(zeros([m]))
+  const im = toFlat(zeros([m]))
   re[0] = s.re[0] ?? 0
   im[0] = s.im[0] ?? 0
   for (const b of keptFlat) {

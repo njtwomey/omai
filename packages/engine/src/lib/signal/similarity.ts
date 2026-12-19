@@ -7,7 +7,7 @@
 import { type Json, minOf, OmaiError } from '../base/index.ts'
 import { type ConvolutionMethod, correlate, correlationLags } from '../numerics/convolution/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import { primalOf, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { primalOf, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -550,7 +550,7 @@ export function paa(x: TensorLike, w: number): number[] {
   const s = samples(x, 'paa')
   const n = s.length
   if (!Number.isInteger(w) || w < 1 || w > n) throw new OmaiError('value', 'paa: 1 <= w <= n')
-  const out = new Array<number>(w).fill(0)
+  const out = toFlat(zeros([w]))
   // Sample i covers [i, i + 1) in units of 1 / n of the series; segment k covers [k n / w, (k + 1) n / w).
   for (let k = 0; k < w; k++) {
     const lo = (k * n) / w

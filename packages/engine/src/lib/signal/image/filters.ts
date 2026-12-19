@@ -8,6 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import { type BorderMode, padModeOf } from '../../numerics/convolution/index.ts'
 import {
   add,
+  arange,
   fromStorage,
   isTraced,
   mul,
@@ -15,6 +16,7 @@ import {
   sqrt,
   type Tensor,
   type TensorLike,
+  toFlat,
   toVector,
   type Value,
 } from '../../tensor/index.ts'
@@ -493,7 +495,7 @@ function edgeFilter(x: TensorLike, smooth: readonly number[], options: EdgeOptio
   const rank = v.shape.length
   const axes =
     options.axis === undefined
-      ? Array.from({ length: rank }, (_, i) => i)
+      ? toFlat(arange(rank))
       : (typeof options.axis === 'number' ? [options.axis] : [...options.axis]).map((a) => axisOf(a, rank, name))
   const magnitude = axes.length > 1
   let total: Value | null = null
