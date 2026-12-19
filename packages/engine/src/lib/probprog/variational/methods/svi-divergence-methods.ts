@@ -8,6 +8,10 @@
  * log evidence and is not a bound, a CUBO fit reports minus the upper bound (so `svi/loss` is the bound itself).
  */
 
+import { minOf } from '../../../base/index.ts'
+import type { Tensor } from '../../../tensor/index.ts'
+import { toFlat } from '../../../tensor/index.ts'
+import type { Config } from '../../../trace/index.ts'
 import type { MethodModel } from '../../inference/_support.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
@@ -33,6 +37,26 @@ export const forwardKlSpec: VariationalSpec = {
   knobs: exposeKnobs(estimators.get('forwardKl'), ['numParticles', 'modelStep']),
 }
 
+/** A guide scale below this share of the scale it started at has collapsed onto a point. */
+const COLLAPSED = 1e-3
+
+/**
+ * The CUBO's runaway: as a guide's scale collapses, the Monte Carlo estimate of the bound falls without limit (below the
+ * log evidence it bounds) while the location drifts, and nothing is ever non-finite. A scale below `COLLAPSED` times the
+ * one the guide started at (`initScale`) ends the run `diverged`. It reads the `_scale` parameters of the standard
+ * guides; the gap `mass-covering-fits-unstable` stays open for the cause.
+ */
+function collapsedScale(params: Readonly<Record<string, Tensor>>, config: Config): string | undefined {
+  const start = typeof config['initScale'] === 'number' ? config['initScale'] : 1
+  for (const [name, value] of Object.entries(params)) {
+    if (!name.endsWith('_scale')) continue
+    const smallest = minOf(toFlat(value))
+    if (smallest < COLLAPSED * start)
+      return `the guide's ${name} fell to ${smallest.toExponential(2)} from ${start}: the guide collapsed onto a point and the CUBO estimate ran off below the log evidence it bounds`
+  }
+  return undefined
+}
+
 /**
  * The spec of `svi-cubo`: the `standard` guides with reparameterised draws and a density, the `cubo` estimator and its knobs
  * (the order and the particles). The guide starts broad (`initScale` 1): the weights of a guide at the loop's narrow 0.1
@@ -48,6 +72,7 @@ export const cuboSpec: VariationalSpec = {
   estimator: 'cubo',
   knobs: exposeKnobs(estimators.get('cubo'), ['order', 'numParticles']),
   initScale: 1,
+  runaway: collapsedScale,
 }
 
 /**
