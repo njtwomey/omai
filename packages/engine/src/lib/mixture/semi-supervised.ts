@@ -16,18 +16,16 @@ import {
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { type MatrixView, matrixView, targetVector } from '../estimator/validation.ts'
+import { isUnlabelled, UNLABELLED, unlabelledMask } from '../learn/semi-supervised.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
   argmax,
   asTensor,
   div,
-  equal,
   exp,
   fromStorage,
   greaterEqual,
-  isnan,
   item,
-  logicalOr,
   logsumexp,
   maximum,
   mul,
@@ -64,6 +62,8 @@ import {
 
 /** Options of {@link semiSupervisedEmAlgorithm}. */
 export interface SemiSupervisedEmOptions {
+  /** The target value that marks an unlabelled row (default -1); NaN always marks one. Give NaN when -1 is a class. */
+  readonly unlabelled?: number
   readonly covarianceType?: CovarianceType
   /** Added to every covariance diagonal (default 1e-6). */
   readonly regCovar?: number
@@ -78,13 +78,16 @@ function partial(
   x: TensorLike,
   y: TensorLike,
   who: string,
+  marker: number,
 ): { readonly m: MatrixView; readonly labels: Tensor; readonly classes: number[] } {
   const m = matrixView(x, who)
-  const raw = asTensor(targetVector(y, who, m.n), 'float64') as Tensor
-  const classes = toFlat(unique(raw).values).filter((v) => v !== -1 && !Number.isNaN(v))
+  const given = reshape(asTensor(y, 'float64'), [-1]) as Tensor
+  const unknown = unlabelledMask(given, marker)
+  // The labelled targets must be finite (an unlabelled row may be NaN); the count is checked with them.
+  const raw = asTensor(targetVector(where(unknown, 0, given), who, m.n), 'float64') as Tensor
+  const classes = toFlat(unique(where(unknown, Number.NaN, raw)).values).filter((v) => !Number.isNaN(v))
   if (classes.length < 2)
-    throw new OmaiError('value', `${who}: needs labelled rows of two classes or more (label -1: none)`)
-  const unknown = logicalOr(equal(raw, -1), isnan(raw))
+    throw new OmaiError('value', `${who}: needs labelled rows of two classes or more (label ${marker}: none)`)
   return { m, labels: where(unknown, -1, searchsorted(asTensor(classes), raw)) as Tensor, classes }
 }
 
@@ -114,7 +117,7 @@ export function semiSupervisedEmAlgorithm(
   y: TensorLike,
   options: SemiSupervisedEmOptions = {},
 ): Algorithm<GaussianEmState, keyof GaussianEmChannels> {
-  const { m, labels, classes } = partial(x, y, 'semiSupervisedEm')
+  const { m, labels, classes } = partial(x, y, 'semiSupervisedEm', options.unlabelled ?? UNLABELLED)
   const type = options.covarianceType ?? 'full'
   const reg = options.regCovar ?? 1e-6
   const alpha = options.unlabelledWeight ?? 1
@@ -178,6 +181,8 @@ export function semiSupervisedEmAlgorithm(
 
 /** The hyperparameters of {@link semiSupervisedMixture}. */
 export interface SemiSupervisedMixtureHyper {
+  /** The target value that marks an unlabelled row (default -1); NaN always marks one. Give NaN when -1 is a class. */
+  readonly unlabelled: number
   readonly covarianceType: CovarianceType
   readonly regCovar: number
   readonly unlabelledWeight: number
@@ -261,7 +266,14 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
     kind: 'classifier',
     channels: { fit: SEMI_SUPERVISED_FIT, predict: MIXTURE_PREDICT },
     chain: chainOf,
-    defaults: { covarianceType: 'full', regCovar: 1e-6, unlabelledWeight: 1, tol: 1e-6, maxIterations: 200 },
+    defaults: {
+      unlabelled: UNLABELLED,
+      covarianceType: 'full',
+      regCovar: 1e-6,
+      unlabelledWeight: 1,
+      tol: 1e-6,
+      maxIterations: 200,
+    },
     hyperSpace: (h) =>
       dict({
         covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
@@ -272,14 +284,15 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
       }),
     algorithm: (data, h) =>
       semiSupervisedEmAlgorithm(data.x, data.y ?? [], {
+        unlabelled: h.unlabelled,
         covarianceType: h.covarianceType,
         regCovar: h.regCovar,
         unlabelledWeight: h.unlabelledWeight,
         tol: h.tol,
       }),
     maxSteps: (h) => h.maxIterations,
-    params: (s, data) => {
-      const { labels, classes } = partial(data.x, data.y ?? [], 'semiSupervisedMixture')
+    params: (s, data, h) => {
+      const { labels, classes } = partial(data.x, data.y ?? [], 'semiSupervisedMixture', h.unlabelled)
       const best = where(greaterEqual(labels, 0), labels, argmax(s.resp, 1))
       return {
         classes,
@@ -296,6 +309,7 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
     }),
   }),
   {
+    unlabelled: 'number',
     covarianceType: ['full', 'tied', 'diag', 'spherical'],
     regCovar: 'number',
     unlabelledWeight: 'number',

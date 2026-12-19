@@ -10,6 +10,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { UNLABELLED, unlabelledMask } from '../learn/semi-supervised.ts'
 import { crossEntropy } from '../losses/index.ts'
 import { GCNConv, type Params, relu } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
@@ -22,8 +23,8 @@ import {
   div,
   eye,
   full,
-  greaterEqual,
   item,
+  logicalNot,
   maximum,
   mul,
   nonzero,
@@ -57,6 +58,8 @@ import {
 
 /** The hyperparameters of {@link gcnClassifier}. */
 export interface GcnHyper {
+  /** The target value that marks an unlabelled node (default -1); NaN always marks one. Give NaN when -1 is a class. */
+  readonly unlabelled?: number
   /** The number of graph convolutions; a node hears from nodes this many edges away (default 2). */
   readonly layers: number
   /** The width of the hidden layers (default 8). */
@@ -226,16 +229,23 @@ function spreadOf(h: Value): number {
 }
 
 /** The labelled nodes of targets and the classes among them. */
-function read(data: LearnData) {
+function read(data: LearnData, marker: number) {
   const who = 'gcnClassifier'
   const graph = asTensor(data.x, 'float64') as Tensor
   const y = asTensor(requireTargets(data, who)) as Tensor
-  const [known] = nonzero(greaterEqual(y, 0)) as [Tensor]
+  const [known] = nonzero(logicalNot(unlabelledMask(y, marker))) as [Tensor]
   const given = take(y, known, 0) as Tensor
+  // With the default marker a class is 0 or more: another negative value is more likely a slip than a class.
+  const slip = (v: number): boolean => !Number.isFinite(v) || (marker === UNLABELLED && v < 0)
+  if (toFlat(given).some(slip))
+    throw new OmaiError(
+      'value',
+      `${who}: a target is a class (0 or more unless unlabelled is given) or ${marker} for a node without one`,
+    )
   const classes = unique(given).values as Tensor
   if ((classes.shape[0] ?? 0) < 2) throw new OmaiError('value', `${who}: needs labelled nodes of at least two classes`)
   if ((y.shape[0] ?? 0) !== (graph.shape[0] ?? 0))
-    throw new OmaiError('shape', `${who}: one target a node, -1 for the unlabelled`)
+    throw new OmaiError('shape', `${who}: one target a node, ${marker} for the unlabelled`)
   return { graph, y, known, classes, targets: searchsorted(classes, given) }
 }
 
@@ -267,6 +277,7 @@ const widthsOf = (n: number, k: number, h: GcnHyper): number[] => [
  */
 export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
   checkOptions('gcnClassifier', hyper, {
+    unlabelled: 'number',
     layers: 'number',
     hidden: 'number',
     activation: ['relu', 'tanh'],
@@ -306,7 +317,7 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
           learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
         }),
       algorithm: (data, h, key) => {
-        const { graph, known, classes, targets } = read(data)
+        const { graph, known, classes, targets } = read(data, h.unlabelled ?? UNLABELLED)
         const edges = edgesOf(graph)
         const layers = layersOf(widthsOf(edges.x.shape[1] ?? 0, classes.shape[0] ?? 0, h), key)
         const tx: GradientTransformation = optimisers.make(h.optimiser)(h.learningRate)
@@ -349,7 +360,7 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
         }),
       }),
       params: (s, data, h) => {
-        const { graph, y, classes } = read(data)
+        const { graph, y, classes } = read(data, h.unlabelled ?? UNLABELLED)
         const edges = edgesOf(graph)
         const widths = widthsOf(edges.x.shape[1] ?? 0, classes.shape[0] ?? 0, h)
         const logits = through(layersOf(widths), s.params, edges, h.activation).at(-1) as Value
@@ -361,7 +372,7 @@ export function gcnClassifier(hyper: Partial<GcnHyper> = {}): GcnClassifier {
           features: edges.features,
           activation: h.activation,
           classes: Array.from(toFlat(classes)),
-          transduction: Array.from(toFlat(where(greaterEqual(y, 0), y, found) as Tensor)),
+          transduction: Array.from(toFlat(where(unlabelledMask(y, h.unlabelled ?? UNLABELLED), found, y) as Tensor)),
         }
       },
       chain: (p) => {

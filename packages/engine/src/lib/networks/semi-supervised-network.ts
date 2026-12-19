@@ -14,6 +14,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type LearnData, requireTargets, type Verbs } from '../estimator/estimator.ts'
 import { checkOptions } from '../estimator/options.ts'
+import { UNLABELLED, unlabelledMask } from '../learn/semi-supervised.ts'
 import { emaUpdate, type Params } from '../nn/index.ts'
 import { applyUpdates, type GradientTransformation, optimisers } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
@@ -40,6 +41,7 @@ import {
   greaterEqual,
   item,
   log,
+  logicalNot,
   logSoftmax,
   maximum,
   mean,
@@ -278,6 +280,8 @@ export const semiSupervisedMethods: OptionTable<SemiSupervisedMethod, SemiSuperv
 
 /** The hyperparameters of {@link semiSupervisedClassifier}. */
 export interface SemiSupervisedHyper {
+  /** The target value that marks an unlabelled row (default -1); NaN always marks one. Give NaN when -1 is a class. */
+  readonly unlabelled?: number
   /** A `semiSupervisedMethods` option (default mean teacher). */
   readonly method: SpaceValue
   /** The hidden widths (default `[32, 32]`). */
@@ -411,17 +415,23 @@ export type SemiSupervisedClassifier = ObservableEstimator<
 >
 
 /** The labelled and unlabelled rows of the data and the classes. */
-function read(data: LearnData) {
+function read(data: LearnData, marker: number) {
   const x = asTensor(data.x, 'float64') as Tensor
   if (x.shape.length !== 2) throw new OmaiError('shape', `${WHO}: the rows must be a matrix [n, d]`)
   const y = asTensor(requireTargets(data, WHO)) as Tensor
   if (y.shape.length !== 1 || y.shape[0] !== x.shape[0])
-    throw new OmaiError('shape', `${WHO}: one target a row [n], -1 for the unlabelled`)
-  const [known] = nonzero(greaterEqual(y, 0)) as [Tensor]
-  const [unknown] = nonzero(equal(y, -1)) as [Tensor]
-  if ((known.shape[0] ?? 0) + (unknown.shape[0] ?? 0) !== (y.shape[0] ?? 0))
-    throw new OmaiError('value', `${WHO}: a target is a class (0 or more) or -1 for a row without one`)
+    throw new OmaiError('shape', `${WHO}: one target a row [n], ${marker} for the unlabelled`)
+  const mask = unlabelledMask(y, marker)
+  const [known] = nonzero(logicalNot(mask)) as [Tensor]
+  const [unknown] = nonzero(mask) as [Tensor]
   const given = take(y, known, 0) as Tensor
+  // With the default marker a class is 0 or more: another negative value is more likely a slip than a class.
+  const slip = (v: number): boolean => !Number.isFinite(v) || (marker === UNLABELLED && v < 0)
+  if (toFlat(given).some(slip))
+    throw new OmaiError(
+      'value',
+      `${WHO}: a target is a class (0 or more unless unlabelled is given) or ${marker} for a row without one`,
+    )
   const classes = unique(given).values as Tensor
   if ((classes.shape[0] ?? 0) < 2) throw new OmaiError('value', `${WHO}: needs labelled rows of at least two classes`)
   const column = sqrt(mean(square(sub(x, mean(x, 0, true))), 0, true)) as Tensor
@@ -462,6 +472,7 @@ const ramp = (step: number, length: number): number =>
  */
 export function semiSupervisedClassifier(hyper: Partial<SemiSupervisedHyper> = {}): SemiSupervisedClassifier {
   checkOptions('semiSupervisedClassifier', hyper, {
+    unlabelled: 'number',
     method: 'any',
     hidden: 'any',
     activation: ['relu', 'tanh'],
@@ -516,7 +527,7 @@ export function semiSupervisedClassifier(hyper: Partial<SemiSupervisedHyper> = {
           learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
         }),
       algorithm: (data, h, key) => {
-        const { x, known, unknown, classes, targets, spread } = read(data)
+        const { x, known, unknown, classes, targets, spread } = read(data, h.unlabelled ?? UNLABELLED)
         const k = classes.shape[0] ?? 0
         const labelled = known.shape[0] ?? 0
         const free = unknown.shape[0] ?? 0
@@ -619,7 +630,7 @@ export function semiSupervisedClassifier(hyper: Partial<SemiSupervisedHyper> = {
         }),
       }),
       params: (s, data, h) => {
-        const { x, y, classes } = read(data)
+        const { x, y, classes } = read(data, h.unlabelled ?? UNLABELLED)
         const widths = [x.shape[1] ?? 0, ...h.hidden, classes.shape[0] ?? 0]
         const logits = networkOf(widths, h.activation).apply(s.teacher, x)
         const found = take(classes, argmax(logits, 1), 0)
@@ -628,7 +639,7 @@ export function semiSupervisedClassifier(hyper: Partial<SemiSupervisedHyper> = {
           widths,
           activation: h.activation,
           classes: Array.from(toFlat(classes)),
-          transduction: Array.from(toFlat(where(greaterEqual(y, 0), y, found) as Tensor)),
+          transduction: Array.from(toFlat(where(unlabelledMask(y, h.unlabelled ?? UNLABELLED), found, y) as Tensor)),
         }
       },
       chain: (p) => {

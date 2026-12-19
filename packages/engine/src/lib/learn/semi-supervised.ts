@@ -51,7 +51,9 @@ import {
   fromStorage,
   greater,
   greaterEqual,
+  isnan,
   item,
+  logicalOr,
   logSoftmax,
   matmul,
   max,
@@ -150,6 +152,26 @@ export const UNLABELLED = -1
  */
 export function isUnlabelled(y: number, marker: number = UNLABELLED): boolean {
   return y === marker || Number.isNaN(y)
+}
+
+/**
+ * Where a target marks an unlabelled row, entry by entry as {@link isUnlabelled} says: the marker (`-1` by default) or
+ * NaN. Every semi-supervised estimator reads its `unlabelled` option through this.
+ *
+ * @param y - The targets `[n]`.
+ * @param marker - The value that marks an unlabelled row (NaN: only NaN does).
+ * @returns `[n]`, true for an unlabelled row.
+ * @example
+ * ```ts
+ * import { unlabelledMask } from 'omai-engine/learn'
+ * import { cast, toFlat } from 'omai-engine/tensor'
+ * toFlat(cast(unlabelledMask([0, -1, Number.NaN, 2]), 'int32')) // => [0, 1, 1, 0]
+ * toFlat(cast(unlabelledMask([0, -1, Number.NaN, 2], Number.NaN), 'int32')) // => [0, 0, 1, 0]
+ * ```
+ */
+export function unlabelledMask(y: TensorLike, marker: number = UNLABELLED): Tensor<'bool'> {
+  const t = asTensor(y, 'float64') as Tensor
+  return logicalOr(equal(t, marker), isnan(t)) as Tensor<'bool'>
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
