@@ -12,7 +12,7 @@ Part of [dynamics](../dynamics.md).
 - function `circleMap`: Sine circle map. `src/lib/dynamics/maps.ts:368` `omai-engine/dynamics`
 - function `classifyFixedPoint`: Classify an equilibrium from the eigenvalues of its Jacobian. `src/lib/dynamics/fields.ts:126` `omai-engine/dynamics`
 - function `cobweb`: The cobweb diagram of a 1-D map. `src/lib/dynamics/maps.ts:501` `omai-engine/dynamics`
-- function `continueEquilibria`: Continue equilibria in a parameter, finding folds and Hopf points. `src/lib/dynamics/nonlinear.ts:873` `omai-engine/dynamics`
+- function `continueEquilibria`: Continue equilibria in a parameter, finding folds and Hopf points. `src/lib/dynamics/nonlinear.ts:877` `omai-engine/dynamics`
 - function `correlationDimension`: The correlation dimension of a time series by Grassberger and Procaccia. `src/lib/dynamics/nonlinear.ts:341` `omai-engine/dynamics`
 - function `dampedPendulumField`: Damped pendulum vector field. `src/lib/dynamics/named-systems.ts:127` `omai-engine/dynamics`
 - function `delayEmbedding`: Delay embedding of a scalar series. `src/lib/dynamics/nonlinear.ts:286` `omai-engine/dynamics`

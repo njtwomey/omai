@@ -33,7 +33,7 @@ omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	a1dbe1814f3e
 omai-engine/fields	124	c1782fd58dbf
 omai-engine/foundations	360	a332ab16eef3
-omai-engine/gam	208	46ee7ab4ae67
+omai-engine/gam	208	e21362317ca8
 omai-engine/games	226	b6678dbb20eb
 omai-engine/gp	143	08e3f584be53
 omai-engine/graph	548	813d7510e4e9
@@ -64,7 +64,7 @@ omai-engine/numerics/interpolate	51	874d566096f3
 omai-engine/numerics/inverse	24	61ad6128d62d
 omai-engine/numerics/linalg	191	3e3747ea16eb
 omai-engine/numerics/polynomial	31	6b24d8692a9b
-omai-engine/numerics/quadrature	46	b5cdf9cd4e58
+omai-engine/numerics/quadrature	46	7717b8b3d690
 omai-engine/numerics/roots	66	e37b200249c5
 omai-engine/numerics/sparse	97	1cc99af1a4ce
 omai-engine/numerics/spatial	72	d87e4cfc180d
@@ -135,4 +135,4 @@ omai-render/svg	19	a4f48bae4403
 omai-render/theme	56	5317a59dd0cd
 omai-render/trace	25	715f5db4ef49
 omai-render/views	304	ccbecd319fa9
-total	27482	777efa7f4def
+total	27482	2f6eb5749363

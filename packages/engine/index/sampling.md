@@ -32,13 +32,13 @@ Monte Carlo, BlackJAX and ArviZ style: log-density targets, Metropolis, Barker, 
 - function `thermodynamicIntegration`: Thermodynamic integration of the mean log likelihood over a ladder of power posteriors. `src/lib/sampling/evidence.ts:374` `omai-engine/sampling`
 - function `weightDiagnostics`: Diagnostics of importance weights: ESS, largest weight, k-hat and its threshold. `src/lib/sampling/importance.ts:505` `omai-engine/sampling`
 
-- algorithm `adaptiveRejectionAlgorithm`: Adaptive rejection sampling. `src/lib/sampling/rejection.ts:521` `omai-engine/sampling`
+- algorithm `adaptiveRejectionAlgorithm`: Adaptive rejection sampling. `src/lib/sampling/rejection.ts:522` `omai-engine/sampling`
 - algorithm `aisAlgorithm`: Annealed importance sampling. `src/lib/sampling/smc.ts:739` `omai-engine/sampling`
 - algorithm `mclmcAdaptationAlgorithm`: MCLMC tuning. `src/lib/sampling/mclmc.ts:304` `omai-engine/sampling`
 - algorithm `nestedAlgorithm`: Nested sampling, one live-point replacement per step, with evidence and error. `src/lib/sampling/nested.ts:304` `omai-engine/sampling`
 - algorithm `randomWalkAdaptationAlgorithm`: Random-walk Metropolis warm-up. `src/lib/sampling/metropolis.ts:421` `omai-engine/sampling`
-- algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:790` `omai-engine/sampling`
-- algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:234` `omai-engine/sampling`
+- algorithm `ratioOfUniformsAlgorithm`: Ratio-of-uniforms sampling. `src/lib/sampling/rejection.ts:791` `omai-engine/sampling`
+- algorithm `rejectionAlgorithm`: Rejection sampling. `src/lib/sampling/rejection.ts:235` `omai-engine/sampling`
 - algorithm `samplerAlgorithm`: Run any MCMC kernel as a steppable Algorithm. `src/lib/sampling/chains.ts:225` `omai-engine/sampling`
 - algorithm `smcAlgorithm`: Sequential Monte Carlo, one tempering step at a time. `src/lib/sampling/smc.ts:458` `omai-engine/sampling`
 - algorithm `svgdAlgorithm`: Stein variational gradient descent. `src/lib/sampling/langevin.ts:482` `omai-engine/sampling`
