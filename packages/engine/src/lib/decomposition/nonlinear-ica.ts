@@ -15,6 +15,7 @@ import {
   observable,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { adam, applyUpdates } from '../optim/index.ts'
 import { foldIn, type Key, normal, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -438,7 +439,7 @@ const contrastive = (task: ContrastiveTask, name: string, unmix: boolean): Contr
         task,
       }
       if (!h.unmix) return { ...base, mean: [], components: [] }
-      const ica = fastIca.fit({ x: features(s.net, view.x, task) }, { key: s.unmix }).params
+      const ica = fastIca().fit({ x: features(s.net, view.x, task) }, { key: s.unmix }).params
       return { ...base, mean: ica.mean, components: ica.components }
     },
     channels: { fit: FIT, predict: PREDICT },
@@ -478,11 +479,13 @@ const contrastive = (task: ContrastiveTask, name: string, unmix: boolean): Contr
  * import { nonstationaryMixture } from 'omai-engine/datasets'
  * import { timeContrastiveLearning } from 'omai-engine/decomposition'
  * const { data } = generate(nonstationaryMixture, { knobs: { n: 256, segments: 4 } })
- * const fitted = timeContrastiveLearning.with({ steps: 100 }).fit({ x: data.x, y: data.y })
+ * const fitted = timeContrastiveLearning({ steps: 100 }).fit({ x: data.x, y: data.y })
  * fitted.transform(data.x).shape // => [256, 2]
  * ```
  */
-export const timeContrastiveLearning: Contrastive = contrastive('time', 'decomposition/time-contrastive', true)
+export const timeContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
+  contrastive('time', 'decomposition/time-contrastive', true),
+)
 
 /**
  * Permutation-contrastive learning (Hyvarinen and Morioka 2017), a nonlinear ICA for sources that depend on their past:
@@ -495,13 +498,11 @@ export const timeContrastiveLearning: Contrastive = contrastive('time', 'decompo
  * import { permutationContrastiveLearning } from 'omai-engine/decomposition'
  * import { key, normal } from 'omai-engine/random'
  * const x = normal(key(0), [64, 2])
- * permutationContrastiveLearning.with({ steps: 20 }).fit({ x }).transform(x).shape // => [64, 2]
+ * permutationContrastiveLearning({ steps: 20 }).fit({ x }).transform(x).shape // => [64, 2]
  * ```
  */
-export const permutationContrastiveLearning: Contrastive = contrastive(
-  'permutation',
-  'decomposition/permutation-contrastive',
-  false,
+export const permutationContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
+  contrastive('permutation', 'decomposition/permutation-contrastive', false),
 )
 
 /**
@@ -515,12 +516,10 @@ export const permutationContrastiveLearning: Contrastive = contrastive(
  * import { generalisedContrastiveLearning } from 'omai-engine/decomposition'
  * import { key, normal } from 'omai-engine/random'
  * const x = normal(key(0), [64, 2])
- * const fitted = generalisedContrastiveLearning.with({ steps: 20 }).fit({ x, y: normal(key(1), [64]) })
+ * const fitted = generalisedContrastiveLearning({ steps: 20 }).fit({ x, y: normal(key(1), [64]) })
  * fitted.transform(x).shape // => [64, 2]
  * ```
  */
-export const generalisedContrastiveLearning: Contrastive = contrastive(
-  'auxiliary',
-  'decomposition/generalised-contrastive',
-  false,
+export const generalisedContrastiveLearning: EstimatorFactory<Contrastive> = estimatorFactory(
+  contrastive('auxiliary', 'decomposition/generalised-contrastive', false),
 )

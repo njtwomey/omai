@@ -43,19 +43,19 @@ describe('against lib/gam on planted additive data', () => {
   const g = generate(additiveModel, { knobs: { n: 150, nFeatures: 2, nInformative: 2, noise: 0.3 }, key: key(1) })
   const data = { x: g.data.x, y: g.data.y }
   const lambda = 5
-  const reference = gam
-    .with({ terms: [s(0, { basis: 'ps', k: 8 }), s(1, { basis: 'ps', k: 8 })], method: 'fixed', sp: [lambda, lambda] })
-    .fit(data)
-  const ours = additiveRegressor
-    .with({
-      interiorKnots: 4,
-      boundary: 'extended',
-      lambda,
-      epochs: 800,
-      learningRate: 0.05,
-      schedule: cosine(800),
-    })
-    .fit(data, { key: key(2) })
+  const reference = gam({
+    terms: [s(0, { basis: 'ps', k: 8 }), s(1, { basis: 'ps', k: 8 })],
+    method: 'fixed',
+    sp: [lambda, lambda],
+  }).fit(data)
+  const ours = additiveRegressor({
+    interiorKnots: 4,
+    boundary: 'extended',
+    lambda,
+    epochs: 800,
+    learningRate: 0.05,
+    schedule: cosine(800),
+  }).fit(data, { key: key(2) })
 
   it('a fixed-knot P-spline model trained to convergence has the penalised fit of gam, fitted values to 1e-6', () => {
     const want = toFlat(reference.predict(data.x))
@@ -91,15 +91,13 @@ describe('neural additive models', { timeout: 30000 }, () => {
   const data = { x: g.data.x, y: g.data.y }
   const comps = g.truth.extra?.['components'] as { f: (v: Value) => Value }[]
   const recovered = (unit: 'relu' | 'exu', width: number, depth: number, lr: number, initMean?: number): number[] => {
-    const fit = additiveRegressor
-      .with({
-        terms: [0, 1, 2].map((j) =>
-          netTerm(j, { width, depth, unit, outputPenalty: 0.01, ...(initMean === undefined ? {} : { initMean }) }),
-        ),
-        epochs: 300,
-        learningRate: lr,
-      })
-      .fit(data, { key: key(2) })
+    const fit = additiveRegressor({
+      terms: [0, 1, 2].map((j) =>
+        netTerm(j, { width, depth, unit, outputPenalty: 0.01, ...(initMean === undefined ? {} : { initMean }) }),
+      ),
+      epochs: 300,
+      learningRate: lr,
+    }).fit(data, { key: key(2) })
     expect(fit.score?.(data)).toBeGreaterThan(0.9)
     const terms = toFlat(fit.predictTerms(data.x))
     return [0, 1, 2].map((j) =>
@@ -124,8 +122,13 @@ describe('learnable knots', { timeout: 30000 }, () => {
       const g = generate(stepCurve, { knobs: { n: 150, noise: 0.05, steps: 1 }, key: key(seed) })
       const data = { x: g.data.x, y: g.data.y }
       const final = (knots: { kind: string }): number => {
-        const fit = additiveRegressor
-          .with({ knots, interiorKnots: 6, epochs: 300, learningRate: 0.05, schedule: cosine(300) })
+        const fit = additiveRegressor({
+          knots,
+          interiorKnots: 6,
+          epochs: 300,
+          learningRate: 0.05,
+          schedule: cosine(300),
+        })
           .withObservables({ fit: { 'train/loss': true } })
           .fit(data, { key: key(2) })
         return metricSeries(fit.run, 'train/loss').values.at(-1) as number
@@ -143,7 +146,7 @@ describe('learnable knots', { timeout: 30000 }, () => {
   it('move towards the jump, and the session can probe the knots at any step', () => {
     const g = generate(stepCurve, { knobs: { n: 150, noise: 0.05, steps: 1 }, key: key(3) })
     const data = { x: g.data.x, y: g.data.y }
-    const est = additiveRegressor.with({
+    const est = additiveRegressor({
       knots: { kind: 'learnable' },
       interiorKnots: 6,
       epochs: 400,
@@ -173,7 +176,7 @@ describe('learnable knots', { timeout: 30000 }, () => {
 describe('interactions', { timeout: 30000 }, () => {
   const g = generate(additiveInteraction, { knobs: { n: 250, strength: 3, noise: 0.2 }, key: key(6) })
   const data = { x: g.data.x, y: g.data.y }
-  const base = additiveRegressor.with({ epochs: 250, learningRate: 0.05, interiorKnots: 5, schedule: cosine(250) })
+  const base = additiveRegressor({ epochs: 250, learningRate: 0.05, interiorKnots: 5, schedule: cosine(250) })
   const mains = [0, 1, 2].map((j) => splineTerm(j, { interiorKnots: 5 }))
 
   it('a tensor-product term (strong heredity) and a pair net both capture the planted interaction that main effects miss (R2 about 0.87 without)', () => {
@@ -215,9 +218,9 @@ describe('distributional and classification variants', () => {
   it('a normal GAMLSS network recovers a standard deviation that grows with x', () => {
     const g = generate(heteroscedastic, { knobs: { n: 300 }, key: key(4) })
     const data = { x: g.data.x, y: g.data.y }
-    const fit = additiveDistribution
-      .with({ epochs: 500, learningRate: 0.03, interiorKnots: 4, lambda: 1 })
-      .fit(data, { key: key(2) })
+    const fit = additiveDistribution({ epochs: 500, learningRate: 0.03, interiorKnots: 4, lambda: 1 }).fit(data, {
+      key: key(2),
+    })
     const parameters = toFlat(fit.predictParameters?.([[0.1], [0.5], [0.9]]) as Tensor)
     const sigma = [parameters[1], parameters[3], parameters[5]] as number[]
     // The truth is 0.1 + 0.5 x.
@@ -232,9 +235,7 @@ describe('distributional and classification variants', () => {
   it('an additive classifier separates the moons, with class probabilities that sum to one', () => {
     const g = generate(moons, { knobs: { n: 200, noise: 0.15 }, key: key(5) })
     const data = { x: g.data.x, y: g.data.y }
-    const fit = additiveClassifier
-      .with({ epochs: 300, learningRate: 0.05, interiorKnots: 5 })
-      .fit(data, { key: key(2) })
+    const fit = additiveClassifier({ epochs: 300, learningRate: 0.05, interiorKnots: 5 }).fit(data, { key: key(2) })
     expect(fit.score?.(data)).toBeGreaterThan(0.9)
     expect(fit.classes).toEqual([0, 1])
     const p = toFlat(fit.predictProba?.(data.x) as Tensor)
@@ -245,7 +246,7 @@ describe('distributional and classification variants', () => {
 describe('the session', () => {
   const g = generate(additiveModel, { knobs: { n: 120, nFeatures: 2, nInformative: 2, noise: 0.3 }, key: key(1) })
   const data = { x: g.data.x, y: g.data.y }
-  const est = additiveRegressor.with({ interiorKnots: 5, lambda: 2, epochs: 200, learningRate: 0.05 })
+  const est = additiveRegressor({ interiorKnots: 5, lambda: 2, epochs: 200, learningRate: 0.05 })
 
   it('logs the penalty and the shape functions at the steps asked for, and can probe any step', () => {
     const session = est.session(data, {
@@ -299,7 +300,7 @@ describe('the weighted basis of a spline term', () => {
   const y = x.map((r, i) => Math.sin(5 * (r[0] ?? 0)) + 0.05 * Math.cos(31 * i))
   for (const degree of [0, 1, 2, 3]) {
     it(`sums to the centred curve at every grid point, for degree ${degree}`, () => {
-      const model = additiveRegressor.with({ epochs: 25, interiorKnots: 5, degree, lambda: 0.5 })
+      const model = additiveRegressor({ epochs: 25, interiorKnots: 5, degree, lambda: 0.5 })
       const live = session(model.method({ x, y }), { mode: 'eager', steps: 25 })
       const basis = live.probe(live.t, 'predictor/0/term/0/basis') as {
         grid: number[]

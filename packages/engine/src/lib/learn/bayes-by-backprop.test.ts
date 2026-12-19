@@ -30,7 +30,7 @@ const gapData = {
 const testInputs = reshape(tensor([-3, -1.25, 0, 1.25, 3]), [5, 1]) as Value
 
 describe('Bayes by Backprop regression on a noisy sine with a gap', () => {
-  const estimator = bayesByBackpropRegressor.with({
+  const estimator = bayesByBackpropRegressor({
     hidden: [3],
     activation: 'tanh',
     noise: 0.15,
@@ -98,9 +98,13 @@ describe('Bayes by Backprop regression on a noisy sine with a gap', () => {
 
 describe('Bayes by Backprop with a learned noise', () => {
   it('learns the observation noise from its initial value towards the noise of the data', () => {
-    const fit = bayesByBackpropRegressor
-      .with({ hidden: [3], epochs: 400, learningRate: 0.02, initialScale: 0.1, initialNoise: 0.8 })
-      .fit(gapData, { key: key(2) })
+    const fit = bayesByBackpropRegressor({
+      hidden: [3],
+      epochs: 400,
+      learningRate: 0.02,
+      initialScale: 0.1,
+      initialNoise: 0.8,
+    }).fit(gapData, { key: key(2) })
     const sd = toFlat(fit.predictive(testInputs, { samples: 8 }).aleatoric).map(Math.sqrt)
     expect(sd[0] as number).toBeLessThan(0.8)
     expect(sd[0] as number).toBeGreaterThan(0.1)
@@ -122,17 +126,15 @@ describe('Bayes by Backprop with no hidden layer is Bayesian linear regression',
     .map((p) => 1 / Math.sqrt(p))
 
   it('reaches the exact posterior mean and the diagonal-precision standard deviations', () => {
-    const fit = bayesByBackpropRegressor
-      .with({
-        hidden: [],
-        noise: NOISE,
-        priorScale: PRIOR,
-        initialScale: 0.3,
-        learningRate: 0.05,
-        schedule: { kind: 'inverseTime', decayRate: 1 / 300 },
-        epochs: 6000,
-      })
-      .fit({ x, y }, { key: key(5) })
+    const fit = bayesByBackpropRegressor({
+      hidden: [],
+      noise: NOISE,
+      priorScale: PRIOR,
+      initialScale: 0.3,
+      learningRate: 0.05,
+      schedule: { kind: 'inverseTime', decayRate: 1 / 300 },
+      epochs: 6000,
+    }).fit({ x, y }, { key: key(5) })
     const q = fit.posterior()
     const mu = [...toFlat(q['0.weight_mean'] as Value), ...toFlat(q['0.bias_mean'] as Value)]
     const sd = [...toFlat(q['0.weight_scale'] as Value), ...toFlat(q['0.bias_scale'] as Value)]
@@ -142,9 +144,10 @@ describe('Bayes by Backprop with no hidden layer is Bayesian linear regression',
   })
 
   it('anneals the weight of the KL term linearly over the warm-up', () => {
-    const s = bayesByBackpropRegressor
-      .with({ hidden: [], noise: NOISE, epochs: 5, klWarmup: 10, klWeight: 0.8 })
-      .session({ x, y }, { key: key(5) })
+    const s = bayesByBackpropRegressor({ hidden: [], noise: NOISE, epochs: 5, klWarmup: 10, klWeight: 0.8 }).session(
+      { x, y },
+      { key: key(5) },
+    )
     s.advance()
     expect(s.probe(0, 'bnn/klWeight')).toBe(0)
     expect(s.probe(5, 'bnn/klWeight') as number).toBeCloseTo(0.4, 12)
@@ -157,9 +160,9 @@ describe('Bayes by Backprop classification', () => {
   const labels = tensor(Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 0 : 1)))
   const centre = tensor(Array.from({ length: n }, (_, i) => (i % 2 === 0 ? [-1.5, 0] : [1.5, 0])))
   const data = { x: add(cluster, centre), y: labels }
-  const fit = bayesByBackpropClassifier
-    .with({ hidden: [8], epochs: 250, learningRate: 0.03, initialScale: 0.1 })
-    .fit(data, { key: key(8) })
+  const fit = bayesByBackpropClassifier({ hidden: [8], epochs: 250, learningRate: 0.03, initialScale: 0.1 }).fit(data, {
+    key: key(8),
+  })
 
   it('separates two clusters and predicts the labels given, with probabilities that sum to one', () => {
     expect(fit.classes).toEqual([0, 1])
@@ -197,9 +200,9 @@ describe('Bayes by Backprop classification', () => {
   it('revives from its parameters with the same predictions', () => {
     const { estimator } = fit
     expect(estimator).toBe('bayes-by-backprop-classifier')
-    const again = bayesByBackpropClassifier
-      .with({ hidden: [8], epochs: 250, learningRate: 0.03, initialScale: 0.1 })
-      .revive(fit.params)
+    const again = bayesByBackpropClassifier({ hidden: [8], epochs: 250, learningRate: 0.03, initialScale: 0.1 }).revive(
+      fit.params,
+    )
     expectClose(again.predict(data.x), fit.predict(data.x), 0)
   })
 })

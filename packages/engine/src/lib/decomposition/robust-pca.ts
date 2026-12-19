@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -289,78 +290,82 @@ function paramsOf(s: RobustPcaState, h: RobustPcaHyper, rows: number, cols: numb
  * ```ts
  * import { robustPca } from 'omai-engine/decomposition'
  * const x = [[1, 2, 3], [2, 4, 6], [3, 6, 9], [4, 8, 12]]
- * robustPca.with({ solver: 'alm' }).fit({ x }).params.rank // => 1
+ * robustPca({ solver: 'alm' }).fit({ x }).params.rank // => 1
  * ```
  */
-export const robustPca: ObservableTransformer<
-  RobustPcaHyper,
-  RobustPcaState,
-  RobustPcaParams,
-  RobustPcaVerbs,
-  RobustPcaFitChannels,
-  ContributionPredictChannels,
-  RobustPcaAnswers
-> = observable<
-  RobustPcaHyper,
-  RobustPcaState,
-  RobustPcaParams,
-  RobustPcaVerbs,
-  never,
-  RobustPcaAnswers,
-  RobustPcaFitChannels,
-  ContributionPredictChannels
->({
-  name: 'decomposition/robust-pca',
-  kind: 'transformer',
-  defaults: { lambda: null, tol: 1e-7, maxIter: 500, solver: 'alm' },
-  hyperSpace: (h) =>
-    dict({
-      ...(h.lambda === null ? {} : { lambda: real(1e-3, 10, { default: h.lambda, log: true, label: 'lambda' }) }),
-      tol: real(1e-10, 1e-3, { default: h.tol, log: true, label: 'tolerance' }),
-      maxIter: int(1, 5000, { default: h.maxIter, label: 'most steps' }),
-      solver: choice(['alm', 'admm'] as const, { default: h.solver, label: 'solver' }),
-    }),
-  algorithm: (data, h) =>
-    robustPcaAlgorithm(data.x, {
-      ...(h.lambda === null ? {} : { lambda: h.lambda }),
-      tol: h.tol,
-      solver: h.solver,
-    }),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'robustPca')
-    return paramsOf(s, h, m.n, m.d)
-  },
-  channels: { fit: ROBUST_PCA_FIT, predict: CONTRIBUTION_PREDICT },
-  chain: (p) => {
-    const d = p.low[0]?.length ?? 0
-    const vt = subspaceOf(p)
-    return (x, step) => {
-      const rows = step('design', () => matrixOf(x, 'robustPca') as Tensor)
-      const transformed = step('transformed', () => matmul(rows(), swapaxes(vt, 0, 1)) as Tensor)
-      const lowRank = step('lowRank', () => matmul(transformed(), vt) as Tensor)
-      return {
-        answers: { transformed, lowRank, sparsePart: step('sparsePart', () => sub(rows(), lowRank()) as Tensor) },
-        channels: {
-          // The projection checks the width of the rows, which the broadcast below would let through.
-          'query/contributions': step('query/contributions', () => {
-            transformed()
-            return contributionsOf(rows(), p.components, d)
-          }),
-        },
+export const robustPca: EstimatorFactory<
+  ObservableTransformer<
+    RobustPcaHyper,
+    RobustPcaState,
+    RobustPcaParams,
+    RobustPcaVerbs,
+    RobustPcaFitChannels,
+    ContributionPredictChannels,
+    RobustPcaAnswers
+  >
+> = estimatorFactory(
+  observable<
+    RobustPcaHyper,
+    RobustPcaState,
+    RobustPcaParams,
+    RobustPcaVerbs,
+    never,
+    RobustPcaAnswers,
+    RobustPcaFitChannels,
+    ContributionPredictChannels
+  >({
+    name: 'decomposition/robust-pca',
+    kind: 'transformer',
+    defaults: { lambda: null, tol: 1e-7, maxIter: 500, solver: 'alm' },
+    hyperSpace: (h) =>
+      dict({
+        ...(h.lambda === null ? {} : { lambda: real(1e-3, 10, { default: h.lambda, log: true, label: 'lambda' }) }),
+        tol: real(1e-10, 1e-3, { default: h.tol, log: true, label: 'tolerance' }),
+        maxIter: int(1, 5000, { default: h.maxIter, label: 'most steps' }),
+        solver: choice(['alm', 'admm'] as const, { default: h.solver, label: 'solver' }),
+      }),
+    algorithm: (data, h) =>
+      robustPcaAlgorithm(data.x, {
+        ...(h.lambda === null ? {} : { lambda: h.lambda }),
+        tol: h.tol,
+        solver: h.solver,
+      }),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'robustPca')
+      return paramsOf(s, h, m.n, m.d)
+    },
+    channels: { fit: ROBUST_PCA_FIT, predict: CONTRIBUTION_PREDICT },
+    chain: (p) => {
+      const d = p.low[0]?.length ?? 0
+      const vt = subspaceOf(p)
+      return (x, step) => {
+        const rows = step('design', () => matrixOf(x, 'robustPca') as Tensor)
+        const transformed = step('transformed', () => matmul(rows(), swapaxes(vt, 0, 1)) as Tensor)
+        const lowRank = step('lowRank', () => matmul(transformed(), vt) as Tensor)
+        return {
+          answers: { transformed, lowRank, sparsePart: step('sparsePart', () => sub(rows(), lowRank()) as Tensor) },
+          channels: {
+            // The projection checks the width of the rows, which the broadcast below would let through.
+            'query/contributions': step('query/contributions', () => {
+              transformed()
+              return contributionsOf(rows(), p.components, d)
+            }),
+          },
+        }
       }
-    }
-  },
-  verbs: (p, _h, chain) => {
-    const d = p.low[0]?.length ?? 0
-    const vt = subspaceOf(p)
-    return {
-      transform: (x) => chain(x).answers.transformed(),
-      inverseTransform: (z) => matmul(z, vt) as Tensor,
-      lowRank: (x) => chain(x).answers.lowRank(),
-      sparsePart: (x) => chain(x).answers.sparsePart(),
-      nFeaturesIn: d,
-      featureNamesOut: () => p.components.map((_, i) => `robustpca${i}`),
-    }
-  },
-})
+    },
+    verbs: (p, _h, chain) => {
+      const d = p.low[0]?.length ?? 0
+      const vt = subspaceOf(p)
+      return {
+        transform: (x) => chain(x).answers.transformed(),
+        inverseTransform: (z) => matmul(z, vt) as Tensor,
+        lowRank: (x) => chain(x).answers.lowRank(),
+        sparsePart: (x) => chain(x).answers.sparsePart(),
+        nFeaturesIn: d,
+        featureNamesOut: () => p.components.map((_, i) => `robustpca${i}`),
+      }
+    },
+  }),
+)

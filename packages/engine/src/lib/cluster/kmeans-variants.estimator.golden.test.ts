@@ -19,21 +19,20 @@ const firstSeen = (
 // feature map of the Gram matrix; its estimator is checked on rings, moons and circles against the best restart of that k-means.
 learnGolden('bisecting, Elkan and kernel k-means against scikit-learn', 'cluster/kmeans_variants', {
   bisecting: ([x], p) => {
-    const fit = bisectingKMeans
-      .with({
-        nClusters: num(p, 'nClusters'),
-        bisectingStrategy: str(p, 'strategy') as 'biggest_inertia' | 'largest_cluster',
-        nInit: 5,
-        maxIter: 500,
-      })
-      .fit({ x: x as Tensor }, { key: key(0) })
+    const fit = bisectingKMeans({
+      nClusters: num(p, 'nClusters'),
+      bisectingStrategy: str(p, 'strategy') as 'biggest_inertia' | 'largest_cluster',
+      nInit: 5,
+      maxIter: 500,
+    }).fit({ x: x as Tensor }, { key: key(0) })
     const seen = firstSeen(fit.params.labels, fit.params.centres)
     return { labels: seen.labels, centres: seen.centres as number[][], inertia: [fit.params.inertia] }
   },
   elkan: ([x], p) => {
-    const fit = elkanKMeans
-      .with({ nClusters: num(p, 'nClusters'), init: 'k-means++', tol: 1e-10, maxIter: 500 })
-      .fit({ x: x as Tensor }, { key: key(0) })
+    const fit = elkanKMeans({ nClusters: num(p, 'nClusters'), init: 'k-means++', tol: 1e-10, maxIter: 500 }).fit(
+      { x: x as Tensor },
+      { key: key(0) },
+    )
     const seen = firstSeen(fit.params.labels, fit.params.centres)
     return { labels: seen.labels, centres: seen.centres as number[][], inertia: [fit.params.inertia] }
   },
@@ -48,15 +47,13 @@ learnGolden('bisecting, Elkan and kernel k-means against scikit-learn', 'cluster
     return { labels: state.labels, objective: [state.objective] }
   },
   kernelEstimator: ([x], p) => {
-    const fit = kernelKMeans
-      .with({
-        nClusters: num(p, 'nClusters'),
-        kernel: 'rbf',
-        gamma: num(p, 'gamma'),
-        init: 'k-means++',
-        nInit: num(p, 'nInit'),
-      })
-      .fit({ x: x as Tensor }, { key: key(0) })
+    const fit = kernelKMeans({
+      nClusters: num(p, 'nClusters'),
+      kernel: 'rbf',
+      gamma: num(p, 'gamma'),
+      init: 'k-means++',
+      nInit: num(p, 'nInit'),
+    }).fit({ x: x as Tensor }, { key: key(0) })
     return { labels: canonicalLabels(fit.params.labels), objective: [fit.params.objective] }
   },
 })

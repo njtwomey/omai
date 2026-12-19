@@ -11,7 +11,7 @@ const ari = (labels: ArrayLike<number>): number => adjustedRandScore(data.y, Arr
 
 describe('gaussianMixture', () => {
   it('fits the blobs, and its verbs agree: probabilities sum to one, labels are their argmax', () => {
-    const f = gaussianMixture.with({ nComponents: 3 }).fit(data, { key: key(0) })
+    const f = gaussianMixture({ nComponents: 3 }).fit(data, { key: key(0) })
     expect(ari(toFlat(f.predict(data.x)))).toBeGreaterThan(0.95)
     const proba = toArray(f.predictProba(data.x)) as number[][]
     for (const r of proba) expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
@@ -22,7 +22,7 @@ describe('gaussianMixture', () => {
   })
 
   it('BIC and AIC follow their definitions and prefer the true number of components', () => {
-    const fits = [1, 2, 3, 6].map((k) => gaussianMixture.with({ nComponents: k }).fit(data, { key: key(1) }))
+    const fits = [1, 2, 3, 6].map((k) => gaussianMixture({ nComponents: k }).fit(data, { key: key(1) }))
     const n = 90
     const f3 = fits[2]
     if (f3 === undefined) throw new Error('no fit')
@@ -34,20 +34,19 @@ describe('gaussianMixture', () => {
   })
 
   it('keeps the restart with the highest likelihood', () => {
-    const many = gaussianMixture.with({ nComponents: 4, init: 'random', nInit: 6 }).fit(data, { key: key(5) })
+    const many = gaussianMixture({ nComponents: 4, init: 'random', nInit: 6 }).fit(data, { key: key(5) })
     const singles = Array.from(
       { length: 6 },
       (_, r) =>
-        gaussianMixture.with({ nComponents: 4, init: 'random' }).fit(data, { key: foldIn(key(5), r) }).params
-          .logLikelihood,
+        gaussianMixture({ nComponents: 4, init: 'random' }).fit(data, { key: foldIn(key(5), r) }).params.logLikelihood,
     )
     expect(many.params.logLikelihood).toBeCloseTo(Math.max(...singles), 9)
   })
 
   it('revive rebuilds the verbs, and a session steps the EM with assignments probes', () => {
-    const f = gaussianMixture.with({ nComponents: 3, covarianceType: 'diag' }).fit(data, { key: key(2) })
-    expect(toArray(gaussianMixture.revive(f.params).predict(data.x))).toEqual(toArray(f.predict(data.x)))
-    const s = gaussianMixture.with({ nComponents: 3 }).session(data, { key: key(2), logs: 'all' })
+    const f = gaussianMixture({ nComponents: 3, covarianceType: 'diag' }).fit(data, { key: key(2) })
+    expect(toArray(gaussianMixture().revive(f.params).predict(data.x))).toEqual(toArray(f.predict(data.x)))
+    const s = gaussianMixture({ nComponents: 3 }).session(data, { key: key(2), logs: 'all' })
     s.advance({ steps: 2 })
     expect((s.probe(2, 'model/assignments') as number[]).length).toBe(90)
   })
@@ -55,9 +54,9 @@ describe('gaussianMixture', () => {
 
 describe('bayesianGaussianMixture', () => {
   it('a small weight concentration lets the data switch off surplus components', () => {
-    const f = bayesianGaussianMixture
-      .with({ nComponents: 6, weightConcentrationPrior: 0.001, maxIter: 200 })
-      .fit(data, { key: key(0) })
+    const f = bayesianGaussianMixture({ nComponents: 6, weightConcentrationPrior: 0.001, maxIter: 200 }).fit(data, {
+      key: key(0),
+    })
     const used = f.params.weights.filter((w) => w > 0.05).length
     expect(used).toBe(3)
     expect(ari(toFlat(f.predict(data.x)))).toBeGreaterThan(0.9)
@@ -68,7 +67,7 @@ describe('bayesianGaussianMixture', () => {
   })
 
   it('revive gives the same predictions', () => {
-    const f = bayesianGaussianMixture.with({ nComponents: 3, weightPrior: 'dirichlet_distribution' }).fit(data)
-    expect(toArray(bayesianGaussianMixture.revive(f.params).predict(data.x))).toEqual(toArray(f.predict(data.x)))
+    const f = bayesianGaussianMixture({ nComponents: 3, weightPrior: 'dirichlet_distribution' }).fit(data)
+    expect(toArray(bayesianGaussianMixture().revive(f.params).predict(data.x))).toEqual(toArray(f.predict(data.x)))
   })
 })

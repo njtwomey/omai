@@ -8,6 +8,7 @@
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { foldIn, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
@@ -658,60 +659,62 @@ export function tsneSetup(
  * ```ts
  * import { tsne } from 'omai-engine/manifold'
  * const x = [[0, 0], [0.1, 0], [0, 0.1], [5, 5], [5.1, 5], [5, 5.1], [0.1, 0.1], [5.1, 5.1]]
- * tsne.with({ perplexity: 2, maxIter: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
+ * tsne({ perplexity: 2, maxIter: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
  * ```
  */
-export const tsne: EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels> = observable<
-  TsneHyper,
-  TsneState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  TsneFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/tsne',
-  kind: 'transformer',
-  channels: { fit: TSNE_FIT, predict: EMBEDDING_PREDICT },
-  defaults: {
-    nComponents: 2,
-    perplexity: 30,
-    earlyExaggeration: 12,
-    learningRate: null,
-    maxIter: 1000,
-    exaggerationIter: 250,
-    init: 'pca',
-    method: 'exact',
-    theta: 0.5,
-    metric: 'euclidean',
-  },
-  hyperSpace: (h) =>
-    dict({
-      perplexity: real(2, 100, { default: h.perplexity, label: 'perplexity' }),
-      maxIter: int(50, 2000, { default: h.maxIter, label: 'iterations' }),
-      earlyExaggeration: real(1, 50, { default: h.earlyExaggeration, label: 'early exaggeration' }),
-      init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
-      method: choice(['exact', 'barnes-hut'] as const, { default: h.method }),
-    }),
-  algorithm: (data, h, key) => {
-    const { p, sigmas, start, learningRate } = tsneSetup(data.x, h, key)
-    const algorithm = tsneAlgorithm(p, start, {
-      learningRate,
-      earlyExaggeration: h.earlyExaggeration,
-      exaggerationIter: h.exaggerationIter,
-      theta: h.theta,
-      dof: Math.max(h.nComponents - 1, 1),
-    })
-    // The bandwidths are found before the first step and never change: written once, as the run ends.
-    return {
-      ...algorithm,
-      conclude: (_s, ctx) =>
-        channelWriter(ctx, TSNE_FIT)('solver/bandwidth', () => asTensor(sigmas) as Tensor<'float64'>),
-    }
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'tsne', query),
-})
+export const tsne: EstimatorFactory<EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels>> = estimatorFactory(
+  observable<
+    TsneHyper,
+    TsneState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    TsneFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/tsne',
+    kind: 'transformer',
+    channels: { fit: TSNE_FIT, predict: EMBEDDING_PREDICT },
+    defaults: {
+      nComponents: 2,
+      perplexity: 30,
+      earlyExaggeration: 12,
+      learningRate: null,
+      maxIter: 1000,
+      exaggerationIter: 250,
+      init: 'pca',
+      method: 'exact',
+      theta: 0.5,
+      metric: 'euclidean',
+    },
+    hyperSpace: (h) =>
+      dict({
+        perplexity: real(2, 100, { default: h.perplexity, label: 'perplexity' }),
+        maxIter: int(50, 2000, { default: h.maxIter, label: 'iterations' }),
+        earlyExaggeration: real(1, 50, { default: h.earlyExaggeration, label: 'early exaggeration' }),
+        init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
+        method: choice(['exact', 'barnes-hut'] as const, { default: h.method }),
+      }),
+    algorithm: (data, h, key) => {
+      const { p, sigmas, start, learningRate } = tsneSetup(data.x, h, key)
+      const algorithm = tsneAlgorithm(p, start, {
+        learningRate,
+        earlyExaggeration: h.earlyExaggeration,
+        exaggerationIter: h.exaggerationIter,
+        theta: h.theta,
+        dof: Math.max(h.nComponents - 1, 1),
+      })
+      // The bandwidths are found before the first step and never change: written once, as the run ends.
+      return {
+        ...algorithm,
+        conclude: (_s, ctx) =>
+          channelWriter(ctx, TSNE_FIT)('solver/bandwidth', () => asTensor(sigmas) as Tensor<'float64'>),
+      }
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'tsne', query),
+  }),
+)

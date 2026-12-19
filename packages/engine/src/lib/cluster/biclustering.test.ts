@@ -11,7 +11,7 @@ describe('spectral co-clustering', () => {
   it('recovers planted diagonal biclusters: consensus score 1', () => {
     for (const k of [2, 3, 4]) {
       const truth = makeBiclusters(key(k), [60, 45], k, { noise: 1 })
-      const f = spectralCoclustering.with({ nClusters: k }).fit({ x: truth.x }, { key: key(0) })
+      const f = spectralCoclustering({ nClusters: k }).fit({ x: truth.x }, { key: key(0) })
       expect(consensusScore(f.params, truth)).toBe(1)
       expect(f.params.rows.length).toBe(k)
     }
@@ -19,7 +19,7 @@ describe('spectral co-clustering', () => {
 
   it('the tape plays Lloyd steps over the rows and columns together, and the labels path follows them', () => {
     const truth = makeBiclusters(key(5), [40, 30], 3, { noise: 1 })
-    const s = spectralCoclustering.with({ nClusters: 3 }).session({ x: truth.x }, { key: key(0), logs: 'all' })
+    const s = spectralCoclustering({ nClusters: 3 }).session({ x: truth.x }, { key: key(0), logs: 'all' })
     s.advance({ steps: 3 })
     const labels = s.probe(s.t, 'bicluster/labels') as { rows: number[]; columns: number[] }
     expect(labels.rows.length).toBe(40)
@@ -32,7 +32,7 @@ describe('spectral co-clustering', () => {
 
   it('submatrices, shapes and indices of the fitted biclusters', () => {
     const truth = makeBiclusters(key(5), [40, 30], 3, { noise: 0 })
-    const f = spectralCoclustering.with({ nClusters: 3 }).fit({ x: truth.x }, { key: key(1) })
+    const f = spectralCoclustering({ nClusters: 3 }).fit({ x: truth.x }, { key: key(1) })
     const total = [0, 1, 2].reduce((n, i) => n + f.getShape(i)[0] * f.getShape(i)[1], 0)
     expect(total).toBeLessThanOrEqual(40 * 30)
     const sub = f.getSubmatrix(0, truth.x)
@@ -45,7 +45,7 @@ describe('spectral co-clustering', () => {
 
   it('the randomised SVD gives the same partition on well separated data; errors are named', () => {
     const truth = makeBiclusters(key(3), [50, 40], 3, { noise: 1 })
-    const f = spectralCoclustering.with({ nClusters: 3, svdMethod: 'randomized' }).fit({ x: truth.x }, { key: key(2) })
+    const f = spectralCoclustering({ nClusters: 3, svdMethod: 'randomized' }).fit({ x: truth.x }, { key: key(2) })
     expect(consensusScore(f.params, truth)).toBe(1)
     const x = toArray(truth.x) as number[][]
     expect(() => spectralCoclusteringAlgorithm(x, 1, {}, key(0))).toThrow(/nClusters/)
@@ -71,9 +71,10 @@ describe('spectral biclustering', () => {
   it('recovers a planted checkerboard with every normalisation: consensus score 1', () => {
     const truth = makeCheckerboard(key(1), [60, 45], [3, 2], { noise: 1 })
     for (const method of ['bistochastic', 'scale', 'log'] as const) {
-      const f = spectralBiclustering
-        .with({ nClusters: [3, 2], method, nComponents: 4, nBest: 2 })
-        .fit({ x: truth.x }, { key: key(0) })
+      const f = spectralBiclustering({ nClusters: [3, 2], method, nComponents: 4, nBest: 2 }).fit(
+        { x: truth.x },
+        { key: key(0) },
+      )
       expect(consensusScore(f.params, truth)).toBeGreaterThan(0.99)
       expect(f.params.rows.length).toBe(6)
       expect(f.params.nRowClusters).toBe(3)
@@ -82,9 +83,10 @@ describe('spectral biclustering', () => {
 
   it('clusters the rows first and then the columns, observing both stages', () => {
     const truth = makeCheckerboard(key(1), [40, 30], [2, 2], { noise: 1 })
-    const f = spectralBiclustering
-      .with({ nClusters: [2, 2], method: 'log', nComponents: 3, nBest: 2 })
-      .fit({ x: truth.x }, { key: key(0), logs: 'all' })
+    const f = spectralBiclustering({ nClusters: [2, 2], method: 'log', nComponents: 3, nBest: 2 }).fit(
+      { x: truth.x },
+      { key: key(0), logs: 'all' },
+    )
     const stage = metricSeries(f.run, 'solver/stage').values
     expect(stage[0]).toBe(0)
     expect(stage[stage.length - 1]).toBe(1)
@@ -93,7 +95,7 @@ describe('spectral biclustering', () => {
 
   it('takes one count for rows and columns, and rejects impossible ones', () => {
     const x = toArray(makeCheckerboard(key(1), [20, 16], [2, 2], { noise: 0.5 }).x) as number[][]
-    const f = spectralBiclustering.with({ nClusters: 2, nComponents: 3, nBest: 2 }).fit({ x })
+    const f = spectralBiclustering({ nClusters: 2, nComponents: 3, nBest: 2 }).fit({ x })
     expect(f.params.nColumnClusters).toBe(2)
     expect(() => spectralBiclusteringAlgorithm(x, [0, 2], {}, key(0))).toThrow(/row cluster count/)
     expect(() => spectralBiclusteringAlgorithm(x, [2, 99], {}, key(0))).toThrow(/column cluster count/)

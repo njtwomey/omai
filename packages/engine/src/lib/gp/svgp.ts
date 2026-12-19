@@ -21,6 +21,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import type { PosteriorGrid } from '../exposition/index.ts'
 import { hyperparameters, type Kernel, rbfKernel, scaleKernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
 import { cholesky } from '../numerics/linalg/index.ts'
@@ -704,73 +705,77 @@ function verbsOf(
  * import { linspace, reshape, sin, toFlat } from 'omai-engine/tensor'
  * const x = reshape(linspace(0, 5, 40), [40, 1])
  * const y = sin(reshape(x, [40]))
- * const fitted = svgp.with({ inducing: 8, batch: 0, learningRate: 0.05, maxIter: 400 }).fit({ x, y })
+ * const fitted = svgp({ inducing: 8, batch: 0, learningRate: 0.05, maxIter: 400 }).fit({ x, y })
  * Math.abs((toFlat(fitted.predict([[2.5]]))[0] as number) - Math.sin(2.5)) < 0.15 // => true
  * ```
  */
-export const svgp: ObservableEstimator<
-  SvgpHyper,
-  SvgpState,
-  SvgpParams,
-  SvgpVerbs,
-  SvgpPath,
-  RegressorAnswers,
-  SvgpFitChannels,
-  SvgpPredictChannels
-> = observable<
-  SvgpHyper,
-  SvgpState,
-  SvgpParams,
-  SvgpVerbs,
-  SvgpPath,
-  RegressorAnswers,
-  SvgpFitChannels,
-  SvgpPredictChannels
->({
-  name: 'gp/svgp',
-  kind: 'regressor',
-  defaults: svgpDefaults,
-  hyperSpace: (h) =>
-    dict({
-      ...(typeof h.inducing === 'number'
-        ? { inducing: int(1, 1000, { default: Math.min(Math.max(h.inducing, 1), 1000), label: 'inducing points' }) }
-        : {}),
-      likelihood: svgpLikelihoods.space,
-      whiten: bool({ default: h.whiten, label: 'whitened q' }),
-      batch: int(0, 1_000_000, { default: h.batch, label: 'minibatch size (0: all points)' }),
-      optimiser: optimisers.space,
-      learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
-      schedule: schedules.space,
-      natural: bool({ default: h.natural, label: 'natural-gradient steps on q' }),
-      naturalRate: real(1e-3, 1, { log: true, default: h.naturalRate, label: 'natural-gradient step' }),
-    }),
-  algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpSteps(data, h),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const p = prepare(data, h, likelihoodOf(h))
-    const fitted = paramsOf(s, p)
-    const { problem, q } = fittedProblem(fitted, h)
-    return { ...fitted, elbo: svgpFullBound(problem, q, p.x, p.y) }
-  },
-  channels: { fit: SVGP_FIT, predict: SVGP_PREDICT },
-  chain: svgpChain,
-  verbs: verbsOf,
-  contract: (data, h): Contract<SvgpState, SvgpPath> => {
-    const likelihood = likelihoodOf(h)
-    const p = prepare(data, h, likelihood)
-    return defineContract({
-      ...SVGP_LOGS,
-      'model/posterior': derived<SvgpState>({
-        description: 'the latent function over the first feature with the training data (args: resolution)',
-        cost: 'dear',
-        compute: (s, args): PosteriorGrid =>
-          posteriorOverFirstFeature(
-            p.x,
-            fromStorage(targetVector(data.y ?? [], WHO, p.n), [p.n], 'float64'),
-            (inputs) => verbsOf(paramsOf(s, p), h).latent(inputs),
-            (args as { resolution?: number } | undefined)?.resolution ?? 100,
-          ),
+export const svgp: EstimatorFactory<
+  ObservableEstimator<
+    SvgpHyper,
+    SvgpState,
+    SvgpParams,
+    SvgpVerbs,
+    SvgpPath,
+    RegressorAnswers,
+    SvgpFitChannels,
+    SvgpPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    SvgpHyper,
+    SvgpState,
+    SvgpParams,
+    SvgpVerbs,
+    SvgpPath,
+    RegressorAnswers,
+    SvgpFitChannels,
+    SvgpPredictChannels
+  >({
+    name: 'gp/svgp',
+    kind: 'regressor',
+    defaults: svgpDefaults,
+    hyperSpace: (h) =>
+      dict({
+        ...(typeof h.inducing === 'number'
+          ? { inducing: int(1, 1000, { default: Math.min(Math.max(h.inducing, 1), 1000), label: 'inducing points' }) }
+          : {}),
+        likelihood: svgpLikelihoods.space,
+        whiten: bool({ default: h.whiten, label: 'whitened q' }),
+        batch: int(0, 1_000_000, { default: h.batch, label: 'minibatch size (0: all points)' }),
+        optimiser: optimisers.space,
+        learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
+        schedule: schedules.space,
+        natural: bool({ default: h.natural, label: 'natural-gradient steps on q' }),
+        naturalRate: real(1e-3, 1, { log: true, default: h.naturalRate, label: 'natural-gradient step' }),
       }),
-    })
-  },
-})
+    algorithm: (data, h): Algorithm<SvgpState, SvgpPath> => svgpSteps(data, h),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const p = prepare(data, h, likelihoodOf(h))
+      const fitted = paramsOf(s, p)
+      const { problem, q } = fittedProblem(fitted, h)
+      return { ...fitted, elbo: svgpFullBound(problem, q, p.x, p.y) }
+    },
+    channels: { fit: SVGP_FIT, predict: SVGP_PREDICT },
+    chain: svgpChain,
+    verbs: verbsOf,
+    contract: (data, h): Contract<SvgpState, SvgpPath> => {
+      const likelihood = likelihoodOf(h)
+      const p = prepare(data, h, likelihood)
+      return defineContract({
+        ...SVGP_LOGS,
+        'model/posterior': derived<SvgpState>({
+          description: 'the latent function over the first feature with the training data (args: resolution)',
+          cost: 'dear',
+          compute: (s, args): PosteriorGrid =>
+            posteriorOverFirstFeature(
+              p.x,
+              fromStorage(targetVector(data.y ?? [], WHO, p.n), [p.n], 'float64'),
+              (inputs) => verbsOf(paramsOf(s, p), h).latent(inputs),
+              (args as { resolution?: number } | undefined)?.resolution ?? 100,
+            ),
+        }),
+      })
+    },
+  }),
+)

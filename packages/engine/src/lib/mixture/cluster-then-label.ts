@@ -11,6 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
 import type { Key } from '../random/index.ts'
@@ -417,85 +418,87 @@ export type ClusterThenLabelEstimator = ObservableEstimator<
  * import { clusterThenLabelClassifier } from 'omai-engine/mixture'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [0.2], [0.4], [0.1], [10], [10.2], [10.4], [10.1]]
- * const f = clusterThenLabelClassifier.with({ regCovar: 1e-3 }).fit({ x, y: [0, -1, -1, -1, 1, -1, -1, -1] })
+ * const f = clusterThenLabelClassifier({ regCovar: 1e-3 }).fit({ x, y: [0, -1, -1, -1, 1, -1, -1, -1] })
  * f.transduction // => [0, 0, 0, 0, 1, 1, 1, 1]
  * toFlat(f.predict([[1], [9]])) // => [0, 1]
  * ```
  */
-export const clusterThenLabelClassifier: ClusterThenLabelEstimator = observable<
-  ClusterThenLabelHyper,
-  ClusterThenLabelState,
-  ClusterThenLabelParams,
-  ClusterThenLabelVerbs,
-  never,
-  ClassifierAnswers,
-  ClusterThenLabelFitChannels,
-  MixturePredictChannels
->({
-  name: 'mixture/clusterThenLabel',
-  kind: 'classifier',
-  channels: { fit: CLUSTER_THEN_LABEL_FIT, predict: MIXTURE_PREDICT },
-  chain: (p) => {
-    const d = p.means[0]?.length ?? 0
-    return (x, step) => {
-      const rows = step('rows', () => matrixView(x, 'clusterThenLabel', { nFeatures: d }))
-      const joint = step('logJoint', () => jointOf(p, rows()))
-      const scores = step('scores', () => classScores(p, joint()))
-      return {
-        answers: scoredAnswers(p.classes, step, scores),
-        channels: { 'query/logJoint': step('query/logJoint', () => joint() as Tensor<'float64'>) },
+export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstimator> = estimatorFactory(
+  observable<
+    ClusterThenLabelHyper,
+    ClusterThenLabelState,
+    ClusterThenLabelParams,
+    ClusterThenLabelVerbs,
+    never,
+    ClassifierAnswers,
+    ClusterThenLabelFitChannels,
+    MixturePredictChannels
+  >({
+    name: 'mixture/clusterThenLabel',
+    kind: 'classifier',
+    channels: { fit: CLUSTER_THEN_LABEL_FIT, predict: MIXTURE_PREDICT },
+    chain: (p) => {
+      const d = p.means[0]?.length ?? 0
+      return (x, step) => {
+        const rows = step('rows', () => matrixView(x, 'clusterThenLabel', { nFeatures: d }))
+        const joint = step('logJoint', () => jointOf(p, rows()))
+        const scores = step('scores', () => classScores(p, joint()))
+        return {
+          answers: scoredAnswers(p.classes, step, scores),
+          channels: { 'query/logJoint': step('query/logJoint', () => joint() as Tensor<'float64'>) },
+        }
       }
-    }
-  },
-  defaults: {
-    covarianceType: 'full',
-    tol: 1e-3,
-    regCovar: 1e-6,
-    minMass: 1e-6,
-    maxIter: 100,
-    nInit: 1,
-    init: 'kmeans',
-  },
-  hyperSpace: (h) =>
-    dict({
-      ...(h.nComponents === undefined
-        ? {}
-        : { nComponents: int(1, 12, { default: h.nComponents, label: 'clusters' }) }),
-      covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
+    },
+    defaults: {
+      covarianceType: 'full',
+      tol: 1e-3,
+      regCovar: 1e-6,
+      minMass: 1e-6,
+      maxIter: 100,
+      nInit: 1,
+      init: 'kmeans',
+    },
+    hyperSpace: (h) =>
+      dict({
+        ...(h.nComponents === undefined
+          ? {}
+          : { nComponents: int(1, 12, { default: h.nComponents, label: 'clusters' }) }),
+        covarianceType: choice(['full', 'tied', 'diag', 'spherical'] as const, { default: h.covarianceType }),
+      }),
+    algorithm: (data, h, key) => clusterThenLabelAlgorithm(data, h, key),
+    maxSteps: (h) => h.maxIter,
+    restarts: {
+      count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
+      better: (a, b) => a.logLikelihood > b.logLikelihood,
+    },
+    params: (s, data, h) => {
+      const { y, classes } = labelsOf(data, 'clusterThenLabel')
+      const fitted = { weights: s.weights, means: s.means, covariances: s.covariances }
+      // The naming under the final parameters, which are what a query meets.
+      const { resp, logNorm } = mixturePosterior(data.x, fitted)
+      const labelling = clusterThenLabel(resp, y, { classes, minMass: h.minMass })
+      const own = naming(resp, y, classes, h.minMass)
+      const unknown = logicalOr(equal(y, -1), isnan(y))
+      const guess = take(tensor([...classes]), argmax(labelling.proba(resp), 1))
+      return {
+        classes,
+        ...fitted,
+        clusterClass: own.clusterClass,
+        mass: own.mass,
+        logLikelihood: toFlat(mean(tensor(logNorm)))[0] ?? Number.NaN,
+        labelledAccuracy: own.labelledAccuracy,
+        transduction: toFlat(where(unknown, guess, y)),
+      }
+    },
+    verbs: (p) => ({
+      ...classifierFromScores(
+        p.classes,
+        p.means[0]?.length ?? 0,
+        (m) => classScores(p, jointOf(p, m)),
+        'clusterThenLabel',
+      ),
+      transduction: p.transduction,
+      clusterClass: p.clusterClass,
     }),
-  algorithm: (data, h, key) => clusterThenLabelAlgorithm(data, h, key),
-  maxSteps: (h) => h.maxIter,
-  restarts: {
-    count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
-    better: (a, b) => a.logLikelihood > b.logLikelihood,
-  },
-  params: (s, data, h) => {
-    const { y, classes } = labelsOf(data, 'clusterThenLabel')
-    const fitted = { weights: s.weights, means: s.means, covariances: s.covariances }
-    // The naming under the final parameters, which are what a query meets.
-    const { resp, logNorm } = mixturePosterior(data.x, fitted)
-    const labelling = clusterThenLabel(resp, y, { classes, minMass: h.minMass })
-    const own = naming(resp, y, classes, h.minMass)
-    const unknown = logicalOr(equal(y, -1), isnan(y))
-    const guess = take(tensor([...classes]), argmax(labelling.proba(resp), 1))
-    return {
-      classes,
-      ...fitted,
-      clusterClass: own.clusterClass,
-      mass: own.mass,
-      logLikelihood: toFlat(mean(tensor(logNorm)))[0] ?? Number.NaN,
-      labelledAccuracy: own.labelledAccuracy,
-      transduction: toFlat(where(unknown, guess, y)),
-    }
-  },
-  verbs: (p) => ({
-    ...classifierFromScores(
-      p.classes,
-      p.means[0]?.length ?? 0,
-      (m) => classScores(p, jointOf(p, m)),
-      'clusterThenLabel',
-    ),
-    transduction: p.transduction,
-    clusterClass: p.clusterClass,
   }),
-})
+)

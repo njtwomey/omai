@@ -18,6 +18,7 @@ import { lookup, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { environmentRegistry } from '../environments/index.ts'
 import { extendSession, type SessionWith } from '../estimator/bases/session-verbs.ts'
+import { estimatorOptions } from '../estimator/options.ts'
 import { type Exposition, valueGrids } from '../exposition/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import {
@@ -461,7 +462,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
         exposition: records,
       }
     },
-    with: (changes) => defineAgentMethod(p, { ...hyper, ...changes }),
+    with: (changes) => defineAgentMethod(p, estimatorOptions(p.name, hyper, changes)),
   }
 }
 

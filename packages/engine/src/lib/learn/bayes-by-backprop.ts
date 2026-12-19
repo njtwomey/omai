@@ -18,6 +18,7 @@ import type { IterativeSession } from '../estimator/bases/iterative.ts'
 import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
 import { labelTensor } from '../estimator/labels.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import {
   bayesEstimators,
   bayesianElbo,
@@ -501,11 +502,13 @@ function bayesByBackpropTrainer<A, F>(kind: 'regressor' | 'classifier'): BayesBy
  * const t = linspace(-1, 1, 20)
  * const x = reshape(t, [20, 1])
  * const y = mul(t, 2)
- * const fit = bayesByBackpropRegressor.with({ hidden: [], noise: 0.1, epochs: 20 }).fit({ x, y }, { key: key(1) })
+ * const fit = bayesByBackpropRegressor({ hidden: [], noise: 0.1, epochs: 20 }).fit({ x, y }, { key: key(1) })
  * fit.predictive([[0.5]], { samples: 4 }).mean.shape // => [1, 1]
  * ```
  */
-export const bayesByBackpropRegressor: BayesByBackpropEstimator = bayesByBackpropTrainer('regressor')
+export const bayesByBackpropRegressor: EstimatorFactory<BayesByBackpropEstimator> = estimatorFactory(
+  bayesByBackpropTrainer('regressor'),
+)
 
 /**
  * A Bayesian neural network classifier trained by Bayes by Backprop: a logit per class, a categorical likelihood. The
@@ -516,7 +519,9 @@ export const bayesByBackpropRegressor: BayesByBackpropEstimator = bayesByBackpro
  * @example
  * ```ts
  * import { bayesByBackpropClassifier } from 'omai-engine/learn'
- * bayesByBackpropClassifier.name // => 'bayes-by-backprop-classifier'
+ * bayesByBackpropClassifier().name // => 'bayes-by-backprop-classifier'
  * ```
  */
-export const bayesByBackpropClassifier: BayesByBackpropClassifierEstimator = bayesByBackpropTrainer('classifier')
+export const bayesByBackpropClassifier: EstimatorFactory<BayesByBackpropClassifierEstimator> = estimatorFactory(
+  bayesByBackpropTrainer('classifier'),
+)

@@ -29,7 +29,7 @@ describe('kernel expectile regression', () => {
   it('is kernel ridge regression at one half', () => {
     const alpha = 0.3
     const fit = kernelExpectileRegression({ ...rbf, tau: 0.5, alpha }).fit({ x, y })
-    const ridge = kernelRidge.with({ ...rbf, alpha }).fit({ x, y })
+    const ridge = kernelRidge({ ...rbf, alpha }).fit({ x, y })
     expect(maxDiff(toFlat(fit.predict(test)), toFlat(ridge.predict(test)))).toBeLessThan(1e-8)
   })
 

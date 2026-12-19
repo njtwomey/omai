@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import type { Key } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
@@ -564,122 +565,126 @@ const startOf = (data: { readonly x: TensorLike }, h: MiniBatchNmfHyper, key: Ke
  * ```ts
  * import { miniBatchNmf } from 'omai-engine/decomposition'
  * const x = [[1, 2, 0], [2, 4, 0], [0, 0, 3], [0, 0, 6], [1, 2, 0], [0, 0, 3]]
- * const f = miniBatchNmf.with({ nComponents: 2, batchSize: 3, maxIter: 100 }).fit({ x })
+ * const f = miniBatchNmf({ nComponents: 2, batchSize: 3, maxIter: 100 }).fit({ x })
  * f.params.components.length // => 2
  * ```
  */
-export const miniBatchNmf: ObservableTransformer<
-  MiniBatchNmfHyper,
-  MiniBatchNmfState,
-  MiniBatchNmfParams,
-  MiniBatchNmfVerbs,
-  MiniBatchNmfFitChannels,
-  NmfPredictChannels
-> = observable<
-  MiniBatchNmfHyper,
-  MiniBatchNmfState,
-  MiniBatchNmfParams,
-  MiniBatchNmfVerbs,
-  never,
-  TransformerAnswers,
-  MiniBatchNmfFitChannels,
-  NmfPredictChannels
->({
-  name: 'decomposition/mini-batch-nmf',
-  kind: 'transformer',
-  defaults: {
-    nComponents: 2,
-    init: 'nndsvda',
-    wInit: null,
-    hInit: null,
-    betaLoss: 'frobenius',
-    batchSize: 1024,
-    tol: 1e-4,
-    maxNoImprovement: 10,
-    maxIter: 200,
-    alphaW: 0,
-    alphaH: 'same',
-    l1Ratio: 0,
-    forgetFactor: 0.7,
-    freshRestarts: false,
-    freshRestartsMaxIter: 30,
-    transformMaxIter: null,
-  },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      batchSize: int(1, 4096, { default: h.batchSize, label: 'batch size', log: true }),
-    }),
-  algorithm: (data, h, key) => {
-    const x = rowsOf(data.x, 'miniBatchNmf')
-    const start = startOf(data, h, key)
-    return miniBatchNmfAlgorithm(x, start.w, start.h, {
-      betaLoss: h.betaLoss,
-      batchSize: h.batchSize,
-      tol: h.tol,
-      maxNoImprovement: h.maxNoImprovement,
-      maxIter: h.maxIter,
-      alphaW: h.alphaW,
-      alphaH: h.alphaH,
-      l1Ratio: h.l1Ratio,
-      forgetFactor: h.forgetFactor,
-      freshRestarts: h.freshRestarts,
-      freshRestartsMaxIter: h.freshRestartsMaxIter,
-    })
-  },
-  maxSteps: (h, data) => {
-    const n = matrixView(data.x, 'miniBatchNmf').n
-    return h.maxIter * Math.ceil(n / Math.min(Math.max(1, h.batchSize), n))
-  },
-  params: (s, data, h) => {
-    const x = rowsOf(data.x, 'miniBatchNmf')
-    const n = x.length
-    const batch = Math.min(Math.max(1, Math.floor(h.batchSize)), n)
-    const perPass = Math.ceil(n / batch)
-    const transformMaxIter = h.transformMaxIter ?? h.maxIter
-    const w = h.freshRestarts
-      ? solveWeights(x, s.h, {
-          betaLoss: h.betaLoss,
-          alphaW: h.alphaW,
-          l1Ratio: h.l1Ratio,
-          maxIter: transformMaxIter,
-          tol: h.tol,
-        })
-      : s.w
-    return {
-      components: s.h,
-      weights: w,
-      reconstructionErr: betaDivergence(x, w, s.h, h.betaLoss, true),
-      nSteps: s.step,
-      nIter: Math.ceil(s.step / perPass),
-      betaLoss: h.betaLoss,
-      alphaW: h.alphaW,
-      l1Ratio: h.l1Ratio,
-      transformMaxIter,
-      tol: h.tol,
-    }
-  },
-  channels: { fit: MINI_BATCH_NMF_FIT, predict: NMF_PREDICT },
-  chain: (p) =>
-    solveChain(
-      (x) =>
-        countedWeights(rowsOf(x, 'miniBatchNmf transform', p.components[0]?.length ?? 0), p.components, {
-          betaLoss: p.betaLoss,
-          alphaW: p.alphaW,
-          l1Ratio: p.l1Ratio,
-          maxIter: p.transformMaxIter,
-          tol: p.tol,
-        }),
-      p.components,
-    ),
-  verbs: (p, _h, chain) => {
-    const d = p.components[0]?.length ?? 0
-    const k = p.components.length
-    return {
-      transform: (x) => chain(x).answers.transformed(),
-      inverseTransform: (w) => toTensor(mm(rowsOf(w, 'miniBatchNmf inverseTransform', k), p.components)),
-      nFeaturesIn: d,
-      featureNamesOut: () => p.components.map((_, c) => `minibatchnmf${c}`),
-    }
-  },
-})
+export const miniBatchNmf: EstimatorFactory<
+  ObservableTransformer<
+    MiniBatchNmfHyper,
+    MiniBatchNmfState,
+    MiniBatchNmfParams,
+    MiniBatchNmfVerbs,
+    MiniBatchNmfFitChannels,
+    NmfPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    MiniBatchNmfHyper,
+    MiniBatchNmfState,
+    MiniBatchNmfParams,
+    MiniBatchNmfVerbs,
+    never,
+    TransformerAnswers,
+    MiniBatchNmfFitChannels,
+    NmfPredictChannels
+  >({
+    name: 'decomposition/mini-batch-nmf',
+    kind: 'transformer',
+    defaults: {
+      nComponents: 2,
+      init: 'nndsvda',
+      wInit: null,
+      hInit: null,
+      betaLoss: 'frobenius',
+      batchSize: 1024,
+      tol: 1e-4,
+      maxNoImprovement: 10,
+      maxIter: 200,
+      alphaW: 0,
+      alphaH: 'same',
+      l1Ratio: 0,
+      forgetFactor: 0.7,
+      freshRestarts: false,
+      freshRestartsMaxIter: 30,
+      transformMaxIter: null,
+    },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        batchSize: int(1, 4096, { default: h.batchSize, label: 'batch size', log: true }),
+      }),
+    algorithm: (data, h, key) => {
+      const x = rowsOf(data.x, 'miniBatchNmf')
+      const start = startOf(data, h, key)
+      return miniBatchNmfAlgorithm(x, start.w, start.h, {
+        betaLoss: h.betaLoss,
+        batchSize: h.batchSize,
+        tol: h.tol,
+        maxNoImprovement: h.maxNoImprovement,
+        maxIter: h.maxIter,
+        alphaW: h.alphaW,
+        alphaH: h.alphaH,
+        l1Ratio: h.l1Ratio,
+        forgetFactor: h.forgetFactor,
+        freshRestarts: h.freshRestarts,
+        freshRestartsMaxIter: h.freshRestartsMaxIter,
+      })
+    },
+    maxSteps: (h, data) => {
+      const n = matrixView(data.x, 'miniBatchNmf').n
+      return h.maxIter * Math.ceil(n / Math.min(Math.max(1, h.batchSize), n))
+    },
+    params: (s, data, h) => {
+      const x = rowsOf(data.x, 'miniBatchNmf')
+      const n = x.length
+      const batch = Math.min(Math.max(1, Math.floor(h.batchSize)), n)
+      const perPass = Math.ceil(n / batch)
+      const transformMaxIter = h.transformMaxIter ?? h.maxIter
+      const w = h.freshRestarts
+        ? solveWeights(x, s.h, {
+            betaLoss: h.betaLoss,
+            alphaW: h.alphaW,
+            l1Ratio: h.l1Ratio,
+            maxIter: transformMaxIter,
+            tol: h.tol,
+          })
+        : s.w
+      return {
+        components: s.h,
+        weights: w,
+        reconstructionErr: betaDivergence(x, w, s.h, h.betaLoss, true),
+        nSteps: s.step,
+        nIter: Math.ceil(s.step / perPass),
+        betaLoss: h.betaLoss,
+        alphaW: h.alphaW,
+        l1Ratio: h.l1Ratio,
+        transformMaxIter,
+        tol: h.tol,
+      }
+    },
+    channels: { fit: MINI_BATCH_NMF_FIT, predict: NMF_PREDICT },
+    chain: (p) =>
+      solveChain(
+        (x) =>
+          countedWeights(rowsOf(x, 'miniBatchNmf transform', p.components[0]?.length ?? 0), p.components, {
+            betaLoss: p.betaLoss,
+            alphaW: p.alphaW,
+            l1Ratio: p.l1Ratio,
+            maxIter: p.transformMaxIter,
+            tol: p.tol,
+          }),
+        p.components,
+      ),
+    verbs: (p, _h, chain) => {
+      const d = p.components[0]?.length ?? 0
+      const k = p.components.length
+      return {
+        transform: (x) => chain(x).answers.transformed(),
+        inverseTransform: (w) => toTensor(mm(rowsOf(w, 'miniBatchNmf inverseTransform', k), p.components)),
+        nFeaturesIn: d,
+        featureNamesOut: () => p.components.map((_, c) => `minibatchnmf${c}`),
+      }
+    },
+  }),
+)

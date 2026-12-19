@@ -16,6 +16,7 @@ import {
   type PredictChain,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict } from '../space/index.ts'
@@ -482,34 +483,37 @@ export interface KMeansHyper {
  * import { kMeans } from 'omai-engine/cluster'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0, 0], [0, 1], [10, 0], [10, 1]]
- * const f = kMeans.with({ nClusters: 2, init: [[0, 0], [10, 1]] }).fit({ x })
+ * const f = kMeans({ nClusters: 2, init: [[0, 0], [10, 1]] }).fit({ x })
  * f.params.labels // => [0, 0, 1, 1]
  * toFlat(f.predict([[9, 0]])) // => [1]
  * f.params.inertia // => 1
  * ```
  */
-export const kMeans: KMeansEstimator<KMeansHyper, LloydState> = observable<
-  KMeansHyper,
-  LloydState,
-  KMeansParams,
-  KMeansVerbs,
-  never,
-  KMeansAnswers,
-  LloydFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/kmeans',
-  kind: 'clusterer',
-  defaults: { nClusters: 8, init: 'k-means++', nInit: 1, maxIter: 300, tol: 1e-4 },
-  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
-  algorithm: (data, h, key) => lloydAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
-  maxSteps: (h) => h.maxIter,
-  restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
-  params: (s, data) => kmeansParams(s.centres, data),
-  channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
-  chain: kmeansChain,
-  verbs: (p, _h, chain) => kmeansVerbs(p, chain),
-})
+export const kMeans: EstimatorFactory<KMeansEstimator<KMeansHyper, LloydState>> = estimatorFactory(
+  observable<
+    KMeansHyper,
+    LloydState,
+    KMeansParams,
+    KMeansVerbs,
+    never,
+    KMeansAnswers,
+    LloydFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/kmeans',
+    kind: 'clusterer',
+    defaults: { nClusters: 8, init: 'k-means++', nInit: 1, maxIter: 300, tol: 1e-4 },
+    hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
+    algorithm: (data, h, key) =>
+      lloydAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
+    maxSteps: (h) => h.maxIter,
+    restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
+    params: (s, data) => kmeansParams(s.centres, data),
+    channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
+    chain: kmeansChain,
+    verbs: (p, _h, chain) => kmeansVerbs(p, chain),
+  }),
+)
 
 /** Hyperparameters of {@link miniBatchKMeans}. */
 export interface MiniBatchKMeansHyper {
@@ -539,33 +543,36 @@ export interface MiniBatchKMeansHyper {
  * ```ts
  * import { miniBatchKMeans } from 'omai-engine/cluster'
  * const x = [[0, 0], [0, 1], [10, 0], [10, 1]]
- * const f = miniBatchKMeans.with({ nClusters: 2, init: [[0, 0], [10, 1]], batchSize: 4, maxIter: 5 }).fit({ x })
+ * const f = miniBatchKMeans({ nClusters: 2, init: [[0, 0], [10, 1]], batchSize: 4, maxIter: 5 }).fit({ x })
  * f.params.labels // => [0, 0, 1, 1]
  * ```
  */
-export const miniBatchKMeans: KMeansEstimator<MiniBatchKMeansHyper, MiniBatchState> = observable<
-  MiniBatchKMeansHyper,
-  MiniBatchState,
-  KMeansParams,
-  KMeansVerbs,
-  never,
-  KMeansAnswers,
-  LloydFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/mini-batch-kmeans',
-  kind: 'clusterer',
-  defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
-  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
-  algorithm: (data, h, key) =>
-    miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
-      assign: h.assign,
-      batches: h.maxIter,
+export const miniBatchKMeans: EstimatorFactory<KMeansEstimator<MiniBatchKMeansHyper, MiniBatchState>> =
+  estimatorFactory(
+    observable<
+      MiniBatchKMeansHyper,
+      MiniBatchState,
+      KMeansParams,
+      KMeansVerbs,
+      never,
+      KMeansAnswers,
+      LloydFitChannels,
+      CentrePredictChannels
+    >({
+      name: 'cluster/mini-batch-kmeans',
+      kind: 'clusterer',
+      defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
+      hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
+      algorithm: (data, h, key) =>
+        miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
+          assign: h.assign,
+          batches: h.maxIter,
+        }),
+      maxSteps: (h) => h.maxIter,
+      restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
+      params: (s, data) => kmeansParams(s.centres, data),
+      channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
+      chain: kmeansChain,
+      verbs: (p, _h, chain) => kmeansVerbs(p, chain),
     }),
-  maxSteps: (h) => h.maxIter,
-  restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
-  params: (s, data) => kmeansParams(s.centres, data),
-  channels: { fit: LLOYD_FIT, predict: CENTRE_PREDICT },
-  chain: kmeansChain,
-  verbs: (p, _h, chain) => kmeansVerbs(p, chain),
-})
+  )

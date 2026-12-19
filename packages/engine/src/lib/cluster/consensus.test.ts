@@ -13,7 +13,7 @@ const x = add(centres, mul(normal(key(2), [N, 2]), 0.7))
 
 describe('consensusClustering', () => {
   it.each(['kmeans', 'average', 'pam'] as const)('%s finds the three blobs without doubt', (base) => {
-    const model = consensusClustering.with({ nClusters: 3, base, runs: 30 }).fit({ x }, { key: key(1) })
+    const model = consensusClustering({ nClusters: 3, base, runs: 30 }).fit({ x }, { key: key(1) })
     expect(adjustedRandScore(truth, model.params.labels).estimate.value).toBe(1)
     expect(model.params.ambiguity).toBeLessThan(0.05)
     for (const c of model.params.clusterConsensus) expect(c).toBeGreaterThan(0.95)
@@ -22,8 +22,7 @@ describe('consensusClustering', () => {
   })
 
   it('records each run, and the matrix is the count of the recorded labels', () => {
-    const model = consensusClustering
-      .with({ nClusters: 2, runs: 12 })
+    const model = consensusClustering({ nClusters: 2, runs: 12 })
       .withObservables({ fit: { 'solver/labels': true, 'solver/consensus': true, 'solver/ambiguity': true } })
       .fit({ x }, { key: key(5) })
     const runs = model.observed['solver/labels'].values.map((v) => toFlat(v))

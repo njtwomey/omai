@@ -16,12 +16,12 @@ const worst = (got: readonly number[], want: readonly number[]): number =>
   Math.max(...got.map((v, i) => Math.abs(v - (want[i] as number))))
 
 describe('multi-fidelity Gaussian process', () => {
-  const fitted = multiFidelityGp.with({ low }).fit({ x, y })
+  const fitted = multiFidelityGp({ low }).fit({ x, y })
 
   it('finds that the expensive function carries twice the cheap one, and predicts it from four points', () => {
     expect(fitted.rho).toBeCloseTo(2, 2)
     expect(worst(toFlat(fitted.predict(rows)) as number[], queries.map(fine))).toBeLessThan(0.1)
-    const alone = toFlat(gpRegression.fit({ x, y }).predict(rows)) as number[]
+    const alone = toFlat(gpRegression().fit({ x, y }).predict(rows)) as number[]
     expect(worst(alone, queries.map(fine))).toBeGreaterThan(3)
   })
 
@@ -33,16 +33,17 @@ describe('multi-fidelity Gaussian process', () => {
   })
 
   it('gives the same answer in any units', () => {
-    const big = multiFidelityGp
-      .with({ low: { x: low.x, y: low.y.map((v) => v * 1e200) } })
-      .fit({ x, y: y.map((v) => v * 1e200) })
+    const big = multiFidelityGp({ low: { x: low.x, y: low.y.map((v) => v * 1e200) } }).fit({
+      x,
+      y: y.map((v) => v * 1e200),
+    })
     const got = (toFlat(big.predict(rows)) as number[]).map((v) => v / 1e200)
     expect(worst(got, toFlat(fitted.predict(rows)) as number[])).toBeLessThan(1e-3)
   })
 
   it('refuses fidelities of different widths', () => {
     expect(() =>
-      multiFidelityGp.with({ low }).fit({
+      multiFidelityGp({ low }).fit({
         x: [
           [0, 1],
           [1, 0],

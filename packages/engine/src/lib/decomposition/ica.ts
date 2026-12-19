@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
@@ -308,10 +309,12 @@ export type IcaVerbs = Omit<ProjectionVerbs, 'score'>
  * import { fastIca } from 'omai-engine/decomposition'
  * const t = Array.from({ length: 60 }, (_, i) => i / 6)
  * const x = t.map((v) => [Math.sin(2 * v) + 0.5 * ((v * 3) % 1), Math.sign(Math.sin(3 * v)) + 0.4 * Math.sin(2 * v)])
- * fastIca.with({ nComponents: 2 }).fit({ x }).params.components.length // => 2
+ * fastIca({ nComponents: 2 }).fit({ x }).params.components.length // => 2
  * ```
  */
-export const fastIca: ObservableTransformer<FastIcaHyper, FastIcaState, IcaParams, IcaVerbs, FastIcaFitChannels> =
+export const fastIca: EstimatorFactory<
+  ObservableTransformer<FastIcaHyper, FastIcaState, IcaParams, IcaVerbs, FastIcaFitChannels>
+> = estimatorFactory(
   observable<
     FastIcaHyper,
     FastIcaState,
@@ -360,4 +363,5 @@ export const fastIca: ObservableTransformer<FastIcaHyper, FastIcaState, IcaParam
       nFeaturesIn: p.mean.length,
       featureNamesOut: () => p.components.map((_, c) => `fastica${c}`),
     }),
-  })
+  }),
+)

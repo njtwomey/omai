@@ -45,7 +45,7 @@ describe('deep embedded clustering', () => {
   })
 
   it('assigns new rows through the codes, as the fit did the old ones', () => {
-    const fitted = deepEmbeddedClustering.with({ ...options }).fit({ x: rows })
+    const fitted = deepEmbeddedClustering({ ...options }).fit({ x: rows })
     expect(toFlat(fitted.predict(rows))).toEqual(fitted.params.labels)
     expect(fitted.transform(rows).shape).toEqual([n, 2])
     const p = fitted.predictProba(rows)

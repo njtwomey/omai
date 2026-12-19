@@ -16,6 +16,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from './estimator.ts'
+import { estimatorOptions } from './options.ts'
 
 /** An estimator without its observable surface. */
 export type BareEstimator<H extends Hyper, F extends Fitted> = Omit<
@@ -57,6 +58,6 @@ export function bareEstimator<H extends Hyper, P extends Fitted['params'], V ext
         }),
     fit,
     revive: (params) => build(params as P),
-    with: (changes) => bareEstimator(spec, spec.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H)),
+    with: (changes) => bareEstimator(spec, estimatorOptions(spec.name, hyper, changes, spec.update)),
   }
 }

@@ -36,7 +36,7 @@ const samplers: Readonly<Record<string, Resampler>> = {
   smoten: smoten({ kNeighbors: 3 }),
   smotenc: smotenc({ categorical: [1], kNeighbors: 3 }),
   centroids: clusterCentroids(),
-  svmsmote: svmSmote({ svm: svc.with({ kernel: 'rbf' }), kNeighbors: 3, mNeighbors: 8 }),
+  svmsmote: svmSmote({ svm: svc({ kernel: 'rbf' }), kNeighbors: 3, mNeighbors: 8 }),
 }
 
 /** The kept indices of a resampler on a case's data. */

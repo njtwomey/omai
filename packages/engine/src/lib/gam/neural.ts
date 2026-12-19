@@ -13,6 +13,7 @@
 import type { Json } from '../base/index.ts'
 import { families } from '../dists/index.ts'
 import type { ClassifierAnswers, LearnData, ModelChannels, RegressorAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { type Dependence, dependence, type Exposition } from '../exposition/index.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
@@ -576,37 +577,34 @@ const targetLike = (t: Value, shapeOf: Value): Value => reshape(t, shapeOf.shape
  * import { key } from 'omai-engine/random'
  * const x = Array.from({ length: 40 }, (_, i) => [i / 39])
  * const y = x.map(([t]) => Math.sin(3 * (t ?? 0)))
- * const fit = additiveRegressor.with({ epochs: 150, interiorKnots: 4 }).fit({ x, y }, { key: key(1) })
+ * const fit = additiveRegressor({ epochs: 150, interiorKnots: 4 }).fit({ x, y }, { key: key(1) })
  * fit.termLabels // => [['s(x0)']]
  * ```
  */
-export const additiveRegressor: AdditiveNetEstimator<AdditiveNetHyper> = additiveEstimator<
-  AdditiveNetHyper,
-  RegressorAnswers,
-  RegressorTrainerFitChannels,
-  AdditivePredictChannels
->({
-  name: 'additive-regressor',
-  kind: 'regressor',
-  defaults: ADDITIVE_NET_DEFAULTS,
-  channels: { fit: REGRESSOR_TRAINER_FIT, predict: ADDITIVE_PREDICT },
-  model: (data, h, key) => {
-    const y = responseOf(data)
-    return new AdditiveModel({
-      inFeatures: featuresOf(data),
-      terms: defaultTerms(data, h),
-      sample: sampleOf(data),
-      intercept: y.reduce((a, b) => a + b, 0) / Math.max(1, y.length),
-      centre: h.centre,
-      centreRows: h.centreRows,
-      heredity: h.heredity,
-      lambda: h.lambda,
-      ...(namesOf(data) === undefined ? {} : { featureNames: namesOf(data) as readonly string[] }),
-      key,
-    })
-  },
-  objective: () => (p, t) => mse(p, targetLike(t, p)),
-})
+export const additiveRegressor: EstimatorFactory<AdditiveNetEstimator<AdditiveNetHyper>> = estimatorFactory(
+  additiveEstimator<AdditiveNetHyper, RegressorAnswers, RegressorTrainerFitChannels, AdditivePredictChannels>({
+    name: 'additive-regressor',
+    kind: 'regressor',
+    defaults: ADDITIVE_NET_DEFAULTS,
+    channels: { fit: REGRESSOR_TRAINER_FIT, predict: ADDITIVE_PREDICT },
+    model: (data, h, key) => {
+      const y = responseOf(data)
+      return new AdditiveModel({
+        inFeatures: featuresOf(data),
+        terms: defaultTerms(data, h),
+        sample: sampleOf(data),
+        intercept: y.reduce((a, b) => a + b, 0) / Math.max(1, y.length),
+        centre: h.centre,
+        centreRows: h.centreRows,
+        heredity: h.heredity,
+        lambda: h.lambda,
+        ...(namesOf(data) === undefined ? {} : { featureNames: namesOf(data) as readonly string[] }),
+        key,
+      })
+    },
+    objective: () => (p, t) => mse(p, targetLike(t, p)),
+  }),
+)
 
 /**
  * A multinomial additive network: one additive logit predictor per class (two for a binary problem), trained by
@@ -617,34 +615,34 @@ export const additiveRegressor: AdditiveNetEstimator<AdditiveNetHyper> = additiv
  * @example
  * ```ts
  * import { additiveClassifier } from 'omai-engine/gam'
- * additiveClassifier.name // => 'additive-classifier'
+ * additiveClassifier().name // => 'additive-classifier'
  * ```
  */
-export const additiveClassifier: AdditiveNetEstimator<
-  AdditiveNetHyper,
-  ClassifierAnswers,
-  ClassifierTrainerFitChannels
-> = additiveEstimator<AdditiveNetHyper, ClassifierAnswers, ClassifierTrainerFitChannels, AdditivePredictChannels>({
-  name: 'additive-classifier',
-  kind: 'classifier',
-  defaults: ADDITIVE_NET_DEFAULTS,
-  channels: { fit: CLASSIFIER_TRAINER_FIT, predict: ADDITIVE_PREDICT },
-  model: (data, h, key) => {
-    const labels = [...new Set(toFlat(asTensor(data.y ?? [0, 1])))]
-    return new DistributionalAdditive({
-      inFeatures: featuresOf(data),
-      family: classLogitFamily(Math.max(2, labels.length)),
-      terms: Array.from({ length: Math.max(2, labels.length) }, () => defaultTerms(data, h)),
-      sample: sampleOf(data),
-      centre: h.centre,
-      centreRows: h.centreRows,
-      heredity: h.heredity,
-      lambda: h.lambda,
-      key,
-    })
-  },
-  objective: () => (p, t) => crossEntropy(p, t),
-})
+export const additiveClassifier: EstimatorFactory<
+  AdditiveNetEstimator<AdditiveNetHyper, ClassifierAnswers, ClassifierTrainerFitChannels>
+> = estimatorFactory(
+  additiveEstimator<AdditiveNetHyper, ClassifierAnswers, ClassifierTrainerFitChannels, AdditivePredictChannels>({
+    name: 'additive-classifier',
+    kind: 'classifier',
+    defaults: ADDITIVE_NET_DEFAULTS,
+    channels: { fit: CLASSIFIER_TRAINER_FIT, predict: ADDITIVE_PREDICT },
+    model: (data, h, key) => {
+      const labels = [...new Set(toFlat(asTensor(data.y ?? [0, 1])))]
+      return new DistributionalAdditive({
+        inFeatures: featuresOf(data),
+        family: classLogitFamily(Math.max(2, labels.length)),
+        terms: Array.from({ length: Math.max(2, labels.length) }, () => defaultTerms(data, h)),
+        sample: sampleOf(data),
+        centre: h.centre,
+        centreRows: h.centreRows,
+        heredity: h.heredity,
+        lambda: h.lambda,
+        key,
+      })
+    },
+    objective: () => (p, t) => crossEntropy(p, t),
+  }),
+)
 
 /**
  * Additive GAMLSS in a network: every parameter of a family (location, scale, shape, inflation) has its own additive
@@ -657,67 +655,71 @@ export const additiveClassifier: AdditiveNetEstimator<
  * @example
  * ```ts
  * import { additiveDistribution } from 'omai-engine/gam'
- * additiveDistribution.hyper.family // => 'normal'
+ * additiveDistribution().hyper.family // => 'normal'
  * ```
  */
-export const additiveDistribution: AdditiveNetEstimator<
-  AdditiveDistributionHyper,
-  RegressorAnswers,
-  TrainerFitChannels,
-  AdditiveDistributionPredictChannels
-> = additiveEstimator<
-  AdditiveDistributionHyper,
-  RegressorAnswers,
-  TrainerFitChannels,
-  AdditiveDistributionPredictChannels
->({
-  name: 'additive-distribution',
-  kind: 'regressor',
-  defaults: { ...ADDITIVE_NET_DEFAULTS, family: 'normal' },
-  channels: { fit: TRAINER_FIT, predict: ADDITIVE_DISTRIBUTION_PREDICT },
-  parameters: (model, params, x) =>
-    (model as DistributionalAdditive).naturalParameters(params, asTensor(x) as Value) as Tensor<'float64'>,
-  metrics: false,
-  model: (data, h, key) => {
-    const y = responseOf(data)
-    const family = familyByName(h.family, y)
-    return new DistributionalAdditive({
-      inFeatures: featuresOf(data),
-      family,
-      terms: family.predictors.map((_, k) => h.predictorTerms?.[k] ?? defaultTerms(data, h)),
-      sample: sampleOf(data),
-      y,
-      centre: h.centre,
-      centreRows: h.centreRows,
-      heredity: h.heredity,
-      lambda: h.lambda,
-      key,
-    })
-  },
-  objective: (h, data) => {
-    const family = familyByName(h.family, responseOf(data))
-    return (p, t) => {
-      const n = p.shape[0] ?? 0
-      const etas = family.predictors.map((_, k) => sliceColumn(p, k))
-      return family.nll(reshape(t, [n]), etas)
-    }
-  },
-  extra: (model, state, _data, _h) => {
-    const net = model as DistributionalAdditive
-    const mean = (x: TensorLike): Tensor => {
-      const dist = net.distribution(state.params, asTensor(x) as Value)
-      const mu = dist === undefined ? net.naturalParameters(state.params, asTensor(x) as Value) : dist.mean()
-      const t = mu as Tensor
-      return dist === undefined ? (sliceColumn(t, 0) as Tensor) : t
-    }
-    return {
-      predict: mean,
-      predictDistribution: (x: TensorLike) => net.distribution(state.params, asTensor(x) as Value),
-      predictParameters: (x: TensorLike) => net.naturalParameters(state.params, asTensor(x) as Value) as Tensor,
-      score: (d: LearnData) => r2Score(asTensor(d.y ?? []), mean(d.x)).estimate.value,
-    }
-  },
-})
+export const additiveDistribution: EstimatorFactory<
+  AdditiveNetEstimator<
+    AdditiveDistributionHyper,
+    RegressorAnswers,
+    TrainerFitChannels,
+    AdditiveDistributionPredictChannels
+  >
+> = estimatorFactory(
+  additiveEstimator<
+    AdditiveDistributionHyper,
+    RegressorAnswers,
+    TrainerFitChannels,
+    AdditiveDistributionPredictChannels
+  >({
+    name: 'additive-distribution',
+    kind: 'regressor',
+    defaults: { ...ADDITIVE_NET_DEFAULTS, family: 'normal' },
+    channels: { fit: TRAINER_FIT, predict: ADDITIVE_DISTRIBUTION_PREDICT },
+    parameters: (model, params, x) =>
+      (model as DistributionalAdditive).naturalParameters(params, asTensor(x) as Value) as Tensor<'float64'>,
+    metrics: false,
+    model: (data, h, key) => {
+      const y = responseOf(data)
+      const family = familyByName(h.family, y)
+      return new DistributionalAdditive({
+        inFeatures: featuresOf(data),
+        family,
+        terms: family.predictors.map((_, k) => h.predictorTerms?.[k] ?? defaultTerms(data, h)),
+        sample: sampleOf(data),
+        y,
+        centre: h.centre,
+        centreRows: h.centreRows,
+        heredity: h.heredity,
+        lambda: h.lambda,
+        key,
+      })
+    },
+    objective: (h, data) => {
+      const family = familyByName(h.family, responseOf(data))
+      return (p, t) => {
+        const n = p.shape[0] ?? 0
+        const etas = family.predictors.map((_, k) => sliceColumn(p, k))
+        return family.nll(reshape(t, [n]), etas)
+      }
+    },
+    extra: (model, state, _data, _h) => {
+      const net = model as DistributionalAdditive
+      const mean = (x: TensorLike): Tensor => {
+        const dist = net.distribution(state.params, asTensor(x) as Value)
+        const mu = dist === undefined ? net.naturalParameters(state.params, asTensor(x) as Value) : dist.mean()
+        const t = mu as Tensor
+        return dist === undefined ? (sliceColumn(t, 0) as Tensor) : t
+      }
+      return {
+        predict: mean,
+        predictDistribution: (x: TensorLike) => net.distribution(state.params, asTensor(x) as Value),
+        predictParameters: (x: TensorLike) => net.naturalParameters(state.params, asTensor(x) as Value) as Tensor,
+        score: (d: LearnData) => r2Score(asTensor(d.y ?? []), mean(d.x)).estimate.value,
+      }
+    },
+  }),
+)
 
 /** Column `k` of `[n, K]` as `[n]`, keeping the graph. */
 const sliceColumn = (t: Value, k: number): Value => reshape(sliceAxis(t, 1, k, k + 1), [t.shape[0] ?? 0])

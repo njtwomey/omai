@@ -15,6 +15,7 @@ import {
   pairwiseDistances,
 } from '../distances/index.ts'
 import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { subsample } from '../random/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
@@ -389,10 +390,12 @@ const medoidChain =
  * @example
  * ```ts
  * import { kMedoids } from 'omai-engine/cluster'
- * kMedoids.with({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.medoidIndices // => [1, 2]
+ * kMedoids({ nClusters: 2 }).fit({ x: [[0], [1], [10], [11]] }).params.medoidIndices // => [1, 2]
  * ```
  */
-export const kMedoids: ObservableClusterer<KMedoidsHyper, MedoidState, KMedoidsParams, MedoidVerbs, MedoidFitChannels> =
+export const kMedoids: EstimatorFactory<
+  ObservableClusterer<KMedoidsHyper, MedoidState, KMedoidsParams, MedoidVerbs, MedoidFitChannels>
+> = estimatorFactory(
   observable<
     KMedoidsHyper,
     MedoidState,
@@ -435,4 +438,5 @@ export const kMedoids: ObservableClusterer<KMedoidsHyper, MedoidState, KMedoidsP
     channels: { fit: MEDOID_FIT, predict: MEDOID_PREDICT },
     chain: medoidChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
-  })
+  }),
+)

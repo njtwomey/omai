@@ -18,7 +18,7 @@ import {
 
 const { data } = generate(blobs, { key: key(2), knobs: { n: 60, centers: 3, clusterStd: 1, nFeatures: 4 } })
 const column = (
-  t: ReturnType<typeof pca.fit>['transform'] extends (x: never) => infer R ? R : never,
+  t: ReturnType<ReturnType<typeof pca>['fit']>['transform'] extends (x: never) => infer R ? R : never,
   c: number,
 ): number[] => {
   const f = toFlat(t)
@@ -28,10 +28,10 @@ const column = (
 
 describe('PCA', () => {
   it('keeps min(n, d) components by default, as scikit-learn with n_components=None (B-5)', () => {
-    const f = pca.fit(data)
+    const f = pca().fit(data)
     expect(f.params.components.length).toBe(4)
     expect(f.params.explainedVarianceRatio.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
-    const wide = pca.fit({
+    const wide = pca().fit({
       x: [
         [1, 2, 3],
         [2, 1, 0],
@@ -39,11 +39,11 @@ describe('PCA', () => {
     })
     expect(wide.params.components.length).toBe(2)
     // Incremental PCA's default batch size (null: 5 d rows) fits as well.
-    expect(incrementalPca.fit(data).params.components.length).toBe(2)
+    expect(incrementalPca().fit(data).params.components.length).toBe(2)
   })
 
   it('whitened scores have unit variance; the inverse transform of all components reconstructs', () => {
-    const f = pca.with({ nComponents: 4, whiten: true }).fit(data)
+    const f = pca({ nComponents: 4, whiten: true }).fit(data)
     const z = f.transform(data.x)
     for (let c = 0; c < 4; c++) {
       const col = column(z, c)
@@ -56,23 +56,23 @@ describe('PCA', () => {
   })
 
   it('power iteration finds the SVD components one per step, in order of variance', () => {
-    const exact = pca.with({ nComponents: 3 }).fit(data)
-    const power = pca.with({ nComponents: 3, solver: 'power' }).fit(data, { key: key(1), logs: 'all' })
+    const exact = pca({ nComponents: 3 }).fit(data)
+    const power = pca({ nComponents: 3, solver: 'power' }).fit(data, { key: key(1), logs: 'all' })
     for (let c = 0; c < 3; c++) {
       expect(power.params.explainedVariance[c]).toBeCloseTo(exact.params.explainedVariance[c] ?? 0, 6)
       for (let j = 0; j < 4; j++)
         expect(power.params.components[c]?.[j]).toBeCloseTo(exact.params.components[c]?.[j] ?? 0, 5)
     }
     expect(metricSeries(power.run, 'solver/found').values).toEqual([0, 1, 2, 3])
-    const s = pca.with({ nComponents: 3, solver: 'power' }).session(data, { key: key(1), logs: 'all' })
+    const s = pca({ nComponents: 3, solver: 'power' }).session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 1 })
     expect(s.fittedAt(1).params.components.length).toBe(1)
     expect(s.fittedAt(1).transform(data.x).shape).toEqual([60, 1])
   })
 
   it('the randomised solver agrees with the exact one on the leading components; states round-trip', () => {
-    const exact = pca.with({ nComponents: 2 }).fit(data).params
-    const rnd = pca.with({ nComponents: 2, solver: 'randomized' }).fit(data, { key: key(3) }).params
+    const exact = pca({ nComponents: 2 }).fit(data).params
+    const rnd = pca({ nComponents: 2, solver: 'randomized' }).fit(data, { key: key(3) }).params
     expect(rnd.explainedVariance[0]).toBeCloseTo(exact.explainedVariance[0] ?? 0, 6)
     const state = runAlgorithm(pcaSvdAlgorithm(data.x, 2), { maxSteps: 1 }).state
     expect(stateFromJson(stateToJson(state))).toEqual(state)
@@ -82,8 +82,8 @@ describe('PCA', () => {
   })
 
   it('incremental PCA matches PCA on the leading component and folds in one batch per step', () => {
-    const exact = pca.with({ nComponents: 2 }).fit(data).params
-    const inc = incrementalPca.with({ nComponents: 2, batchSize: 20 }).fit(data).params
+    const exact = pca({ nComponents: 2 }).fit(data).params
+    const inc = incrementalPca({ nComponents: 2, batchSize: 20 }).fit(data).params
     expect(inc.explainedVariance[0]).toBeCloseTo(exact.explainedVariance[0] ?? 0, 2)
     expect(batchRanges(10, 4)).toEqual([
       [0, 4],
@@ -102,10 +102,10 @@ describe('PCA', () => {
   })
 
   it('sparse PCA with no penalty is the principal axis; with one it zeroes loadings', () => {
-    const dense = pca.with({ nComponents: 1 }).fit(data).params.components[0] ?? []
-    const none = sparsePca.with({ nComponents: 1, alpha: 0 }).fit(data, { key: key(2) }).params.components[0] ?? []
+    const dense = pca({ nComponents: 1 }).fit(data).params.components[0] ?? []
+    const none = sparsePca({ nComponents: 1, alpha: 0 }).fit(data, { key: key(2) }).params.components[0] ?? []
     for (const [j, v] of dense.entries()) expect(Math.abs(none[j] ?? 0)).toBeCloseTo(Math.abs(v), 4)
-    const sparse = sparsePca.with({ nComponents: 2, alpha: 0.7 }).fit(data, { key: key(2) })
+    const sparse = sparsePca({ nComponents: 2, alpha: 0.7 }).fit(data, { key: key(2) })
     expect(sparse.params.components.flat().filter((v) => v === 0).length).toBeGreaterThan(0)
     expect(sparse.transform(data.x).shape).toEqual([60, 2])
     const state = runAlgorithm(sparsePcaAlgorithm(data.x, 1, { alpha: 0.5 }), { maxSteps: 1, key: key(0) }).state
@@ -114,7 +114,7 @@ describe('PCA', () => {
 
   it('sparse PCA reports its components in order of explained variance', () => {
     for (const seed of [0, 1, 2, 3]) {
-      const ev = sparsePca.with({ nComponents: 3, alpha: 0.8 }).fit(data, { key: key(seed) }).params.explainedVariance
+      const ev = sparsePca({ nComponents: 3, alpha: 0.8 }).fit(data, { key: key(seed) }).params.explainedVariance
       expect(ev).toEqual([...ev].sort((a, b) => b - a))
     }
   })
@@ -133,7 +133,7 @@ describe('PCA', () => {
     const s = toArray(cov(x, undefined, { rowvar: false, ddof: 0 })) as number[][]
     const own = (w: readonly number[]): number =>
       w.reduce((t, wi, i) => t + wi * (s[i] ?? []).reduce((u, sij, j) => u + sij * (w[j] ?? 0), 0), 0)
-    const p = sparsePca.with({ nComponents: 2, alpha: 0.81 }).fit({ x }).params
+    const p = sparsePca({ nComponents: 2, alpha: 0.81 }).fit({ x }).params
     const [first, second] = p.components.map(own) as [number, number]
     expect(first).toBeGreaterThan(second)
     expect(p.explainedVariance[0]).toBeGreaterThan(p.explainedVariance[1] ?? 0)

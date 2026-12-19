@@ -32,6 +32,7 @@ import {
   observable,
   type Verbs,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { runLengthStrip } from '../exposition/index.ts'
 import { dict, type RealSpace, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, type Tensor, toFlat } from '../tensor/index.ts'
@@ -163,78 +164,82 @@ const pruning: RealSpace = real(-100, -2, { default: -40, label: 'pruning thresh
  * fitted.changepoints() // => [5]
  * ```
  */
-export const bocpdDetector: ObservableEstimator<
-  BocpdDetectorHyper,
-  BocpdState,
-  BocpdParams,
-  BocpdVerbs,
-  BocpdDetectorPath,
-  NoAnswers,
-  BocpdFitChannels,
-  NoChannels
-> = observable<
-  BocpdDetectorHyper,
-  BocpdState,
-  BocpdParams,
-  BocpdVerbs,
-  BocpdDetectorPath,
-  NoAnswers,
-  BocpdFitChannels,
-  NoChannels
->({
-  name: 'timeseries/bocpd-detector',
-  kind: 'other',
-  channels: { fit: BOCPD_FIT, predict: NO_CHANNELS },
-  chain: () => noRows,
-  defaults: {
-    model: { kind: 'mean', sigma: 1, priorMean: 0, priorStd: 3 },
-    hazard: { kind: 'constant', rate: 0.01 },
-    threshold: -40,
-    changeThreshold: 0.5,
-  },
-  hyperSpace: (h) =>
-    dict({
-      model: segmentModels.space,
-      hazard: hazards.space,
-      threshold: { ...pruning, default: h.threshold },
-      changeThreshold: real(0.05, 0.99, { default: h.changeThreshold, label: 'detection threshold' }),
-    }),
-  algorithm: (data, h) => {
-    const model = segmentModels.make(h.model)
-    return bocpdAlgorithm(seriesOf(data, model), model, hazards.make(h.hazard), { threshold: h.threshold })
-  },
-  maxSteps: (_, data) => asSeries(data.x, 'bocpdDetector').length,
-  params: (s, _data, h) => ({
-    model: segmentModels.make(h.model),
-    steps: s.t,
-    changeProbability: s.history.changeProbability,
-    mapRunLength: s.history.mapRunLength,
-    mapProbability: s.history.mapProbability,
-    logPredictive: s.history.logPredictive,
-    predictiveMean: s.history.predictiveMean,
-    predictiveStd: s.history.predictiveStd,
-    logEvidence: s.logEvidence,
-    changeThreshold: h.changeThreshold,
-  }),
-  verbs: (p) => ({
-    changepoints: (threshold) => mapChangepoints(p, threshold ?? p.changeThreshold).map((c) => c.index),
-    detections: (threshold) => mapChangepoints(p, threshold ?? p.changeThreshold),
-  }),
-  contract: (data, h) =>
-    defineContract({
-      ...bocpdContract,
-      'model/run-length': derived<BocpdState>({
-        description: 'the run-length posterior over time so far, with the true changepoints when known',
-        cost: 'dear',
-        compute: (s) => runLengthStrip(stripOf(s, truthOf(data))),
+export const bocpdDetector: EstimatorFactory<
+  ObservableEstimator<
+    BocpdDetectorHyper,
+    BocpdState,
+    BocpdParams,
+    BocpdVerbs,
+    BocpdDetectorPath,
+    NoAnswers,
+    BocpdFitChannels,
+    NoChannels
+  >
+> = estimatorFactory(
+  observable<
+    BocpdDetectorHyper,
+    BocpdState,
+    BocpdParams,
+    BocpdVerbs,
+    BocpdDetectorPath,
+    NoAnswers,
+    BocpdFitChannels,
+    NoChannels
+  >({
+    name: 'timeseries/bocpd-detector',
+    kind: 'other',
+    channels: { fit: BOCPD_FIT, predict: NO_CHANNELS },
+    chain: () => noRows,
+    defaults: {
+      model: { kind: 'mean', sigma: 1, priorMean: 0, priorStd: 3 },
+      hazard: { kind: 'constant', rate: 0.01 },
+      threshold: -40,
+      changeThreshold: 0.5,
+    },
+    hyperSpace: (h) =>
+      dict({
+        model: segmentModels.space,
+        hazard: hazards.space,
+        threshold: { ...pruning, default: h.threshold },
+        changeThreshold: real(0.05, 0.99, { default: h.changeThreshold, label: 'detection threshold' }),
       }),
-      'model/changepoints': derived<BocpdState>({
-        description: 'the changepoints detected so far, with the step and probability at detection',
-        compute: (s) => mapChangepoints(s.history, h.changeThreshold) as unknown as Json,
-      }),
+    algorithm: (data, h) => {
+      const model = segmentModels.make(h.model)
+      return bocpdAlgorithm(seriesOf(data, model), model, hazards.make(h.hazard), { threshold: h.threshold })
+    },
+    maxSteps: (_, data) => asSeries(data.x, 'bocpdDetector').length,
+    params: (s, _data, h) => ({
+      model: segmentModels.make(h.model),
+      steps: s.t,
+      changeProbability: s.history.changeProbability,
+      mapRunLength: s.history.mapRunLength,
+      mapProbability: s.history.mapProbability,
+      logPredictive: s.history.logPredictive,
+      predictiveMean: s.history.predictiveMean,
+      predictiveStd: s.history.predictiveStd,
+      logEvidence: s.logEvidence,
+      changeThreshold: h.changeThreshold,
     }),
-  records: (s, data) => [runLengthStrip(stripOf(s, truthOf(data)))],
-})
+    verbs: (p) => ({
+      changepoints: (threshold) => mapChangepoints(p, threshold ?? p.changeThreshold).map((c) => c.index),
+      detections: (threshold) => mapChangepoints(p, threshold ?? p.changeThreshold),
+    }),
+    contract: (data, h) =>
+      defineContract({
+        ...bocpdContract,
+        'model/run-length': derived<BocpdState>({
+          description: 'the run-length posterior over time so far, with the true changepoints when known',
+          cost: 'dear',
+          compute: (s) => runLengthStrip(stripOf(s, truthOf(data))),
+        }),
+        'model/changepoints': derived<BocpdState>({
+          description: 'the changepoints detected so far, with the step and probability at detection',
+          compute: (s) => mapChangepoints(s.history, h.changeThreshold) as unknown as Json,
+        }),
+      }),
+    records: (s, data) => [runLengthStrip(stripOf(s, truthOf(data)))],
+  }),
+)
 
 function stripOf(s: BocpdState, truth: readonly number[] | undefined): Parameters<typeof runLengthStrip>[0] {
   const steps = s.history.mapRunLength.length

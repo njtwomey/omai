@@ -21,6 +21,7 @@ import {
   type PredictChain,
   type RegressorAnswers,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { accuracyScore, r2Score } from '../metrics/index.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
 import { glmSolvers } from '../optim/index.ts'
@@ -411,21 +412,25 @@ function particular<A>(
  * import { gam, s } from 'omai-engine/gam'
  * const x = Array.from({ length: 40 }, (_, i) => [i / 39])
  * const y = x.map((r) => Math.sin(6 * (r[0] ?? 0)))
- * const fitted = gam.with({ terms: [s(0, { k: 8 })] }).fit({ x, y })
+ * const fitted = gam({ terms: [s(0, { k: 8 })] }).fit({ x, y })
  * fitted.score({ x, y }) > 0.99 // => true
  * ```
  */
-export const gam: ObservableEstimator<
-  GamHyper,
-  GamState,
-  GamParams,
-  GamVerbs,
-  string,
-  RegressorAnswers,
-  GamFitChannels,
-  GamPredictChannels
-> = observable<GamHyper, GamState, GamParams, GamVerbs, string, RegressorAnswers, GamFitChannels, GamPredictChannels>(
-  particular('regressor', regressorChain),
+export const gam: EstimatorFactory<
+  ObservableEstimator<
+    GamHyper,
+    GamState,
+    GamParams,
+    GamVerbs,
+    string,
+    RegressorAnswers,
+    GamFitChannels,
+    GamPredictChannels
+  >
+> = estimatorFactory(
+  observable<GamHyper, GamState, GamParams, GamVerbs, string, RegressorAnswers, GamFitChannels, GamPredictChannels>(
+    particular('regressor', regressorChain),
+  ),
 )
 
 /**
@@ -439,18 +444,22 @@ export const gam: ObservableEstimator<
  * import { gamClassifier, s } from 'omai-engine/gam'
  * const x = Array.from({ length: 40 }, (_, i) => [i / 39])
  * const y = x.map((r) => ((r[0] ?? 0) > 0.5 ? 1 : 0))
- * gamClassifier.with({ terms: [s(0, { k: 5 })], method: 'gcv' }).fit({ x, y }).classes // => [0, 1]
+ * gamClassifier({ terms: [s(0, { k: 5 })], method: 'gcv' }).fit({ x, y }).classes // => [0, 1]
  * ```
  */
-export const gamClassifier: ObservableEstimator<
-  GamHyper,
-  GamState,
-  GamParams,
-  GamVerbs,
-  string,
-  ClassifierAnswers,
-  GamFitChannels,
-  GamPredictChannels
-> = observable<GamHyper, GamState, GamParams, GamVerbs, string, ClassifierAnswers, GamFitChannels, GamPredictChannels>(
-  particular('classifier', classifierChain),
+export const gamClassifier: EstimatorFactory<
+  ObservableEstimator<
+    GamHyper,
+    GamState,
+    GamParams,
+    GamVerbs,
+    string,
+    ClassifierAnswers,
+    GamFitChannels,
+    GamPredictChannels
+  >
+> = estimatorFactory(
+  observable<GamHyper, GamState, GamParams, GamVerbs, string, ClassifierAnswers, GamFitChannels, GamPredictChannels>(
+    particular('classifier', classifierChain),
+  ),
 )

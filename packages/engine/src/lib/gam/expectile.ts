@@ -16,6 +16,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dict, real } from '../space/index.ts'
 import {
   abs,
@@ -270,77 +271,81 @@ const PREDICT: ChannelTable<ExpectileGamPredictChannels> = {
  * // A spread that grows along x: the upper expectile rises above the middle.
  * const x = Array.from({ length: 60 }, (_, i) => [i / 59])
  * const y = x.map(([v = 0], i) => ((i % 2) * 2 - 1) * v)
- * const at = (tau: number) => toFlat(expectileGam.with({ tau, terms: [s(0, { k: 6 })] }).fit({ x, y }).predict([[0.9]]))[0] ?? 0
+ * const at = (tau: number) => toFlat(expectileGam({ tau, terms: [s(0, { k: 6 })] }).fit({ x, y }).predict([[0.9]]))[0] ?? 0
  * at(0.9) > at(0.5) + 0.4 // => true
  * ```
  */
-export const expectileGam: ObservableEstimator<
-  ExpectileGamHyper,
-  ExpectileGamState,
-  ExpectileGamParams,
-  ExpectileGamVerbs,
-  never,
-  RegressorAnswers,
-  ExpectileGamFitChannels,
-  ExpectileGamPredictChannels
-> = observable<
-  ExpectileGamHyper,
-  ExpectileGamState,
-  ExpectileGamParams,
-  ExpectileGamVerbs,
-  never,
-  RegressorAnswers,
-  ExpectileGamFitChannels,
-  ExpectileGamPredictChannels
->({
-  name: 'gam/expectile',
-  kind: 'regressor',
-  defaults: { terms: undefined, tau: 0.5, lambda: undefined, maxIter: 100 },
-  hyperSpace: (h) => dict({ tau: real(0.01, 0.99, { default: h.tau, label: 'expectile level' }) }),
-  algorithm: (data, h) => expectileGamAlgorithm(data, h),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data): ExpectileGamParams => {
-    const m = matrixView(data.x, WHO)
-    return {
-      coef: toFlat(s.coef),
-      logLambda: toFlat(s.logLambda),
-      edf: s.edf,
-      x: toArray(fromStorage(m.data, [m.n, m.d], 'float64')) as number[][],
-    }
-  },
-  channels: { fit: FIT, predict: PREDICT },
-  chain: (p, h) => {
-    let built: GamDesign | undefined
-    const design = (): GamDesign => {
-      built ??= buildDesign(p.x, h.terms)
-      return built
-    }
-    const chain: Chain<RegressorAnswers, ExpectileGamPredictChannels> = (x, step) => {
-      const rows = step('query/design', () => {
-        const { X, n } = evaluateDesign(design(), x)
-        return designTensor(design(), X, n)
-      })
-      const predicted = step('predicted', () => {
-        const at = rows()
-        return reshape(matmul(at, reshape(tensor(p.coef), [design().p, 1])), [at.shape[0] as number]) as F
-      })
-      return { answers: { predicted }, channels: { 'query/design': rows } }
-    }
-    return chain
-  },
-  verbs: (p, h, chain) => {
-    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-    const truthOf = (data: LearnData): F => tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
-    return {
-      predict,
-      loss: (data) => lossOf(truthOf(data), predict(data.x) as F, h.tau),
-      score: (data) => {
-        const truth = truthOf(data)
-        const residual = item(sum(square(sub(truth, predict(data.x))))) as number
-        const total = item(sum(square(sub(truth, mean(truth))))) as number
-        return total === 0 ? 0 : 1 - residual / total
-      },
-      edf: p.edf,
-    }
-  },
-})
+export const expectileGam: EstimatorFactory<
+  ObservableEstimator<
+    ExpectileGamHyper,
+    ExpectileGamState,
+    ExpectileGamParams,
+    ExpectileGamVerbs,
+    never,
+    RegressorAnswers,
+    ExpectileGamFitChannels,
+    ExpectileGamPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    ExpectileGamHyper,
+    ExpectileGamState,
+    ExpectileGamParams,
+    ExpectileGamVerbs,
+    never,
+    RegressorAnswers,
+    ExpectileGamFitChannels,
+    ExpectileGamPredictChannels
+  >({
+    name: 'gam/expectile',
+    kind: 'regressor',
+    defaults: { terms: undefined, tau: 0.5, lambda: undefined, maxIter: 100 },
+    hyperSpace: (h) => dict({ tau: real(0.01, 0.99, { default: h.tau, label: 'expectile level' }) }),
+    algorithm: (data, h) => expectileGamAlgorithm(data, h),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data): ExpectileGamParams => {
+      const m = matrixView(data.x, WHO)
+      return {
+        coef: toFlat(s.coef),
+        logLambda: toFlat(s.logLambda),
+        edf: s.edf,
+        x: toArray(fromStorage(m.data, [m.n, m.d], 'float64')) as number[][],
+      }
+    },
+    channels: { fit: FIT, predict: PREDICT },
+    chain: (p, h) => {
+      let built: GamDesign | undefined
+      const design = (): GamDesign => {
+        built ??= buildDesign(p.x, h.terms)
+        return built
+      }
+      const chain: Chain<RegressorAnswers, ExpectileGamPredictChannels> = (x, step) => {
+        const rows = step('query/design', () => {
+          const { X, n } = evaluateDesign(design(), x)
+          return designTensor(design(), X, n)
+        })
+        const predicted = step('predicted', () => {
+          const at = rows()
+          return reshape(matmul(at, reshape(tensor(p.coef), [design().p, 1])), [at.shape[0] as number]) as F
+        })
+        return { answers: { predicted }, channels: { 'query/design': rows } }
+      }
+      return chain
+    },
+    verbs: (p, h, chain) => {
+      const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      const truthOf = (data: LearnData): F => tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
+      return {
+        predict,
+        loss: (data) => lossOf(truthOf(data), predict(data.x) as F, h.tau),
+        score: (data) => {
+          const truth = truthOf(data)
+          const residual = item(sum(square(sub(truth, predict(data.x))))) as number
+          const total = item(sum(square(sub(truth, mean(truth))))) as number
+          return total === 0 ? 0 : 1 - residual / total
+        },
+        edf: p.edf,
+      }
+    },
+  }),
+)

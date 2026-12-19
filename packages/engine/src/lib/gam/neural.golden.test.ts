@@ -24,9 +24,7 @@ const base = (lambda: number, epochs: number) => ({
 
 learnGolden('additive networks against the penalised models they minimise', 'gam/neural', {
   regressor: ([x, y], p) => {
-    const fit = additiveRegressor
-      .with(base(num(p, 'lam'), 800))
-      .fit({ x: x as Tensor, y: y as Tensor }, { key: key(2) })
+    const fit = additiveRegressor(base(num(p, 'lam'), 800)).fit({ x: x as Tensor, y: y as Tensor }, { key: key(2) })
     const terms = flat(fit.predictTerms?.(x as Tensor) as Tensor)
     const d = terms.length / ((x as Tensor).shape[0] ?? 1)
     return {
@@ -38,15 +36,14 @@ learnGolden('additive networks against the penalised models they minimise', 'gam
     }
   },
   classifier: ([x, y], p) => {
-    const fit = additiveClassifier
-      .with(base(num(p, 'lam'), 1500))
-      .fit({ x: x as Tensor, y: y as Tensor }, { key: key(2) })
+    const fit = additiveClassifier(base(num(p, 'lam'), 1500)).fit({ x: x as Tensor, y: y as Tensor }, { key: key(2) })
     return { proba: fit.predictProba?.(x as Tensor) as Tensor }
   },
   distribution: ([x, y], p) => {
-    const fit = additiveDistribution
-      .with({ ...base(num(p, 'lam'), 1500), family: 'normal' })
-      .fit({ x: x as Tensor, y: y as Tensor }, { key: key(2) })
+    const fit = additiveDistribution({ ...base(num(p, 'lam'), 1500), family: 'normal' }).fit(
+      { x: x as Tensor, y: y as Tensor },
+      { key: key(2) },
+    )
     return { parameters: fit.predictParameters?.(x as Tensor) as Tensor }
   },
 })

@@ -20,6 +20,7 @@ import {
   type RegressorAnswers,
 } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { mse } from '../losses/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import {
@@ -429,10 +430,10 @@ function progressiveVerbs(
  * @example
  * ```ts
  * import { progressiveKan, progressivePlan } from 'omai-engine/learn'
- * progressivePlan(progressiveKan.hyper).map((p) => p.kind) // => ['train', 'prune', 'refine', 'train', 'refine', 'train']
+ * progressivePlan(progressiveKan().hyper).map((p) => p.kind) // => ['train', 'prune', 'refine', 'train', 'refine', 'train']
  * ```
  */
-export const progressiveKan: ProgressiveKanEstimator = progressiveEstimator()
+export const progressiveKan: EstimatorFactory<ProgressiveKanEstimator> = estimatorFactory(progressiveEstimator())
 
 /**
  * The progressive KAN's estimator type: the iterative base's with typed observables. A fit records its curves (the

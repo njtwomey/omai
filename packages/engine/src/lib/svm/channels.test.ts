@@ -56,25 +56,25 @@ const bagged = bagData(
 )
 
 const ROWS: readonly ChannelRow[] = [
-  row('invCal', () => svm.invCal, bagged, { ...decision, sums: sum('query/support', own) }),
-  row('linearSvc', () => svm.linearSvc, two, { ...decision, sums: sum('query/contributions', own) }),
-  row('linearSvc', () => svm.linearSvc, three, { ...decision, sums: sum('query/contributions', own) }),
-  row('linearSvr', () => svm.linearSvr, one, { sums: sum('query/contributions', own) }),
-  row('nuSvc', () => svm.nuSvc, two, { ...decision, ...support }),
-  row('nuSvr', () => svm.nuSvr, one, { sums: sum('query/support', own) }),
+  row('invCal', () => svm.invCal(), bagged, { ...decision, sums: sum('query/support', own) }),
+  row('linearSvc', () => svm.linearSvc(), two, { ...decision, sums: sum('query/contributions', own) }),
+  row('linearSvc', () => svm.linearSvc(), three, { ...decision, sums: sum('query/contributions', own) }),
+  row('linearSvr', () => svm.linearSvr(), one, { sums: sum('query/contributions', own) }),
+  row('nuSvc', () => svm.nuSvc(), two, { ...decision, ...support }),
+  row('nuSvr', () => svm.nuSvr(), one, { sums: sum('query/support', own) }),
   row(
     'oneClassSvm',
-    () => svm.oneClassSvm,
+    () => svm.oneClassSvm(),
     { x },
     {
       ...decision,
       sums: sum('query/support', (p) => -(p['rho'] as number)),
     },
   ),
-  row('svc', () => svm.svc.with({ probability: true, folds: 3 }), two, { ...decision, ...support }),
-  row('svc', () => svm.svc, three, support),
-  row('svdd', () => svm.svdd.with({ C: 0.2, gamma: 1 }), { x }, { ...decision, sums: [] }),
-  row('svr', () => svm.svr, one, { sums: sum('query/support', own) }),
+  row('svc', () => svm.svc({ probability: true, folds: 3 }), two, { ...decision, ...support }),
+  row('svc', () => svm.svc(), three, support),
+  row('svdd', () => svm.svdd({ C: 0.2, gamma: 1 }), { x }, { ...decision, sums: [] }),
+  row('svr', () => svm.svr(), one, { sums: sum('query/support', own) }),
 ]
 
 describeChannels(ROWS)
@@ -87,7 +87,7 @@ it('has a row for every indexed estimator', () => {
 
 describe('what lies behind a support vector machine’s answer', () => {
   it('has the score of the data description from what the support vectors add and the query’s own kernel', () => {
-    const fitted = svm.svdd.with({ C: 0.2, gamma: 1 }).withObservables({ predict: 'all' }).fit({ x })
+    const fitted = svm.svdd({ C: 0.2, gamma: 1 }).withObservables({ predict: 'all' }).fit({ x })
     const q = fitted.query(queries)
     const self = toFlat(q.observed['query/self'] as Tensor)
     const parts = toArray(q.observed['query/support']) as number[][]
@@ -96,9 +96,9 @@ describe('what lies behind a support vector machine’s answer', () => {
   })
 
   it('reports the pairs’ probabilities only when they were fitted', () => {
-    const without = svm.svc.withObservables({ predict: 'all' }).fit(three)
+    const without = svm.svc().withObservables({ predict: 'all' }).fit(three)
     expect(without.query(queries).observed['query/pairwise']).toBeNull()
-    const fitted = svm.svc.with({ probability: true, folds: 3 }).withObservables({ predict: 'all' }).fit(two)
+    const fitted = svm.svc({ probability: true, folds: 3 }).withObservables({ predict: 'all' }).fit(two)
     const q = fitted.query(queries)
     // The pair's probability is the column of its positive class.
     const positive = fitted.params.pairs[0]?.positive as number
@@ -107,7 +107,10 @@ describe('what lies behind a support vector machine’s answer', () => {
   })
 
   it('records the working pair of each step', () => {
-    const fitted = svm.svc.withObservables({ fit: { 'solver/pair': true } }).fit(three)
+    const fitted = svm
+      .svc()
+      .withObservables({ fit: { 'solver/pair': true } })
+      .fit(three)
     const found = fitted.observed['solver/pair'].values
     expect(found.length).toBeGreaterThan(0)
     expect(Object.keys(found[0] ?? {}).sort()).toEqual(['i', 'j', 'negative', 'positive'])
@@ -120,13 +123,13 @@ describe('the bias of the solver', () => {
 
   it('ends at the intercept the fit holds', () => {
     const on = { fit: { 'solver/rho': true } } as const
-    const classes = svm.svc.withObservables(on).fit(two)
+    const classes = svm.svc().withObservables(on).fit(two)
     expect(lastRho(classes.observed['solver/rho'])).toBe(-(classes.params.pairs[0]?.intercept ?? Number.NaN))
-    const several = svm.svc.withObservables(on).fit(three)
+    const several = svm.svc().withObservables(on).fit(three)
     expect(lastRho(several.observed['solver/rho'])).toBe(-(several.params.pairs.at(-1)?.intercept ?? Number.NaN))
-    const regression = svm.svr.withObservables(on).fit(one)
+    const regression = svm.svr().withObservables(on).fit(one)
     expect(lastRho(regression.observed['solver/rho'])).toBe(-regression.params.intercept)
-    const novelty = svm.oneClassSvm.withObservables(on).fit(one)
+    const novelty = svm.oneClassSvm().withObservables(on).fit(one)
     expect(lastRho(novelty.observed['solver/rho'])).toBe(novelty.params.rho)
   })
 })

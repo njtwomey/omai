@@ -52,8 +52,7 @@ export function trainingRows(x: TensorLike, who: string, minSamples = 1): number
 export function pcaStart(x: TensorLike, nComponents: number, scale: number, key: Key): number[][] {
   const m = matrixView(x, 'pcaStart')
   const z = toArray(
-    pca
-      .with({ nComponents: Math.min(nComponents, m.d) })
+    pca({ nComponents: Math.min(nComponents, m.d) })
       .fit({ x }, { key })
       .transform(x),
   ) as number[][]

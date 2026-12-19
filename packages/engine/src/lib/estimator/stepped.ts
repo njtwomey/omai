@@ -43,6 +43,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from './estimator.ts'
+import { estimatorOptions } from './options.ts'
 
 /** The loop of a one-call fit set up over a dataset: what a session steps. */
 export interface SteppedLoop<S, P> {
@@ -244,7 +245,7 @@ export function steppedEstimator<H extends Hyper, P extends Json, V extends Verb
     ...direct,
     withObservables: (next: object) => steppedEstimator(p, stepping, hyper, next),
     with: (changes: Readonly<Record<string, unknown>>) =>
-      steppedEstimator(p, stepping, p.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H), choices),
+      steppedEstimator(p, stepping, estimatorOptions(p.name, hyper, changes, p.update), choices),
     method: (data: LearnData) => live(stepping.open(data, hyper, {})).method(data),
     session: (data: LearnData, options: IterativeSessionOptions = {}) => {
       // The fits inside a session's steps are the session's business: they are not put under the caller's run.

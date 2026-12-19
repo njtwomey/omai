@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { cholesky, choSolve } from '../numerics/linalg/index.ts'
 import { proxL1 } from '../optim/index.ts'
 import { type Key, key as keyOf, split, uniform } from '../random/index.ts'
@@ -278,52 +279,56 @@ export interface SparseSubspaceVerbs {
  * import { sparseSubspaceClustering } from 'omai-engine/cluster'
  * // Three points on each of two lines that cross at the origin.
  * const x = [[1, 0], [2, 0], [-1, 0], [0, 1], [0, 3], [0, -2]]
- * const f = sparseSubspaceClustering.with({ nClusters: 2 }).fit({ x })
+ * const f = sparseSubspaceClustering({ nClusters: 2 }).fit({ x })
  * new Set(f.params.labels.slice(0, 3)).size // => 1
  * f.params.labels[0] !== f.params.labels[3] // => true
  * ```
  */
-export const sparseSubspaceClustering: ReferenceClusterer<
-  SparseSubspaceHyper,
-  SubspaceClusteringState,
-  SparseSubspaceParams,
-  SparseSubspaceVerbs,
-  SubspaceFitChannels
-> = observable<
-  SparseSubspaceHyper,
-  SubspaceClusteringState,
-  SparseSubspaceParams,
-  SparseSubspaceVerbs,
-  never,
-  ClustererAnswers,
-  SubspaceFitChannels,
-  NearestPredictChannels
->({
-  name: 'cluster/sparse-subspace',
-  kind: 'clusterer',
-  defaults: { nClusters: 2, alpha: 20, affine: false, normalise: true, tol: 2e-4, maxIter: 300 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      alpha: real(1.01, 1000, { log: true, default: h.alpha, label: 'fidelity' }),
-      affine: bool({ default: h.affine }),
-      maxIter: int(1, 10_000, { default: h.maxIter, label: 'iterations' }),
-    }),
-  algorithm: (data, h) =>
-    sparseSubspaceAlgorithm(data.x, { alpha: h.alpha, affine: h.affine, normalise: h.normalise, tol: h.tol }),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'sparseSubspaceClustering')
-    const affinity = affinityOf(s.c)
-    return {
-      labels: partition(affinity, m.n, h.nClusters, keyOf(s.seed)),
-      // Fitted parameters are plain JSON, so the matrices are written out here.
-      coefficients: toArray(swapaxes(s.c, 0, 1)) as number[][],
-      affinity: toArray(affinity) as number[][],
-      data: toArray(rowsTensor(m)) as number[][],
-    }
-  },
-  channels: { fit: SUBSPACE_FIT, predict: nearestPredict('training row') },
-  chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const sparseSubspaceClustering: EstimatorFactory<
+  ReferenceClusterer<
+    SparseSubspaceHyper,
+    SubspaceClusteringState,
+    SparseSubspaceParams,
+    SparseSubspaceVerbs,
+    SubspaceFitChannels
+  >
+> = estimatorFactory(
+  observable<
+    SparseSubspaceHyper,
+    SubspaceClusteringState,
+    SparseSubspaceParams,
+    SparseSubspaceVerbs,
+    never,
+    ClustererAnswers,
+    SubspaceFitChannels,
+    NearestPredictChannels
+  >({
+    name: 'cluster/sparse-subspace',
+    kind: 'clusterer',
+    defaults: { nClusters: 2, alpha: 20, affine: false, normalise: true, tol: 2e-4, maxIter: 300 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        alpha: real(1.01, 1000, { log: true, default: h.alpha, label: 'fidelity' }),
+        affine: bool({ default: h.affine }),
+        maxIter: int(1, 10_000, { default: h.maxIter, label: 'iterations' }),
+      }),
+    algorithm: (data, h) =>
+      sparseSubspaceAlgorithm(data.x, { alpha: h.alpha, affine: h.affine, normalise: h.normalise, tol: h.tol }),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'sparseSubspaceClustering')
+      const affinity = affinityOf(s.c)
+      return {
+        labels: partition(affinity, m.n, h.nClusters, keyOf(s.seed)),
+        // Fitted parameters are plain JSON, so the matrices are written out here.
+        coefficients: toArray(swapaxes(s.c, 0, 1)) as number[][],
+        affinity: toArray(affinity) as number[][],
+        data: toArray(rowsTensor(m)) as number[][],
+      }
+    },
+    channels: { fit: SUBSPACE_FIT, predict: nearestPredict('training row') },
+    chain: (p) => nearestChain(p.data, p.labels, Number.POSITIVE_INFINITY, 'euclidean', p.data[0]?.length ?? 0),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

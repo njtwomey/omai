@@ -81,7 +81,7 @@ describe('the summary table', () => {
     const z = normal(key(3), [n]).data as Float64Array
     const x = Array.from({ length: n }, (_, i) => [i / (n - 1)])
     const y = x.map((r, i) => 1 + 0.7 * (r[0] ?? 0) + 0.3 * (z[i] ?? 0))
-    const fitted = gam.with({ terms: [linear(0)] }).fit({ x, y })
+    const fitted = gam({ terms: [linear(0)] }).fit({ x, y })
     const row = fitted.summary().parametric[0]
     // Classical simple regression t statistic.
     const xs = x.map((r) => r[0] ?? 0)
@@ -99,7 +99,7 @@ describe('the summary table', () => {
 
   it('reports small p-values for a real smooth effect, with the deviance explained', () => {
     const { x, y } = simulate(11, 120, 0.4)
-    const fitted = gam.with({ terms: [s(0, { k: 8 }), s(1, { k: 6 })] }).fit({ x, y })
+    const fitted = gam({ terms: [s(0, { k: 8 }), s(1, { k: 6 })] }).fit({ x, y })
     const table = fitted.summary()
     expect(table.smooth.map((t) => t.label)).toEqual(['s(x0)', 's(x1)'])
     expect(table.smooth[0]?.pValue).toBeLessThan(1e-10)
@@ -218,8 +218,7 @@ describe('posterior simulation and the prediction band', () => {
     })
     expect(
       toFlat(
-        gam
-          .with({ family: poisson(), terms: [s(0, { k: 7 })] })
+        gam({ family: poisson(), terms: [s(0, { k: 7 })] })
           .fit({ x, y: counts })
           .predict(grid),
       ).length,

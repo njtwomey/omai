@@ -10,12 +10,15 @@ const rows = (t: Tensor | undefined): number[][] => toArray(t as Tensor) as numb
 const sets = (i: readonly (Tensor | undefined)[], at: number) => ({ rows: rows(i[at]), columns: rows(i[at + 1]) })
 
 const coclustering = (i: readonly (Tensor | undefined)[], k: number) =>
-  spectralCoclustering.with({ nClusters: k }).fit({ x: i[0] as Tensor }, { key: key(0) })
+  spectralCoclustering({ nClusters: k }).fit({ x: i[0] as Tensor }, { key: key(0) })
 
 const biclustering = (i: readonly (Tensor | undefined)[], o: Readonly<Record<string, unknown>>) =>
-  spectralBiclustering
-    .with({ nClusters: [o['kr'] as number, o['kc'] as number], method: 'log', nComponents: 6, nBest: 3 })
-    .fit({ x: i[0] as Tensor }, { key: key(0) })
+  spectralBiclustering({
+    nClusters: [o['kr'] as number, o['kc'] as number],
+    method: 'log',
+    nComponents: 6,
+    nBest: 3,
+  }).fit({ x: i[0] as Tensor }, { key: key(0) })
 
 const labels = (l: number[]): Tensor => tensor(canonicalLabels(l))
 

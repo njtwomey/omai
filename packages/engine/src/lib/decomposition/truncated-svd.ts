@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -173,49 +174,53 @@ export interface TruncatedSvdVerbs {
  * import { truncatedSvd } from 'omai-engine/decomposition'
  * import { toArray } from 'omai-engine/tensor'
  * const x = [[3, 0], [0, 1], [3, 0], [0, 1]]
- * const f = truncatedSvd.with({ nComponents: 1, solver: 'full' }).fit({ x })
+ * const f = truncatedSvd({ nComponents: 1, solver: 'full' }).fit({ x })
  * toArray(f.transform([[3, 0]])) // => [[3]]
  * ```
  */
-export const truncatedSvd: ObservableTransformer<
-  TruncatedSvdHyper,
-  TruncatedSvdState,
-  TruncatedSvdState,
-  TruncatedSvdVerbs,
-  TruncatedSvdFitChannels,
-  ContributionPredictChannels
-> = observable<
-  TruncatedSvdHyper,
-  TruncatedSvdState,
-  TruncatedSvdState,
-  TruncatedSvdVerbs,
-  never,
-  TransformerAnswers,
-  TruncatedSvdFitChannels,
-  ContributionPredictChannels
->({
-  name: 'decomposition/truncated-svd',
-  kind: 'transformer',
-  defaults: { nComponents: 2, solver: 'randomized', nIter: 5, nOversamples: 10 },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-      solver: choice(['full', 'randomized'] as const, { default: h.solver, label: 'solver' }),
-    }),
-  algorithm: (data, h) =>
-    truncatedSvdAlgorithm(data.x, h.nComponents, { solver: h.solver, nIter: h.nIter, nOversamples: h.nOversamples }),
-  maxSteps: () => 1,
-  params: (s) => s,
-  channels: { fit: TRUNCATED_SVD_FIT, predict: CONTRIBUTION_PREDICT },
-  chain: (p) => linearMapChain({ weights: p.components, d: p.nFeatures }),
-  verbs: (p, _h, chain) => {
-    const d = p.nFeatures
-    const zero = new Array<number>(d).fill(0)
-    return {
-      transform: (x) => chain(x).answers.transformed(),
-      inverseTransform: (z) => reconstruct(z, zero, p.components),
-      nFeaturesIn: d,
-      featureNamesOut: () => p.components.map((_, c) => `truncatedsvd${c}`),
-    }
-  },
-})
+export const truncatedSvd: EstimatorFactory<
+  ObservableTransformer<
+    TruncatedSvdHyper,
+    TruncatedSvdState,
+    TruncatedSvdState,
+    TruncatedSvdVerbs,
+    TruncatedSvdFitChannels,
+    ContributionPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    TruncatedSvdHyper,
+    TruncatedSvdState,
+    TruncatedSvdState,
+    TruncatedSvdVerbs,
+    never,
+    TransformerAnswers,
+    TruncatedSvdFitChannels,
+    ContributionPredictChannels
+  >({
+    name: 'decomposition/truncated-svd',
+    kind: 'transformer',
+    defaults: { nComponents: 2, solver: 'randomized', nIter: 5, nOversamples: 10 },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
+        solver: choice(['full', 'randomized'] as const, { default: h.solver, label: 'solver' }),
+      }),
+    algorithm: (data, h) =>
+      truncatedSvdAlgorithm(data.x, h.nComponents, { solver: h.solver, nIter: h.nIter, nOversamples: h.nOversamples }),
+    maxSteps: () => 1,
+    params: (s) => s,
+    channels: { fit: TRUNCATED_SVD_FIT, predict: CONTRIBUTION_PREDICT },
+    chain: (p) => linearMapChain({ weights: p.components, d: p.nFeatures }),
+    verbs: (p, _h, chain) => {
+      const d = p.nFeatures
+      const zero = new Array<number>(d).fill(0)
+      return {
+        transform: (x) => chain(x).answers.transformed(),
+        inverseTransform: (z) => reconstruct(z, zero, p.components),
+        nFeaturesIn: d,
+        featureNamesOut: () => p.components.map((_, c) => `truncatedsvd${c}`),
+      }
+    },
+  }),
+)

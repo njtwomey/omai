@@ -8,6 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import {
@@ -362,43 +363,45 @@ export type PrototypeClusterer<H extends object> = ObservableClusterer<
  * ```ts
  * import { kPrototypes } from 'omai-engine/cluster'
  * const x = [[0, 1], [0.2, 1], [5, 2], [5.3, 2]]
- * const model = kPrototypes.with({ nClusters: 2, categorical: [1], init: [0, 2] }).fit({ x })
+ * const model = kPrototypes({ nClusters: 2, categorical: [1], init: [0, 2] }).fit({ x })
  * model.params.centres // => [[0.1, 1], [5.15, 2]]
  * ```
  */
-export const kPrototypes: PrototypeClusterer<KPrototypesHyper> = observable<
-  KPrototypesHyper,
-  KPrototypesState,
-  PrototypeParams,
-  PrototypeVerbs,
-  never,
-  ClustererAnswers,
-  PrototypeFitChannels,
-  PrototypePredictChannels
->({
-  name: 'cluster/k-prototypes',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, categorical: [], gamma: null, init: 'k-means++', nInit: 1, maxIter: 300 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      nInit: int(1, 100, { default: h.nInit, label: 'restarts' }),
-    }),
-  algorithm: (data, h, key) =>
-    kPrototypesAlgorithm(data.x, {
-      nClusters: h.nClusters,
-      categorical: h.categorical,
-      init: h.init,
-      key,
-      ...(h.gamma === null ? {} : { gamma: h.gamma }),
-    }),
-  maxSteps: (h) => h.maxIter,
-  restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: lower },
-  params: (s, data, h) => paramsOf(s, h.categorical, h.gamma ?? prototypeGamma(data.x, h.categorical)),
-  channels: { fit: PROTOTYPE_FIT, predict: PROTOTYPE_PREDICT },
-  chain: prototypeChain,
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const kPrototypes: EstimatorFactory<PrototypeClusterer<KPrototypesHyper>> = estimatorFactory(
+  observable<
+    KPrototypesHyper,
+    KPrototypesState,
+    PrototypeParams,
+    PrototypeVerbs,
+    never,
+    ClustererAnswers,
+    PrototypeFitChannels,
+    PrototypePredictChannels
+  >({
+    name: 'cluster/k-prototypes',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, categorical: [], gamma: null, init: 'k-means++', nInit: 1, maxIter: 300 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        nInit: int(1, 100, { default: h.nInit, label: 'restarts' }),
+      }),
+    algorithm: (data, h, key) =>
+      kPrototypesAlgorithm(data.x, {
+        nClusters: h.nClusters,
+        categorical: h.categorical,
+        init: h.init,
+        key,
+        ...(h.gamma === null ? {} : { gamma: h.gamma }),
+      }),
+    maxSteps: (h) => h.maxIter,
+    restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: lower },
+    params: (s, data, h) => paramsOf(s, h.categorical, h.gamma ?? prototypeGamma(data.x, h.categorical)),
+    channels: { fit: PROTOTYPE_FIT, predict: PROTOTYPE_PREDICT },
+    chain: prototypeChain,
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)
 
 /** Hyperparameters of {@link kModes}. */
 export interface KModesHyper {
@@ -421,39 +424,41 @@ const everyColumn = (x: TensorLike): number[] =>
  * ```ts
  * import { kModes } from 'omai-engine/cluster'
  * const x = [[0, 0, 0], [0, 0, 1], [1, 1, 1], [1, 1, 0]]
- * kModes.with({ nClusters: 2, init: [0, 2] }).fit({ x }).params.inertia // => 2
+ * kModes({ nClusters: 2, init: [0, 2] }).fit({ x }).params.inertia // => 2
  * ```
  */
-export const kModes: PrototypeClusterer<KModesHyper> = observable<
-  KModesHyper,
-  KPrototypesState,
-  PrototypeParams,
-  PrototypeVerbs,
-  never,
-  ClustererAnswers,
-  PrototypeFitChannels,
-  PrototypePredictChannels
->({
-  name: 'cluster/k-modes',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, init: 'k-means++', nInit: 1, maxIter: 300 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      nInit: int(1, 100, { default: h.nInit, label: 'restarts' }),
-    }),
-  algorithm: (data, h, key) =>
-    kPrototypesAlgorithm(data.x, {
-      nClusters: h.nClusters,
-      categorical: everyColumn(data.x),
-      gamma: 1,
-      init: h.init,
-      key,
-    }),
-  maxSteps: (h) => h.maxIter,
-  restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: lower },
-  params: (s, data) => paramsOf(s, everyColumn(data.x), 1),
-  channels: { fit: PROTOTYPE_FIT, predict: PROTOTYPE_PREDICT },
-  chain: prototypeChain,
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const kModes: EstimatorFactory<PrototypeClusterer<KModesHyper>> = estimatorFactory(
+  observable<
+    KModesHyper,
+    KPrototypesState,
+    PrototypeParams,
+    PrototypeVerbs,
+    never,
+    ClustererAnswers,
+    PrototypeFitChannels,
+    PrototypePredictChannels
+  >({
+    name: 'cluster/k-modes',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, init: 'k-means++', nInit: 1, maxIter: 300 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        nInit: int(1, 100, { default: h.nInit, label: 'restarts' }),
+      }),
+    algorithm: (data, h, key) =>
+      kPrototypesAlgorithm(data.x, {
+        nClusters: h.nClusters,
+        categorical: everyColumn(data.x),
+        gamma: 1,
+        init: h.init,
+        key,
+      }),
+    maxSteps: (h) => h.maxIter,
+    restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: lower },
+    params: (s, data) => paramsOf(s, everyColumn(data.x), 1),
+    channels: { fit: PROTOTYPE_FIT, predict: PROTOTYPE_PREDICT },
+    chain: prototypeChain,
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

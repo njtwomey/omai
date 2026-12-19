@@ -25,7 +25,7 @@ const ari = (y: unknown, labels: readonly number[]): number => adjustedRandScore
 
 describe('density clustering', () => {
   it('DBSCAN separates the moons, one cluster per step, and predicts like its labels', () => {
-    const f = dbscan.with({ eps: 0.3, minSamples: 5 }).fit(moonData, { logs: 'all' })
+    const f = dbscan({ eps: 0.3, minSamples: 5 }).fit(moonData, { logs: 'all' })
     expect(ari(moonData.y, f.params.labels)).toBeGreaterThan(0.95)
     const clusters = metricSeries(f.run, 'solver/clusters').values
     expect(clusters.at(-1)).toBe(Math.max(...f.params.labels) + 1)
@@ -34,15 +34,14 @@ describe('density clustering', () => {
       f.params.labels.map((l, i) => (f.params.roles[i] === 'noise' ? -1 : l)),
     )
     expect(
-      dbscan
-        .with({ eps: 0.01, minSamples: 5 })
+      dbscan({ eps: 0.01, minSamples: 5 })
         .fit({ x: moonData.x })
         .params.labels.every((l) => l === -1),
     ).toBe(true)
   })
 
   it('DBSCAN session: an early probe shows the first cluster only; the state serialises', () => {
-    const s = dbscan.with({ eps: 0.3 }).session(moonData, { key: key(0), logs: 'all' })
+    const s = dbscan({ eps: 0.3 }).session(moonData, { key: key(0), logs: 'all' })
     s.advance({ steps: 1 })
     const early = s.probe(1, 'model/assignments') as number[]
     expect(Math.max(...early)).toBe(0)
@@ -63,7 +62,7 @@ describe('density clustering', () => {
   })
 
   it('OPTICS emits one point per step and extracts DBSCAN-like clusters', () => {
-    const f = optics.with({ minSamples: 5, eps: 0.3 }).fit(moonData)
+    const f = optics({ minSamples: 5, eps: 0.3 }).fit(moonData)
     expect(f.params.ordering.length).toBe(120)
     expect(ari(moonData.y, f.params.labels)).toBeGreaterThan(0.9)
     const o = opticsOrdering([[0], [0.1], [5], [5.1]], { minSamples: 2 })
@@ -87,21 +86,21 @@ describe('density clustering', () => {
   })
 
   it('mean shift fits at its default hyperparameters: the estimated bandwidth finds the 3 blobs', () => {
-    const f = meanShift.fit(blobData)
+    const f = meanShift().fit(blobData)
     expect(f.params.bandwidth).toBe(estimateBandwidth(blobData.x))
     expect(f.params.centres.length).toBe(3)
     expect(ari(blobData.y, f.params.labels)).toBeGreaterThan(0.99)
-    expect(meanShift.hyperSpace).toBeUndefined()
-    expect(Object.keys((meanShift.with({ bandwidth: 2 }).hyperSpace as DictSpace).spaces)).toEqual(['bandwidth'])
+    expect(meanShift().hyperSpace).toBeUndefined()
+    expect(Object.keys((meanShift({ bandwidth: 2 }).hyperSpace as DictSpace).spaces)).toEqual(['bandwidth'])
   })
 
   it('mean shift finds the blob modes and runs one move per step', () => {
-    const f = meanShift.with({ bandwidth: 2 }).fit(blobData)
+    const f = meanShift({ bandwidth: 2 }).fit(blobData)
     expect(f.params.centres.length).toBe(3)
     expect(ari(blobData.y, f.params.labels)).toBeGreaterThan(0.99)
     expect(toFlat(f.predict(blobData.x))).toEqual(f.params.labels)
     expect(estimateBandwidth(blobData.x)).toBeGreaterThan(0)
-    const s = meanShift.with({ bandwidth: 2 }).session(blobData, { key: key(0), logs: 'all' })
+    const s = meanShift({ bandwidth: 2 }).session(blobData, { key: key(0), logs: 'all' })
     s.advance({ steps: 1 })
     expect((s.probe(1, 'model/assignments') as number[]).length).toBe(90)
   })
@@ -113,15 +112,15 @@ describe('the core distances of the OPTICS estimator', () => {
   it('are those of the rows as they are when the fitted value is read, at every step, even if the rows were edited in place', () => {
     const rows = [[0], [0.4], [1], [3], [3.3], [7], [7.2], [11]]
     const hyper = { minSamples: 2, eps: 1, maxEps: 4 }
-    const s = optics.with(hyper).session({ x: rows }, { key: key(0) })
+    const s = optics(hyper).session({ x: rows }, { key: key(0) })
     s.advance({ steps: 4 })
     const expected = (): number[] => finite(opticsOrdering(rows, { minSamples: 2, maxEps: 4 }).coreDistances)
     for (const t of [1, 3, 4, 3]) expect(s.fittedAt(t).params.coreDistances).toEqual(expected())
     rows[1] = [0.05]
     rows[7] = [4]
     expect(s.fittedAt(4).params.coreDistances).toEqual(expected())
-    expect(optics.with(hyper).fit({ x: rows }).params.coreDistances).toEqual(expected())
-    expect(optics.with({ ...hyper, minSamples: 3 }).fit({ x: rows }).params.coreDistances).toEqual(
+    expect(optics(hyper).fit({ x: rows }).params.coreDistances).toEqual(expected())
+    expect(optics({ ...hyper, minSamples: 3 }).fit({ x: rows }).params.coreDistances).toEqual(
       finite(opticsOrdering(rows, { minSamples: 3, maxEps: 4 }).coreDistances),
     )
   })

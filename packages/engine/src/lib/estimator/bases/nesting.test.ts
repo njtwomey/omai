@@ -40,7 +40,7 @@ const lr = linearModel({ family: 'binomial' })
 
 describe('a fit under the caller’s run', () => {
   it.each([
-    ['iterative', () => kMeans.with({ nClusters: 2 }), 'cluster/kmeans'],
+    ['iterative', () => kMeans({ nClusters: 2 }), 'cluster/kmeans'],
     ['trainer', () => mlpClassifier({ epochs: 2 }), 'mlp-classifier'],
     ['direct', () => lr, 'linear-model/fit'],
     ['defined', () => standardScaler(), 'standard-scaler/fit'],

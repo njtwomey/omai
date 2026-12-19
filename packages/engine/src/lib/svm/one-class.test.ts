@@ -10,8 +10,8 @@ const x = Array.from({ length: 30 }, (_, i) => {
 })
 
 describe.each([
-  ['oneClassSvm', oneClassSvm.with({ nu: 0.2, gamma: 0.5, tol: 1e-6 })],
-  ['svdd', svdd.with({ C: 0.2, gamma: 0.5, tol: 1e-6 })],
+  ['oneClassSvm', oneClassSvm({ nu: 0.2, gamma: 0.5, tol: 1e-6 })],
+  ['svdd', svdd({ C: 0.2, gamma: 0.5, tol: 1e-6 })],
 ] as const)('%s', (_name, est) => {
   it('runs as a session with a probe at an early step, and closes its gap', () => {
     const s = est.session({ x }, { key: key(2), logs: 'all' })
@@ -47,13 +47,13 @@ describe.each([
 
 describe('svdd', () => {
   it('has a positive squared radius and encloses everything when C is 1', () => {
-    const fitted = svdd.with({ C: 1, gamma: 0.5, tol: 1e-9 }).fit({ x })
+    const fitted = svdd({ C: 1, gamma: 0.5, tol: 1e-9 }).fit({ x })
     expect(fitted.params.radiusSquared as number).toBeGreaterThan(0)
     expect(toFlat(fitted.decisionFunction(x)).every((v) => v > -1e-6)).toBe(true)
   })
 
   it('refuses a C that cannot hold the unit mass', () => {
-    expect(() => svdd.with({ C: 0.01 }).fit({ x })).toThrow(/at least/)
-    expect(() => oneClassSvm.with({ nu: 0 }).fit({ x })).toThrow()
+    expect(() => svdd({ C: 0.01 }).fit({ x })).toThrow(/at least/)
+    expect(() => oneClassSvm({ nu: 0 }).fit({ x })).toThrow()
   })
 })

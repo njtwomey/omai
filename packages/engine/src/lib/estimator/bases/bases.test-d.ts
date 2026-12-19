@@ -217,9 +217,9 @@ describe('the iterative base', () => {
   })
 
   it('the migrated estimators of the library are typed', () => {
-    svc.session(data, { logs: { 'smo/alphaChanged': Log(), 'solver/dual': Log(), 'model/support-vectors': Log() } })
+    svc().session(data, { logs: { 'smo/alphaChanged': Log(), 'solver/dual': Log(), 'model/support-vectors': Log() } })
     // @ts-expect-error not a path of the SVC
-    svc.session(data, { logs: { 'smo/alpha': Log() } })
+    svc().session(data, { logs: { 'smo/alpha': Log() } })
     lars().session(data, { logs: { 'solver/alpha': Log(), 'model/params': Log() } })
     // @ts-expect-error not a path of LARS
     lars().session(data, { logs: { 'lars/alpha': Log() } })

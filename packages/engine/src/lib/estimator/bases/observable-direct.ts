@@ -34,6 +34,7 @@ import type {
   Verbs,
 } from '../estimator.ts'
 import { type ExplainedFit, withInputRows } from '../explained.ts'
+import { estimatorOptions } from '../options.ts'
 import type { OneCallState } from './_one-call.ts'
 import { type OneCallFit, type OneCallPath, type OneCallSession, oneCallMethod, oneCallSession } from './_one-call.ts'
 import type { IterativeSessionOptions } from './iterative.ts'
@@ -232,7 +233,7 @@ function direct<H extends Hyper, P extends Json, V extends Verbs & FittedFacts, 
     channels: listing(tables),
     withObservables: (next: object) => again(hyper, next),
     with: (changes: Readonly<Record<string, unknown>>) =>
-      again(p.update?.(hyper, changes) ?? ({ ...hyper, ...changes } as H), choices),
+      again(estimatorOptions(p.name, hyper, changes, p.update), choices),
     ...(crossFit === undefined
       ? {}
       : {
@@ -404,7 +405,8 @@ export function observableComposite<H extends Hyper, B extends Fitted, A, F, Q>(
     ...(p.hyperSpace === undefined ? {} : { hyperSpace: p.hyperSpace }),
     channels: listing(tables),
     withObservables: (next: object) => observableComposite(p, next),
-    with: (changes: Readonly<Record<string, unknown>>) => observableComposite(p.with(changes), choices),
+    with: (changes: Readonly<Record<string, unknown>>) =>
+      observableComposite(p.with(estimatorOptions(p.name, {}, changes)), choices),
     fit,
     revive: (params: Json) =>
       finish(p.revive(params), EMPTY_RUN, observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),

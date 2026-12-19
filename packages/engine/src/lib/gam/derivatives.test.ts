@@ -137,7 +137,7 @@ describe('partial effects with standard errors', () => {
   const n = 90
   const x = Array.from({ length: n }, (_, i) => [i / (n - 1), i % 3])
   const y = x.map((r, i) => Math.sin(5 * (r[0] ?? 0)) + (r[1] ?? 0) + 0.1 * Math.sin(i * 12.9898))
-  const fitted = gam.with({ terms: [s(0, { k: 6 }), factor(1, { randomEffect: true })] }).fit({ x, y })
+  const fitted = gam({ terms: [s(0, { k: 6 }), factor(1, { randomEffect: true })] }).fit({ x, y })
 
   it('adds up to the linear predictor and its band is the band of the prediction', () => {
     const at = [

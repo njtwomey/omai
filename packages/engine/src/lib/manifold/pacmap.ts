@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
@@ -372,56 +373,58 @@ export interface PacmapHyper {
  * ```ts
  * import { pacmap } from 'omai-engine/manifold'
  * const x = Array.from({ length: 24 }, (_, i) => [i < 12 ? 0 : 6, (i % 12) * 0.3, (i % 5) * 0.1])
- * pacmap.with({ nNeighbors: 4, phases: [10, 10, 20] }).fit({ x }).params.embedding.length // => 24
+ * pacmap({ nNeighbors: 4, phases: [10, 10, 20] }).fit({ x }).params.embedding.length // => 24
  * ```
  */
-export const pacmap: EmbeddingSolver<PacmapHyper, PacmapState, PacmapFitChannels> = observable<
-  PacmapHyper,
-  PacmapState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  PacmapFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/pacmap',
-  kind: 'transformer',
-  channels: { fit: PACMAP_FIT, predict: EMBEDDING_PREDICT },
-  defaults: {
-    nComponents: 2,
-    nNeighbors: 10,
-    mnRatio: 0.5,
-    fpRatio: 2,
-    phases: [100, 100, 250],
-    midInit: 1000,
-    learningRate: 1,
-    optimiser: pacmapAdam,
-    init: 'pca',
-  },
-  hyperSpace: (h) =>
-    dict({
-      nNeighbors: int(2, 100, { default: h.nNeighbors, label: 'neighbours' }),
-      mnRatio: real(0, 2, { default: h.mnRatio, label: 'mid-near ratio' }),
-      fpRatio: real(0, 5, { default: h.fpRatio, label: 'further ratio' }),
-      learningRate: real(1e-3, 10, { log: true, default: h.learningRate, label: 'learning rate' }),
-      optimiser: optimisers.space,
-      init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
-    }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'pacmap', { minSamples: 8 })
-    const start =
-      h.init === 'pca'
-        ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
-        : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
-    return pacmapAlgorithm(
-      pacmapPairs(data.x, key, { nNeighbors: h.nNeighbors, mnRatio: h.mnRatio, fpRatio: h.fpRatio }),
-      start,
-      { optimiser: optimisers.make(h.optimiser), learningRate: h.learningRate, phases: h.phases, midInit: h.midInit },
-    )
-  },
-  maxSteps: (h) => h.phases[0] + h.phases[1] + h.phases[2],
-  params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'pacmap'), objective: s.loss }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'pacmap', query),
-})
+export const pacmap: EstimatorFactory<EmbeddingSolver<PacmapHyper, PacmapState, PacmapFitChannels>> = estimatorFactory(
+  observable<
+    PacmapHyper,
+    PacmapState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    PacmapFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/pacmap',
+    kind: 'transformer',
+    channels: { fit: PACMAP_FIT, predict: EMBEDDING_PREDICT },
+    defaults: {
+      nComponents: 2,
+      nNeighbors: 10,
+      mnRatio: 0.5,
+      fpRatio: 2,
+      phases: [100, 100, 250],
+      midInit: 1000,
+      learningRate: 1,
+      optimiser: pacmapAdam,
+      init: 'pca',
+    },
+    hyperSpace: (h) =>
+      dict({
+        nNeighbors: int(2, 100, { default: h.nNeighbors, label: 'neighbours' }),
+        mnRatio: real(0, 2, { default: h.mnRatio, label: 'mid-near ratio' }),
+        fpRatio: real(0, 5, { default: h.fpRatio, label: 'further ratio' }),
+        learningRate: real(1e-3, 10, { log: true, default: h.learningRate, label: 'learning rate' }),
+        optimiser: optimisers.space,
+        init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'pacmap', { minSamples: 8 })
+      const start =
+        h.init === 'pca'
+          ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
+          : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
+      return pacmapAlgorithm(
+        pacmapPairs(data.x, key, { nNeighbors: h.nNeighbors, mnRatio: h.mnRatio, fpRatio: h.fpRatio }),
+        start,
+        { optimiser: optimisers.make(h.optimiser), learningRate: h.learningRate, phases: h.phases, midInit: h.midInit },
+      )
+    },
+    maxSteps: (h) => h.phases[0] + h.phases[1] + h.phases[2],
+    params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'pacmap'), objective: s.loss }),
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'pacmap', query),
+  }),
+)

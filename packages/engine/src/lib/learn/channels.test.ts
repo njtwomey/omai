@@ -491,7 +491,7 @@ describeAlgorithmChannels([
       Learn.s3vmAlgorithm(
         { x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] },
         {
-          base: svc.with({ kernel: 'linear' }),
+          base: svc({ kernel: 'linear' }),
           unlabelledWeight: 1,
           startWeight: 0.1,
           positiveFraction: null,

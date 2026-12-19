@@ -15,6 +15,7 @@ import {
   type PredictChain,
   type RegressorAnswers,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import {
   type Kernel,
   type KernelChoice,
@@ -370,97 +371,101 @@ function verbsOf(
  * ```ts
  * import { kernelRidge } from 'omai-engine/kernel-methods'
  * import { toFlat } from 'omai-engine/tensor'
- * const fitted = kernelRidge.with({ kernel: 'linear', alpha: 1e-8 }).fit({ x: [[1, 0], [1, 1], [1, 2]], y: [1, 3, 5] })
+ * const fitted = kernelRidge({ kernel: 'linear', alpha: 1e-8 }).fit({ x: [[1, 0], [1, 1], [1, 2]], y: [1, 3, 5] })
  * toFlat(fitted.predict([[1, 3]])).map((v) => Math.round(v * 1000) / 1000) // => [7]
  * ```
  */
-export const kernelRidge: KernelEstimator<
-  KernelRidgeHyper,
-  KernelRidgeState,
-  KernelRidgeParams,
-  KernelRidgeVerbs,
-  KernelRidgeFitChannels,
-  OutputsPredictChannels
-> = observable<
-  KernelRidgeHyper,
-  KernelRidgeState,
-  KernelRidgeParams,
-  KernelRidgeVerbs,
-  never,
-  RegressorAnswers,
-  KernelRidgeFitChannels,
-  OutputsPredictChannels
->({
-  name: 'kernel-methods/kernel-ridge',
-  kind: 'regressor',
-  defaults: { alpha: 1, kernel: 'linear', gamma: 'auto', degree: 3, coef0: 1 },
-  hyperSpace: (h) =>
-    dict({
-      alpha: real(Math.min(1e-6, h.alpha), Math.max(1e3, h.alpha), { log: true, default: h.alpha, label: 'alpha' }),
-      ...kernelSpace(h),
-    }),
-  algorithm: (data, h): Algorithm<KernelRidgeState, never> => {
-    const p = prepare(data, h)
-    const solve = (): KernelRidgeState => {
-      const sys = gramSystem(fromStorage(p.gram, [p.n, p.n], 'float64'), h.alpha, WHO)
-      const c = matmulRows(sys.inverse, p.y, p.n, p.k)
-      const fitted = matmulRows(p.gram, c, p.n, p.k)
-      let rss = 0
-      for (let i = 0; i < p.y.length; i++) rss += ((p.y[i] ?? 0) - (fitted[i] ?? 0)) ** 2
-      return {
-        solved: true,
-        dual: Array.from({ length: p.n }, (_, i) => Array.from(c.subarray(i * p.k, (i + 1) * p.k))),
-        inverseDiagonal: Array.from({ length: p.n }, (_, i) => sys.inverse[i * p.n + i] ?? 0),
-        rss,
-      }
-    }
-    return {
-      name: 'kernel-ridge',
-      config: { alpha: h.alpha, kernel: p.kernel.kernel, gamma: p.kernel.gamma },
-      schema: channelSchema(kernelRidgeChannels),
-      init: () => ({ solved: false, dual: [], inverseDiagonal: [], rss: 0 }),
-      step: () => solve(),
-      done: (s) => divergedIfNotFinite(s.rss) ?? (s.solved ? 'converged' : undefined),
-      reason: (_s, _t, status) => (status === 'converged' ? 'closed-form solution: one step' : undefined),
-      observe: (s) => {
-        if (!s.solved) return {}
-        let press = 0
-        for (let i = 0; i < p.n; i++) {
-          for (let j = 0; j < p.k; j++) {
-            press += ((s.dual[i]?.[j] ?? 0) / (s.inverseDiagonal[i] ?? 1)) ** 2
-          }
+export const kernelRidge: EstimatorFactory<
+  KernelEstimator<
+    KernelRidgeHyper,
+    KernelRidgeState,
+    KernelRidgeParams,
+    KernelRidgeVerbs,
+    KernelRidgeFitChannels,
+    OutputsPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    KernelRidgeHyper,
+    KernelRidgeState,
+    KernelRidgeParams,
+    KernelRidgeVerbs,
+    never,
+    RegressorAnswers,
+    KernelRidgeFitChannels,
+    OutputsPredictChannels
+  >({
+    name: 'kernel-methods/kernel-ridge',
+    kind: 'regressor',
+    defaults: { alpha: 1, kernel: 'linear', gamma: 'auto', degree: 3, coef0: 1 },
+    hyperSpace: (h) =>
+      dict({
+        alpha: real(Math.min(1e-6, h.alpha), Math.max(1e3, h.alpha), { log: true, default: h.alpha, label: 'alpha' }),
+        ...kernelSpace(h),
+      }),
+    algorithm: (data, h): Algorithm<KernelRidgeState, never> => {
+      const p = prepare(data, h)
+      const solve = (): KernelRidgeState => {
+        const sys = gramSystem(fromStorage(p.gram, [p.n, p.n], 'float64'), h.alpha, WHO)
+        const c = matmulRows(sys.inverse, p.y, p.n, p.k)
+        const fitted = matmulRows(p.gram, c, p.n, p.k)
+        let rss = 0
+        for (let i = 0; i < p.y.length; i++) rss += ((p.y[i] ?? 0) - (fitted[i] ?? 0)) ** 2
+        return {
+          solved: true,
+          dual: Array.from({ length: p.n }, (_, i) => Array.from(c.subarray(i * p.k, (i + 1) * p.k))),
+          inverseDiagonal: Array.from({ length: p.n }, (_, i) => sys.inverse[i * p.n + i] ?? 0),
+          rss,
         }
-        const edf = s.inverseDiagonal.reduce((a, v) => a + 1 - h.alpha * v, 0)
-        const c = Float64Array.from(s.dual.flat())
-        const objective = s.rss + h.alpha * ddot(c, matmulRows(p.gram, c, p.n, p.k))
-        return { metrics: { objective, looMse: press / (p.n * p.k), effectiveDf: edf } }
-      },
-    }
-  },
-  maxSteps: () => 1,
-  params: (s, data, h) => {
-    const p = prepare(data, h)
-    // Before the one solve the model is f = 0, with all of the targets as its error: the kind's probes read it at step 0.
-    const dual = s.solved ? s.dual : toRows(toFlat(zeros([p.n, p.k])), p.n, p.k)
-    const rss = s.solved ? s.rss : ddot(p.y, p.y)
-    let press = s.solved ? 0 : rss
-    for (let i = 0; s.solved && i < p.n; i++) {
-      for (let j = 0; j < p.k; j++) press += ((s.dual[i]?.[j] ?? 0) / (s.inverseDiagonal[i] ?? 1)) ** 2
-    }
-    const edf = s.inverseDiagonal.reduce((a, v) => a + 1 - h.alpha * v, 0)
-    const m = matrixView(data.x, WHO)
-    return {
-      kernel: p.kernel,
-      alpha: h.alpha,
-      xFit: Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))),
-      dualCoef: dual,
-      multiOutput: p.multi,
-      effectiveDf: edf,
-      looPress: press,
-      residualStd: Math.sqrt(rss / Math.max(p.n * p.k - edf * p.k, 1)),
-    }
-  },
-  channels: { fit: KERNEL_RIDGE_FIT, predict: OUTPUTS_PREDICT },
-  chain: ridgeChain,
-  verbs: verbsOf,
-})
+      }
+      return {
+        name: 'kernel-ridge',
+        config: { alpha: h.alpha, kernel: p.kernel.kernel, gamma: p.kernel.gamma },
+        schema: channelSchema(kernelRidgeChannels),
+        init: () => ({ solved: false, dual: [], inverseDiagonal: [], rss: 0 }),
+        step: () => solve(),
+        done: (s) => divergedIfNotFinite(s.rss) ?? (s.solved ? 'converged' : undefined),
+        reason: (_s, _t, status) => (status === 'converged' ? 'closed-form solution: one step' : undefined),
+        observe: (s) => {
+          if (!s.solved) return {}
+          let press = 0
+          for (let i = 0; i < p.n; i++) {
+            for (let j = 0; j < p.k; j++) {
+              press += ((s.dual[i]?.[j] ?? 0) / (s.inverseDiagonal[i] ?? 1)) ** 2
+            }
+          }
+          const edf = s.inverseDiagonal.reduce((a, v) => a + 1 - h.alpha * v, 0)
+          const c = Float64Array.from(s.dual.flat())
+          const objective = s.rss + h.alpha * ddot(c, matmulRows(p.gram, c, p.n, p.k))
+          return { metrics: { objective, looMse: press / (p.n * p.k), effectiveDf: edf } }
+        },
+      }
+    },
+    maxSteps: () => 1,
+    params: (s, data, h) => {
+      const p = prepare(data, h)
+      // Before the one solve the model is f = 0, with all of the targets as its error: the kind's probes read it at step 0.
+      const dual = s.solved ? s.dual : toRows(toFlat(zeros([p.n, p.k])), p.n, p.k)
+      const rss = s.solved ? s.rss : ddot(p.y, p.y)
+      let press = s.solved ? 0 : rss
+      for (let i = 0; s.solved && i < p.n; i++) {
+        for (let j = 0; j < p.k; j++) press += ((s.dual[i]?.[j] ?? 0) / (s.inverseDiagonal[i] ?? 1)) ** 2
+      }
+      const edf = s.inverseDiagonal.reduce((a, v) => a + 1 - h.alpha * v, 0)
+      const m = matrixView(data.x, WHO)
+      return {
+        kernel: p.kernel,
+        alpha: h.alpha,
+        xFit: Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d))),
+        dualCoef: dual,
+        multiOutput: p.multi,
+        effectiveDf: edf,
+        looPress: press,
+        residualStd: Math.sqrt(rss / Math.max(p.n * p.k - edf * p.k, 1)),
+      }
+    },
+    channels: { fit: KERNEL_RIDGE_FIT, predict: OUTPUTS_PREDICT },
+    chain: ridgeChain,
+    verbs: verbsOf,
+  }),
+)

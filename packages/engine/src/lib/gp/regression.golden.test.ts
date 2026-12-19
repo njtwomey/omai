@@ -55,7 +55,7 @@ describe('gpRegression against scikit-learn', () => {
       const xt = decode(c.inputs[2]) as Tensor
       const p = c.params as { kernel: Spec; alpha: number; normalizeY: boolean; optimise: boolean }
       const kernel = kernelOf(p.kernel)
-      const est = gpRegression.with({ kernel, alpha: p.alpha, normalizeY: p.normalizeY, optimise: p.optimise })
+      const est = gpRegression({ kernel, alpha: p.alpha, normalizeY: p.normalizeY, optimise: p.optimise })
       if (!p.optimise) {
         // The likelihood and its gradient at the kernel's own hyperparameters, on the targets as fitted.
         const yv = toFlat(y)

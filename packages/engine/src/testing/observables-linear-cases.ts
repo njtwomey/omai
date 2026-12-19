@@ -366,7 +366,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('tobit', () => Lin.tobit({ lower: 0 }), censored, { steps: 100 }),
   estimatorCase('hurdle', () => Lin.hurdle(), counts, { steps: 100 }),
   estimatorCase('zeroInflated', () => Lin.zeroInflated(), counts, { steps: 100 }),
-  estimatorCase('bayesianOnlineLinear', () => Lin.bayesianOnlineLinear, regressionOne, {
+  estimatorCase('bayesianOnlineLinear', () => Lin.bayesianOnlineLinear(), regressionOne, {
     kind: 'bayesian',
     steps: 100,
     skip: { R3: sequential },

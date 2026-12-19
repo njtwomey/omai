@@ -78,8 +78,8 @@ describe('factorAnalysis with an oblique rotation', () => {
   )
 
   it('keeps the model and turns the scores by the rotation', () => {
-    const plain = factorAnalysis.fit({ x })
-    const turned = factorAnalysis.with({ rotation: 'oblimin' }).fit({ x })
+    const plain = factorAnalysis().fit({ x })
+    const turned = factorAnalysis({ rotation: 'oblimin' }).fit({ x })
     expect(turned.params.factorCorrelation).toBeDefined()
     expect(gap(latentCovariance(turned.params), latentCovariance(plain.params))).toBeLessThan(1e-9)
     expect(turned.score({ x })).toBeCloseTo(plain.score({ x }), 9)

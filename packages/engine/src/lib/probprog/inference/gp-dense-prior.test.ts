@@ -41,9 +41,10 @@ describe('a Gaussian process prior written as a dense multivariateNormal runs un
         ?.summary()
         .filter((r) => r.site === 'f') ?? []
     expect(rows.length).toBe(x.length)
-    const reference = gpClassifier
-      .with({ kernel, method: 'ep', likelihood: 'probit', optimise: false, tol: 1e-10 })
-      .fit({ x, y }, { explain: false })
+    const reference = gpClassifier({ kernel, method: 'ep', likelihood: 'probit', optimise: false, tol: 1e-10 }).fit(
+      { x, y },
+      { explain: false },
+    )
     const { mean, variance } = reference.latent(x)
     const m = toFlat(mean)
     const v = toFlat(variance)

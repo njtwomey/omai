@@ -15,9 +15,11 @@ goldenSuite('BIRCH against scikit-learn', 'cluster/birch', {
   labels: ([x], o) =>
     tensor(
       canonicalLabels(
-        birch
-          .with({ threshold: o['threshold'] as number, branchingFactor: o['branchingFactor'] as number, nClusters: 3 })
-          .fit({ x }).params.labels,
+        birch({
+          threshold: o['threshold'] as number,
+          branchingFactor: o['branchingFactor'] as number,
+          nClusters: 3,
+        }).fit({ x }).params.labels,
       ),
     ),
 })

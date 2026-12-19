@@ -365,7 +365,7 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row(
     'physicsInformedNetwork',
-    () => learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 16, steps: 3 }),
+    () => learn.physicsInformedNetwork({ problem: poisson, hidden: [4], points: 16, steps: 3 }),
     poisson.conditions(),
     { queries: [[0.25], [0.5], [0.8]], answers: { predicted: 'predict' } },
   ),
@@ -412,24 +412,24 @@ const ROWS: readonly ChannelRow[] = [
       answers: { predicted: 'predict', proba: 'predictProba' },
     },
   ),
-  row('kanClassifier', () => learn.kanClassifier.with({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
+  row('kanClassifier', () => learn.kanClassifier({ hidden: [2], epochs: 2, batchSize: 10 }), classes, {
     defaults: ['train/loss'],
   }),
-  row('kanRegressor', () => learn.kanRegressor.with({ hidden: [2], epochs: 2, batchSize: 10 }), values, {
+  row('kanRegressor', () => learn.kanRegressor({ hidden: [2], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
   }),
-  row('progressiveKan', () => learn.progressiveKan.with({ hidden: [2], grids: [3, 4], stepsPerStage: 4 }), values, {
+  row('progressiveKan', () => learn.progressiveKan({ hidden: [2], grids: [3, 4], stepsPerStage: 4 }), values, {
     defaults: ['solver/loss', 'solver/parameters', 'solver/activeEdges', 'solver/grid'],
   }),
   row(
     'bayesByBackpropClassifier',
-    () => learn.bayesByBackpropClassifier.with({ hidden: [3], epochs: 2, batchSize: 10 }),
+    () => learn.bayesByBackpropClassifier({ hidden: [3], epochs: 2, batchSize: 10 }),
     classes,
     { defaults: ['train/loss'] },
   ),
   row(
     'bayesByBackpropRegressor',
-    () => learn.bayesByBackpropRegressor.with({ hidden: [3], epochs: 2, batchSize: 10 }),
+    () => learn.bayesByBackpropRegressor({ hidden: [3], epochs: 2, batchSize: 10 }),
     values,
     { defaults: ['train/loss'] },
   ),

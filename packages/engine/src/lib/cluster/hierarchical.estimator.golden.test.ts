@@ -7,21 +7,24 @@ import { agglomerativeClustering, type Linkage } from './hierarchical.ts'
 // scikit-learn's AgglomerativeClustering and scipy's fcluster (the linkage matrices themselves are in hierarchical.golden).
 learnGolden('agglomerativeClustering against scikit-learn and scipy', 'cluster/agglomerative', {
   cut: ([x], p) => {
-    const fit = agglomerativeClustering
-      .with({ nClusters: num(p, 'nClusters'), linkage: str(p, 'linkage') as Linkage })
-      .fit({ x: x as Tensor })
+    const fit = agglomerativeClustering({ nClusters: num(p, 'nClusters'), linkage: str(p, 'linkage') as Linkage }).fit({
+      x: x as Tensor,
+    })
     return { labels: canonicalLabels(fit.params.labels) }
   },
   cutHeight: ([x], p) => {
-    const fit = agglomerativeClustering
-      .with({ distanceThreshold: num(p, 'threshold'), linkage: str(p, 'linkage') as Linkage })
-      .fit({ x: x as Tensor })
+    const fit = agglomerativeClustering({
+      distanceThreshold: num(p, 'threshold'),
+      linkage: str(p, 'linkage') as Linkage,
+    }).fit({ x: x as Tensor })
     return { labels: canonicalLabels(fit.params.labels) }
   },
   cutMetric: ([x], p) => {
-    const fit = agglomerativeClustering
-      .with({ nClusters: num(p, 'nClusters'), linkage: 'average', metric: 'cityblock' })
-      .fit({ x: x as Tensor })
+    const fit = agglomerativeClustering({
+      nClusters: num(p, 'nClusters'),
+      linkage: 'average',
+      metric: 'cityblock',
+    }).fit({ x: x as Tensor })
     return { labels: canonicalLabels(fit.params.labels) }
   },
 })

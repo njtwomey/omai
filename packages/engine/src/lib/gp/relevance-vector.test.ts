@@ -21,7 +21,7 @@ vi.mock('../numerics/linalg/index.ts', async (importOriginal) => {
 const x = Array.from({ length: 30 }, (_, i) => [-3 + i / 5])
 const y = x.map(([v], i) => Math.sin(v as number) + 0.04 * Math.sin(29 * i))
 const data = { x, y }
-const est = relevanceVectorMachine.with({ kernel: rbfKernel({ lengthScale: 1 }), tol: 1e-3 })
+const est = relevanceVectorMachine({ kernel: rbfKernel({ lengthScale: 1 }), tol: 1e-3 })
 
 describe('relevanceVectorMachine', () => {
   it('runs as a session: the precisions diverge and basis functions are pruned, with the probe at an early step', () => {
@@ -133,7 +133,7 @@ describe('relevanceVectorMachine, pinned bit for bit', () => {
     const y2 = x2.map(
       ([v, w], i) => Math.sin(v as number) / ((v as number) || 1) + 0.1 * (w as number) + 0.05 * Math.sin(17 * i),
     )
-    const hard = relevanceVectorMachine.with({
+    const hard = relevanceVectorMachine({
       kernel: rbfKernel({ lengthScale: 2 }),
       fitIntercept: false,
       threshold: 1e2,

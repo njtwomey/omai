@@ -32,6 +32,7 @@ import type {
   WrittenChoices,
 } from '../../estimator/bases/observable.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
+import { estimatorOptions } from '../../estimator/options.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat, treePaths } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
@@ -488,8 +489,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
       return finish(fitted, observedOn(fitted.run, tables.fit, chosen.names, logs))
     },
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
-    with: (changes: Partial<H>) =>
-      observableTrainer(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
+    with: (changes: Partial<H>) => observableTrainer(p, estimatorOptions(p.name, hyper, changes, p.update), choices),
     session: (data: LearnData, options: IterativeSessionOptions<TrainerPath<K>> = {}) => {
       const given = withLogs(options)
       const logs = chosen.readUnder((given.logs ?? 'defaults') as Subscription)

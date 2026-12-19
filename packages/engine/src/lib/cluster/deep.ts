@@ -8,6 +8,7 @@
 import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { adam, applyUpdates } from '../optim/index.ts'
 import { foldIn, type Key, key as keyOf, normal } from '../random/index.ts'
@@ -566,70 +567,72 @@ export type DeepClusteringEstimator = ObservableClusterer<
  * import { deepEmbeddedClustering } from 'omai-engine/cluster'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0, 0], [0.1, 0.2], [0.2, 0.1], [4, 4], [4.1, 4.2], [4.2, 4.1]]
- * const fitted = deepEmbeddedClustering.with({ nClusters: 2, pretrain: 50, steps: 30 }).fit({ x })
+ * const fitted = deepEmbeddedClustering({ nClusters: 2, pretrain: 50, steps: 30 }).fit({ x })
  * const [a, b] = toFlat(fitted.predict([[0, 0.1], [4.1, 4]]))
  * a !== b // => true
  * ```
  */
-export const deepEmbeddedClustering: DeepClusteringEstimator = observable<
-  DeepClusteringHyper,
-  DeepClusteringState,
-  DeepClusteringParams,
-  DeepClusteringVerbs,
-  never,
-  DeepClusteringAnswers,
-  DeepClusteringFitChannels,
-  DeepClusteringPredictChannels
->({
-  name: 'cluster/deep-embedded-clustering',
-  kind: 'clusterer',
-  defaults: {
-    nClusters: 3,
-    encoder: [32, 2],
-    pretrain: 300,
-    steps: 200,
-    updateInterval: 10,
-    power: 2,
-    balance: true,
-    gamma: 0,
-    learningRate: 0.01,
-    tol: 0.001,
-    seed: 0,
-  },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      power: real(1, Math.max(4, h.power), { default: h.power, label: 'sharpening of the target' }),
-      gamma: real(0, Math.max(10, h.gamma), { default: h.gamma, label: 'weight of the reconstruction' }),
+export const deepEmbeddedClustering: EstimatorFactory<DeepClusteringEstimator> = estimatorFactory(
+  observable<
+    DeepClusteringHyper,
+    DeepClusteringState,
+    DeepClusteringParams,
+    DeepClusteringVerbs,
+    never,
+    DeepClusteringAnswers,
+    DeepClusteringFitChannels,
+    DeepClusteringPredictChannels
+  >({
+    name: 'cluster/deep-embedded-clustering',
+    kind: 'clusterer',
+    defaults: {
+      nClusters: 3,
+      encoder: [32, 2],
+      pretrain: 300,
+      steps: 200,
+      updateInterval: 10,
+      power: 2,
+      balance: true,
+      gamma: 0,
+      learningRate: 0.01,
+      tol: 0.001,
+      seed: 0,
+    },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        power: real(1, Math.max(4, h.power), { default: h.power, label: 'sharpening of the target' }),
+        gamma: real(0, Math.max(10, h.gamma), { default: h.gamma, label: 'weight of the reconstruction' }),
+      }),
+    algorithm: (data, h) =>
+      deepEmbeddedClusteringAlgorithm(data.x, {
+        nClusters: h.nClusters,
+        encoder: h.encoder,
+        pretrain: h.pretrain,
+        steps: h.steps,
+        updateInterval: h.updateInterval,
+        power: h.power,
+        balance: h.balance,
+        gamma: h.gamma,
+        learningRate: h.learningRate,
+        tol: h.tol,
+        key: keyOf(h.seed),
+      }),
+    maxSteps: (h) => h.pretrain + h.steps + 1,
+    params: (s): DeepClusteringParams => ({
+      weights: s.encoder.map((l) => toArray(l.w) as number[][]),
+      biases: s.encoder.map((l) => toFlat(l.b)),
+      centres: s.centres === null ? [] : (toArray(s.centres) as number[][]),
+      labels: s.labels === null ? [] : toFlat(s.labels),
+      reconstruction: s.reconstruction,
+      clustering: s.clustering,
     }),
-  algorithm: (data, h) =>
-    deepEmbeddedClusteringAlgorithm(data.x, {
-      nClusters: h.nClusters,
-      encoder: h.encoder,
-      pretrain: h.pretrain,
-      steps: h.steps,
-      updateInterval: h.updateInterval,
-      power: h.power,
-      balance: h.balance,
-      gamma: h.gamma,
-      learningRate: h.learningRate,
-      tol: h.tol,
-      key: keyOf(h.seed),
+    channels: { fit: FIT, predict: PREDICT },
+    chain: deepChain,
+    verbs: (_p, _h, chain) => ({
+      predict: (x) => chain(x).answers.predicted(),
+      predictProba: (x) => chain(x).answers.proba(),
+      transform: (x) => chain(x).answers.transformed(),
     }),
-  maxSteps: (h) => h.pretrain + h.steps + 1,
-  params: (s): DeepClusteringParams => ({
-    weights: s.encoder.map((l) => toArray(l.w) as number[][]),
-    biases: s.encoder.map((l) => toFlat(l.b)),
-    centres: s.centres === null ? [] : (toArray(s.centres) as number[][]),
-    labels: s.labels === null ? [] : toFlat(s.labels),
-    reconstruction: s.reconstruction,
-    clustering: s.clustering,
   }),
-  channels: { fit: FIT, predict: PREDICT },
-  chain: deepChain,
-  verbs: (_p, _h, chain) => ({
-    predict: (x) => chain(x).answers.predicted(),
-    predictProba: (x) => chain(x).answers.proba(),
-    transform: (x) => chain(x).answers.transformed(),
-  }),
-})
+)

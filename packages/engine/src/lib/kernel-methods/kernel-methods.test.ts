@@ -39,8 +39,8 @@ describe('kernel ridge regression', () => {
 
   it('has the predictions of the Gaussian process posterior mean with noise alpha', () => {
     const kernel = rbfKernel({ lengthScale: 1.1 })
-    const gp = gpRegression.with({ kernel, alpha: 0.25, optimise: false }).fit({ x, y })
-    const krr = kernelRidge.with({ kernel, alpha: 0.25 }).fit({ x, y })
+    const gp = gpRegression({ kernel, alpha: 0.25, optimise: false }).fit({ x, y })
+    const krr = kernelRidge({ kernel, alpha: 0.25 }).fit({ x, y })
     const query = [
       [-0.2, 0.1],
       [0.9, 0.3],
@@ -123,13 +123,13 @@ describe('kernel ridge regression', () => {
     const fast = toFlat(looPredictions(gram, ys, 0.2))
     let press = 0
     for (let i = 0; i < xs.length; i++) {
-      const fit = kernelRidge.with(hyper).fit({ x: xs.filter((_, j) => j !== i), y: ys.filter((_, j) => j !== i) })
+      const fit = kernelRidge(hyper).fit({ x: xs.filter((_, j) => j !== i), y: ys.filter((_, j) => j !== i) })
       const pred = toFlat(fit.predict([xs[i] as number[]]))[0] ?? 0
       expect(fast[i]).toBeCloseTo(pred, 10)
       press += ((ys[i] ?? 0) - pred) ** 2
     }
     expect(looPress(gram, ys, 0.2)).toBeCloseTo(press, 10)
-    const full = kernelRidge.with(hyper).fit({ x: xs, y: ys })
+    const full = kernelRidge(hyper).fit({ x: xs, y: ys })
     expect(full.looPress()).toBeCloseTo(press, 10)
     expect(full.params.effectiveDf).toBeCloseTo(
       toFlat(hatDiagonal(gram, 0.2)).reduce((a, b) => a + b, 0),
@@ -152,7 +152,7 @@ describe('kernel ridge regression', () => {
       [3, -1],
       [4, 1],
     ]
-    const est = kernelRidge.with({ kernel: maternKernel({ nu: 1.5, lengthScale: 1.2 }), alpha: 0.1 })
+    const est = kernelRidge({ kernel: maternKernel({ nu: 1.5, lengthScale: 1.2 }), alpha: 0.1 })
     const fitted = est.fit({ x: xs, y: ys })
     expect(fitted.predict([[0.5, 0.5]]).shape).toEqual([1, 2])
     expect(fitted.looPredictions().shape).toEqual([4, 2])
@@ -162,7 +162,7 @@ describe('kernel ridge regression', () => {
     const b = toFlat(revived.predict([[0.5, 0.5]]))
     for (let i = 0; i < 2; i++) expect(b[i]).toBeCloseTo(a[i] ?? 0, 12)
     // Each output is the single-output fit on its own column.
-    const first = kernelRidge.with({ kernel: maternKernel({ nu: 1.5, lengthScale: 1.2 }), alpha: 0.1 }).fit({
+    const first = kernelRidge({ kernel: maternKernel({ nu: 1.5, lengthScale: 1.2 }), alpha: 0.1 }).fit({
       x: xs,
       y: ys.map((r) => r[0] ?? 0),
     })
@@ -170,9 +170,9 @@ describe('kernel ridge regression', () => {
   })
 
   it('refuses a non-positive alpha, sample weights and mismatched rows', () => {
-    expect(() => kernelRidge.with({ alpha: 0 }).fit({ x, y })).toThrow()
-    expect(() => kernelRidge.fit({ x, y, weights: [1, 1, 1, 1, 1] })).toThrow()
-    expect(() => kernelRidge.fit({ x, y: [1, 2] })).toThrow()
+    expect(() => kernelRidge({ alpha: 0 }).fit({ x, y })).toThrow()
+    expect(() => kernelRidge().fit({ x, y, weights: [1, 1, 1, 1, 1] })).toThrow()
+    expect(() => kernelRidge().fit({ x, y: [1, 2] })).toThrow()
     expect(() =>
       solveKernelRidge(
         [
@@ -196,9 +196,10 @@ describe('kernel ridge regression', () => {
           const t = ys.slice(0, n)
           const shortcut = toFlat(looPredictions(pairwiseKernels(rows, undefined, 'rbf', { gamma: 0.5 }), t, alpha))
           for (let i = 0; i < n; i++) {
-            const fit = kernelRidge
-              .with({ kernel: 'rbf', gamma: 0.5, alpha })
-              .fit({ x: rows.filter((_, j) => j !== i), y: t.filter((_, j) => j !== i) })
+            const fit = kernelRidge({ kernel: 'rbf', gamma: 0.5, alpha }).fit({
+              x: rows.filter((_, j) => j !== i),
+              y: t.filter((_, j) => j !== i),
+            })
             expect(shortcut[i]).toBeCloseTo(toFlat(fit.predict([rows[i] as number[]]))[0] ?? 0, 6)
           }
         },
@@ -230,9 +231,10 @@ describe('kernel recursive least squares', () => {
   })
 
   it('keeps a small dictionary on a smooth function and still fits it', () => {
-    const fitted = krls
-      .with({ criterion: 'ald', budget: 15, aldThreshold: 0.02, kernel: 'rbf', gamma: 0.8 })
-      .fit({ x: circle.map((r) => r.x), y: circle.map((r) => r.y) })
+    const fitted = krls({ criterion: 'ald', budget: 15, aldThreshold: 0.02, kernel: 'rbf', gamma: 0.8 }).fit({
+      x: circle.map((r) => r.x),
+      y: circle.map((r) => r.y),
+    })
     expect(fitted.dictionarySize).toBeGreaterThan(2)
     expect(fitted.dictionarySize).toBeLessThan(40)
     expect(fitted.score({ x: circle.map((r) => r.x), y: circle.map((r) => r.y) })).toBeGreaterThan(0.9)
@@ -241,10 +243,14 @@ describe('kernel recursive least squares', () => {
   it('has a sliding window that is the exact ridge solution on the last observations', () => {
     const xs = [[0], [0.5], [1.0], [1.5], [2.0], [2.5]]
     const ys = [0.1, 0.6, 1.1, 0.9, 0.2, -0.4]
-    const sliding = krls
-      .with({ criterion: 'sliding-window', budget: 4, regularisation: 0.05, kernel: 'rbf', gamma: 0.7 })
-      .fit({ x: xs, y: ys })
-    const batch = kernelRidge.with({ kernel: 'rbf', gamma: 0.7, alpha: 0.05 }).fit({ x: xs.slice(-4), y: ys.slice(-4) })
+    const sliding = krls({
+      criterion: 'sliding-window',
+      budget: 4,
+      regularisation: 0.05,
+      kernel: 'rbf',
+      gamma: 0.7,
+    }).fit({ x: xs, y: ys })
+    const batch = kernelRidge({ kernel: 'rbf', gamma: 0.7, alpha: 0.05 }).fit({ x: xs.slice(-4), y: ys.slice(-4) })
     expect(sliding.dictionarySize).toBe(4)
     const query = [[0.8], [1.8], [2.2]]
     const a = toFlat(sliding.predict(query))
@@ -255,9 +261,10 @@ describe('kernel recursive least squares', () => {
   it('has a coherence rule that stays within the budget and skips near duplicates', () => {
     const xs = [[0], [0.01], [1.0], [1.01], [2.0], [2.01]]
     const ys = [0, 0.01, 1.0, 1.01, 0.0, 0.01]
-    const fitted = krls
-      .with({ criterion: 'coherence', coherence: 0.9, budget: 3, kernel: 'rbf', gamma: 1 })
-      .fit({ x: xs, y: ys })
+    const fitted = krls({ criterion: 'coherence', coherence: 0.9, budget: 3, kernel: 'rbf', gamma: 1 }).fit({
+      x: xs,
+      y: ys,
+    })
     expect(fitted.dictionarySize).toBeLessThanOrEqual(3)
     expect(fitted.dictionarySize).toBeGreaterThanOrEqual(2)
   })
@@ -271,7 +278,7 @@ describe('kernel recursive least squares', () => {
     expect(result.status).toBe('completed')
     const round = decodeState(alg, JSON.parse(JSON.stringify(encodeState(alg, result.state))))
     expect(round).toEqual(result.state)
-    const session = krls.with({ aldThreshold: 0.05, budget: 12, gamma: 0.8 }).session(data)
+    const session = krls({ aldThreshold: 0.05, budget: 12, gamma: 0.8 }).session(data)
     session.advance({ steps: 10 })
     expect(session.fittedAt(5).params.nObservations).toBe(5)
     expect(session.fittedAt(5).dictionarySize).toBeLessThanOrEqual(5)
@@ -284,7 +291,7 @@ describe('kernel recursive least squares', () => {
   })
 
   it('accepts a Kernel object', () => {
-    const fitted = krls.with({ kernel: linearKernel(), aldThreshold: 1e-6 }).fit({ x: [[1], [2], [3]], y: [2, 4, 6] })
+    const fitted = krls({ kernel: linearKernel(), aldThreshold: 1e-6 }).fit({ x: [[1], [2], [3]], y: [2, 4, 6] })
     expect(fitted.dictionarySize).toBe(1)
     expect(toFlat(fitted.predict([[5]]))[0]).toBeCloseTo(10, 8)
   })
@@ -295,8 +302,8 @@ describe('NORMA', () => {
     const xs = Array.from({ length: 30 }, (_, i) => [(i / 29) * 2 * Math.PI])
     const ys = xs.map((r) => Math.sin(r[0] ?? 0))
     const base = { kernel: 'rbf', gamma: 1, eta: 0.5, lambda: 1e-3, epochs: 20 } as const
-    const wide = norma.with({ ...base, budget: 600 }).fit({ x: xs, y: ys })
-    const narrow = norma.with({ ...base, budget: 3 }).fit({ x: xs, y: ys })
+    const wide = norma({ ...base, budget: 600 }).fit({ x: xs, y: ys })
+    const narrow = norma({ ...base, budget: 3 }).fit({ x: xs, y: ys })
     expect(wide.score({ x: xs, y: ys })).toBeGreaterThan(0.9)
     expect(narrow.dictionarySize).toBe(3)
     expect(narrow.score({ x: xs, y: ys })).toBeLessThan(wide.score({ x: xs, y: ys }))

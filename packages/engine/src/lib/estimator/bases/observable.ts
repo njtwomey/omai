@@ -30,6 +30,7 @@ import {
   steps,
   type WrittenChoices,
 } from '../../trace/index.ts'
+import { estimatorOptions } from '../options.ts'
 
 export type { WrittenChoices }
 
@@ -425,7 +426,7 @@ export function observable<
       return finish(fitted, observedOn(fitted.run, tables.fit, chosen.names, logs))
     },
     revive: (params: Json) => finish(base.revive(params), observedOn(EMPTY_RUN, tables.fit, chosen.names, 'off')),
-    with: (changes: Partial<H>) => observable(p, p.update?.(hyper, changes) ?? { ...hyper, ...changes }, choices),
+    with: (changes: Partial<H>) => observable(p, estimatorOptions(p.name, hyper, changes, p.update), choices),
     session: (data: LearnData, options: IterativeSessionOptions<IterativePath<K>> = {}) => {
       const given = withLogs(options)
       const logs = chosen.readUnder((given.logs ?? recorded) as Subscription)

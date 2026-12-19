@@ -150,47 +150,47 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => D.obliqueRotationAlgorithm(hugePattern, 'oblimin')),
   }),
   // estimators: projections and the variants of PCA
-  estimatorCase('pca', () => D.pca.with({ nComponents: 2 }), designOnly, {
+  estimatorCase('pca', () => D.pca({ nComponents: 2 }), designOnly, {
     steps: 4,
     skip: { R3: closedForm },
     failure: failureFixture(() => D.pcaSvdAlgorithm(flat, 2)),
   }),
-  estimatorCase('incrementalPca', () => D.incrementalPca.with({ nComponents: 2, batchSize: 4 }), designOnly, {
+  estimatorCase('incrementalPca', () => D.incrementalPca({ nComponents: 2, batchSize: 4 }), designOnly, {
     steps: 6,
     skip: { R3: oneBatchPerStep },
   }),
-  estimatorCase('sparsePca', () => D.sparsePca.with({ nComponents: 2 }), designOnly, {
+  estimatorCase('sparsePca', () => D.sparsePca({ nComponents: 2 }), designOnly, {
     startOnly: true,
     steps: 30,
     skip: { R3: perComponent },
   }),
-  estimatorCase('truncatedSvd', () => D.truncatedSvd.with({ nComponents: 2, solver: 'full' }), designOnly, {
+  estimatorCase('truncatedSvd', () => D.truncatedSvd({ nComponents: 2, solver: 'full' }), designOnly, {
     steps: 4,
     skip: { R3: closedForm },
     failure: failureFixture(() => D.truncatedSvdAlgorithm(hugeX3, 2, { solver: 'full' })),
   }),
-  estimatorCase('probabilisticPca', () => D.probabilisticPca.with({ nComponents: 2 }), designOnly, {
+  estimatorCase('probabilisticPca', () => D.probabilisticPca({ nComponents: 2 }), designOnly, {
     steps: 4,
     skip: { R3: closedForm },
     failure: failureFixture(() => D.pcaSvdAlgorithm(flat, 2)),
   }),
-  estimatorCase('ojaPca', () => D.ojaPca.with({ nComponents: 2, batchSize: 4, epochs: 3 }), designOnly, {
+  estimatorCase('ojaPca', () => D.ojaPca({ nComponents: 2, batchSize: 4, epochs: 3 }), designOnly, {
     startOnly: true,
     steps: 12,
     skip: { 'R3.stop': fixedPasses },
     failure: failureFixture(() => D.ojaPcaAlgorithm(x3, { nComponents: 2, rate: 1e200, batchSize: 4, epochs: 3 })),
   }),
-  estimatorCase('factorAnalysis', () => D.factorAnalysis.with({ nComponents: 2, maxIter: 30 }), designOnly, {
+  estimatorCase('factorAnalysis', () => D.factorAnalysis({ nComponents: 2, maxIter: 30 }), designOnly, {
     steps: 30,
     failure: failureFixture(() => D.factorAnalysisAlgorithm(flat, 2)),
   }),
-  estimatorCase('robustPca', () => D.robustPca.with({ maxIter: 30 }), { x: spiked }, { steps: 30 }),
+  estimatorCase('robustPca', () => D.robustPca({ maxIter: 30 }), { x: spiked }, { steps: 30 }),
   estimatorCase('randomProjection', () => D.randomProjection({ nComponents: 4 }), { x: wide }),
   // estimators: independent components, non-negative factors and topics
-  estimatorCase('fastIca', () => D.fastIca.with({ nComponents: 2 }), { x: mixed }, { randomSteps: true, steps: 40 }),
+  estimatorCase('fastIca', () => D.fastIca({ nComponents: 2 }), { x: mixed }, { randomSteps: true, steps: 40 }),
   estimatorCase(
     'nmf',
-    () => D.nmf.with({ nComponents: 2, maxIter: 30 }),
+    () => D.nmf({ nComponents: 2, maxIter: 30 }),
     { x: positive },
     {
       steps: 30,
@@ -199,7 +199,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'miniBatchNmf',
-    () => D.miniBatchNmf.with({ nComponents: 2, batchSize: 4, maxIter: 20 }),
+    () => D.miniBatchNmf({ nComponents: 2, batchSize: 4, maxIter: 20 }),
     { x: positive },
     {
       steps: 20,
@@ -208,17 +208,17 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'latentDirichletAllocation',
-    () => D.latentDirichletAllocation.with({ nComponents: 2, maxIter: 6 }),
+    () => D.latentDirichletAllocation({ nComponents: 2, maxIter: 6 }),
     { x: counts },
     { randomSteps: true, kind: 'bayesian', steps: 10 },
   ),
   // estimators: dictionaries
-  estimatorCase('dictionaryLearning', () => D.dictionaryLearning.with({ nComponents: 3, maxIter: 8 }), designOnly, {
+  estimatorCase('dictionaryLearning', () => D.dictionaryLearning({ nComponents: 3, maxIter: 8 }), designOnly, {
     steps: 10,
   }),
   estimatorCase(
     'miniBatchDictionaryLearning',
-    () => D.miniBatchDictionaryLearning.with({ nComponents: 3, batchSize: 4, maxIter: 8 }),
+    () => D.miniBatchDictionaryLearning({ nComponents: 3, batchSize: 4, maxIter: 8 }),
     designOnly,
     { startOnly: true, steps: 10 },
   ),
@@ -236,33 +236,33 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'timeContrastiveLearning',
-    () => D.timeContrastiveLearning.with({ steps: 4, hidden: [4] }),
+    () => D.timeContrastiveLearning({ steps: 4, hidden: [4] }),
     { x: x3, y: floor(div(i, 4)) },
     { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   estimatorCase(
     'permutationContrastiveLearning',
-    () => D.permutationContrastiveLearning.with({ steps: 4 }),
+    () => D.permutationContrastiveLearning({ steps: 4 }),
     { x: x3 },
     { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   estimatorCase(
     'generalisedContrastiveLearning',
-    () => D.generalisedContrastiveLearning.with({ steps: 4 }),
+    () => D.generalisedContrastiveLearning({ steps: 4 }),
     { x: x3, y: c3 },
     { randomSteps: true, steps: 6, skip: { 'R7.failure': standardised } },
   ),
   // estimators: cross-decomposition and the regressions on components
-  estimatorCase('plsRegression', () => D.plsRegression.with({ nComponents: 2 }), twoResponses, {
+  estimatorCase('plsRegression', () => D.plsRegression({ nComponents: 2 }), twoResponses, {
     steps: 4,
     skip: { R3: perComponent },
     failure: failureFixture(() => D.plsAlgorithm(x3Rows, constantY, 'regression', 2)),
   }),
-  estimatorCase('plsCanonical', () => D.plsCanonical.with({ nComponents: 2 }), twoResponses, {
+  estimatorCase('plsCanonical', () => D.plsCanonical({ nComponents: 2 }), twoResponses, {
     steps: 4,
     skip: { R3: perComponent },
   }),
-  estimatorCase('cca', () => D.cca.with({ nComponents: 2 }), twoResponses, { steps: 4, skip: { R3: perComponent } }),
+  estimatorCase('cca', () => D.cca({ nComponents: 2 }), twoResponses, { steps: 4, skip: { R3: perComponent } }),
   estimatorCase('plsSvd', () => D.plsSvd({ nComponents: 2 }), twoResponses),
   estimatorCase('pcr', () => D.pcr({ nComponents: 2 }), regression),
   estimatorCase('reducedRankRegression', () => D.reducedRankRegression({ rank: 1 }), twoResponses),

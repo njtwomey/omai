@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type LearnData, matrixView, observable, type PredictChain } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
@@ -212,52 +213,56 @@ export interface ProbabilisticPcaHyper {
  * ```ts
  * import { probabilisticPca } from 'omai-engine/decomposition'
  * const x = [[-2, 0.1, 0], [-1, -0.1, 0.1], [1, 0.1, -0.1], [2, -0.1, 0]]
- * probabilisticPca.with({ nComponents: 1 }).fit({ x }).params.components.length // => 1
+ * probabilisticPca({ nComponents: 1 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const probabilisticPca: ObservableTransformer<
-  ProbabilisticPcaHyper,
-  PcaState,
-  LatentGaussianParams,
-  LatentVerbs,
-  PcaFitChannels,
-  LatentPredictChannels,
-  LatentAnswers
-> = observable<
-  ProbabilisticPcaHyper,
-  PcaState,
-  LatentGaussianParams,
-  LatentVerbs,
-  never,
-  LatentAnswers,
-  PcaFitChannels,
-  LatentPredictChannels
->({
-  name: 'decomposition/probabilistic-pca',
-  kind: 'transformer',
-  defaults: { nComponents: null },
-  // With `nComponents: null` (min(n, d) - 1, the default) the count is not a knob of the space.
-  hyperSpace: (h) =>
-    dict(h.nComponents === null ? {} : { nComponents: int(1, 50, { default: h.nComponents, label: 'components' }) }),
-  algorithm: (data, h) => {
-    const m = matrixView(data.x, 'probabilisticPca', { minSamples: 2 })
-    return pcaSvdAlgorithm(data.x, h.nComponents ?? Math.max(1, Math.min(m.n, m.d) - 1))
-  },
-  maxSteps: () => 1,
-  params: (s) => {
-    const s2 = s.noiseVariance
-    return {
-      mean: s.mean,
-      components: s.components.map((w, c) =>
-        w.map((v) => v * Math.sqrt(Math.max(0, (s.explainedVariance[c] ?? 0) - s2))),
-      ),
-      noiseVariance: s.mean.map(() => s2),
-    }
-  },
-  channels: { fit: PCA_FIT, predict: LATENT_PREDICT },
-  chain: latentChain,
-  verbs: (p, _h, chain) => latentVerbs(p, chain),
-})
+export const probabilisticPca: EstimatorFactory<
+  ObservableTransformer<
+    ProbabilisticPcaHyper,
+    PcaState,
+    LatentGaussianParams,
+    LatentVerbs,
+    PcaFitChannels,
+    LatentPredictChannels,
+    LatentAnswers
+  >
+> = estimatorFactory(
+  observable<
+    ProbabilisticPcaHyper,
+    PcaState,
+    LatentGaussianParams,
+    LatentVerbs,
+    never,
+    LatentAnswers,
+    PcaFitChannels,
+    LatentPredictChannels
+  >({
+    name: 'decomposition/probabilistic-pca',
+    kind: 'transformer',
+    defaults: { nComponents: null },
+    // With `nComponents: null` (min(n, d) - 1, the default) the count is not a knob of the space.
+    hyperSpace: (h) =>
+      dict(h.nComponents === null ? {} : { nComponents: int(1, 50, { default: h.nComponents, label: 'components' }) }),
+    algorithm: (data, h) => {
+      const m = matrixView(data.x, 'probabilisticPca', { minSamples: 2 })
+      return pcaSvdAlgorithm(data.x, h.nComponents ?? Math.max(1, Math.min(m.n, m.d) - 1))
+    },
+    maxSteps: () => 1,
+    params: (s) => {
+      const s2 = s.noiseVariance
+      return {
+        mean: s.mean,
+        components: s.components.map((w, c) =>
+          w.map((v) => v * Math.sqrt(Math.max(0, (s.explainedVariance[c] ?? 0) - s2))),
+        ),
+        noiseVariance: s.mean.map(() => s2),
+      }
+    },
+    channels: { fit: PCA_FIT, predict: LATENT_PREDICT },
+    chain: latentChain,
+    verbs: (p, _h, chain) => latentVerbs(p, chain),
+  }),
+)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Factor analysis
@@ -376,58 +381,63 @@ export interface FactorAnalysisHyper {
  * ```ts
  * import { factorAnalysis } from 'omai-engine/decomposition'
  * const x = [[-2, -1.8, 0.3], [-1, -1.1, -0.2], [1, 0.9, 0.1], [2, 2.2, -0.3], [0, 0.1, 0.2]]
- * factorAnalysis.with({ nComponents: 1 }).fit({ x }).params.components.length // => 1
+ * factorAnalysis({ nComponents: 1 }).fit({ x }).params.components.length // => 1
  * ```
  */
-export const factorAnalysis: ObservableTransformer<
-  FactorAnalysisHyper,
-  FactorAnalysisState,
-  LatentGaussianParams,
-  LatentVerbs,
-  FactorAnalysisFitChannels,
-  LatentPredictChannels,
-  LatentAnswers
-> = observable<
-  FactorAnalysisHyper,
-  FactorAnalysisState,
-  LatentGaussianParams,
-  LatentVerbs,
-  never,
-  LatentAnswers,
-  FactorAnalysisFitChannels,
-  LatentPredictChannels
->({
-  name: 'decomposition/factor-analysis',
-  kind: 'transformer',
-  defaults: { nComponents: 2, tol: 1e-2, maxIter: 1000, rotation: 'none' },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 50, { default: h.nComponents, label: 'factors' }),
-      rotation: choice(['none', 'varimax', 'quartimax', 'promax', 'oblimin', 'geomin'] as const, {
-        default: h.rotation,
-        label: 'rotation',
+export const factorAnalysis: EstimatorFactory<
+  ObservableTransformer<
+    FactorAnalysisHyper,
+    FactorAnalysisState,
+    LatentGaussianParams,
+    LatentVerbs,
+    FactorAnalysisFitChannels,
+    LatentPredictChannels,
+    LatentAnswers
+  >
+> = estimatorFactory(
+  observable<
+    FactorAnalysisHyper,
+    FactorAnalysisState,
+    LatentGaussianParams,
+    LatentVerbs,
+    never,
+    LatentAnswers,
+    FactorAnalysisFitChannels,
+    LatentPredictChannels
+  >({
+    name: 'decomposition/factor-analysis',
+    kind: 'transformer',
+    defaults: { nComponents: 2, tol: 1e-2, maxIter: 1000, rotation: 'none' },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 50, { default: h.nComponents, label: 'factors' }),
+        rotation: choice(['none', 'varimax', 'quartimax', 'promax', 'oblimin', 'geomin'] as const, {
+          default: h.rotation,
+          label: 'rotation',
+        }),
       }),
-    }),
-  algorithm: (data, h) => factorAnalysisAlgorithm(data.x, h.nComponents, h.tol),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'factorAnalysis', { minSamples: 2 })
-    const k = s.components.length
-    // A rotation of one factor turns nothing.
-    if (h.rotation === 'none' || k < 2) return { mean: columnMeans(m), components: s.components, noiseVariance: s.psi }
-    const loadings = swapaxes(asTensor(s.components), 0, 1)
-    const oblique =
-      h.rotation === 'varimax' || h.rotation === 'quartimax' ? undefined : obliqueRotation(loadings, h.rotation)
-    const rotated = oblique?.pattern ?? rotateLoadings(loadings, h.rotation as 'varimax' | 'quartimax')
-    const components = toArray(swapaxes(asTensor(rotated), 0, 1)) as number[][]
-    return {
-      mean: columnMeans(m),
-      components,
-      noiseVariance: s.psi,
-      ...(oblique === undefined ? {} : { factorCorrelation: oblique.factorCorrelation }),
-    }
-  },
-  channels: { fit: FACTOR_ANALYSIS_FIT, predict: LATENT_PREDICT },
-  chain: latentChain,
-  verbs: (p, _h, chain) => latentVerbs(p, chain),
-})
+    algorithm: (data, h) => factorAnalysisAlgorithm(data.x, h.nComponents, h.tol),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'factorAnalysis', { minSamples: 2 })
+      const k = s.components.length
+      // A rotation of one factor turns nothing.
+      if (h.rotation === 'none' || k < 2)
+        return { mean: columnMeans(m), components: s.components, noiseVariance: s.psi }
+      const loadings = swapaxes(asTensor(s.components), 0, 1)
+      const oblique =
+        h.rotation === 'varimax' || h.rotation === 'quartimax' ? undefined : obliqueRotation(loadings, h.rotation)
+      const rotated = oblique?.pattern ?? rotateLoadings(loadings, h.rotation as 'varimax' | 'quartimax')
+      const components = toArray(swapaxes(asTensor(rotated), 0, 1)) as number[][]
+      return {
+        mean: columnMeans(m),
+        components,
+        noiseVariance: s.psi,
+        ...(oblique === undefined ? {} : { factorCorrelation: oblique.factorCorrelation }),
+      }
+    },
+    channels: { fit: FACTOR_ANALYSIS_FIT, predict: LATENT_PREDICT },
+    chain: latentChain,
+    verbs: (p, _h, chain) => latentVerbs(p, chain),
+  }),
+)

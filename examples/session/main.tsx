@@ -32,8 +32,7 @@ interface Result {
 
 export function run(): Outcome<Result> {
   const { data, truth } = generate(moons, { knobs: { n: 120, noise: 0.25 }, key: key(0) })
-  const run = svc
-    .with({ kernel: 'rbf', C: 1 })
+  const run = svc({ kernel: 'rbf', C: 1 })
     .withObservables({ fit: { 'solver/dual': true, 'solver/gap': true } })
     .session(data, { key: key(1) })
   run.advance({ steps: 3 }) // pause after three steps of the solver

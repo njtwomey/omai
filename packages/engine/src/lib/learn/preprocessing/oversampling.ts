@@ -342,7 +342,7 @@ export interface SvmSmoteOptions extends SmoteVariantOptions {
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0, 0], [0.5, 0.2], [1, 0.1], [0.2, 0.9], [1.1, 1], [0.6, 0.6], [0.8, 0.5], [1.4, 1.2]]
  * const y = [0, 0, 0, 0, 0, 1, 1, 1]
- * const r = svmSmote({ svm: svc.with({ kernel: 'rbf' }), kNeighbors: 2, mNeighbors: 4 }).fitResample({ x, y }, { key: key(1) })
+ * const r = svmSmote({ svm: svc({ kernel: 'rbf' }), kNeighbors: 2, mNeighbors: 4 }).fitResample({ x, y }, { key: key(1) })
  * toFlat(r.y).filter((v) => v === 1).length // => 5
  * ```
  */

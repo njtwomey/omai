@@ -66,17 +66,15 @@ export function bayesByBackpropViFitter(
   const hidden = numberOf(generating, 'hidden')
   if (x === undefined || y === undefined || xs === undefined || noise === undefined || hidden === undefined)
     return { refused: `the target '${target.name}' does not carry the data of a regression network` }
-  const fitted = bayesByBackpropRegressor
-    .with({
-      hidden: [hidden],
-      activation: 'tanh',
-      noise,
-      priorScale: 1,
-      initialScale: 0.1,
-      learningRate: 0.02,
-      epochs: request.steps,
-    })
-    .fit({ x: reshape(tensor(x), [x.length, 1]) as Value, y: tensor(y) }, { key: makeKey(request.seed) })
+  const fitted = bayesByBackpropRegressor({
+    hidden: [hidden],
+    activation: 'tanh',
+    noise,
+    priorScale: 1,
+    initialScale: 0.1,
+    learningRate: 0.02,
+    epochs: request.steps,
+  }).fit({ x: reshape(tensor(x), [x.length, 1]) as Value, y: tensor(y) }, { key: makeKey(request.seed) })
   const predictive = fitted.predictive(reshape(tensor(xs), [xs.length, 1]) as Value, {
     samples: 400,
     key: makeKey(request.seed + 100),

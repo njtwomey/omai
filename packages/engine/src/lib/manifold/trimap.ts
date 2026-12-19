@@ -9,6 +9,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
@@ -384,66 +385,68 @@ export interface TrimapHyper {
  * ```ts
  * import { trimap } from 'omai-engine/manifold'
  * const x = Array.from({ length: 24 }, (_, i) => [i < 12 ? 0 : 6, (i % 12) * 0.3, (i % 5) * 0.1])
- * trimap.with({ nInliers: 3, nOutliers: 2, nIters: 20 }).fit({ x }).params.embedding.length // => 24
+ * trimap({ nInliers: 3, nOutliers: 2, nIters: 20 }).fit({ x }).params.embedding.length // => 24
  * ```
  */
-export const trimap: EmbeddingSolver<TrimapHyper, TrimapState, TrimapFitChannels> = observable<
-  TrimapHyper,
-  TrimapState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  TrimapFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/trimap',
-  kind: 'transformer',
-  channels: { fit: TRIMAP_FIT, predict: EMBEDDING_PREDICT },
-  defaults: {
-    nComponents: 2,
-    nInliers: 10,
-    nOutliers: 5,
-    nRandom: 3,
-    weightAdj: 500,
-    weightTemp: 0.5,
-    learningRate: null,
-    nIters: 400,
-    optimiser: 'dbd',
-    init: 'pca',
-  },
-  hyperSpace: (h) =>
-    dict({
-      nInliers: int(2, 50, { default: h.nInliers, label: 'inliers' }),
-      nOutliers: int(0, 20, { default: h.nOutliers, label: 'outliers per inlier' }),
-      nRandom: int(0, 20, { default: h.nRandom, label: 'random triplets' }),
-      weightAdj: real(1, 5000, { log: true, default: h.weightAdj, label: 'weight scale' }),
-      weightTemp: real(0, 1, { default: h.weightTemp, label: 'weight temperature' }),
-      nIters: int(10, 2000, { default: h.nIters, label: 'iterations' }),
-      optimiser: choice(['dbd', ...optimisers.names] as const, { default: h.optimiser, label: 'optimiser' }),
-      init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
-    }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'trimap', { minSamples: 8 })
-    const start =
-      h.init === 'pca'
-        ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
-        : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
-    const { triplets, weights } = trimapTriplets(data.x, key, {
-      nInliers: h.nInliers,
-      nOutliers: h.nOutliers,
-      nRandom: h.nRandom,
-      weightAdj: h.weightAdj,
-      weightTemp: h.weightTemp,
-    })
-    return trimapAlgorithm(triplets, weights, start, {
-      ...(h.learningRate === null ? {} : { learningRate: h.learningRate }),
-      ...(h.optimiser === 'dbd' ? {} : { optimiser: optimisers.make({ kind: h.optimiser }) }),
-      nIters: h.nIters,
-    })
-  },
-  maxSteps: (h) => h.nIters,
-  params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'trimap'), objective: s.loss }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'trimap', query),
-})
+export const trimap: EstimatorFactory<EmbeddingSolver<TrimapHyper, TrimapState, TrimapFitChannels>> = estimatorFactory(
+  observable<
+    TrimapHyper,
+    TrimapState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    TrimapFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/trimap',
+    kind: 'transformer',
+    channels: { fit: TRIMAP_FIT, predict: EMBEDDING_PREDICT },
+    defaults: {
+      nComponents: 2,
+      nInliers: 10,
+      nOutliers: 5,
+      nRandom: 3,
+      weightAdj: 500,
+      weightTemp: 0.5,
+      learningRate: null,
+      nIters: 400,
+      optimiser: 'dbd',
+      init: 'pca',
+    },
+    hyperSpace: (h) =>
+      dict({
+        nInliers: int(2, 50, { default: h.nInliers, label: 'inliers' }),
+        nOutliers: int(0, 20, { default: h.nOutliers, label: 'outliers per inlier' }),
+        nRandom: int(0, 20, { default: h.nRandom, label: 'random triplets' }),
+        weightAdj: real(1, 5000, { log: true, default: h.weightAdj, label: 'weight scale' }),
+        weightTemp: real(0, 1, { default: h.weightTemp, label: 'weight temperature' }),
+        nIters: int(10, 2000, { default: h.nIters, label: 'iterations' }),
+        optimiser: choice(['dbd', ...optimisers.names] as const, { default: h.optimiser, label: 'optimiser' }),
+        init: choice(['pca', 'random'] as const, { default: h.init, label: 'initialisation' }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'trimap', { minSamples: 8 })
+      const start =
+        h.init === 'pca'
+          ? pcaStart(data.x, h.nComponents, 0.01, foldIn(key, 10))
+          : (toArray(normal(foldIn(key, 9), [m.n, h.nComponents])) as number[][]).map((r) => r.map((v) => v * 0.01))
+      const { triplets, weights } = trimapTriplets(data.x, key, {
+        nInliers: h.nInliers,
+        nOutliers: h.nOutliers,
+        nRandom: h.nRandom,
+        weightAdj: h.weightAdj,
+        weightTemp: h.weightTemp,
+      })
+      return trimapAlgorithm(triplets, weights, start, {
+        ...(h.learningRate === null ? {} : { learningRate: h.learningRate }),
+        ...(h.optimiser === 'dbd' ? {} : { optimiser: optimisers.make({ kind: h.optimiser }) }),
+        nIters: h.nIters,
+      })
+    },
+    maxSteps: (h) => h.nIters,
+    params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'trimap'), objective: s.loss }),
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'trimap', query),
+  }),
+)

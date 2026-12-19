@@ -98,10 +98,10 @@ const grid = defineAgentMethod<
 
 describe('the bases build once and change nothing', () => {
   it.each([
-    ['svc', () => checkBase(svc, moons, 1)],
-    ['kMeans', () => checkBase(kMeans.with({ nClusters: 3, nInit: 1 }), blobs, 2)],
-    ['gam', () => checkBase(gam, sine, 3)],
-    ['gpRegression', () => checkBase(gpRegression, sine, 4)],
+    ['svc', () => checkBase(svc(), moons, 1)],
+    ['kMeans', () => checkBase(kMeans({ nClusters: 3, nInit: 1 }), blobs, 2)],
+    ['gam', () => checkBase(gam(), sine, 3)],
+    ['gpRegression', () => checkBase(gpRegression(), sine, 4)],
     ['decisionTree', () => checkBase(decisionTreeClassifier(), moons, 5)],
     ['randomForest', () => checkBase(randomForestClassifier({ nEstimators: 5 }), moons, 6)],
     ['mlp', () => checkBase(mlpClassifier({ hidden: [6], epochs: 3, batchSize: 12 }), moons, 7)],
@@ -125,7 +125,7 @@ describe('the bases build once and change nothing', () => {
   })
 
   it('a sweep and a race run the same inner method as several sessions', () => {
-    const inner = kMeans.method(blobs)
+    const inner = kMeans().method(blobs)
     const study = sweep({
       method: inner,
       vary: dict({ nClusters: choice([2, 3, 4]) }),

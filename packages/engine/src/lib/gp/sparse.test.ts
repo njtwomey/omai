@@ -45,7 +45,7 @@ describe('sparseBound', () => {
 
 describe('sparseGp', () => {
   it('runs as a session: the bound climbs, the inducing points move, and the probe is a posterior grid', () => {
-    const est = sparseGp.with({ inducing: 5, kernel: scaleKernel(rbfKernel({ lengthScale: 1 }), 1) })
+    const est = sparseGp({ inducing: 5, kernel: scaleKernel(rbfKernel({ lengthScale: 1 }), 1) })
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 2 })
     expect(toFlat(s.fittedAt(2).predict([[1]])).length).toBe(1)
@@ -62,13 +62,13 @@ describe('sparseGp', () => {
   })
 
   it('keeps the inducing points where they start when told to', () => {
-    const fitted = sparseGp.with({ inducing: 5, optimiseInducing: false }).fit(data, { explain: false, key: key(2) })
-    const start = sparseGp.with({ inducing: 5, optimise: false }).fit(data, { explain: false, key: key(2) })
+    const fitted = sparseGp({ inducing: 5, optimiseInducing: false }).fit(data, { explain: false, key: key(2) })
+    const start = sparseGp({ inducing: 5, optimise: false }).fit(data, { explain: false, key: key(2) })
     expect(fitted.params.z).toEqual(start.params.z)
   })
 
   it('fits the curve with few points, with VFE close to the exact process', () => {
-    const fitted = sparseGp.with({ inducing: 8, approximation: 'vfe' }).fit(data, { explain: false })
+    const fitted = sparseGp({ inducing: 8, approximation: 'vfe' }).fit(data, { explain: false })
     expect(fitted.score(data)).toBeGreaterThan(0.95)
     const { std } = fitted.predictWithStd([[3], [30]])
     expect(toFlat(std)[1] as number).toBeGreaterThan(toFlat(std)[0] as number)
@@ -79,8 +79,7 @@ describe('sparseGp', () => {
     const far = [[40]]
     const std = (a: 'sor' | 'dtc' | 'fitc'): number =>
       toFlat(
-        sparseGp
-          .with({ ...base, approximation: a })
+        sparseGp({ ...base, approximation: a })
           .fit(data, { explain: false })
           .predictWithStd(far).std,
       )[0] as number
@@ -90,7 +89,7 @@ describe('sparseGp', () => {
   })
 
   it('revives from JSON and restarts from other inducing subsets', () => {
-    const est = sparseGp.with({ inducing: 5 })
+    const est = sparseGp({ inducing: 5 })
     const fitted = est.fit(data, { explain: false })
     const again = est.revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toFlat(again.predict([[2]]))).toEqual(toFlat(fitted.predict([[2]])))

@@ -67,7 +67,7 @@ describe('OPTICS', () => {
   ])(
     'a session read at earlier steps gives the same fitted value after it has moved on (%s), and its head is the fit',
     (_, hyper) => {
-      const est = optics.with(hyper)
+      const est = optics(hyper)
       const s = est.session({ x: X }, { key: key(0), logs: 'all' })
       s.advance({ steps: 12 })
       const at = (t: number): unknown => stateToJson(s.fittedAt(t).params as never)

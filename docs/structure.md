@@ -4913,7 +4913,12 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   detectors; `KindPath`, their paths as a type); `defined.ts`: the bases for a model with nothing to
   observe (`defineEstimator`, `defineExplainedEstimator`, `channels: NOTHING_TO_OBSERVE`). Private: `_iterative.ts` (the
   loop of the iterative base). `session-verbs.ts`: `extendSession`, a session with extra verbs that its forks keep, behind
-  `fittedAt` of every base and the agent session (`SessionWith`, `SessionForkOptions`). **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
+  `fittedAt` of every base and the agent session (`SessionWith`, `SessionForkOptions`). `options.ts`: the one way an
+  estimator is made, a factory called with the hyperparameters to change (`kMeans({ nClusters: 3 })`) and `with` on what
+  it returns: `estimatorOptions` (the check every base's `with` applies: an object of names and values, through the
+  estimator's `update` when it has one) and `estimatorFactory` (the factory of a prototype, `EstimatorFactory`, whose
+  call is the prototype's `with`). `labels.ts`: `LABEL_DTYPE` (`float64`) and `labelTensor`, the dtype of every predicted
+  class, cluster and outlier label. **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
   `string`, so every estimator written before stays as it was): `iterative<H, S, P, V, K>`, `IterativeParticular<..., K>`,
   `IterativeEstimator<..., K>`, `defineTrainer<H, K>`, `TrainerEstimator<H, K>`, `defineAgentMethod<H, G, O, A, K>`,
   `AgentMethod<..., K>`, and the sessions (`IterativeSession<S, P, V, K>`, `TrainerSession<K>`, `AgentSession<G, O, A, K>`
@@ -7562,7 +7567,7 @@ the scale profiled out when unknown, an analytic gradient in `log lambda` (the i
 coefficients, the weights differentiated in the linear predictor), and a Hessian from differences of gradients
 (`outerHessian`), with Newton steps, an eigenvalue safeguard and step halving; GCV and UBRE are the deviance scores of the
 converged fit minimised with the simplex. Its state is a `GamState` plus the gradient norm, so inference and the
-estimators (`gam.with({ iteration: 'outer' })`) apply to it unchanged.
+estimators (`gam({ iteration: 'outer' })`) apply to it unchanged.
 
 `selection.ts` is model selection: `gamInformation` (log-likelihood, AIC and BIC with the effective degrees of freedom
 corrected for smoothing-parameter uncertainty by `smoothingCorrection`, the covariance widened by the inverse Hessian of

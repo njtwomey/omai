@@ -10,7 +10,7 @@ const data = { x, y }
 
 describe('gpClassifier', () => {
   it('runs as a session in two phases, the hyperparameter search then the Newton iterations, with probes at an early step', () => {
-    const s = gpClassifier.session(data, { key: key(1), logs: 'all' })
+    const s = gpClassifier().session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 2 })
     const early = s.fittedAt(2)
     expect(toFlat(early.predictProba([[0]])).length).toBe(2)
@@ -30,7 +30,7 @@ describe('gpClassifier', () => {
   })
 
   it('classifies, with probabilities that order along the line and a latent mean positive for the second class', () => {
-    const fitted = gpClassifier.fit(data, { explain: false })
+    const fitted = gpClassifier().fit(data, { explain: false })
     const p = toFlat(fitted.predictProba([[-2], [0], [2]]))
     expect(p[1] as number).toBeLessThan(p[3] as number)
     expect(p[3] as number).toBeLessThan(p[5] as number)
@@ -41,7 +41,7 @@ describe('gpClassifier', () => {
   })
 
   it('logs the EP sweeps in its second phase: sites appear one by one and the likelihood is recorded per sweep', () => {
-    const est = gpClassifier.with({ method: 'ep', likelihood: 'probit', optimise: false })
+    const est = gpClassifier({ method: 'ep', likelihood: 'probit', optimise: false })
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 3 })
     const early = s.fittedAt(3).params.posterior
@@ -52,27 +52,27 @@ describe('gpClassifier', () => {
   })
 
   it('has quadrature as the exact predictive of the logistic likelihood, close to the five-erf approximation', () => {
-    const approximate = gpClassifier.with({ optimise: false }).fit(data, { explain: false })
-    const quadrature = gpClassifier.with({ optimise: false, predictive: 'quadrature' }).fit(data, { explain: false })
+    const approximate = gpClassifier({ optimise: false }).fit(data, { explain: false })
+    const quadrature = gpClassifier({ optimise: false, predictive: 'quadrature' }).fit(data, { explain: false })
     const a = toFlat(approximate.predictProba([[-1], [0.5], [3]]))
     const q = toFlat(quadrature.predictProba([[-1], [0.5], [3]]))
     for (const [i, v] of a.entries()) expect(v).toBeCloseTo(q[i] as number, 1)
   })
 
   it('agrees between the approximations on easy data', () => {
-    const laplace = gpClassifier.with({ likelihood: 'probit', optimise: false }).fit(data, { explain: false })
-    const ep = gpClassifier.with({ method: 'ep', likelihood: 'probit', optimise: false }).fit(data, { explain: false })
+    const laplace = gpClassifier({ likelihood: 'probit', optimise: false }).fit(data, { explain: false })
+    const ep = gpClassifier({ method: 'ep', likelihood: 'probit', optimise: false }).fit(data, { explain: false })
     const a = toFlat(laplace.predictProba([[-1.5], [1.5]]))
     const b = toFlat(ep.predictProba([[-1.5], [1.5]]))
     for (const [i, v] of a.entries()) expect(Math.abs(v - (b[i] as number))).toBeLessThan(0.1)
   })
 
   it('revives from JSON and rejects what it cannot do', () => {
-    const est = gpClassifier.with({ optimise: false })
+    const est = gpClassifier({ optimise: false })
     const fitted = est.fit(data, { explain: false })
     const again = est.revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toFlat(again.predictProba([[0.1]]))).toEqual(toFlat(fitted.predictProba([[0.1]])))
     expect(() => est.fit({ x: [[0], [1], [2]], y: [0, 1, 2] })).toThrow(/two classes/)
-    expect(() => gpClassifier.with({ method: 'ep' }).fit(data)).toThrow(/probit/)
+    expect(() => gpClassifier({ method: 'ep' }).fit(data)).toThrow(/probit/)
   })
 })

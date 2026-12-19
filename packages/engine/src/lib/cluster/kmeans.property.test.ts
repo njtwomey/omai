@@ -26,7 +26,7 @@ describe('k-means properties', () => {
   it('a fitted k-means labels every row by its nearest centre, and its inertia is their squared distance', () => {
     fc.assert(
       fc.property(points, fc.integer({ min: 1, max: 4 }), fc.integer({ min: 0, max: 500 }), (x, k, seed) => {
-        const f = kMeans.with({ nClusters: k }).fit({ x }, { key: key(seed) })
+        const f = kMeans({ nClusters: k }).fit({ x }, { key: key(seed) })
         const near = nearestCentres(x, f.params.centres)
         expect(f.params.labels).toEqual(near.labels)
         expect(f.params.inertia).toBeCloseTo(near.inertia, 8)

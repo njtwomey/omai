@@ -45,21 +45,19 @@ learnGolden('k-medoids against PAM written out in numpy', 'cluster/medoids', {
       ).state,
     ),
   kMedoidsPam: (inputs, p) => {
-    const fit = kMedoids
-      .with({ nClusters: num(p, 'nClusters'), method: 'pam', metric: str(p, 'metric') as Metric })
-      .fit({ x: first(inputs) })
+    const fit = kMedoids({ nClusters: num(p, 'nClusters'), method: 'pam', metric: str(p, 'metric') as Metric }).fit({
+      x: first(inputs),
+    })
     return summary(fit.params.medoidIndices, fit.params.labels, fit.params.inertia)
   },
   kMedoidsClaraAllRows: (inputs, p) => {
-    const fit = kMedoids
-      .with({
-        nClusters: num(p, 'nClusters'),
-        method: 'clara',
-        sampleSize: first(inputs).shape[0] ?? 0,
-        samples: 3,
-        metric: str(p, 'metric') as Metric,
-      })
-      .fit({ x: first(inputs) }, { key: key(0) })
+    const fit = kMedoids({
+      nClusters: num(p, 'nClusters'),
+      method: 'clara',
+      sampleSize: first(inputs).shape[0] ?? 0,
+      samples: 3,
+      metric: str(p, 'metric') as Metric,
+    }).fit({ x: first(inputs) }, { key: key(0) })
     return summary(fit.params.medoidIndices, fit.params.labels, fit.params.inertia)
   },
   claraBound: (inputs, p) => {

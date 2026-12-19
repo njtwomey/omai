@@ -8,11 +8,11 @@ const huge = Array.from({ length: 20 }, (_, i) => [1e200 * (i + 1), -1e200 * (i 
 
 describe('a decomposition that cannot solve for its training data', () => {
   it.each([
-    ['probabilisticPca, constant', probabilisticPca.with({ nComponents: 2 }), constant],
-    ['probabilisticPca, too large', probabilisticPca.with({ nComponents: 2 }), huge],
-    ['factorAnalysis, too large', factorAnalysis.with({ nComponents: 2 }), huge],
-    ['sparsePca, too large', sparsePca.with({ nComponents: 2 }), huge],
-    ['fastIca, constant', fastIca.with({ nComponents: 2 }), constant],
+    ['probabilisticPca, constant', probabilisticPca({ nComponents: 2 }), constant],
+    ['probabilisticPca, too large', probabilisticPca({ nComponents: 2 }), huge],
+    ['factorAnalysis, too large', factorAnalysis({ nComponents: 2 }), huge],
+    ['sparsePca, too large', sparsePca({ nComponents: 2 }), huge],
+    ['fastIca, constant', fastIca({ nComponents: 2 }), constant],
   ])('%s says so', (_name, estimator, x) => {
     expect(() => estimator.fit({ x })).toThrow(/the training data give no finite solution/)
   })

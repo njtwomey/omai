@@ -13,6 +13,7 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { crossEntropy, mse } from '../losses/index.ts'
 import {
   edgeSparsity,
@@ -423,11 +424,11 @@ function kanTrainer<A, F>(kind: 'regressor' | 'classifier'): KanEstimator<A, F> 
  * import { key } from 'omai-engine/random'
  * const x = Array.from({ length: 30 }, (_, i) => [-1 + i / 14.5])
  * const y = x.map(([t]) => (t ?? 0) ** 2)
- * const fit = kanRegressor.with({ hidden: [], epochs: 30, learningRate: 0.05 }).fit({ x, y }, { key: key(1) })
+ * const fit = kanRegressor({ hidden: [], epochs: 30, learningRate: 0.05 }).fit({ x, y }, { key: key(1) })
  * fit.network.widths // => [1, 1]
  * ```
  */
-export const kanRegressor: KanEstimator = kanTrainer('regressor')
+export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kanTrainer('regressor'))
 
 /**
  * A Kolmogorov-Arnold classifier: a logit per class, trained by cross-entropy.
@@ -437,7 +438,7 @@ export const kanRegressor: KanEstimator = kanTrainer('regressor')
  * @example
  * ```ts
  * import { kanClassifier } from 'omai-engine/learn'
- * kanClassifier.name // => 'kan-classifier'
+ * kanClassifier().name // => 'kan-classifier'
  * ```
  */
-export const kanClassifier: KanClassifierEstimator = kanTrainer('classifier')
+export const kanClassifier: EstimatorFactory<KanClassifierEstimator> = estimatorFactory(kanTrainer('classifier'))

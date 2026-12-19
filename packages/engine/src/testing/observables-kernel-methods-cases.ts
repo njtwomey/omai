@@ -137,13 +137,13 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => algorithmOf(K.importVectorMachine({ nImport: 4, ...linear }))(hugeBinary)),
   }),
   // the others
-  estimatorCase('kernelRidge', () => K.kernelRidge, regression, {
+  estimatorCase('kernelRidge', () => K.kernelRidge(), regression, {
     skip: { 'R3.stop': directSolve },
-    failure: failureFixture(() => algorithmOf(K.kernelRidge.with(linear))(hugeRegression)),
+    failure: failureFixture(() => algorithmOf(K.kernelRidge(linear))(hugeRegression)),
   }),
   estimatorCase('kernelPlsRegression', () => K.kernelPlsRegression(), regression, { steps: 5, skip: { R3: greedy } }),
-  estimatorCase('krls', () => K.krls, regression, { kind: 'online' }),
-  estimatorCase('norma', () => K.norma, regression, { kind: 'online' }),
+  estimatorCase('krls', () => K.krls(), regression, { kind: 'online' }),
+  estimatorCase('norma', () => K.norma(), regression, { kind: 'online' }),
   estimatorCase('klms', () => K.klms(), regression, { kind: 'online' }),
   estimatorCase('qklms', () => K.qklms({ quantisation: 0.5 }), regression, { kind: 'online' }),
   estimatorCase('kernelPerceptron', () => K.kernelPerceptron(), binary, { kind: 'online' }),

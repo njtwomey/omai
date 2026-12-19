@@ -227,7 +227,7 @@ describe('shape constraints on every basis, at the sizes a viewer can reach', ()
   ] as const
   for (const { basis, shape, k } of cases) {
     it(`fits ${basis} with ${k} coefficients under ${shape} and the effect has the shape`, () => {
-      const fitted = gam.with({ terms: [s(0, { basis, k, shape })] }).fit({ x, y })
+      const fitted = gam({ terms: [s(0, { basis, k, shape })] }).fit({ x, y })
       const effectOn = Array.from(fitted.predictTerms(points).data as Float64Array)
       expect(effectOn.every(Number.isFinite)).toBe(true)
       const d = diffs(effectOn)

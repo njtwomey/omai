@@ -122,10 +122,11 @@ describe('skiKernel', () => {
     const ys = asTensor(Array.from(toFlat(xs), (v) => Math.sin(6 * v)))
     const test = column(0.2, 0.8, 9)
     const common = { alpha: 1e-2, optimise: false }
-    const ref = gpRegression.with({ kernel: rbfKernel({ lengthScale: 0.3 }), ...common }).fit({ x: xs, y: ys })
-    const ski = gpRegression
-      .with({ kernel: skiKernel(rbfKernel({ lengthScale: 0.3 }), { grid: [grid1(-0.2, 1.2, 60)] }), ...common })
-      .fit({ x: xs, y: ys })
+    const ref = gpRegression({ kernel: rbfKernel({ lengthScale: 0.3 }), ...common }).fit({ x: xs, y: ys })
+    const ski = gpRegression({
+      kernel: skiKernel(rbfKernel({ lengthScale: 0.3 }), { grid: [grid1(-0.2, 1.2, 60)] }),
+      ...common,
+    }).fit({ x: xs, y: ys })
     expect(maxAbs(toFlat(sub(ref.predict(test), ski.predict(test))))).toBeLessThan(1e-3)
   })
 

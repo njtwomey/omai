@@ -124,7 +124,7 @@ describe('multiclass reductions', () => {
       expect(row.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 8)
     }
     expect(toFlat(f.predict(near))).toEqual(p.map((row) => row.indexOf(Math.max(...row))))
-    expect(() => oneVsOne(linearSvc, { combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(/predictProba/)
+    expect(() => oneVsOne(linearSvc(), { combine: 'coupling' }).fit({ x, y }).predict(near)).toThrow(/predictProba/)
   })
 
   it('leaves a tie to the first class when asked', () => {

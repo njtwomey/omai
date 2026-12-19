@@ -65,7 +65,7 @@ describe('principal component pursuit', () => {
       sliceAxis(vh as Tensor, 0, 0, 2),
     ) as Tensor
     expect(relative(truncated, low)).toBeGreaterThan(0.3)
-    expect(relative(robustPca.fit({ x: m }).params.low, low)).toBeLessThan(1e-5)
+    expect(relative(robustPca().fit({ x: m }).params.low, low)).toBeLessThan(1e-5)
   })
 
   it('moves between its two limits with lambda: a huge weight keeps all of M in L, a tiny one all of it in S', () => {
@@ -81,7 +81,7 @@ describe('principal component pursuit', () => {
 
   it('records its objective, rank and sparsity per step, and its state round-trips through JSON', () => {
     const alg = robustPcaAlgorithm(m)
-    const fitted = robustPca.fit({ x: m }, { key: key(0), logs: 'all' })
+    const fitted = robustPca().fit({ x: m }, { key: key(0), logs: 'all' })
     const ranks = metricSeries(fitted.run, 'solver/rank').values
     expect(ranks.at(-1)).toBe(2)
     expect(metricSeries(fitted.run, 'solver/residual').values.at(-1) as number).toBeLessThan(1e-7)
@@ -92,7 +92,7 @@ describe('principal component pursuit', () => {
   })
 
   it('the estimator gives the parts, the row space and verbs for new rows', () => {
-    const fitted = robustPca.fit({ x: m })
+    const fitted = robustPca().fit({ x: m })
     expect(fitted.params.converged).toBe(true)
     expect(fitted.params.rank).toBe(2)
     expect(fitted.params.components.length).toBe(2)
@@ -106,7 +106,7 @@ describe('principal component pursuit', () => {
     expect(item(argmax(abs(fitted.sparsePart(spiked))))).toBe(7)
     expect(fitted.transform(row).shape).toEqual([1, 2])
     expect(toFlat(fitted.inverseTransform(fitted.transform(row)))).toEqual(toFlat(fitted.lowRank(row)))
-    const revived = robustPca.revive(JSON.parse(JSON.stringify(fitted.params)))
+    const revived = robustPca().revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toFlat(revived.transform(row))).toEqual(toFlat(fitted.transform(row)))
   })
 

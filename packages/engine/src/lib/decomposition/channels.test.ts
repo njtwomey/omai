@@ -50,57 +50,57 @@ const regression = (intercept: Sum['intercept']): { sums: readonly Sum[] } => ({
 })
 
 const ROWS: readonly ChannelRow[] = [
-  row('cca', () => decomposition.cca, { data: two, ...scores }),
-  row('dictionaryLearning', () => decomposition.dictionaryLearning.with({ nComponents: 3, maxIter: 5 })),
-  row('factorAnalysis', () => decomposition.factorAnalysis),
-  row('generalisedContrastiveLearning', () => decomposition.generalisedContrastiveLearning.with({ steps: 5 }), {
+  row('cca', () => decomposition.cca(), { data: two, ...scores }),
+  row('dictionaryLearning', () => decomposition.dictionaryLearning({ nComponents: 3, maxIter: 5 })),
+  row('factorAnalysis', () => decomposition.factorAnalysis()),
+  row('generalisedContrastiveLearning', () => decomposition.generalisedContrastiveLearning({ steps: 5 }), {
     data: one,
     same: { features: 'query/features' },
   }),
-  row('permutationContrastiveLearning', () => decomposition.permutationContrastiveLearning.with({ steps: 5 }), {
+  row('permutationContrastiveLearning', () => decomposition.permutationContrastiveLearning({ steps: 5 }), {
     same: { features: 'query/features' },
   }),
-  row('timeContrastiveLearning', () => decomposition.timeContrastiveLearning.with({ steps: 5 }), {
+  row('timeContrastiveLearning', () => decomposition.timeContrastiveLearning({ steps: 5 }), {
     data: { x, y: x.map((_, i) => Math.floor(i / 10)) },
     same: { features: 'query/features' },
   }),
-  row('fastIca', () => decomposition.fastIca, scores),
-  row('incrementalPca', () => decomposition.incrementalPca.with({ batchSize: 10 }), scores),
-  row('latentDirichletAllocation', () => decomposition.latentDirichletAllocation.with({ nComponents: 3, maxIter: 3 }), {
+  row('fastIca', () => decomposition.fastIca(), scores),
+  row('incrementalPca', () => decomposition.incrementalPca({ batchSize: 10 }), scores),
+  row('latentDirichletAllocation', () => decomposition.latentDirichletAllocation({ nComponents: 3, maxIter: 3 }), {
     data: counts,
     queries: countQueries,
   }),
   row('miniBatchDictionaryLearning', () =>
-    decomposition.miniBatchDictionaryLearning.with({ nComponents: 3, batchSize: 10, maxIter: 3 }),
+    decomposition.miniBatchDictionaryLearning({ nComponents: 3, batchSize: 10, maxIter: 3 }),
   ),
-  row('miniBatchNmf', () => decomposition.miniBatchNmf.with({ batchSize: 10, maxIter: 5 }), {
+  row('miniBatchNmf', () => decomposition.miniBatchNmf({ batchSize: 10, maxIter: 5 }), {
     data: positive,
     queries: positiveQueries,
   }),
-  row('nmf', () => decomposition.nmf.with({ maxIter: 20 }), { data: positive, queries: positiveQueries }),
-  row('ojaPca', () => decomposition.ojaPca, scores),
-  row('pca', () => decomposition.pca.with({ nComponents: 2, whiten: true }), scores),
+  row('nmf', () => decomposition.nmf({ maxIter: 20 }), { data: positive, queries: positiveQueries }),
+  row('ojaPca', () => decomposition.ojaPca(), scores),
+  row('pca', () => decomposition.pca({ nComponents: 2, whiten: true }), scores),
   row('pcr', () => decomposition.pcr({ nComponents: 2, scale: true }), {
     data: one,
     ...regression((p) => p['intercept'] as number),
   }),
-  row('plsCanonical', () => decomposition.plsCanonical, { data: two, ...scores }),
-  row('plsRegression', () => decomposition.plsRegression, {
+  row('plsCanonical', () => decomposition.plsCanonical(), { data: two, ...scores }),
+  row('plsRegression', () => decomposition.plsRegression(), {
     data: two,
     ...regression((p) => p['yMean'] as number[]),
   }),
   row('plsSvd', () => decomposition.plsSvd(), { data: two, ...scores }),
-  row('probabilisticPca', () => decomposition.probabilisticPca.with({ nComponents: 2 })),
+  row('probabilisticPca', () => decomposition.probabilisticPca({ nComponents: 2 })),
   row('randomProjection', () => decomposition.randomProjection(), scores),
   row('regularisedCca', () => decomposition.regularisedCca(), { data: two, ...scores }),
   row('reducedRankRegression', () => decomposition.reducedRankRegression(), {
     data: two,
     ...regression((p) => p['intercept'] as number[]),
   }),
-  row('robustPca', () => decomposition.robustPca, scores),
+  row('robustPca', () => decomposition.robustPca(), scores),
   row('sparseCoder', () => decomposition.sparseCoder({ dictionary: atoms, transformNonzeroCoefs: 2 })),
-  row('sparsePca', () => decomposition.sparsePca),
-  row('truncatedSvd', () => decomposition.truncatedSvd, scores),
+  row('sparsePca', () => decomposition.sparsePca()),
+  row('truncatedSvd', () => decomposition.truncatedSvd(), scores),
 ]
 
 describeChannels(ROWS)
@@ -121,7 +121,7 @@ const close = (actual: readonly number[], expected: readonly number[]): void => 
 
 describe('what lies behind the scores', () => {
   it('holds for a regressor of one target', () => {
-    const fitted = decomposition.plsRegression.withObservables({ predict: 'all' }).fit(one)
+    const fitted = decomposition.plsRegression().withObservables({ predict: 'all' }).fit(one)
     const q = fitted.query(queries)
     const c = toArray(q.observed['query/contributions']) as number[][][]
     close(
@@ -131,7 +131,7 @@ describe('what lies behind the scores', () => {
   })
 
   it('shares the projections of a sparse PCA out over its overlapping components', () => {
-    const fitted = decomposition.sparsePca.withObservables({ predict: 'all' }).fit(values)
+    const fitted = decomposition.sparsePca().withObservables({ predict: 'all' }).fit(values)
     const q = fitted.query(queries)
     const c = tensor(fitted.params.components)
     const gram = add(matmul(c, swapaxes(c, 0, 1)), mul(eye(2), 0.01))
@@ -146,7 +146,7 @@ describe('what lies behind the scores', () => {
   })
 
   it('rebuilds a row from the weights of a factorisation and counts the updates', () => {
-    const fitted = decomposition.miniBatchNmf.with({ batchSize: 10, maxIter: 5 }).fit(positive, { key: key(3) })
+    const fitted = decomposition.miniBatchNmf({ batchSize: 10, maxIter: 5 }).fit(positive, { key: key(3) })
     const q = fitted.withObservables({ predict: 'all' }).query(positiveQueries)
     close(toFlat(q.observed['query/reconstruction']), toFlat(fitted.inverseTransform(q.transformed)))
     expect(q.observed['query/iterations']).toBeGreaterThan(0)
@@ -154,8 +154,8 @@ describe('what lies behind the scores', () => {
   })
 
   it('gives the Dirichlet parameters of a document, and its proportions unless told not to', () => {
-    const fitted = decomposition.latentDirichletAllocation
-      .with({ nComponents: 3, maxIter: 3 })
+    const fitted = decomposition
+      .latentDirichletAllocation({ nComponents: 3, maxIter: 3 })
       .withObservables({ predict: 'all' })
       .fit(counts, { key: key(3) })
     const q = fitted.query(countQueries)
@@ -170,10 +170,7 @@ describe('what lies behind the scores', () => {
   })
 
   it('gives the log density its Mahalanobis distance implies', () => {
-    const fitted = decomposition.probabilisticPca
-      .with({ nComponents: 2 })
-      .withObservables({ predict: 'all' })
-      .fit(values)
+    const fitted = decomposition.probabilisticPca({ nComponents: 2 }).withObservables({ predict: 'all' }).fit(values)
     const q = fitted.query(queries)
     const m = toFlat(q.observed['query/mahalanobis'])
     const density = toFlat(q.logDensity)
@@ -186,7 +183,7 @@ describe('what lies behind the scores', () => {
   })
 
   it('splits a row into its low-rank and sparse parts', () => {
-    const fitted = decomposition.robustPca.fit(values)
+    const fitted = decomposition.robustPca().fit(values)
     const q = fitted.query(queries)
     close(toFlat(add(q.lowRank, q.sparsePart)), queries.flat())
   })

@@ -122,7 +122,7 @@ describe('SMOTE variants around the class', () => {
       fc.property(clouds, ({ x, y, seed }) => {
         let r: ReturnType<ReturnType<typeof svmSmote>['fitResample']>
         try {
-          r = svmSmote({ svm: svc.with({ kernel: 'rbf' }), kNeighbors: 3, mNeighbors: 6 }).fitResample(
+          r = svmSmote({ svm: svc({ kernel: 'rbf' }), kNeighbors: 3, mNeighbors: 6 }).fitResample(
             { x, y },
             { key: key(seed) },
           )

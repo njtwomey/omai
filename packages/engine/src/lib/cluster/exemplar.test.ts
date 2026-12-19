@@ -27,7 +27,7 @@ describe('affinity propagation', () => {
   })
 
   it('finds one exemplar per blob and predicts to the nearest exemplar', () => {
-    const f = affinityPropagation.with({ preference: -50 }).fit(data, { key: key(0) })
+    const f = affinityPropagation({ preference: -50 }).fit(data, { key: key(0) })
     expect(f.params.exemplarIndices.length).toBe(3)
     expect(adjustedRandScore(data.y, f.params.labels).estimate.value).toBeGreaterThan(0.99)
     expect(toFlat(f.predict(data.x))).toEqual(f.params.labels)
@@ -51,7 +51,7 @@ describe('affinity propagation', () => {
   })
 
   it('a session shows the exemplars emerging; the state round-trips', () => {
-    const s = affinityPropagation.with({ preference: -50 }).session(data, { key: key(0), logs: 'all' })
+    const s = affinityPropagation({ preference: -50 }).session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 3 })
     expect((s.probe(3, 'model/assignments') as number[]).length).toBe(60)
     const { n, s: sim } = affinitySimilarities(data.x, { preference: -50 })

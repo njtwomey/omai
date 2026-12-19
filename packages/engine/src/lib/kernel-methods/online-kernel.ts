@@ -18,6 +18,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import {
   type Kernel,
   type KernelChoice,
@@ -519,75 +520,79 @@ function expansionVerbs(
  * @example
  * ```ts
  * import { krls } from 'omai-engine/kernel-methods'
- * const fitted = krls.with({ kernel: 'rbf', gamma: 0.5, aldThreshold: 0.01 }).fit({ x: [[0], [1], [2], [3]], y: [0, 1, 0, -1] })
+ * const fitted = krls({ kernel: 'rbf', gamma: 0.5, aldThreshold: 0.01 }).fit({ x: [[0], [1], [2], [3]], y: [0, 1, 0, -1] })
  * fitted.dictionarySize <= 4 // => true
  * ```
  */
-export const krls: KernelEstimator<
-  OnlineKernelHyper,
-  KrlsState,
-  OnlineKernelParams,
-  OnlineKernelVerbs,
-  KrlsFitChannels,
-  ExpansionPredictChannels,
-  RegressorAnswers,
-  KrlsPath | 'solver/dictionaryAdd'
-> = observable<
-  OnlineKernelHyper,
-  KrlsState,
-  OnlineKernelParams,
-  OnlineKernelVerbs,
-  KrlsPath | 'solver/dictionaryAdd',
-  RegressorAnswers,
-  KrlsFitChannels,
-  ExpansionPredictChannels
->({
-  name: 'kernel-methods/krls',
-  kind: 'regressor',
-  defaults: KRLS_DEFAULTS,
-  hyperSpace: (h) =>
-    dict({
-      criterion: choice(['ald', 'coherence', 'sliding-window'], { default: h.criterion, label: 'dictionary rule' }),
-      budget: int(Math.min(2, h.budget), Math.max(256, h.budget), { default: h.budget, label: 'dictionary size' }),
-      aldThreshold: real(h.aldThreshold > 0 ? Math.min(1e-5, h.aldThreshold) : 0, Math.max(1, h.aldThreshold), {
-        log: h.aldThreshold > 0,
-        default: h.aldThreshold,
-        label: 'ALD threshold',
-        when: { key: 'criterion', in: ['ald'] },
+export const krls: EstimatorFactory<
+  KernelEstimator<
+    OnlineKernelHyper,
+    KrlsState,
+    OnlineKernelParams,
+    OnlineKernelVerbs,
+    KrlsFitChannels,
+    ExpansionPredictChannels,
+    RegressorAnswers,
+    KrlsPath | 'solver/dictionaryAdd'
+  >
+> = estimatorFactory(
+  observable<
+    OnlineKernelHyper,
+    KrlsState,
+    OnlineKernelParams,
+    OnlineKernelVerbs,
+    KrlsPath | 'solver/dictionaryAdd',
+    RegressorAnswers,
+    KrlsFitChannels,
+    ExpansionPredictChannels
+  >({
+    name: 'kernel-methods/krls',
+    kind: 'regressor',
+    defaults: KRLS_DEFAULTS,
+    hyperSpace: (h) =>
+      dict({
+        criterion: choice(['ald', 'coherence', 'sliding-window'], { default: h.criterion, label: 'dictionary rule' }),
+        budget: int(Math.min(2, h.budget), Math.max(256, h.budget), { default: h.budget, label: 'dictionary size' }),
+        aldThreshold: real(h.aldThreshold > 0 ? Math.min(1e-5, h.aldThreshold) : 0, Math.max(1, h.aldThreshold), {
+          log: h.aldThreshold > 0,
+          default: h.aldThreshold,
+          label: 'ALD threshold',
+          when: { key: 'criterion', in: ['ald'] },
+        }),
+        regularisation: real(Math.min(1e-6, h.regularisation), Math.max(1, h.regularisation), {
+          log: true,
+          default: h.regularisation,
+          label: 'regularisation',
+          when: { key: 'criterion', in: ['sliding-window'] },
+        }),
+        ...kernelSpace(h),
       }),
-      regularisation: real(Math.min(1e-6, h.regularisation), Math.max(1, h.regularisation), {
-        log: true,
-        default: h.regularisation,
-        label: 'regularisation',
-        when: { key: 'criterion', in: ['sliding-window'] },
-      }),
-      ...kernelSpace(h),
+    algorithm: (data, h): Algorithm<KrlsState, KrlsPath | 'solver/dictionaryAdd'> => {
+      // The run writes its own names beside the estimator's paths: the estimator takes it with its names left open.
+      const run: Algorithm<KrlsState> = krlsAlgorithm(data, h)
+      return run
+    },
+    maxSteps: (_h, data) => matrixView(data.x, WHO).n,
+    params: (s, data, h) => ({
+      kernel: resolveKernel(h as KernelChoice, data.x),
+      dictionary: s.dictionary,
+      dualCoef: s.alpha,
+      nFeatures: s.nFeatures,
+      nObservations: s.step,
+      prequentialMse: s.step === 0 ? 0 : s.sse / s.step,
     }),
-  algorithm: (data, h): Algorithm<KrlsState, KrlsPath | 'solver/dictionaryAdd'> => {
-    // The run writes its own names beside the estimator's paths: the estimator takes it with its names left open.
-    const run: Algorithm<KrlsState> = krlsAlgorithm(data, h)
-    return run
-  },
-  maxSteps: (_h, data) => matrixView(data.x, WHO).n,
-  params: (s, data, h) => ({
-    kernel: resolveKernel(h as KernelChoice, data.x),
-    dictionary: s.dictionary,
-    dualCoef: s.alpha,
-    nFeatures: s.nFeatures,
-    nObservations: s.step,
-    prequentialMse: s.step === 0 ? 0 : s.sse / s.step,
+    channels: { fit: KRLS_FIT, predict: EXPANSION_PREDICT },
+    chain: (p, h) => expansionChain(WHO, p.dictionary, p.dualCoef, p.nFeatures, p.kernel, h),
+    verbs: (p, _h, chain) => expansionVerbs(chain, p.dictionary.length, p.nFeatures, Math.sqrt(p.prequentialMse)),
+    contract: () =>
+      defineContract({
+        'model/dictionary': derived<KrlsState>({
+          description: 'the dictionary centres and their coefficients so far',
+          compute: (s) => ({ centres: s.dictionary, coef: s.alpha }),
+        }),
+      }) as unknown as Contract<KrlsState, KrlsPath | 'solver/dictionaryAdd'>,
   }),
-  channels: { fit: KRLS_FIT, predict: EXPANSION_PREDICT },
-  chain: (p, h) => expansionChain(WHO, p.dictionary, p.dualCoef, p.nFeatures, p.kernel, h),
-  verbs: (p, _h, chain) => expansionVerbs(chain, p.dictionary.length, p.nFeatures, Math.sqrt(p.prequentialMse)),
-  contract: () =>
-    defineContract({
-      'model/dictionary': derived<KrlsState>({
-        description: 'the dictionary centres and their coefficients so far',
-        compute: (s) => ({ centres: s.dictionary, coef: s.alpha }),
-      }),
-    }) as unknown as Contract<KrlsState, KrlsPath | 'solver/dictionaryAdd'>,
-})
+)
 
 // ---------------------------------------------------------------------------------------------------------------------
 // NORMA
@@ -766,51 +771,49 @@ export const normaDefaults: NormaHyper = NORMA_DEFAULTS
  * @example
  * ```ts
  * import { norma } from 'omai-engine/kernel-methods'
- * const f = norma.with({ kernel: 'linear', gamma: 1, lambda: 0, epochs: 50 }).fit({ x: [[1], [2], [3]], y: [2, 4, 6] })
+ * const f = norma({ kernel: 'linear', gamma: 1, lambda: 0, epochs: 50 }).fit({ x: [[1], [2], [3]], y: [2, 4, 6] })
  * f.dictionarySize <= 100 // => true
  * ```
  */
-export const norma: KernelEstimator<
-  NormaHyper,
-  NormaState,
-  NormaParams,
-  OnlineKernelVerbs,
-  OnlineRegressionFitChannels
-> = observable<
-  NormaHyper,
-  NormaState,
-  NormaParams,
-  OnlineKernelVerbs,
-  never,
-  RegressorAnswers,
-  OnlineRegressionFitChannels,
-  ExpansionPredictChannels
->({
-  name: 'kernel-methods/norma',
-  kind: 'regressor',
-  defaults: NORMA_DEFAULTS,
-  hyperSpace: (h) =>
-    dict({
-      eta: real(Math.min(1e-3, h.eta), Math.max(5, h.eta), { log: true, default: h.eta, label: 'step size' }),
-      lambda: real(h.lambda > 0 ? Math.min(1e-6, h.lambda) : 0, Math.max(1, h.lambda), {
-        log: h.lambda > 0,
-        default: h.lambda,
-        label: 'weight decay',
+export const norma: EstimatorFactory<
+  KernelEstimator<NormaHyper, NormaState, NormaParams, OnlineKernelVerbs, OnlineRegressionFitChannels>
+> = estimatorFactory(
+  observable<
+    NormaHyper,
+    NormaState,
+    NormaParams,
+    OnlineKernelVerbs,
+    never,
+    RegressorAnswers,
+    OnlineRegressionFitChannels,
+    ExpansionPredictChannels
+  >({
+    name: 'kernel-methods/norma',
+    kind: 'regressor',
+    defaults: NORMA_DEFAULTS,
+    hyperSpace: (h) =>
+      dict({
+        eta: real(Math.min(1e-3, h.eta), Math.max(5, h.eta), { log: true, default: h.eta, label: 'step size' }),
+        lambda: real(h.lambda > 0 ? Math.min(1e-6, h.lambda) : 0, Math.max(1, h.lambda), {
+          log: h.lambda > 0,
+          default: h.lambda,
+          label: 'weight decay',
+        }),
+        budget: int(Math.min(2, h.budget), Math.max(500, h.budget), { default: h.budget, label: 'expansion size' }),
+        ...kernelSpace(h),
       }),
-      budget: int(Math.min(2, h.budget), Math.max(500, h.budget), { default: h.budget, label: 'expansion size' }),
-      ...kernelSpace(h),
+    algorithm: (data, h): Algorithm<NormaState, never> => normaAlgorithm(data, h),
+    maxSteps: (h, data) => matrixView(data.x, 'norma').n * h.epochs,
+    params: (s, data, h) => ({
+      kernel: resolveKernel(h as KernelChoice, data.x),
+      centres: s.centres,
+      coef: s.coef,
+      nFeatures: matrixView(data.x, 'norma').d,
+      nSteps: s.step,
+      meanLoss: s.step === 0 ? 0 : s.cumulativeLoss / s.step,
     }),
-  algorithm: (data, h): Algorithm<NormaState, never> => normaAlgorithm(data, h),
-  maxSteps: (h, data) => matrixView(data.x, 'norma').n * h.epochs,
-  params: (s, data, h) => ({
-    kernel: resolveKernel(h as KernelChoice, data.x),
-    centres: s.centres,
-    coef: s.coef,
-    nFeatures: matrixView(data.x, 'norma').d,
-    nSteps: s.step,
-    meanLoss: s.step === 0 ? 0 : s.cumulativeLoss / s.step,
+    channels: { fit: ONLINE_REGRESSION_FIT, predict: EXPANSION_PREDICT },
+    chain: (p, h) => expansionChain('norma', p.centres, p.coef, p.nFeatures, p.kernel, h),
+    verbs: (p, _h, chain) => expansionVerbs(chain, p.centres.length, p.nFeatures, Math.sqrt(2 * p.meanLoss)),
   }),
-  channels: { fit: ONLINE_REGRESSION_FIT, predict: EXPANSION_PREDICT },
-  chain: (p, h) => expansionChain('norma', p.centres, p.coef, p.nFeatures, p.kernel, h),
-  verbs: (p, _h, chain) => expansionVerbs(chain, p.centres.length, p.nFeatures, Math.sqrt(2 * p.meanLoss)),
-})
+)

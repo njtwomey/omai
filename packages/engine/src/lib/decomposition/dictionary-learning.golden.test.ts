@@ -56,33 +56,29 @@ goldenSuite('sparse coding against SparseCoder of scikit-learn', 'decomposition/
     }).nSteps,
   onlineBand: (i, p) => {
     const x = rows(i[0])
-    const fit = miniBatchDictionaryLearning
-      .with({
-        nComponents: p['components'] as number,
-        alpha: p['alpha'] as number,
-        maxIter: p['maxIter'] as number,
-        batchSize: p['batchSize'] as number,
-        tol: 0,
-        maxNoImprovement: null,
-        transformAlgorithm: 'lassoLars',
-      })
-      .fit({ x })
+    const fit = miniBatchDictionaryLearning({
+      nComponents: p['components'] as number,
+      alpha: p['alpha'] as number,
+      maxIter: p['maxIter'] as number,
+      batchSize: p['batchSize'] as number,
+      tol: 0,
+      maxNoImprovement: null,
+      transformAlgorithm: 'lassoLars',
+    }).fit({ x })
     const code = rows(fit.transform(x))
     return squaredError(x, code, fit.params.components)
   },
   onlineObjective: (i, p) => {
     const x = rows(i[0])
-    const fit = miniBatchDictionaryLearning
-      .with({
-        nComponents: p['components'] as number,
-        alpha: p['alpha'] as number,
-        maxIter: p['maxIter'] as number,
-        batchSize: p['batchSize'] as number,
-        tol: 0,
-        maxNoImprovement: null,
-        transformAlgorithm: 'lassoLars',
-      })
-      .fit({ x })
+    const fit = miniBatchDictionaryLearning({
+      nComponents: p['components'] as number,
+      alpha: p['alpha'] as number,
+      maxIter: p['maxIter'] as number,
+      batchSize: p['batchSize'] as number,
+      tol: 0,
+      maxNoImprovement: null,
+      transformAlgorithm: 'lassoLars',
+    }).fit({ x })
     const code = rows(fit.transform(x))
     return (
       0.5 * squaredError(x, code, fit.params.components) +

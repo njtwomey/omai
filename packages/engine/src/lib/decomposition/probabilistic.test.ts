@@ -49,7 +49,7 @@ describe('rotateLoadings', () => {
 
 describe('factor analysis', () => {
   it('the log likelihood rises with every iteration and the model covariance is positive definite', () => {
-    const f = factorAnalysis.with({ nComponents: 2 }).fit(data, { logs: 'all' })
+    const f = factorAnalysis({ nComponents: 2 }).fit(data, { logs: 'all' })
     const ll = metricSeries(f.run, 'solver/logLikelihood').values
     for (let t = 1; t < ll.length; t++) expect(ll[t] ?? 0).toBeGreaterThan((ll[t - 1] ?? 0) - 1e-9)
     expect(f.params.components.length).toBe(2)
@@ -60,7 +60,7 @@ describe('factor analysis', () => {
   })
 
   it('a session probes the loadings at an early step; states round-trip', () => {
-    const s = factorAnalysis.with({ nComponents: 2 }).session(data, { key: key(0), logs: 'all' })
+    const s = factorAnalysis({ nComponents: 2 }).session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 1 })
     expect(s.fittedAt(1).params.components.length).toBe(2)
     const state = runAlgorithm(factorAnalysisAlgorithm(data.x, 2), { maxSteps: 3 }).state
@@ -81,24 +81,22 @@ describe('factor analysis', () => {
         (r[i] ?? []).reduce((a, v) => a + v * v, 0),
         9,
       )
-    const f = factorAnalysis.with({ nComponents: 2, rotation: 'varimax' }).fit(data)
+    const f = factorAnalysis({ nComponents: 2, rotation: 'varimax' }).fit(data)
     expect(f.params.components.length).toBe(2)
   })
 })
 
 describe('probabilistic PCA', () => {
   it('fits at its default hyperparameters: min(n, d) - 1 = 4 components of the 5 features', () => {
-    const p = probabilisticPca.fit(data).params
+    const p = probabilisticPca().fit(data).params
     expect(p.components.length).toBe(4)
     expect(p.noiseVariance.every((v) => v > 0)).toBe(true)
-    expect(probabilisticPca.hyperSpace).toBeUndefined()
-    expect(Object.keys((probabilisticPca.with({ nComponents: 2 }).hyperSpace as DictSpace).spaces)).toEqual([
-      'nComponents',
-    ])
+    expect(probabilisticPca().hyperSpace).toBeUndefined()
+    expect(Object.keys((probabilisticPca({ nComponents: 2 }).hyperSpace as DictSpace).spaces)).toEqual(['nComponents'])
   })
 
   it('a session runs from its empty first state with every path subscribed', () => {
-    const s = probabilisticPca.with({ nComponents: 2 }).session(data, { key: key(0), logs: 'all' })
+    const s = probabilisticPca({ nComponents: 2 }).session(data, { key: key(0), logs: 'all' })
     expect(s.fittedAt(0).params.components).toEqual([])
     expect(s.fittedAt(0).transform(data.x).shape).toEqual([80, 0])
     s.advance()
@@ -107,8 +105,8 @@ describe('probabilistic PCA', () => {
   })
 
   it('has PCA axes with loadings sqrt(ev - sigma^2) and isotropic noise', () => {
-    const p = probabilisticPca.with({ nComponents: 2 }).fit(data).params
-    const q = pca.with({ nComponents: 2 }).fit(data).params
+    const p = probabilisticPca({ nComponents: 2 }).fit(data).params
+    const q = pca({ nComponents: 2 }).fit(data).params
     expect(p.noiseVariance.every((v) => Math.abs(v - q.noiseVariance) < 1e-9)).toBe(true)
     for (const [c, w] of p.components.entries())
       expect(Math.hypot(...w)).toBeCloseTo(Math.sqrt((q.explainedVariance[c] ?? 0) - q.noiseVariance), 9)

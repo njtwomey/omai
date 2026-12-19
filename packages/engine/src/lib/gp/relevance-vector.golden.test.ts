@@ -12,7 +12,7 @@ describe('relevanceVectorMachine against scikit-learn ARDRegression on the kerne
       const y = decode(c.inputs[1]) as Tensor
       const xt = decode(c.inputs[2]) as Tensor
       const p = c.params as { lengthScale: number; fitIntercept: boolean }
-      const est = relevanceVectorMachine.with({
+      const est = relevanceVectorMachine({
         kernel: rbfKernel({ lengthScale: p.lengthScale }),
         fitIntercept: p.fitIntercept,
         tol: 1e-10,

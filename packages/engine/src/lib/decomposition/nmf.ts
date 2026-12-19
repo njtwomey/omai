@@ -7,6 +7,7 @@
 
 import { OmaiError, toRows } from '../base/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { type Key, normal } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
@@ -365,10 +366,12 @@ const toTensor = (rows: number[][]): Tensor =>
  * ```ts
  * import { nmf } from 'omai-engine/decomposition'
  * const x = [[1, 2, 0], [2, 4, 0], [0, 0, 3], [0, 0, 6]]
- * nmf.with({ nComponents: 2, maxIter: 100 }).fit({ x }).params.components.length // => 2
+ * nmf({ nComponents: 2, maxIter: 100 }).fit({ x }).params.components.length // => 2
  * ```
  */
-export const nmf: ObservableTransformer<NmfHyper, NmfState, NmfParams, NmfVerbs, NmfFitChannels, NmfPredictChannels> =
+export const nmf: EstimatorFactory<
+  ObservableTransformer<NmfHyper, NmfState, NmfParams, NmfVerbs, NmfFitChannels, NmfPredictChannels>
+> = estimatorFactory(
   observable<NmfHyper, NmfState, NmfParams, NmfVerbs, never, TransformerAnswers, NmfFitChannels, NmfPredictChannels>({
     name: 'decomposition/nmf',
     kind: 'transformer',
@@ -426,4 +429,5 @@ export const nmf: ObservableTransformer<NmfHyper, NmfState, NmfParams, NmfVerbs,
         nFeaturesIn: d,
       }
     },
-  })
+  }),
+)

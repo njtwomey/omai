@@ -13,6 +13,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/bases/observable.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf } from '../estimator/validation.ts'
 import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -353,59 +354,62 @@ export type MixtureDiscriminantEstimator = ObservableEstimator<
  * import { toFlat } from 'omai-engine/tensor'
  * // Class 0 has a clump on each side of class 1.
  * const x = [[0], [0.2], [8], [8.2], [4], [4.2]]
- * const f = mixtureDiscriminant.with({ subclasses: 2 }).fit({ x, y: [0, 0, 0, 0, 1, 1] })
+ * const f = mixtureDiscriminant({ subclasses: 2 }).fit({ x, y: [0, 0, 0, 0, 1, 1] })
  * toFlat(f.predict([[0.1], [4.1], [8.1]])) // => [0, 1, 0]
  * ```
  */
-export const mixtureDiscriminant: MixtureDiscriminantEstimator = observable<
-  MixtureDiscriminantHyper,
-  MixtureDiscriminantState,
-  MixtureDiscriminantParams,
-  MixtureDiscriminantVerbs,
-  never,
-  MixtureDiscriminantAnswers,
-  MixtureDiscriminantFitChannels,
-  MixtureDiscriminantPredictChannels
->({
-  name: 'mixture/discriminant',
-  kind: 'classifier',
-  channels: { fit: MIXTURE_DISCRIMINANT_FIT, predict: MIXTURE_DISCRIMINANT_PREDICT },
-  chain: chainOf,
-  defaults: {
-    subclasses: 3,
-    covariance: 'pooled',
-    regCovar: 1e-6,
-    tol: 1e-6,
-    maxIter: 100,
-    nInit: 1,
-    init: 'kmeans',
-  },
-  hyperSpace: (h) =>
-    dict({
-      subclasses: int(1, 64, { default: h.subclasses, label: 'subclasses per class' }),
-      covariance: choice(['pooled', 'class', 'subclass'] as const, { default: h.covariance }),
-      nInit: int(1, 100, { default: h.nInit, label: 'restarts' }),
-    }),
-  algorithm: (data, h, key) =>
-    mixtureDiscriminantAlgorithm(data.x, data.y ?? [], {
-      subclasses: h.subclasses,
-      covariance: h.covariance,
-      regCovar: h.regCovar,
-      tol: h.tol,
-      init: h.init,
-      key,
-    }),
-  maxSteps: (h) => h.maxIter,
-  restarts: {
-    count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
-    better: (a, b) => a.logLikelihood > b.logLikelihood,
-  },
-  params: (s, data) => paramsOf(s, encodeLabels(data.y ?? [], 'mixtureDiscriminant', rowsOf(data.x)).classes),
-  verbs: (p) => {
-    const d = p.means[0]?.[0]?.length ?? 0
-    return {
-      ...classifierFromScores(p.classes, d, (m) => scoresOf(p, m).score, 'mixtureDiscriminant'),
-      subclassProba: (x) => subclassProbaOf(scoresOf(p, matrixView(x, 'mixtureDiscriminant', { nFeatures: d })).joint),
-    }
-  },
-})
+export const mixtureDiscriminant: EstimatorFactory<MixtureDiscriminantEstimator> = estimatorFactory(
+  observable<
+    MixtureDiscriminantHyper,
+    MixtureDiscriminantState,
+    MixtureDiscriminantParams,
+    MixtureDiscriminantVerbs,
+    never,
+    MixtureDiscriminantAnswers,
+    MixtureDiscriminantFitChannels,
+    MixtureDiscriminantPredictChannels
+  >({
+    name: 'mixture/discriminant',
+    kind: 'classifier',
+    channels: { fit: MIXTURE_DISCRIMINANT_FIT, predict: MIXTURE_DISCRIMINANT_PREDICT },
+    chain: chainOf,
+    defaults: {
+      subclasses: 3,
+      covariance: 'pooled',
+      regCovar: 1e-6,
+      tol: 1e-6,
+      maxIter: 100,
+      nInit: 1,
+      init: 'kmeans',
+    },
+    hyperSpace: (h) =>
+      dict({
+        subclasses: int(1, 64, { default: h.subclasses, label: 'subclasses per class' }),
+        covariance: choice(['pooled', 'class', 'subclass'] as const, { default: h.covariance }),
+        nInit: int(1, 100, { default: h.nInit, label: 'restarts' }),
+      }),
+    algorithm: (data, h, key) =>
+      mixtureDiscriminantAlgorithm(data.x, data.y ?? [], {
+        subclasses: h.subclasses,
+        covariance: h.covariance,
+        regCovar: h.regCovar,
+        tol: h.tol,
+        init: h.init,
+        key,
+      }),
+    maxSteps: (h) => h.maxIter,
+    restarts: {
+      count: (h) => (typeof h.init === 'string' ? h.nInit : 1),
+      better: (a, b) => a.logLikelihood > b.logLikelihood,
+    },
+    params: (s, data) => paramsOf(s, encodeLabels(data.y ?? [], 'mixtureDiscriminant', rowsOf(data.x)).classes),
+    verbs: (p) => {
+      const d = p.means[0]?.[0]?.length ?? 0
+      return {
+        ...classifierFromScores(p.classes, d, (m) => scoresOf(p, m).score, 'mixtureDiscriminant'),
+        subclassProba: (x) =>
+          subclassProbaOf(scoresOf(p, matrixView(x, 'mixtureDiscriminant', { nFeatures: d })).joint),
+      }
+    },
+  }),
+)

@@ -60,10 +60,11 @@ describe('the layers of a trainer', () => {
   })
 
   it('are the spline layers of a KAN, with what each gives', () => {
-    const session = kanClassifier.with({ steps: 2 }).session(data, { key: key(3) })
-    const fitted = kanClassifier
-      .with({ steps: 2 })
-      .fit(data, { key: key(3), logs: { 'layer/0/activations': Log({ detail: 'full' }) } })
+    const session = kanClassifier({ steps: 2 }).session(data, { key: key(3) })
+    const fitted = kanClassifier({ steps: 2 }).fit(data, {
+      key: key(3),
+      logs: { 'layer/0/activations': Log({ detail: 'full' }) },
+    })
     expect(layerPaths(session.contract)).toContain('layer/2/activations')
     expect(tensorSeries(fitted.run, 'layer/0/activations').length).toBeGreaterThan(0)
   })

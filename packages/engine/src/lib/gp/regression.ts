@@ -17,6 +17,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import {
   type HyperparameterSurface,
   hyperparameterSurface,
@@ -375,197 +376,201 @@ export type GpPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'model/posterior'
  * import { gpRegression } from 'omai-engine/gp'
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[0], [1], [2], [3], [4]]
- * const fitted = gpRegression.with({ alpha: 1e-4 }).fit({ x, y: [0, 0.8, 0.9, 0.1, -0.8] })
+ * const fitted = gpRegression({ alpha: 1e-4 }).fit({ x, y: [0, 0.8, 0.9, 0.1, -0.8] })
  * toFlat(fitted.predict([[0], [4]])).map((v) => Math.round(v * 100) / 100) // => [0, -0.8]
  * ```
  */
-export const gpRegression: ObservableEstimator<
-  GpHyper,
-  GpState,
-  GpParams,
-  GpVerbs,
-  GpPath,
-  RegressorAnswers,
-  GpRegressionFitChannels,
-  GpRegressionPredictChannels
-> = observable<
-  GpHyper,
-  GpState,
-  GpParams,
-  GpVerbs,
-  GpPath,
-  RegressorAnswers,
-  GpRegressionFitChannels,
-  GpRegressionPredictChannels
->({
-  name: 'gp/regression',
-  kind: 'regressor',
-  defaults: {
-    kernel: DEFAULT_KERNEL,
-    alpha: 1e-10,
-    normalizeY: false,
-    optimise: true,
-    restarts: 0,
-    bounds: [1e-5, 1e5],
-    gradTol: 1e-5,
-    maxIter: 500,
-    solver: defaultSearchSolver,
-  },
-  hyperSpace: (h) =>
-    dict({
-      alpha: real(1e-10, 10, { log: true, default: Math.min(Math.max(h.alpha, 1e-10), 10), label: 'noise variance' }),
-      restarts: int(0, 10, { default: Math.min(Math.max(h.restarts, 0), 10), label: 'restarts' }),
-      solver: boundedSolvers.space,
-    }),
-  algorithm: (data, h): Algorithm<GpState, GpPath> => {
-    const p = prepare(data, h)
-    const p0 = thetaOf(h.kernel).shape[0] ?? 0
-    const box = thetaBox(h.kernel, h.bounds)
-    const search = lbfgsbSearch({
-      objective: negativeLogMarginalLikelihood(h.kernel, p.xs, p.yn, { alpha: h.alpha }),
-      lower: box.lower,
-      upper: box.upper,
-      optimise: h.optimise,
-      gradTol: h.gradTol,
-      ...(h.solver === undefined ? {} : { solver: h.solver }),
-      maxIter: h.maxIter,
-      starts: (k) => {
-        const first = Array.from(toFlat(thetaOf(h.kernel)))
-        const out = [first]
-        for (let r = 1; r <= (h.optimise && p0 > 0 ? h.restarts : 0); r++) {
-          const u = toFlat(uniform(foldIn(k, r), [p0]))
-          out.push(
-            first.map((t, i) => {
-              const lo = box.lower[i] ?? -Infinity
-              const hi = box.upper[i] ?? Infinity
-              return Number.isFinite(lo) && Number.isFinite(hi)
-                ? lo + (hi - lo) * (u[i] ?? 0)
-                : t + (4 * (u[i] ?? 0.5) - 2)
-            }),
-          )
-        }
-        return out
-      },
-    })
-    return {
-      name: 'gp-regression',
-      config: { alpha: h.alpha, normalizeY: h.normalizeY, restarts: h.restarts, optimise: h.optimise },
-      schema: channelSchema(
-        searchChannels('the likelihood in theta', 'the optimiser run in progress (0 is the kernel’s own start)'),
-      ),
-      init: (k) => search.init(k),
-      step: (s, ctx) => {
-        const next = search.step(s, ctx)
-        if (s.inner !== null) {
-          const now = search.current(next)
-          ctx.log('gp/logMarginalLikelihood', -now.value)
-          ctx.log('gp/hyper', natural(h.kernel, now.x))
-        }
-        return next
-      },
-      done: (s) => searchStatus(s),
-      reason: (s) => searchReason(s),
-      observe: (s) => ({
-        metrics: {
-          run: s.run,
-          ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }),
-        },
+export const gpRegression: EstimatorFactory<
+  ObservableEstimator<
+    GpHyper,
+    GpState,
+    GpParams,
+    GpVerbs,
+    GpPath,
+    RegressorAnswers,
+    GpRegressionFitChannels,
+    GpRegressionPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    GpHyper,
+    GpState,
+    GpParams,
+    GpVerbs,
+    GpPath,
+    RegressorAnswers,
+    GpRegressionFitChannels,
+    GpRegressionPredictChannels
+  >({
+    name: 'gp/regression',
+    kind: 'regressor',
+    defaults: {
+      kernel: DEFAULT_KERNEL,
+      alpha: 1e-10,
+      normalizeY: false,
+      optimise: true,
+      restarts: 0,
+      bounds: [1e-5, 1e5],
+      gradTol: 1e-5,
+      maxIter: 500,
+      solver: defaultSearchSolver,
+    },
+    hyperSpace: (h) =>
+      dict({
+        alpha: real(1e-10, 10, { log: true, default: Math.min(Math.max(h.alpha, 1e-10), 10), label: 'noise variance' }),
+        restarts: int(0, 10, { default: Math.min(Math.max(h.restarts, 0), 10), label: 'restarts' }),
+        solver: boundedSolvers.space,
       }),
-    }
-  },
-  maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,
-  params: (s, data, h) => {
-    const p = prepare(data, h)
-    const model = modelOf(s)
-    return {
-      theta: model.theta,
-      logMarginalLikelihood: -model.value,
-      x: p.rows,
-      y: Array.from(p.y),
-      yMean: p.yMean,
-      yStd: p.yStd,
-    }
-  },
-  channels: { fit: GP_REGRESSION_FIT, predict: GP_REGRESSION_PREDICT },
-  chain: gpChain,
-  verbs: verbsOf,
-  contract: (data, h): Contract<GpState, GpPath> => {
-    const p = prepare(data, h)
-    const gridOf = (
-      args: { readonly resolution?: number; readonly samples?: number; readonly seed?: number } | undefined,
-      s: GpState,
-    ): PosteriorGrid => {
+    algorithm: (data, h): Algorithm<GpState, GpPath> => {
+      const p = prepare(data, h)
+      const p0 = thetaOf(h.kernel).shape[0] ?? 0
+      const box = thetaBox(h.kernel, h.bounds)
+      const search = lbfgsbSearch({
+        objective: negativeLogMarginalLikelihood(h.kernel, p.xs, p.yn, { alpha: h.alpha }),
+        lower: box.lower,
+        upper: box.upper,
+        optimise: h.optimise,
+        gradTol: h.gradTol,
+        ...(h.solver === undefined ? {} : { solver: h.solver }),
+        maxIter: h.maxIter,
+        starts: (k) => {
+          const first = Array.from(toFlat(thetaOf(h.kernel)))
+          const out = [first]
+          for (let r = 1; r <= (h.optimise && p0 > 0 ? h.restarts : 0); r++) {
+            const u = toFlat(uniform(foldIn(k, r), [p0]))
+            out.push(
+              first.map((t, i) => {
+                const lo = box.lower[i] ?? -Infinity
+                const hi = box.upper[i] ?? Infinity
+                return Number.isFinite(lo) && Number.isFinite(hi)
+                  ? lo + (hi - lo) * (u[i] ?? 0)
+                  : t + (4 * (u[i] ?? 0.5) - 2)
+              }),
+            )
+          }
+          return out
+        },
+      })
+      return {
+        name: 'gp-regression',
+        config: { alpha: h.alpha, normalizeY: h.normalizeY, restarts: h.restarts, optimise: h.optimise },
+        schema: channelSchema(
+          searchChannels('the likelihood in theta', 'the optimiser run in progress (0 is the kernel’s own start)'),
+        ),
+        init: (k) => search.init(k),
+        step: (s, ctx) => {
+          const next = search.step(s, ctx)
+          if (s.inner !== null) {
+            const now = search.current(next)
+            ctx.log('gp/logMarginalLikelihood', -now.value)
+            ctx.log('gp/hyper', natural(h.kernel, now.x))
+          }
+          return next
+        },
+        done: (s) => searchStatus(s),
+        reason: (s) => searchReason(s),
+        observe: (s) => ({
+          metrics: {
+            run: s.run,
+            ...(s.inner === null ? {} : { gradNorm: gradNormOf(s.inner) }),
+          },
+        }),
+      }
+    },
+    maxSteps: (h) => (h.restarts + 1) * h.maxIter + 1,
+    params: (s, data, h) => {
+      const p = prepare(data, h)
       const model = modelOf(s)
-      const verbs = verbsOf(
-        {
-          theta: model.theta,
-          logMarginalLikelihood: -model.value,
-          x: p.rows,
-          y: Array.from(p.y),
-          yMean: p.yMean,
-          yStd: p.yStd,
-        },
-        h,
-      )
-      const resolution = Math.max(2, Math.min(args?.resolution ?? 100, 400))
-      const column = p.rows.map((r) => r[0] ?? 0)
-      const lo = minOf(column)
-      const hi = maxOf(column)
-      const pad = 0.15 * (hi - lo || 1)
-      const centre = Array.from({ length: p.d }, (_, j) => p.rows.reduce((a, r) => a + (r[j] ?? 0), 0) / p.n)
-      const inputs = Array.from({ length: resolution }, (_, i) => {
-        const row = [...centre]
-        row[0] = lo - pad + ((hi - lo + 2 * pad) * i) / (resolution - 1)
-        return row
+      return {
+        theta: model.theta,
+        logMarginalLikelihood: -model.value,
+        x: p.rows,
+        y: Array.from(p.y),
+        yMean: p.yMean,
+        yStd: p.yStd,
+      }
+    },
+    channels: { fit: GP_REGRESSION_FIT, predict: GP_REGRESSION_PREDICT },
+    chain: gpChain,
+    verbs: verbsOf,
+    contract: (data, h): Contract<GpState, GpPath> => {
+      const p = prepare(data, h)
+      const gridOf = (
+        args: { readonly resolution?: number; readonly samples?: number; readonly seed?: number } | undefined,
+        s: GpState,
+      ): PosteriorGrid => {
+        const model = modelOf(s)
+        const verbs = verbsOf(
+          {
+            theta: model.theta,
+            logMarginalLikelihood: -model.value,
+            x: p.rows,
+            y: Array.from(p.y),
+            yMean: p.yMean,
+            yStd: p.yStd,
+          },
+          h,
+        )
+        const resolution = Math.max(2, Math.min(args?.resolution ?? 100, 400))
+        const column = p.rows.map((r) => r[0] ?? 0)
+        const lo = minOf(column)
+        const hi = maxOf(column)
+        const pad = 0.15 * (hi - lo || 1)
+        const centre = Array.from({ length: p.d }, (_, j) => p.rows.reduce((a, r) => a + (r[j] ?? 0), 0) / p.n)
+        const inputs = Array.from({ length: resolution }, (_, i) => {
+          const row = [...centre]
+          row[0] = lo - pad + ((hi - lo + 2 * pad) * i) / (resolution - 1)
+          return row
+        })
+        const { mean, std } = verbs.predictWithStd(inputs)
+        const count = args?.samples ?? 0
+        const draws = count > 0 ? toFlat(verbs.sample(inputs, count, foldIn(keyOf(args?.seed ?? 0), 0))) : undefined
+        return posteriorGrid({
+          inputs,
+          mean: Array.from(toFlat(mean)),
+          variance: Array.from(toFlat(std), (v) => v * v),
+          ...(draws === undefined
+            ? {}
+            : {
+                samples: Array.from({ length: count }, (_, i) =>
+                  Array.from(draws.slice(i * resolution, (i + 1) * resolution)),
+                ),
+              }),
+          observed: { inputs: p.rows, targets: Array.from(p.y) },
+        })
+      }
+      return defineContract({
+        'gp/logMarginalLikelihood': scalar({
+          description: 'the log marginal likelihood at the current hyperparameters',
+          direction: 'higher',
+          quantity: 'evidence',
+        }),
+        'gp/hyper': tensor({
+          role: 'param',
+          description: 'the kernel hyperparameters in natural units, in the order of `hyperparameters(kernel)`',
+          shape: ['hyperparameters'],
+        }),
+        'model/posterior': derived<GpState>({
+          description:
+            'the posterior mean and variance over the first feature, with the training data (args: resolution, samples, seed)',
+          cost: 'dear',
+          compute: (s, args) => gridOf(args as never, s),
+        }),
+        'model/samples': derived<GpState>({
+          description: 'functions drawn from the posterior over the first feature (args: resolution, samples, seed)',
+          cost: 'dear',
+          compute: (s, args) => gridOf({ samples: 5, ...(args as object) } as never, s),
+        }),
+        'solver/surface': derived<GpState>({
+          description:
+            'the log marginal likelihood over a grid of the first two free hyperparameters (log scale), other hyperparameters at the fit (args: resolution)',
+          cost: 'dear',
+          compute: (s, args) => surfaceOf(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 25),
+        }),
       })
-      const { mean, std } = verbs.predictWithStd(inputs)
-      const count = args?.samples ?? 0
-      const draws = count > 0 ? toFlat(verbs.sample(inputs, count, foldIn(keyOf(args?.seed ?? 0), 0))) : undefined
-      return posteriorGrid({
-        inputs,
-        mean: Array.from(toFlat(mean)),
-        variance: Array.from(toFlat(std), (v) => v * v),
-        ...(draws === undefined
-          ? {}
-          : {
-              samples: Array.from({ length: count }, (_, i) =>
-                Array.from(draws.slice(i * resolution, (i + 1) * resolution)),
-              ),
-            }),
-        observed: { inputs: p.rows, targets: Array.from(p.y) },
-      })
-    }
-    return defineContract({
-      'gp/logMarginalLikelihood': scalar({
-        description: 'the log marginal likelihood at the current hyperparameters',
-        direction: 'higher',
-        quantity: 'evidence',
-      }),
-      'gp/hyper': tensor({
-        role: 'param',
-        description: 'the kernel hyperparameters in natural units, in the order of `hyperparameters(kernel)`',
-        shape: ['hyperparameters'],
-      }),
-      'model/posterior': derived<GpState>({
-        description:
-          'the posterior mean and variance over the first feature, with the training data (args: resolution, samples, seed)',
-        cost: 'dear',
-        compute: (s, args) => gridOf(args as never, s),
-      }),
-      'model/samples': derived<GpState>({
-        description: 'functions drawn from the posterior over the first feature (args: resolution, samples, seed)',
-        cost: 'dear',
-        compute: (s, args) => gridOf({ samples: 5, ...(args as object) } as never, s),
-      }),
-      'solver/surface': derived<GpState>({
-        description:
-          'the log marginal likelihood over a grid of the first two free hyperparameters (log scale), other hyperparameters at the fit (args: resolution)',
-        cost: 'dear',
-        compute: (s, args) => surfaceOf(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 25),
-      }),
-    })
-  },
-})
+    },
+  }),
+)
 
 import { key as keyOf } from '../random/index.ts'
 

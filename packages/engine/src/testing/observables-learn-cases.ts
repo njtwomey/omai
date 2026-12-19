@@ -427,7 +427,7 @@ export const cases: readonly ObservableCase[] = [
     skip: { R3: selfLabelling },
   }),
   estimatorCase('triTraining', () => Learn.triTraining(gnb), semi, { startOnly: true, skip: { R3: selfLabelling } }),
-  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc.with({ kernel: 'linear', C: 10 }), { maxSteps: 20 }), semi, {
+  estimatorCase('s3vm', () => Learn.s3vm(Svm.svc({ kernel: 'linear', C: 10 }), { maxSteps: 20 }), semi, {
     steps: 20,
   }),
   estimatorCase('labelPropagation', () => Learn.labelPropagation({ gamma: 0.5 }), semi, { steps: 40 }),
@@ -786,29 +786,29 @@ export const cases: readonly ObservableCase[] = [
     steps: 6,
     skip: noStop('the steps are a knob: Adam on a ranking loss here has no stop test'),
   }),
-  estimatorCase('kanClassifier', () => Learn.kanClassifier.with({ hidden: [], epochs: 6 }), binary, {
+  estimatorCase('kanClassifier', () => Learn.kanClassifier({ hidden: [], epochs: 6 }), binary, {
     base: 'observableTrainer',
     randomSteps: true,
     steps: 6,
   }),
-  estimatorCase('kanRegressor', () => Learn.kanRegressor.with({ hidden: [], epochs: 6 }), regressionOne, {
+  estimatorCase('kanRegressor', () => Learn.kanRegressor({ hidden: [], epochs: 6 }), regressionOne, {
     base: 'observableTrainer',
     randomSteps: true,
     steps: 6,
   }),
-  estimatorCase('progressiveKan', () => Learn.progressiveKan.with({ stepsPerStage: 3 }), regressionOne, {
+  estimatorCase('progressiveKan', () => Learn.progressiveKan({ stepsPerStage: 3 }), regressionOne, {
     randomSteps: true,
     steps: 12,
   }),
-  estimatorCase(
-    'bayesByBackpropClassifier',
-    () => Learn.bayesByBackpropClassifier.with({ hidden: [], epochs: 6 }),
-    binary,
-    { base: 'observableTrainer', randomSteps: true, kind: 'bayesian', steps: 6 },
-  ),
+  estimatorCase('bayesByBackpropClassifier', () => Learn.bayesByBackpropClassifier({ hidden: [], epochs: 6 }), binary, {
+    base: 'observableTrainer',
+    randomSteps: true,
+    kind: 'bayesian',
+    steps: 6,
+  }),
   estimatorCase(
     'bayesByBackpropRegressor',
-    () => Learn.bayesByBackpropRegressor.with({ hidden: [], noise: 0.1, epochs: 6 }),
+    () => Learn.bayesByBackpropRegressor({ hidden: [], noise: 0.1, epochs: 6 }),
     regression,
     { base: 'observableTrainer', randomSteps: true, kind: 'bayesian', steps: 6 },
   ),
@@ -870,14 +870,10 @@ export const cases: readonly ObservableCase[] = [
   // resamplers: they change the rows, and have fitResample instead of fit
   resamplerCase('smoten', () => Pre.smoten({ kNeighbors: 2 }), { x: xDiscrete, y: yImbalanced }),
   resamplerCase('smotenc', () => Pre.smotenc({ categorical: [2], kNeighbors: 2 }), { x: xImbalanced, y: yImbalanced }),
-  resamplerCase(
-    'svmSmote',
-    () => Pre.svmSmote({ svm: Svm.svc.with({ kernel: 'rbf' }), kNeighbors: 2, mNeighbors: 4 }),
-    {
-      x: xImbalanced,
-      y: yImbalanced,
-    },
-  ),
+  resamplerCase('svmSmote', () => Pre.svmSmote({ svm: Svm.svc({ kernel: 'rbf' }), kNeighbors: 2, mNeighbors: 4 }), {
+    x: xImbalanced,
+    y: yImbalanced,
+  }),
   resamplerCase('kMeansSmote', () => Pre.kMeansSmote({ nClusters: 2, kNeighbors: 2 }), {
     x: xImbalanced,
     y: yImbalanced,
@@ -1171,7 +1167,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'physicsInformedNetwork',
-    () => Learn.physicsInformedNetwork.with({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
+    () => Learn.physicsInformedNetwork({ problem: poisson, hidden: [4], points: 8, steps: 6 }),
     poisson.conditions(),
     { startOnly: true, steps: 8 },
   ),

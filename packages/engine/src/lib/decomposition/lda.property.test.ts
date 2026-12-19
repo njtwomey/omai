@@ -20,9 +20,13 @@ const corpus = fc
   )
 
 const fit = (x: number[][], start: number[][], k: number) =>
-  latentDirichletAllocation
-    .with({ nComponents: k, maxIter: 4, componentsInit: start, docInit: 'constant', meanChangeTol: 1e-8 })
-    .fit({ x })
+  latentDirichletAllocation({
+    nComponents: k,
+    maxIter: 4,
+    componentsInit: start,
+    docInit: 'constant',
+    meanChangeTol: 1e-8,
+  }).fit({ x })
 
 describe('latent Dirichlet allocation properties', () => {
   it('topic-word parameters stay above the prior and documents map to the simplex, whatever the counts', () => {

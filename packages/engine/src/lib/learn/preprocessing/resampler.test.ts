@@ -56,7 +56,7 @@ const reporting: readonly Resampler[] = [
   oneSidedSelection(),
   neighbourhoodCleaningRule(),
   instanceHardnessThreshold({ cv: 3 }),
-  svmSmote({ svm: svc.with({ kernel: 'rbf' }), kNeighbors: 2 }),
+  svmSmote({ svm: svc({ kernel: 'rbf' }), kNeighbors: 2 }),
   kMeansSmote({ nClusters: 2, kNeighbors: 2 }),
   chainResamplers('two', [smote({ kNeighbors: 2 }), tomekLinks()]),
   smoteEnn({ smote: smote({ kNeighbors: 2 }) }),

@@ -25,9 +25,15 @@ const omp = { fitAlgorithm: 'omp', fitNonzeroCoefs: 2 } as const
 describe('dictionary learning of planted signals', () => {
   for (const dictUpdate of ['ksvd', 'mod'] as const)
     it(`${dictUpdate} with OMP recovers the planted atoms and codes exactly from a nearby start`, () => {
-      const f = dictionaryLearning
-        .with({ nComponents: 8, dictUpdate, init: 'custom', dictInit: nudged, maxIter: 60, tol: 0, ...omp })
-        .fit({ x })
+      const f = dictionaryLearning({
+        nComponents: 8,
+        dictUpdate,
+        init: 'custom',
+        dictInit: nudged,
+        maxIter: 60,
+        tol: 0,
+        ...omp,
+      }).fit({ x })
       expect(f.params.reconstructionErr).toBeLessThan(1e-6)
       expect(dictionaryRecovery(truth, f.params.components).similarity.every((s) => s > 0.99999)).toBe(true)
       for (const row of f.params.codes) expect(row.filter((v) => v !== 0).length).toBeLessThanOrEqual(2)
@@ -36,9 +42,10 @@ describe('dictionary learning of planted signals', () => {
   it('K-SVD and MOD both bring the error down from the random-signal start, K-SVD at least as far in the end', () => {
     const ends: Record<string, number> = {}
     for (const dictUpdate of ['ksvd', 'mod'] as const) {
-      const f = dictionaryLearning
-        .with({ nComponents: 8, dictUpdate, init: 'samples', maxIter: 40, tol: 0, ...omp })
-        .fit({ x }, { key: key(5), logs: 'all' })
+      const f = dictionaryLearning({ nComponents: 8, dictUpdate, init: 'samples', maxIter: 40, tol: 0, ...omp }).fit(
+        { x },
+        { key: key(5), logs: 'all' },
+      )
       const error = metricSeries(f.run, 'solver/error').values
       expect(error.at(-1) as number).toBeLessThan((error[1] as number) * 0.9)
       expect(error.at(-1) as number).toBeLessThan((error[0] as number) * 0.5)
@@ -48,9 +55,15 @@ describe('dictionary learning of planted signals', () => {
   })
 
   it('block coordinate descent with the lasso lowers the objective and keeps atoms in the unit ball', () => {
-    const f = dictionaryLearning
-      .with({ nComponents: 8, dictUpdate: 'cd', init: 'custom', dictInit: nudged, alpha: 0.05, maxIter: 15, tol: 0 })
-      .fit({ x }, { logs: 'all' })
+    const f = dictionaryLearning({
+      nComponents: 8,
+      dictUpdate: 'cd',
+      init: 'custom',
+      dictInit: nudged,
+      alpha: 0.05,
+      maxIter: 15,
+      tol: 0,
+    }).fit({ x }, { logs: 'all' })
     const objective = metricSeries(f.run, 'solver/objective').values
     for (let t = 1; t < objective.length; t++)
       expect(objective[t] as number).toBeLessThanOrEqual((objective[t - 1] as number) * (1 + 1e-9))
@@ -61,9 +74,10 @@ describe('dictionary learning of planted signals', () => {
 
   it('MOD and K-SVD leave unit atoms', () => {
     for (const dictUpdate of ['ksvd', 'mod'] as const) {
-      const f = dictionaryLearning
-        .with({ nComponents: 8, dictUpdate, init: 'samples', maxIter: 5, tol: 0, ...omp })
-        .fit({ x }, { key: key(2) })
+      const f = dictionaryLearning({ nComponents: 8, dictUpdate, init: 'samples', maxIter: 5, tol: 0, ...omp }).fit(
+        { x },
+        { key: key(2) },
+      )
       for (const atom of f.params.components) expect(Math.hypot(...atom)).toBeCloseTo(1, 9)
     }
   })
@@ -83,17 +97,15 @@ describe('unused atoms', () => {
       [0, 2, 3],
     ]
     for (const dictUpdate of ['cd', 'mod', 'ksvd'] as DictionaryUpdate[]) {
-      const f = dictionaryLearning
-        .with({
-          nComponents: 5,
-          dictUpdate,
-          alpha: 0.1,
-          maxIter: 3,
-          tol: 0,
-          fitAlgorithm: dictUpdate === 'cd' ? 'lassoLars' : 'omp',
-          fitNonzeroCoefs: 1,
-        })
-        .fit({ x: y }, { key: key(0), logs: 'all' })
+      const f = dictionaryLearning({
+        nComponents: 5,
+        dictUpdate,
+        alpha: 0.1,
+        maxIter: 3,
+        tol: 0,
+        fitAlgorithm: dictUpdate === 'cd' ? 'lassoLars' : 'omp',
+        fitNonzeroCoefs: 1,
+      }).fit({ x: y }, { key: key(0), logs: 'all' })
       expect(metricSeries(f.run, 'solver/unused').values[1]).toBeGreaterThanOrEqual(2)
       expect(f.params.components.every((a) => Math.hypot(...a) > 0.5)).toBe(true)
     }
@@ -101,7 +113,7 @@ describe('unused atoms', () => {
 })
 
 describe('the estimator', () => {
-  const small = dictionaryLearning.with({ nComponents: 6, alpha: 0.2, maxIter: 8, tol: 0 })
+  const small = dictionaryLearning({ nComponents: 6, alpha: 0.2, maxIter: 8, tol: 0 })
 
   it('transforms with OMP by default, inverts, splits signs, and is keyed', () => {
     const f = small.fit({ x })
@@ -131,9 +143,7 @@ describe('the estimator', () => {
   })
 
   it('traces objective, error, sparsity and coherence, and stops when the objective stops falling', () => {
-    const f = dictionaryLearning
-      .with({ nComponents: 8, alpha: 0.3, maxIter: 200, tol: 1e-4 })
-      .fit({ x }, { logs: 'all' })
+    const f = dictionaryLearning({ nComponents: 8, alpha: 0.3, maxIter: 200, tol: 1e-4 }).fit({ x }, { logs: 'all' })
     expect(f.params.nIter).toBeLessThan(200)
     expect(metricSeries(f.run, 'solver/sparsity').values.length).toBeGreaterThan(2)
     expect(f.params.reconstructionErr).toBeGreaterThan(0)
@@ -151,18 +161,16 @@ describe('the estimator', () => {
       key: key(9),
       knobs: { n: 60, components: 4, dim: 8, nonzeros: 2, signs: 'positive' },
     })
-    const f = dictionaryLearning
-      .with({
-        nComponents: 4,
-        alpha: 0.05,
-        maxIter: 6,
-        tol: 0,
-        fitAlgorithm: 'lassoCd',
-        positiveCode: true,
-        positiveDict: true,
-        init: 'samples',
-      })
-      .fit(pos.data, { key: key(1) })
+    const f = dictionaryLearning({
+      nComponents: 4,
+      alpha: 0.05,
+      maxIter: 6,
+      tol: 0,
+      fitAlgorithm: 'lassoCd',
+      positiveCode: true,
+      positiveDict: true,
+      init: 'samples',
+    }).fit(pos.data, { key: key(1) })
     expect(f.params.components.flat().every((v) => v >= 0)).toBe(true)
     expect(f.params.codes.flat().every((v) => v >= 0)).toBe(true)
   })

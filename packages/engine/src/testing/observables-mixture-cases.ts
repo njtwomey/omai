@@ -75,7 +75,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'dirichletProcessMixture',
-    () => M.dirichletProcessMixture.with({ sweeps: 20 }),
+    () => M.dirichletProcessMixture({ sweeps: 20 }),
     { x },
     { randomSteps: true, steps: 20, kind: 'bayesian', skip: noStop },
   ),
@@ -86,7 +86,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'mixtureDiscriminant',
-    () => M.mixtureDiscriminant.with({ subclasses: 2 }),
+    () => M.mixtureDiscriminant({ subclasses: 2 }),
     { x, y: group },
     {
       startOnly: true,
@@ -100,7 +100,7 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'clusterThenLabelClassifier',
-    () => M.clusterThenLabelClassifier.with({ nComponents: 2 }),
+    () => M.clusterThenLabelClassifier({ nComponents: 2 }),
     { x, y: partly },
     {
       startOnly: true,
@@ -114,25 +114,20 @@ export const cases: readonly ObservableCase[] = [
   }),
   estimatorCase(
     'semiSupervisedMixture',
-    () => M.semiSupervisedMixture,
+    () => M.semiSupervisedMixture(),
     { x, y: partly },
     { steps: 100, failure: failureFixture(() => M.semiSupervisedEmAlgorithm(huge, partly)) },
   ),
-  estimatorCase(
-    'gaussianMixture',
-    () => M.gaussianMixture.with({ nComponents: 2 }),
-    { x },
-    { startOnly: true, steps: 100 },
-  ),
+  estimatorCase('gaussianMixture', () => M.gaussianMixture({ nComponents: 2 }), { x }, { startOnly: true, steps: 100 }),
   estimatorCase(
     'gaussianMixture:diag',
-    () => M.gaussianMixture.with({ nComponents: 2, covarianceType: 'diag', init: 'random', nInit: 2 }),
+    () => M.gaussianMixture({ nComponents: 2, covarianceType: 'diag', init: 'random', nInit: 2 }),
     { x },
     { startOnly: true, steps: 100 },
   ),
   estimatorCase(
     'bayesianGaussianMixture',
-    () => M.bayesianGaussianMixture.with({ nComponents: 3 }),
+    () => M.bayesianGaussianMixture({ nComponents: 3 }),
     { x },
     { startOnly: true, steps: 100, kind: 'bayesian' },
   ),

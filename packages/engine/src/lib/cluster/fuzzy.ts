@@ -6,6 +6,7 @@
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
 import { type Chain, type ClassifierAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import {
@@ -205,52 +206,56 @@ const fuzzyChain =
  * @example
  * ```ts
  * import { fuzzyCMeans } from 'omai-engine/cluster'
- * fuzzyCMeans.with({ nClusters: 2 }).fit({ x: [[0], [0.5], [10], [10.5]] }).params.labels.length // => 4
+ * fuzzyCMeans({ nClusters: 2 }).fit({ x: [[0], [0.5], [10], [10.5]] }).params.labels.length // => 4
  * ```
  */
-export const fuzzyCMeans: ObservableClusterer<
-  FuzzyCMeansHyper,
-  FuzzyState,
-  FuzzyCMeansParams,
-  FuzzyVerbs,
-  FuzzyFitChannels,
-  CentrePredictChannels,
-  ClassifierAnswers
-> = observable<
-  FuzzyCMeansHyper,
-  FuzzyState,
-  FuzzyCMeansParams,
-  FuzzyVerbs,
-  never,
-  ClassifierAnswers,
-  FuzzyFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/fuzzy-c-means',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, m: 2, maxIter: 300, tol: 1e-5 },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      m: real(1.1, 5, { default: h.m, label: 'fuzzifier' }),
+export const fuzzyCMeans: EstimatorFactory<
+  ObservableClusterer<
+    FuzzyCMeansHyper,
+    FuzzyState,
+    FuzzyCMeansParams,
+    FuzzyVerbs,
+    FuzzyFitChannels,
+    CentrePredictChannels,
+    ClassifierAnswers
+  >
+> = estimatorFactory(
+  observable<
+    FuzzyCMeansHyper,
+    FuzzyState,
+    FuzzyCMeansParams,
+    FuzzyVerbs,
+    never,
+    ClassifierAnswers,
+    FuzzyFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/fuzzy-c-means',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, m: 2, maxIter: 300, tol: 1e-5 },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        m: real(1.1, 5, { default: h.m, label: 'fuzzifier' }),
+      }),
+    algorithm: (data, h, key) =>
+      fuzzyCMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h.m, h.tol),
+    maxSteps: (h) => h.maxIter,
+    params: (s, _data, h) => {
+      const c = s.centres.length
+      const n = s.memberships.length / Math.max(c, 1)
+      return {
+        centres: s.centres,
+        memberships: toRows(s.memberships, n, c),
+        labels: hardLabels(s.memberships, c),
+        m: h.m,
+      }
+    },
+    channels: { fit: FUZZY_FIT, predict: CENTRE_PREDICT },
+    chain: fuzzyChain,
+    verbs: (_p, _h, chain) => ({
+      predict: (x) => chain(x).answers.predicted(),
+      predictProba: (x) => chain(x).answers.proba(),
     }),
-  algorithm: (data, h, key) =>
-    fuzzyCMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h.m, h.tol),
-  maxSteps: (h) => h.maxIter,
-  params: (s, _data, h) => {
-    const c = s.centres.length
-    const n = s.memberships.length / Math.max(c, 1)
-    return {
-      centres: s.centres,
-      memberships: toRows(s.memberships, n, c),
-      labels: hardLabels(s.memberships, c),
-      m: h.m,
-    }
-  },
-  channels: { fit: FUZZY_FIT, predict: CENTRE_PREDICT },
-  chain: fuzzyChain,
-  verbs: (_p, _h, chain) => ({
-    predict: (x) => chain(x).answers.predicted(),
-    predictProba: (x) => chain(x).answers.proba(),
   }),
-})
+)

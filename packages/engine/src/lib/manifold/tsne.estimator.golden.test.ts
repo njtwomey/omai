@@ -8,18 +8,16 @@ import { tsne } from './tsne.ts'
 // run: t-SNE amplifies a perturbation of its start so much that a long one cannot be compared element by element.
 learnGolden('t-SNE estimator against scikit-learn', 'manifold/tsne_fit', {
   fit: ([x], p) => {
-    const { params } = tsne
-      .with({
-        nComponents: num(p, 'dims'),
-        perplexity: num(p, 'perplexity'),
-        earlyExaggeration: num(p, 'exaggeration'),
-        learningRate: p['rate'] === undefined ? null : num(p, 'rate'),
-        maxIter: num(p, 'max_iter'),
-        exaggerationIter: num(p, 'exaggeration_iter'),
-        init: 'pca',
-        method: 'exact',
-      })
-      .fit({ x: x as Tensor })
+    const { params } = tsne({
+      nComponents: num(p, 'dims'),
+      perplexity: num(p, 'perplexity'),
+      earlyExaggeration: num(p, 'exaggeration'),
+      learningRate: p['rate'] === undefined ? null : num(p, 'rate'),
+      maxIter: num(p, 'max_iter'),
+      exaggerationIter: num(p, 'exaggeration_iter'),
+      init: 'pca',
+      method: 'exact',
+    }).fit({ x: x as Tensor })
     return { embedding: signFixedColumns(params.embedding), kl: [params.objective] }
   },
 })

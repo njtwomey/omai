@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
@@ -295,10 +296,12 @@ function paramsOf(s: OjaState, x: TensorLike, whiten: boolean): PcaParams {
  * import { ojaPca } from 'omai-engine/decomposition'
  * import { key } from 'omai-engine/random'
  * const x = [[-4, 0.1], [-2, -0.1], [2, 0.1], [4, -0.1], [-3, 0], [3, 0], [1, 0.2], [-1, -0.2]]
- * ojaPca.with({ nComponents: 1, batchSize: 4, epochs: 40 }).fit({ x }, { key: key(0) }).params.components.length // => 1
+ * ojaPca({ nComponents: 1, batchSize: 4, epochs: 40 }).fit({ x }, { key: key(0) }).params.components.length // => 1
  * ```
  */
-export const ojaPca: ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, ProjectionVerbs, OjaFitChannels> =
+export const ojaPca: EstimatorFactory<
+  ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, ProjectionVerbs, OjaFitChannels>
+> = estimatorFactory(
   observable<
     OjaPcaHyper,
     OjaState,
@@ -356,4 +359,5 @@ export const ojaPca: ObservableTransformer<OjaPcaHyper, OjaState, PcaParams, Pro
     channels: { fit: OJA_FIT, predict: PROJECTION_PREDICT },
     chain: (p) => pcaChain(p),
     verbs: (p, _h, chain) => pcaVerbs(p, 'oja', chain),
-  })
+  }),
+)

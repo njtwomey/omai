@@ -38,7 +38,7 @@ const kernel = sumKernel(
 
 describe('gpRegression', () => {
   it('runs as a session: the likelihood climbs step by step, the early model and the probes are available', () => {
-    const est = gpRegression.with({ kernel })
+    const est = gpRegression({ kernel })
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 2 })
     const early = s.fittedAt(2)
@@ -65,7 +65,7 @@ describe('gpRegression', () => {
   }, 60_000)
 
   it('serialises its state: seeking from a checkpoint gives the model a straight run gives', () => {
-    const est = gpRegression.with({ kernel })
+    const est = gpRegression({ kernel })
     const long = est.session(data, { key: key(1) })
     long.advance({ steps: 12 })
     const sought = long.fittedAt(8).params
@@ -75,7 +75,7 @@ describe('gpRegression', () => {
   })
 
   it('interpolates smooth data and is uncertain away from it', () => {
-    const fitted = gpRegression.with({ kernel, alpha: 1e-6 }).fit(data, { explain: false })
+    const fitted = gpRegression({ kernel, alpha: 1e-6 }).fit(data, { explain: false })
     const { mean, std } = fitted.predictWithStd([[2], [20]])
     expect(Math.abs((toFlat(mean)[0] as number) - Math.sin(2))).toBeLessThan(0.15)
     expect(toFlat(std)[1] as number).toBeGreaterThan(toFlat(std)[0] as number)
@@ -83,9 +83,9 @@ describe('gpRegression', () => {
   })
 
   it('draws posterior samples whose mean approaches the posterior mean, and a covariance whose diagonal is the variance', () => {
-    const fitted = gpRegression
-      .with({ kernel: rbfKernel({ lengthScale: 1 }), optimise: false, alpha: 0.01 })
-      .fit(data, { explain: false })
+    const fitted = gpRegression({ kernel: rbfKernel({ lengthScale: 1 }), optimise: false, alpha: 0.01 }).fit(data, {
+      explain: false,
+    })
     const at = [[0.5], [3], [8]]
     const draws = toFlat(fitted.sample(at, 2000, key(4)))
     const mean = toFlat(fitted.predict(at))
@@ -100,9 +100,9 @@ describe('gpRegression', () => {
 
   it('keeps fixed hyperparameters and uses a better start among restarts', () => {
     const pinned = fixHyperparameters(rbfKernel({ lengthScale: 2 }), ['lengthScale'])
-    const fitted = gpRegression.with({ kernel: pinned }).fit(data, { explain: false })
+    const fitted = gpRegression({ kernel: pinned }).fit(data, { explain: false })
     expect(fitted.params.theta).toEqual([])
-    const once = gpRegression.with({
+    const once = gpRegression({
       kernel: sumKernel(
         productKernel(constantKernel({ value: 1 }), maternKernel({ lengthScale: 0.1, nu: 1.5 })),
         whiteNoiseKernel({ noiseLevel: 1 }),
@@ -115,7 +115,7 @@ describe('gpRegression', () => {
   })
 
   it('revives from JSON and normalises targets', () => {
-    const est = gpRegression.with({ kernel, normalizeY: true })
+    const est = gpRegression({ kernel, normalizeY: true })
     const shifted = { x, y: noisy.map((v) => 100 + 5 * v) }
     const fitted = est.fit(shifted, { explain: false })
     const again = est.revive(JSON.parse(JSON.stringify(fitted.params)))
@@ -131,7 +131,7 @@ describe('gpRegression when its line search can go no further', () => {
     y: Array.from({ length: 16 }, (_, i) => Math.sin((i / 16) * 6)),
   }
   const endOf = (gradTol: number) => {
-    const s = gpRegression.with({ gradTol }).session(sine, { key: key(0), logs: 'all' })
+    const s = gpRegression({ gradTol }).session(sine, { key: key(0), logs: 'all' })
     s.advance()
     return { status: s.status, end: s.run().events.find((e) => e.type === 'end') as EndEvent }
   }
@@ -140,7 +140,7 @@ describe('gpRegression when its line search can go no further', () => {
     const { status, end } = endOf(1e-5)
     expect(status).toBe('converged')
     expect(end.reason).toMatch(/within the tolerance relative to the start.*\(\S+ against \S+\)$/)
-    const theta = gpRegression.fit(sine).params.theta
+    const theta = gpRegression().fit(sine).params.theta
     expect(theta[0]).toBeCloseTo(1.107569, 5)
     expect(theta[1]).toBeCloseTo(2.39742, 5)
   })
@@ -149,7 +149,7 @@ describe('gpRegression when its line search can go no further', () => {
     const { status, end } = endOf(1e-12)
     expect(status).toBe('stopped')
     expect(end.reason).toMatch(/^abnormal termination in line search/)
-    expect(gpRegression.with({ gradTol: 1e-12 }).fit(sine).params.theta).toEqual(gpRegression.fit(sine).params.theta)
+    expect(gpRegression({ gradTol: 1e-12 }).fit(sine).params.theta).toEqual(gpRegression().fit(sine).params.theta)
   })
 })
 
@@ -157,9 +157,7 @@ describe('gpRegression predictions, pinned bit for bit', () => {
   // The values were taken before the factor of K + alpha I was kept with the fit (every call factorised it again): the same
   // operations in the same order, so the same bits.
   const at = [[0.5], [2], [3.3], [7.5]]
-  const fixed = gpRegression
-    .with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
-    .fit(data, { explain: false })
+  const fixed = gpRegression({ kernel, optimise: false, alpha: 1e-6, normalizeY: true }).fit(data, { explain: false })
   const pinned = {
     mean: [0.39126734658875567, 0.9651452067932014, -0.19874958310867327, 0.002682260396151952],
     std: [0.18744402992061035, 0.1856279789182303, 0.18555137557164975, 0.7137615850471135],
@@ -187,20 +185,18 @@ describe('gpRegression predictions, pinned bit for bit', () => {
   })
 
   it('answers the same in any order and any number of times, and after a revival', () => {
-    const fresh = gpRegression
-      .with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
-      .fit(data, { explain: false })
+    const fresh = gpRegression({ kernel, optimise: false, alpha: 1e-6, normalizeY: true }).fit(data, { explain: false })
     expect(toFlat(fresh.predictCovariance(at))).toEqual(pinned.cov)
     expect(toFlat(fresh.predict(at))).toEqual(pinned.mean)
     expect(toFlat(fresh.predictWithStd(at).std)).toEqual(pinned.std)
     expect(toFlat(fresh.predictCovariance(at))).toEqual(pinned.cov)
-    const again = gpRegression.with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true }).revive(fresh.params)
+    const again = gpRegression({ kernel, optimise: false, alpha: 1e-6, normalizeY: true }).revive(fresh.params)
     expect(toFlat(again.predictWithStd(at).std)).toEqual(pinned.std)
     expect(toFlat(again.predict(at))).toEqual(pinned.mean)
   })
 
   it('factorises K + alpha I once per fitted value, however many predictions are asked', () => {
-    const est = gpRegression.with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
+    const est = gpRegression({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
     const fitted = est.fit(data, { explain: false })
     factorisations.count = 0
     fitted.predict(at)
@@ -224,9 +220,11 @@ describe('gpRegression predictions, pinned bit for bit', () => {
     const target = xy.map(
       ([a, b]) => (a as number) * 0.5 + Math.sin((b as number) * 2) + 0.05 * Math.cos(11 * (a as number)),
     )
-    const fitted = gpRegression
-      .with({ kernel: maternKernel({ lengthScale: 1.5, nu: 2.5 }), optimise: false, alpha: 0.01 })
-      .fit({ x: xy, y: target }, { explain: false })
+    const fitted = gpRegression({
+      kernel: maternKernel({ lengthScale: 1.5, nu: 2.5 }),
+      optimise: false,
+      alpha: 0.01,
+    }).fit({ x: xy, y: target }, { explain: false })
     const where = [
       [0, 0],
       [1, -1],
@@ -247,7 +245,7 @@ describe('gpRegression predictions, pinned bit for bit', () => {
   })
 
   it('pins a fit that optimises its hyperparameters', () => {
-    const fitted = gpRegression.with({ alpha: 1e-4 }).fit(data, { explain: false })
+    const fitted = gpRegression({ alpha: 1e-4 }).fit(data, { explain: false })
     expect(fitted.params.theta).toEqual([0.49451513727787966, -0.37932236662788166])
     expect(fitted.params.logMarginalLikelihood).toBe(34.74866239654676)
     expect(toFlat(fitted.predict([[1], [2.5], [9]]))).toEqual([

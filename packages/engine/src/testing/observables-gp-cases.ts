@@ -71,9 +71,9 @@ export const cases: readonly ObservableCase[] = [
   bayesianCase('heteroscedasticGpAlgorithm', () => G.heteroscedasticGpAlgorithm(regression, { optimise: false }), {
     failure: failureFixture(() => G.heteroscedasticGpAlgorithm(hugeRegression, { optimise: false })),
   }),
-  estimatorCase('heteroscedasticGp', () => G.heteroscedasticGp.with({ optimise: false }), regression, {
+  estimatorCase('heteroscedasticGp', () => G.heteroscedasticGp({ optimise: false }), regression, {
     kind: 'bayesian',
-    failure: failureFixture(() => algorithmOf(G.heteroscedasticGp.with({ optimise: false }), hugeRegression)),
+    failure: failureFixture(() => algorithmOf(G.heteroscedasticGp({ optimise: false }), hugeRegression)),
   }),
   bayesianCase('multiFidelityGpAlgorithm', () => G.multiFidelityGpAlgorithm(fidelities, { restarts: 1 }), {
     startOnly: true,
@@ -82,7 +82,7 @@ export const cases: readonly ObservableCase[] = [
       'R7.failure': 'the values are divided by their own scale before the fit, so large ones cannot overflow it',
     },
   }),
-  estimatorCase('multiFidelityGp', () => G.multiFidelityGp.with({ low: fidelities.low, restarts: 1 }), regression, {
+  estimatorCase('multiFidelityGp', () => G.multiFidelityGp({ low: fidelities.low, restarts: 1 }), regression, {
     startOnly: true,
     kind: 'bayesian',
     steps: 60,
@@ -90,31 +90,31 @@ export const cases: readonly ObservableCase[] = [
       'R7.failure': 'the values are divided by their own scale before the fit, so large ones cannot overflow it',
     },
   }),
-  estimatorCase('gpRegression', () => G.gpRegression, regression, {
+  estimatorCase('gpRegression', () => G.gpRegression(), regression, {
     kind: 'bayesian',
-    failure: failureFixture(() => algorithmOf(G.gpRegression, hugeRegression)),
+    failure: failureFixture(() => algorithmOf(G.gpRegression(), hugeRegression)),
   }),
-  estimatorCase('gpRegression:held', () => G.gpRegression.with({ optimise: false }), regression, {
+  estimatorCase('gpRegression:held', () => G.gpRegression({ optimise: false }), regression, {
     kind: 'bayesian',
     skip: { R3: 'the hyperparameters are held: nothing is optimised and nothing is recorded but the end' },
   }),
-  estimatorCase('gpClassifier', () => G.gpClassifier, binary, { kind: 'bayesian', steps: 200 }),
-  estimatorCase('gpClassifier:ep', () => G.gpClassifier.with({ method: 'ep', likelihood: 'probit' }), binary, {
+  estimatorCase('gpClassifier', () => G.gpClassifier(), binary, { kind: 'bayesian', steps: 200 }),
+  estimatorCase('gpClassifier:ep', () => G.gpClassifier({ method: 'ep', likelihood: 'probit' }), binary, {
     kind: 'bayesian',
     steps: 400,
   }),
-  estimatorCase('sparseGp', () => G.sparseGp.with({ inducing: 4 }), regression, {
+  estimatorCase('sparseGp', () => G.sparseGp({ inducing: 4 }), regression, {
     startOnly: true,
     kind: 'bayesian',
-    failure: failureFixture(() => algorithmOf(G.sparseGp.with({ inducing: 4 }), hugeRegression)),
+    failure: failureFixture(() => algorithmOf(G.sparseGp({ inducing: 4 }), hugeRegression)),
   }),
-  estimatorCase('svgp', () => G.svgp.with({ inducing: 4, batch: 6, learningRate: 0.05, maxIter: 60 }), regression, {
+  estimatorCase('svgp', () => G.svgp({ inducing: 4, batch: 6, learningRate: 0.05, maxIter: 60 }), regression, {
     randomSteps: true,
     kind: 'bayesian',
   }),
-  estimatorCase('relevanceVectorMachine', () => G.relevanceVectorMachine, regression, {
+  estimatorCase('relevanceVectorMachine', () => G.relevanceVectorMachine(), regression, {
     kind: 'bayesian',
-    failure: failureFixture(() => algorithmOf(G.relevanceVectorMachine, hugeRegression)),
+    failure: failureFixture(() => algorithmOf(G.relevanceVectorMachine(), hugeRegression)),
   }),
 ]
 

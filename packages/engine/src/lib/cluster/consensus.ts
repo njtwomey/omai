@@ -9,6 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
 import { type ClustererAnswers, type MatrixView, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -341,47 +342,45 @@ export interface ConsensusVerbs {
  * ```ts
  * import { consensusClustering } from 'omai-engine/cluster'
  * const x = [[0], [0.1], [0.2], [5], [5.1], [5.2]]
- * const model = consensusClustering.with({ nClusters: 2, runs: 20 }).fit({ x })
+ * const model = consensusClustering({ nClusters: 2, runs: 20 }).fit({ x })
  * model.params.ambiguity // => 0
  * model.params.clusterConsensus // => [1, 1]
  * ```
  */
-export const consensusClustering: ObservableClusterer<
-  ConsensusHyper,
-  ConsensusState,
-  ConsensusParams,
-  ConsensusVerbs,
-  ConsensusFitChannels
-> = observable<
-  ConsensusHyper,
-  ConsensusState,
-  ConsensusParams,
-  ConsensusVerbs,
-  never,
-  ClustererAnswers,
-  ConsensusFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/consensus',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, base: 'kmeans', runs: 100, fraction: 0.8, metric: 'euclidean' },
-  hyperSpace: (h) =>
-    dict({
-      nClusters: clusterCount(h.nClusters),
-      base: choice(['kmeans', 'average', 'pam'] as const, { default: h.base }),
-      runs: int(1, 10_000, { default: h.runs, label: 'subsamples' }),
-      fraction: real(0.1, 1, { default: h.fraction, label: 'share drawn' }),
-    }),
-  algorithm: (data, h) => consensusAlgorithm(data.x, h),
-  maxSteps: (h) => h.runs,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, 'consensusClustering')
-    return partition(consensusOf(s, m.n), m, h.nClusters)
-  },
-  channels: { fit: CONSENSUS_FIT, predict: CENTRE_PREDICT },
-  chain: (p) => centreChain(p.centres),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const consensusClustering: EstimatorFactory<
+  ObservableClusterer<ConsensusHyper, ConsensusState, ConsensusParams, ConsensusVerbs, ConsensusFitChannels>
+> = estimatorFactory(
+  observable<
+    ConsensusHyper,
+    ConsensusState,
+    ConsensusParams,
+    ConsensusVerbs,
+    never,
+    ClustererAnswers,
+    ConsensusFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/consensus',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, base: 'kmeans', runs: 100, fraction: 0.8, metric: 'euclidean' },
+    hyperSpace: (h) =>
+      dict({
+        nClusters: clusterCount(h.nClusters),
+        base: choice(['kmeans', 'average', 'pam'] as const, { default: h.base }),
+        runs: int(1, 10_000, { default: h.runs, label: 'subsamples' }),
+        fraction: real(0.1, 1, { default: h.fraction, label: 'share drawn' }),
+      }),
+    algorithm: (data, h) => consensusAlgorithm(data.x, h),
+    maxSteps: (h) => h.runs,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, 'consensusClustering')
+      return partition(consensusOf(s, m.n), m, h.nClusters)
+    },
+    channels: { fit: CONSENSUS_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)
 
 /** What {@link consensusSweep} finds for each number of clusters. */
 export interface ConsensusSweep {

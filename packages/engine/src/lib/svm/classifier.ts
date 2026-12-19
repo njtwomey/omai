@@ -18,6 +18,7 @@ import {
   type PredictChain,
   sampleWeightsOf,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { marginRecord } from '../exposition/index.ts'
 import {
   type Kernel,
@@ -563,198 +564,193 @@ function prepare(
  * ```ts
  * import { svc } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
- * const fitted = svc.with({ kernel: 'linear', C: 10 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] })
+ * const fitted = svc({ kernel: 'linear', C: 10 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] })
  * toFlat(fitted.predict([[0.2], [2.8]])) // => [0, 1]
  * fitted.params.nSupport // => [1, 1]
  * ```
  */
-export const svc: SvmEstimator<
-  SvcHyper,
-  SvcState,
-  SvcParams,
-  SvcVerbs,
-  SvcFitChannels,
-  SvcPredictChannels,
-  SvcAnswers,
-  SvmPath
-> = observable<SvcHyper, SvcState, SvcParams, SvcVerbs, SvmPath, SvcAnswers, SvcFitChannels, SvcPredictChannels>({
-  name: 'svm/svc',
-  kind: 'classifier',
-  defaults: {
-    form: 'c',
-    C: 1,
-    nu: 0.5,
-    kernel: 'rbf',
-    gamma: 'scale',
-    degree: 3,
-    coef0: 0,
-    tol: 1e-3,
-    selection: 'second-order',
-    maxIter: 200_000,
-    probability: false,
-    folds: 5,
-    classWeight: null,
-    decisionShape: 'ovr',
-    loss: 'hinge',
-    solver: solverConfigOf(svcSolvers, { kind: 'smo' }),
-  },
-  hyperSpace: (h) =>
-    dict({
-      loss: choice(['hinge', 'squaredHinge'] as const, { default: h.loss, label: 'loss' }),
-      solver: svcSolvers.space,
-      ...(h.form === 'c'
-        ? { C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }) }
-        : { nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }) }),
-      ...kernelSpace(h),
-    }),
-  algorithm: (data, h): Algorithm<SvcState, SvmPath> => {
-    const { layout, gram, C, dualOf } = prepare(data, h)
-    const pairCount = layout.pairs.length
-    const smooth = svcSolvers.modeOf(h.solver).name !== 'smo'
-    const start = (k: number, key: Key): Pick<SvcState, 'smo' | 'live' | 'margins'> => {
-      const dual = dualOf(k, key)
-      const smo = dual.algorithm.init(key)
-      return { smo, live: toLive(dual.expansion(smo)), margins: plainNumbers(dual.margins(smo)) }
-    }
-    return {
-      name: 'svc',
-      config: {
-        form: h.form,
-        C: h.C,
-        nu: h.nu,
-        kernel: layout.kernel.kernel,
-        gamma: layout.kernel.gamma,
-        tol: h.tol,
-        loss: h.loss,
-        solver: h.solver,
-      },
-      schema: channelSchema(svcSolverChannels(smooth), { omit: smooth ? ['pair'] : ['objective'] }),
-      init: (key) => ({
-        phase: 'fit',
-        current: 0,
-        ...start(0, key),
-        solved: [],
-        platt: layout.pairs.map(() => null),
+export const svc: EstimatorFactory<
+  SvmEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvcFitChannels, SvcPredictChannels, SvcAnswers, SvmPath>
+> = estimatorFactory(
+  observable<SvcHyper, SvcState, SvcParams, SvcVerbs, SvmPath, SvcAnswers, SvcFitChannels, SvcPredictChannels>({
+    name: 'svm/svc',
+    kind: 'classifier',
+    defaults: {
+      form: 'c',
+      C: 1,
+      nu: 0.5,
+      kernel: 'rbf',
+      gamma: 'scale',
+      degree: 3,
+      coef0: 0,
+      tol: 1e-3,
+      selection: 'second-order',
+      maxIter: 200_000,
+      probability: false,
+      folds: 5,
+      classWeight: null,
+      decisionShape: 'ovr',
+      loss: 'hinge',
+      solver: solverConfigOf(svcSolvers, { kind: 'smo' }),
+    },
+    hyperSpace: (h) =>
+      dict({
+        loss: choice(['hinge', 'squaredHinge'] as const, { default: h.loss, label: 'loss' }),
+        solver: svcSolvers.space,
+        ...(h.form === 'c'
+          ? { C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }) }
+          : { nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }) }),
+        ...kernelSpace(h),
       }),
-      step: (s, ctx) => {
-        if (s.phase === 'calibrate') {
-          const platt = layout.pairs.map((pair, k) => {
-            const y = Float64Array.from(pair.rows, (i) => (layout.codes[i] === pair.positive ? 1 : -1))
-            const order = Array.from(permutation(foldIn(ctx.key, k), pair.rows.length).data)
-            const dec = crossValidated(
-              gram(),
-              layout.n,
-              pair.rows,
-              y,
-              Float64Array.from(pair.rows, (i) => C[i] ?? 0),
-              h,
-              order,
-            )
-            return plattScaling(
-              dec,
-              y.map((v) => (v > 0 ? 1 : 0)),
-            ).params
-          })
-          return { ...s, phase: 'done', platt }
-        }
-        const dual = dualOf(s.current, ctx.key)
-        const before = s.smo
-        const smo = dual.algorithm.step(before, ctx)
-        if (smo.pair !== undefined) {
-          const [i, j] = smo.pair
-          ctx.log(
-            'smo/alphaChanged',
-            Math.abs((smo.alpha[i] ?? 0) - (before.alpha[i] ?? 0)) +
-              Math.abs((smo.alpha[j] ?? 0) - (before.alpha[j] ?? 0)),
-          )
-        }
-        const live = toLive(dual.expansion(smo))
-        const margins = plainNumbers(dual.margins(smo))
-        const status = dualStatus(smo)
-        if (status === undefined) return { ...s, smo, live, margins }
-        // A pair that did not converge says why. The pairs do not depend on one another, so one whose solver failed (a line
-        // search at the limit of precision) or diverged leaves the rest to be solved, and the run ends with the worst.
-        const why = status === 'converged' ? undefined : dualReason(smo, status, h.tol)
-        const ending = why === undefined || gravity(s.ended) > gravity(status) ? {} : { ended: status, why }
-        const solved = [...s.solved, { coef: live.coef, rho: live.rho, iterations: smo.iterations }]
-        if (s.current + 1 < pairCount)
-          return { ...s, ...ending, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }
-        return { ...s, ...ending, smo, live, margins, solved, phase: h.probability ? 'calibrate' : 'done' }
-      },
-      done: (s) => (s.phase === 'done' ? (s.ended ?? 'converged') : undefined),
-      reason: (s, _t, status) => {
-        if (s.why !== undefined) return s.why
-        if (status !== 'converged') return undefined
-        return pairCount === 1
-          ? dualReason(s.smo, status, h.tol)
-          : `every one of the ${pairCount} pairs of classes solved to tolerance ${h.tol}`
-      },
-      observe: (s) => {
-        const dual = dualOf(s.current)
-        const pair = layout.pairs[s.current] as Layout['pairs'][number]
-        return {
-          metrics: {
-            ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
-            dual: dual.dual(s.smo),
-            gap: dual.gap(s.smo),
-            ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),
-            support: s.smo.alpha.reduce((c, v) => c + (v > 0 ? 1 : 0), 0),
-          },
-          tensors: { alphas: { role: 'param', value: s.smo.alpha } },
-          ...(s.smo.pair === undefined
-            ? {}
-            : {
-                messages: [
-                  {
-                    kind: 'pair',
-                    payload: {
-                      i: pair.rows[s.smo.pair[0]] ?? 0,
-                      j: pair.rows[s.smo.pair[1]] ?? 0,
-                      positive: layout.classes[pair.positive] ?? 0,
-                      negative: layout.classes[pair.negative] ?? 0,
-                    },
-                  },
-                ],
-              }),
-        }
-      },
-    }
-  },
-  maxSteps: (h) => h.maxIter,
-  params: paramsOf,
-  channels: { fit: SVC_FIT, predict: SVC_PREDICT },
-  chain: svcChain,
-  verbs: verbsOf,
-  contract: (data, h): Contract<SvcState, SvmPath> => {
-    const layout = layoutOf(data, h)
-    return defineContract({
-      'smo/alphaChanged': scalar({
-        description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
-      }),
-      'solver/rho': derived<SvcState>({
-        description: "libsvm's rho of the pair being solved",
-        compute: (s) => s.live.rho,
-      }),
-      'model/support-vectors': derived<SvcState>({
-        description:
-          'the support vectors, dual coefficients, intercept and margins of the pair being solved (the whole model for two classes)',
-        compute: (s) => {
-          const pair = layout.pairs[s.current] as Layout['pairs'][number]
-          const support: number[] = []
-          const dualCoefficients: number[] = []
-          pair.rows.forEach((row, t) => {
-            const c = s.live.coef[t] ?? 0
-            if (c !== 0) {
-              support.push(row)
-              dualCoefficients.push(c)
-            }
-          })
-          return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.margins })
+    algorithm: (data, h): Algorithm<SvcState, SvmPath> => {
+      const { layout, gram, C, dualOf } = prepare(data, h)
+      const pairCount = layout.pairs.length
+      const smooth = svcSolvers.modeOf(h.solver).name !== 'smo'
+      const start = (k: number, key: Key): Pick<SvcState, 'smo' | 'live' | 'margins'> => {
+        const dual = dualOf(k, key)
+        const smo = dual.algorithm.init(key)
+        return { smo, live: toLive(dual.expansion(smo)), margins: plainNumbers(dual.margins(smo)) }
+      }
+      return {
+        name: 'svc',
+        config: {
+          form: h.form,
+          C: h.C,
+          nu: h.nu,
+          kernel: layout.kernel.kernel,
+          gamma: layout.kernel.gamma,
+          tol: h.tol,
+          loss: h.loss,
+          solver: h.solver,
         },
-      }),
-    })
-  },
-})
+        schema: channelSchema(svcSolverChannels(smooth), { omit: smooth ? ['pair'] : ['objective'] }),
+        init: (key) => ({
+          phase: 'fit',
+          current: 0,
+          ...start(0, key),
+          solved: [],
+          platt: layout.pairs.map(() => null),
+        }),
+        step: (s, ctx) => {
+          if (s.phase === 'calibrate') {
+            const platt = layout.pairs.map((pair, k) => {
+              const y = Float64Array.from(pair.rows, (i) => (layout.codes[i] === pair.positive ? 1 : -1))
+              const order = Array.from(permutation(foldIn(ctx.key, k), pair.rows.length).data)
+              const dec = crossValidated(
+                gram(),
+                layout.n,
+                pair.rows,
+                y,
+                Float64Array.from(pair.rows, (i) => C[i] ?? 0),
+                h,
+                order,
+              )
+              return plattScaling(
+                dec,
+                y.map((v) => (v > 0 ? 1 : 0)),
+              ).params
+            })
+            return { ...s, phase: 'done', platt }
+          }
+          const dual = dualOf(s.current, ctx.key)
+          const before = s.smo
+          const smo = dual.algorithm.step(before, ctx)
+          if (smo.pair !== undefined) {
+            const [i, j] = smo.pair
+            ctx.log(
+              'smo/alphaChanged',
+              Math.abs((smo.alpha[i] ?? 0) - (before.alpha[i] ?? 0)) +
+                Math.abs((smo.alpha[j] ?? 0) - (before.alpha[j] ?? 0)),
+            )
+          }
+          const live = toLive(dual.expansion(smo))
+          const margins = plainNumbers(dual.margins(smo))
+          const status = dualStatus(smo)
+          if (status === undefined) return { ...s, smo, live, margins }
+          // A pair that did not converge says why. The pairs do not depend on one another, so one whose solver failed (a line
+          // search at the limit of precision) or diverged leaves the rest to be solved, and the run ends with the worst.
+          const why = status === 'converged' ? undefined : dualReason(smo, status, h.tol)
+          const ending = why === undefined || gravity(s.ended) > gravity(status) ? {} : { ended: status, why }
+          const solved = [...s.solved, { coef: live.coef, rho: live.rho, iterations: smo.iterations }]
+          if (s.current + 1 < pairCount)
+            return { ...s, ...ending, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }
+          return { ...s, ...ending, smo, live, margins, solved, phase: h.probability ? 'calibrate' : 'done' }
+        },
+        done: (s) => (s.phase === 'done' ? (s.ended ?? 'converged') : undefined),
+        reason: (s, _t, status) => {
+          if (s.why !== undefined) return s.why
+          if (status !== 'converged') return undefined
+          return pairCount === 1
+            ? dualReason(s.smo, status, h.tol)
+            : `every one of the ${pairCount} pairs of classes solved to tolerance ${h.tol}`
+        },
+        observe: (s) => {
+          const dual = dualOf(s.current)
+          const pair = layout.pairs[s.current] as Layout['pairs'][number]
+          return {
+            metrics: {
+              ...(smooth ? { objective: (s.smo as EndedState).objective ?? 0 } : {}),
+              dual: dual.dual(s.smo),
+              gap: dual.gap(s.smo),
+              ...(Number.isFinite(s.smo.violation) ? { violation: s.smo.violation } : {}),
+              support: s.smo.alpha.reduce((c, v) => c + (v > 0 ? 1 : 0), 0),
+            },
+            tensors: { alphas: { role: 'param', value: s.smo.alpha } },
+            ...(s.smo.pair === undefined
+              ? {}
+              : {
+                  messages: [
+                    {
+                      kind: 'pair',
+                      payload: {
+                        i: pair.rows[s.smo.pair[0]] ?? 0,
+                        j: pair.rows[s.smo.pair[1]] ?? 0,
+                        positive: layout.classes[pair.positive] ?? 0,
+                        negative: layout.classes[pair.negative] ?? 0,
+                      },
+                    },
+                  ],
+                }),
+          }
+        },
+      }
+    },
+    maxSteps: (h) => h.maxIter,
+    params: paramsOf,
+    channels: { fit: SVC_FIT, predict: SVC_PREDICT },
+    chain: svcChain,
+    verbs: verbsOf,
+    contract: (data, h): Contract<SvcState, SvmPath> => {
+      const layout = layoutOf(data, h)
+      return defineContract({
+        'smo/alphaChanged': scalar({
+          description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
+        }),
+        'solver/rho': derived<SvcState>({
+          description: "libsvm's rho of the pair being solved",
+          compute: (s) => s.live.rho,
+        }),
+        'model/support-vectors': derived<SvcState>({
+          description:
+            'the support vectors, dual coefficients, intercept and margins of the pair being solved (the whole model for two classes)',
+          compute: (s) => {
+            const pair = layout.pairs[s.current] as Layout['pairs'][number]
+            const support: number[] = []
+            const dualCoefficients: number[] = []
+            pair.rows.forEach((row, t) => {
+              const c = s.live.coef[t] ?? 0
+              if (c !== 0) {
+                support.push(row)
+                dualCoefficients.push(c)
+              }
+            })
+            return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.margins })
+          },
+        }),
+      })
+    },
+  }),
+)
 
 /**
  * The nu form of {@link svc} (scikit-learn's `NuSVC`).
@@ -763,16 +759,9 @@ export const svc: SvmEstimator<
  * @example
  * ```ts
  * import { nuSvc } from 'omai-engine/svm'
- * nuSvc.fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] }).classes // => [0, 1]
+ * nuSvc().fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] }).classes // => [0, 1]
  * ```
  */
-export const nuSvc: SvmEstimator<
-  SvcHyper,
-  SvcState,
-  SvcParams,
-  SvcVerbs,
-  SvcFitChannels,
-  SvcPredictChannels,
-  SvcAnswers,
-  SvmPath
-> = svc.with({ form: 'nu' })
+export const nuSvc: EstimatorFactory<
+  SvmEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvcFitChannels, SvcPredictChannels, SvcAnswers, SvmPath>
+> = estimatorFactory(svc({ form: 'nu' }))

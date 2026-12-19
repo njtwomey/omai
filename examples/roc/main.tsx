@@ -47,8 +47,7 @@ interface Result {
 export function run(): Outcome<Result> {
   const train = generate(moons, { knobs: { n: 120, noise: 0.25 }, key: key(0) }).data
   const test = generate(moons, { knobs: { n: 300, noise: 0.25 }, key: key(9) }).data
-  const fit = svc
-    .with({ kernel: 'rbf', C: 1 })
+  const fit = svc({ kernel: 'rbf', C: 1 })
     .withObservables({ fit: { 'solver/dual': true, 'solver/gap': true } })
     .session(train, { key: key(1) })
   fit.advance()

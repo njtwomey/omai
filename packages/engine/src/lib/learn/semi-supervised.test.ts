@@ -323,7 +323,7 @@ describe('Laplacian regularised least squares', () => {
 describe('the transductive SVM', () => {
   it('switches labels until the margin sits in the gap between the clusters', () => {
     const x = [[-2.4], [-2.1], [-1.9], [-1.7], [-1.5], [1.5], [1.7], [1.9], [2.1], [2.4]]
-    const est = s3vm(svc.with({ kernel: 'linear', C: 10 }), { unlabelledWeight: 1, startWeight: 0.05 })
+    const est = s3vm(svc({ kernel: 'linear', C: 10 }), { unlabelledWeight: 1, startWeight: 0.05 })
     const f = est.fit({ x, y: [0, -1, -1, -1, -1, -1, -1, -1, -1, 1] })
     expect(f.transduction).toEqual(truth)
     expect(toFlat(f.predict([[-1.8], [1.8]]))).toEqual([0, 1])

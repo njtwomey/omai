@@ -20,7 +20,7 @@ describe('gpClassifier against scikit-learn (Laplace) and a GPML reference (EP)'
           : maternKernel({ lengthScale: p.lengthScale, nu: 2.5 })
       const kernel = productKernel(constantKernel({ value: p.constant }), base)
       const ep = c.name.startsWith('ep/')
-      const est = gpClassifier.with({
+      const est = gpClassifier({
         kernel,
         method: ep ? 'ep' : 'laplace',
         likelihood: ep ? 'probit' : 'logit',

@@ -87,7 +87,7 @@ describe('the fitted combination', () => {
     ])
     const labels = test.map((_, i) => (i < n / 2 ? -1 : 1))
     const score = (kernel: typeof noise): number => {
-      const pred = toFlat(kernelRidge.with({ kernel, alpha: 0.5 }).fit({ x, y }).predict(test))
+      const pred = toFlat(kernelRidge({ kernel, alpha: 0.5 }).fit({ x, y }).predict(test))
       return pred.filter((p, i) => Math.sign(p) === labels[i]).length / n
     }
     expect(score(fit.kernel)).toBeGreaterThan(score(noise) + 0.2)

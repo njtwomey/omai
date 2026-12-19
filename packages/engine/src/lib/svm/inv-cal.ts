@@ -16,6 +16,7 @@ import {
   observable,
   type PredictChain,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { type ExpansionPredictChannels, expansionSteps } from '../kernel-methods/index.ts'
 import {
@@ -195,124 +196,128 @@ function invCalChain(p: InvCalParams, h: InvCalHyper): Chain<ClassifierAnswers, 
  * import { toFlat } from 'omai-engine/tensor'
  * const x = [[-2], [-1.8], [-2.1], [2], [-1.9], [1.9], [2.2], [2.1]]
  * const data = bagData(x, [0, 0, 0, 0, 1, 1, 1, 1], { proportions: [[0.75, 0.25], [0.25, 0.75]] })
- * const fitted = invCal.with({ kernel: 'linear', epsilon: 0 }).fit(data)
+ * const fitted = invCal({ kernel: 'linear', epsilon: 0 }).fit(data)
  * toFlat(fitted.predict([[-3], [3]])) // => [0, 1]
  * ```
  */
-export const invCal: SvmEstimator<
-  InvCalHyper,
-  RegressionRun,
-  InvCalParams,
-  InvCalVerbs,
-  SvrFitChannels,
-  ExpansionPredictChannels,
-  ClassifierAnswers,
-  SvmPath | 'solver/pair'
-> = observable<
-  InvCalHyper,
-  RegressionRun,
-  InvCalParams,
-  InvCalVerbs,
-  SvmPath | 'solver/pair',
-  ClassifierAnswers,
-  SvrFitChannels,
-  ExpansionPredictChannels
->({
-  name: 'svm/invCal',
-  kind: 'classifier',
-  defaults: {
-    C: 1,
-    epsilon: 0.05,
-    clip: 0.01,
-    kernel: 'rbf',
-    gamma: 'scale',
-    degree: 3,
-    coef0: 0,
-    tol: 1e-3,
-    selection: 'second-order',
-    maxIter: 200_000,
-  },
-  hyperSpace: (h) =>
-    dict({
-      C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
-      epsilon: real(0, 0.3, { default: Math.min(Math.max(h.epsilon, 0), 0.3), label: 'tube in probability' }),
-      ...kernelSpace(h),
-    }),
-  algorithm: (data, h) => {
-    const { bags, sizes, targets, tubes } = bagsOf(data, h)
-    const kernel = resolveKernel(h as KernelChoice, data.x)
-    let dual: Dual | undefined
-    const dualOf = (_key?: Key): Dual => {
-      const n = bags.length
-      const gram = bagGram(fromStorage(kernelMatrix(h, kernel, data.x), [n, n], 'float64'), bags, sizes)
-      dual ??= svrDual(gram, targets, full([sizes.shape[0] as number], h.C), tubes, {
-        tol: h.tol,
-        selection: h.selection,
-      })
-      return dual
-    }
-    const config = {
-      C: h.C,
-      epsilon: h.epsilon,
-      clip: h.clip,
-      kernel: kernel.kernel,
-      gamma: kernel.gamma,
-      bags: sizes.shape[0] as number,
-    }
-    return regressionAlgorithm<SvmPath | 'solver/pair'>('inv-cal', config, dualOf, false, h.tol)
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const m = matrixView(data.x, WHO)
-    const { bags, sizes, targets, tubes } = bagsOf(data, h)
-    const bagOf = asTensor(bags, 'int32')
-    // Each row carries its bag's coefficient, shared among the rows of the bag.
-    const perRow = take(asTensor(s.live.coef), bagOf, 0)
-    const rows = nonzero(notEqual(perRow, 0))[0] as Tensor
-    return {
-      kernel: resolveKernel(h as KernelChoice, data.x),
-      vectors: toArray(take(fromView(m), rows, 0)) as number[][],
-      coef: toFlat(take(div(perRow, take(sizes, bagOf, 0)), rows, 0)),
-      intercept: -s.live.rho,
-      bagCoef: s.live.coef,
-      targets: toArray(targets) as number[],
-      tubes: toArray(tubes) as number[],
-    }
-  },
-  channels: { fit: INV_CAL_FIT, predict: SVR_PREDICT },
-  chain: invCalChain,
-  verbs: (p, _h, chain: (x: TensorLike) => PredictChain<ClassifierAnswers, ExpansionPredictChannels>) => {
-    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-    return {
-      predict,
-      predictProba: (x) => chain(x).answers.proba(),
-      decisionFunction: (x) => chain(x).channels['query/score'](),
-      score: (data) => accuracyScore(toFlat(asTensor(data.y ?? [])), toFlat(predict(data.x))).estimate.value,
-      classes: [0, 1],
-      nFeaturesIn: p.vectors[0]?.length ?? 0,
-    }
-  },
-  contract: () =>
-    defineContract({
-      'smo/alphaChanged': scalar({
-        description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
+export const invCal: EstimatorFactory<
+  SvmEstimator<
+    InvCalHyper,
+    RegressionRun,
+    InvCalParams,
+    InvCalVerbs,
+    SvrFitChannels,
+    ExpansionPredictChannels,
+    ClassifierAnswers,
+    SvmPath | 'solver/pair'
+  >
+> = estimatorFactory(
+  observable<
+    InvCalHyper,
+    RegressionRun,
+    InvCalParams,
+    InvCalVerbs,
+    SvmPath | 'solver/pair',
+    ClassifierAnswers,
+    SvrFitChannels,
+    ExpansionPredictChannels
+  >({
+    name: 'svm/invCal',
+    kind: 'classifier',
+    defaults: {
+      C: 1,
+      epsilon: 0.05,
+      clip: 0.01,
+      kernel: 'rbf',
+      gamma: 'scale',
+      degree: 3,
+      coef0: 0,
+      tol: 1e-3,
+      selection: 'second-order',
+      maxIter: 200_000,
+    },
+    hyperSpace: (h) =>
+      dict({
+        C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
+        epsilon: real(0, 0.3, { default: Math.min(Math.max(h.epsilon, 0), 0.3), label: 'tube in probability' }),
+        ...kernelSpace(h),
       }),
-      'solver/rho': derived<RegressionRun>({
-        description: "libsvm's rho",
-        compute: (s) => s.live.rho,
-      }),
-      'model/support-vectors': derived<RegressionRun>({
-        description: 'the support bags of the tube so far: coefficients, intercept and the residual of every bag',
-        compute: (s) => {
-          const coef = asTensor(s.live.coef)
-          const support = nonzero(notEqual(coef, 0))[0] as Tensor
-          return marginRecord({
-            support: toFlat(support),
-            dualCoefficients: toFlat(take(coef, support, 0)),
-            intercept: -s.live.rho,
-            margins: s.residuals,
-          })
-        },
-      }),
-    }) as unknown as Contract<RegressionRun, SvmPath | 'solver/pair'>,
-})
+    algorithm: (data, h) => {
+      const { bags, sizes, targets, tubes } = bagsOf(data, h)
+      const kernel = resolveKernel(h as KernelChoice, data.x)
+      let dual: Dual | undefined
+      const dualOf = (_key?: Key): Dual => {
+        const n = bags.length
+        const gram = bagGram(fromStorage(kernelMatrix(h, kernel, data.x), [n, n], 'float64'), bags, sizes)
+        dual ??= svrDual(gram, targets, full([sizes.shape[0] as number], h.C), tubes, {
+          tol: h.tol,
+          selection: h.selection,
+        })
+        return dual
+      }
+      const config = {
+        C: h.C,
+        epsilon: h.epsilon,
+        clip: h.clip,
+        kernel: kernel.kernel,
+        gamma: kernel.gamma,
+        bags: sizes.shape[0] as number,
+      }
+      return regressionAlgorithm<SvmPath | 'solver/pair'>('inv-cal', config, dualOf, false, h.tol)
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const m = matrixView(data.x, WHO)
+      const { bags, sizes, targets, tubes } = bagsOf(data, h)
+      const bagOf = asTensor(bags, 'int32')
+      // Each row carries its bag's coefficient, shared among the rows of the bag.
+      const perRow = take(asTensor(s.live.coef), bagOf, 0)
+      const rows = nonzero(notEqual(perRow, 0))[0] as Tensor
+      return {
+        kernel: resolveKernel(h as KernelChoice, data.x),
+        vectors: toArray(take(fromView(m), rows, 0)) as number[][],
+        coef: toFlat(take(div(perRow, take(sizes, bagOf, 0)), rows, 0)),
+        intercept: -s.live.rho,
+        bagCoef: s.live.coef,
+        targets: toArray(targets) as number[],
+        tubes: toArray(tubes) as number[],
+      }
+    },
+    channels: { fit: INV_CAL_FIT, predict: SVR_PREDICT },
+    chain: invCalChain,
+    verbs: (p, _h, chain: (x: TensorLike) => PredictChain<ClassifierAnswers, ExpansionPredictChannels>) => {
+      const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      return {
+        predict,
+        predictProba: (x) => chain(x).answers.proba(),
+        decisionFunction: (x) => chain(x).channels['query/score'](),
+        score: (data) => accuracyScore(toFlat(asTensor(data.y ?? [])), toFlat(predict(data.x))).estimate.value,
+        classes: [0, 1],
+        nFeaturesIn: p.vectors[0]?.length ?? 0,
+      }
+    },
+    contract: () =>
+      defineContract({
+        'smo/alphaChanged': scalar({
+          description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
+        }),
+        'solver/rho': derived<RegressionRun>({
+          description: "libsvm's rho",
+          compute: (s) => s.live.rho,
+        }),
+        'model/support-vectors': derived<RegressionRun>({
+          description: 'the support bags of the tube so far: coefficients, intercept and the residual of every bag',
+          compute: (s) => {
+            const coef = asTensor(s.live.coef)
+            const support = nonzero(notEqual(coef, 0))[0] as Tensor
+            return marginRecord({
+              support: toFlat(support),
+              dualCoefficients: toFlat(take(coef, support, 0)),
+              intercept: -s.live.rho,
+              margins: s.residuals,
+            })
+          },
+        }),
+      }) as unknown as Contract<RegressionRun, SvmPath | 'solver/pair'>,
+  }),
+)

@@ -70,8 +70,7 @@ describe('the conditional mean embedding', () => {
       ),
     )
     const b = toFlat(
-      kernelRidge
-        .with({ kernel: kx, alpha: n * lambda })
+      kernelRidge({ kernel: kx, alpha: n * lambda })
         .fit({ x, y: y.map((r) => r[0] ?? 0) })
         .predict(q),
     )

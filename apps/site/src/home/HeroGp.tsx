@@ -28,13 +28,11 @@ const START: Point2[] = [
 
 /** The exact GP posterior on the grid for the points: its mean, standard deviation and three draws. */
 function posterior(pts: readonly Point2[], lengthScale: number, noiseSd: number) {
-  const fit = gpRegression
-    .with({
-      kernel: productKernel(constantKernel({ value: 1 }), rbfKernel({ lengthScale })),
-      alpha: noiseSd ** 2,
-      optimise: false,
-    })
-    .fit({ x: tensor(pts.map((p) => [p[0]])), y: tensor(pts.map((p) => p[1])) })
+  const fit = gpRegression({
+    kernel: productKernel(constantKernel({ value: 1 }), rbfKernel({ lengthScale })),
+    alpha: noiseSd ** 2,
+    optimise: false,
+  }).fit({ x: tensor(pts.map((p) => [p[0]])), y: tensor(pts.map((p) => p[1])) })
   const at = tensor(GRID.map((v) => [v]))
   const { mean, std } = fit.predictWithStd(at)
   const draws = toFlat(fit.sample(at, 3, key(7)))

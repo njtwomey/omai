@@ -38,13 +38,13 @@ const ROWS: readonly ChannelRow[] = [
   row('diffusionMap', () => manifold.diffusionMap()),
   row('isomap', () => manifold.isomap({ nNeighbors: 6 })),
   row('locallyLinearEmbedding', () => manifold.locallyLinearEmbedding({ nNeighbors: 6 })),
-  row('mds', () => manifold.mds.with({ maxIter: 8 })),
-  row('pacmap', () => manifold.pacmap.with({ nNeighbors: 4, phases: [3, 3, 4] })),
-  row('selfOrganisingMap', () => manifold.selfOrganisingMap.with({ rows: 3, cols: 3, epochs: 4 })),
+  row('mds', () => manifold.mds({ maxIter: 8 })),
+  row('pacmap', () => manifold.pacmap({ nNeighbors: 4, phases: [3, 3, 4] })),
+  row('selfOrganisingMap', () => manifold.selfOrganisingMap({ rows: 3, cols: 3, epochs: 4 })),
   row('spectralEmbedding', () => manifold.spectralEmbedding({ nNeighbors: 8 })),
-  row('trimap', () => manifold.trimap.with({ nInliers: 4, nOutliers: 2, nRandom: 2, nIters: 12 })),
-  row('tsne', () => manifold.tsne.with({ perplexity: 5, maxIter: 60, exaggerationIter: 10 })),
-  row('umap', () => manifold.umap.with({ nNeighbors: 5, nEpochs: 10 })),
+  row('trimap', () => manifold.trimap({ nInliers: 4, nOutliers: 2, nRandom: 2, nIters: 12 })),
+  row('tsne', () => manifold.tsne({ perplexity: 5, maxIter: 60, exaggerationIter: 10 })),
+  row('umap', () => manifold.umap({ nNeighbors: 5, nEpochs: 10 })),
 ]
 
 describeChannels(ROWS)
@@ -78,8 +78,8 @@ describe('what places a new row', () => {
   })
 
   it('has the best-matching unit of a map as the nearest node', () => {
-    const fitted = manifold.selfOrganisingMap
-      .with({ rows: 3, cols: 3, epochs: 4 })
+    const fitted = manifold
+      .selfOrganisingMap({ rows: 3, cols: 3, epochs: 4 })
       .withObservables({ predict: 'all' })
       .fit({ x })
     const q = fitted.query(queries)
@@ -95,8 +95,8 @@ describe('the scales of a neighbour graph', () => {
   const own = equal(expandDims(arange(x.length), 1), arange(x.length))
 
   it('give every row of t-SNE the perplexity asked for', () => {
-    const fitted = manifold.tsne
-      .with({ perplexity: 5, maxIter: 50, exaggerationIter: 10 })
+    const fitted = manifold
+      .tsne({ perplexity: 5, maxIter: 50, exaggerationIter: 10 })
       .withObservables({ fit: { 'solver/bandwidth': true } })
       .fit({ x })
     const sigma = fitted.observed['solver/bandwidth']
@@ -107,8 +107,8 @@ describe('the scales of a neighbour graph', () => {
   })
 
   it('are those of the fuzzy simplicial set for UMAP, rho the nearest neighbour', () => {
-    const fitted = manifold.umap
-      .with({ nNeighbors: 6, nEpochs: 10 })
+    const fitted = manifold
+      .umap({ nNeighbors: 6, nEpochs: 10 })
       .withObservables({ fit: { 'solver/sigma': true, 'solver/rho': true } })
       .fit({ x })
     const set = manifold.fuzzySimplicialSet(x, 6)

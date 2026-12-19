@@ -9,6 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { labelTensor } from '../estimator/labels.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { categorical, foldIn, type Key, permutation } from '../random/index.ts'
@@ -523,78 +524,80 @@ const priorOf = (x: TensorLike, h: DpMixtureHyper): NormalInverseWishart =>
  * ```ts
  * import { dirichletProcessMixture } from 'omai-engine/mixture'
  * const x = [[0], [0.1], [0.2], [9], [9.1], [9.2]]
- * const fitted = dirichletProcessMixture.with({ sweeps: 20 }).fit({ x })
+ * const fitted = dirichletProcessMixture({ sweeps: 20 }).fit({ x })
  * fitted.nClusters // => 2
  * ```
  */
-export const dirichletProcessMixture: DpMixtureEstimator = observable<
-  DpMixtureHyper,
-  DpMixtureState,
-  DpMixtureParams,
-  DpMixtureVerbs,
-  string,
-  MixtureAnswers,
-  DpMixtureFitChannels,
-  MixturePredictChannels
->({
-  name: 'mixture/dirichlet-process',
-  kind: 'clusterer',
-  channels: { fit: DP_MIXTURE_FIT, predict: MIXTURE_PREDICT },
-  defaults: DP_MIXTURE_DEFAULTS,
-  hyperSpace: (h) =>
-    dict({
-      alpha: real(1e-3, 100, { log: true, default: h.alpha, label: 'concentration' }),
-      sweeps: int(1, 10_000, { default: h.sweeps, label: 'sweeps' }),
-      spread: real(1e-3, 10, { log: true, default: h.spread, label: 'cluster spread' }),
-      kappa: real(1e-3, 100, { log: true, default: h.kappa, label: 'mean strength' }),
+export const dirichletProcessMixture: EstimatorFactory<DpMixtureEstimator> = estimatorFactory(
+  observable<
+    DpMixtureHyper,
+    DpMixtureState,
+    DpMixtureParams,
+    DpMixtureVerbs,
+    string,
+    MixtureAnswers,
+    DpMixtureFitChannels,
+    MixturePredictChannels
+  >({
+    name: 'mixture/dirichlet-process',
+    kind: 'clusterer',
+    channels: { fit: DP_MIXTURE_FIT, predict: MIXTURE_PREDICT },
+    defaults: DP_MIXTURE_DEFAULTS,
+    hyperSpace: (h) =>
+      dict({
+        alpha: real(1e-3, 100, { log: true, default: h.alpha, label: 'concentration' }),
+        sweeps: int(1, 10_000, { default: h.sweeps, label: 'sweeps' }),
+        spread: real(1e-3, 10, { log: true, default: h.spread, label: 'cluster spread' }),
+        kappa: real(1e-3, 100, { log: true, default: h.kappa, label: 'mean strength' }),
+      }),
+    algorithm: (data, h) => dpMixtureAlgorithm(data.x, { alpha: h.alpha, prior: priorOf(data.x, h) }),
+    maxSteps: (h) => h.sweeps,
+    contract: () => ({
+      'dp/logJoint': scalar({
+        description: 'log joint of the rows and the partition',
+        quantity: 'objective',
+        direction: 'higher',
+      }),
     }),
-  algorithm: (data, h) => dpMixtureAlgorithm(data.x, { alpha: h.alpha, prior: priorOf(data.x, h) }),
-  maxSteps: (h) => h.sweeps,
-  contract: () => ({
-    'dp/logJoint': scalar({
-      description: 'log joint of the rows and the partition',
-      quantity: 'objective',
-      direction: 'higher',
-    }),
+    params: (s, data, h) => {
+      const prior = priorOf(data.x, h)
+      const centred = sub(asTensor(data.x, 'float64'), prior.mean) as Tensor
+      const clusters = clustersOf(centred, s.best.labels, prior)
+      const later = s.counts.slice(Math.floor(s.counts.length / 2))
+      const most = later.reduce((a, b) => Math.max(a, b), 0)
+      return {
+        alpha: h.alpha,
+        prior: {
+          mean: Array.from(toFlat(prior.mean)),
+          kappa: prior.kappa,
+          dof: prior.dof,
+          scale: nested(prior.scale),
+        },
+        sizes: clusters.map((c) => c.n),
+        sums: clusters.map((c) => Array.from(toFlat(c.sum))),
+        outers: clusters.map((c) => nested(c.outer)),
+        labels: [...s.best.labels],
+        clusterShares: toArray(div(bincount(asTensor(later, 'int32'), most + 1), later.length)) as number[],
+      }
+    },
+    chain: (p) => chainOf(p),
+    verbs: (p, _h, chain) => {
+      const { prior, clusters } = restore(p)
+      const d = p.prior.mean.length
+      const posts = clusters.map((c) => posterior(c.n, c.sum, c.outer, prior))
+      const scoreSamples = (x: TensorLike): Tensor => chain(x).answers.logDensity()
+      return {
+        predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
+        predictProba: (x: TensorLike): Tensor => chain(x).answers.proba(),
+        scoreSamples,
+        score: (data: LearnData): number => item(mean(scoreSamples(data.x)) as Tensor),
+        labels: p.labels,
+        nClusters: p.sizes.length,
+        weights: div(asTensor(p.sizes, 'float64'), p.labels.length) as Tensor,
+        means: stack(posts.map((q) => add(q.at, prior.mean) as Tensor)) as Tensor,
+        covariances: stack(posts.map((q) => div(q.psi, Math.max(q.dof - d - 1, 1)) as Tensor)) as Tensor,
+        clusterShares: p.clusterShares,
+      }
+    },
   }),
-  params: (s, data, h) => {
-    const prior = priorOf(data.x, h)
-    const centred = sub(asTensor(data.x, 'float64'), prior.mean) as Tensor
-    const clusters = clustersOf(centred, s.best.labels, prior)
-    const later = s.counts.slice(Math.floor(s.counts.length / 2))
-    const most = later.reduce((a, b) => Math.max(a, b), 0)
-    return {
-      alpha: h.alpha,
-      prior: {
-        mean: Array.from(toFlat(prior.mean)),
-        kappa: prior.kappa,
-        dof: prior.dof,
-        scale: nested(prior.scale),
-      },
-      sizes: clusters.map((c) => c.n),
-      sums: clusters.map((c) => Array.from(toFlat(c.sum))),
-      outers: clusters.map((c) => nested(c.outer)),
-      labels: [...s.best.labels],
-      clusterShares: toArray(div(bincount(asTensor(later, 'int32'), most + 1), later.length)) as number[],
-    }
-  },
-  chain: (p) => chainOf(p),
-  verbs: (p, _h, chain) => {
-    const { prior, clusters } = restore(p)
-    const d = p.prior.mean.length
-    const posts = clusters.map((c) => posterior(c.n, c.sum, c.outer, prior))
-    const scoreSamples = (x: TensorLike): Tensor => chain(x).answers.logDensity()
-    return {
-      predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
-      predictProba: (x: TensorLike): Tensor => chain(x).answers.proba(),
-      scoreSamples,
-      score: (data: LearnData): number => item(mean(scoreSamples(data.x)) as Tensor),
-      labels: p.labels,
-      nClusters: p.sizes.length,
-      weights: div(asTensor(p.sizes, 'float64'), p.labels.length) as Tensor,
-      means: stack(posts.map((q) => add(q.at, prior.mean) as Tensor)) as Tensor,
-      covariances: stack(posts.map((q) => div(q.psi, Math.max(q.dof - d - 1, 1)) as Tensor)) as Tensor,
-      clusterShares: p.clusterShares,
-    }
-  },
-})
+)

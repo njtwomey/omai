@@ -30,7 +30,7 @@ const curves = ['train/loss', 'eval/loss']
 const ROWS: readonly ChannelRow[] = [
   {
     name: 'additiveClassifier',
-    make: () => additive.additiveClassifier.with(small),
+    make: () => additive.additiveClassifier(small),
     data: { x, y: labels },
     queries,
     sums: [],
@@ -38,7 +38,7 @@ const ROWS: readonly ChannelRow[] = [
   },
   {
     name: 'additiveDistribution',
-    make: () => additive.additiveDistribution.with(small),
+    make: () => additive.additiveDistribution(small),
     data: { x, y },
     queries,
     sums: [],
@@ -46,7 +46,7 @@ const ROWS: readonly ChannelRow[] = [
   },
   {
     name: 'additiveRegressor',
-    make: () => additive.additiveRegressor.with(small),
+    make: () => additive.additiveRegressor(small),
     data: { x, y },
     queries,
     sums: [],
@@ -54,14 +54,14 @@ const ROWS: readonly ChannelRow[] = [
   },
   {
     name: 'expectileGam',
-    make: () => additive.expectileGam.with({ terms, tau: 0.8 }),
+    make: () => additive.expectileGam({ terms, tau: 0.8 }),
     data: { x, y },
     queries,
     sums: [],
   },
   {
     name: 'gam',
-    make: () => additive.gam.with({ terms }),
+    make: () => additive.gam({ terms }),
     data: { x, y },
     queries,
     same: { linearPredictor: 'query/score', predictTerms: 'query/contributions', standardErrors: 'query/std' },
@@ -69,7 +69,7 @@ const ROWS: readonly ChannelRow[] = [
   },
   {
     name: 'gamClassifier',
-    make: () => additive.gamClassifier.with({ terms }),
+    make: () => additive.gamClassifier({ terms }),
     data: { x, y: labels },
     queries,
     same: { decisionFunction: 'query/score' },
@@ -81,15 +81,16 @@ describeChannels(ROWS)
 
 it('has a row for every indexed estimator', () => {
   const made = additive as unknown as Readonly<Record<string, unknown>>
+  // `posteriorSampler` is an algorithm over a fitted gam's posterior, not an estimator.
   const estimators = indexedMethods('gam').filter(
-    (name) => typeof (made[name] as { readonly fit?: unknown } | undefined)?.fit === 'function',
+    (name) => made[name] !== undefined && !name.endsWith('Algorithm') && name !== 'posteriorSampler',
   )
   expect([...new Set(ROWS.map((r) => r.name))].sort()).toEqual(estimators)
 })
 
 describe('what a training of an additive network records', () => {
   const data = { x, y }
-  const model = additive.additiveRegressor.with({ ...small, epochs: 4, batchSize: 8 })
+  const model = additive.additiveRegressor({ ...small, epochs: 4, batchSize: 8 })
 
   const metricsOn = (run: { readonly events: readonly { readonly type: string }[] }): string[] => [
     ...new Set(run.events.flatMap((e) => (e.type === 'metric' ? [(e as { readonly name?: string }).name ?? ''] : []))),
@@ -120,7 +121,7 @@ describe('what a training of an additive network records', () => {
   })
 
   it('declares a validation path without validation rows only when it is switched on', () => {
-    const plain = additive.additiveRegressor.with({ ...small, validationFraction: 0 })
+    const plain = additive.additiveRegressor({ ...small, validationFraction: 0 })
     const declared = (fitted: ReturnType<typeof plain.fit>): string[] => {
       const head = fitted.run.events.find((e) => e.type === 'run') as { channels?: { metrics?: object } } | undefined
       return Object.keys(head?.channels?.metrics ?? {}).filter((k) => k.startsWith('eval/'))
@@ -133,8 +134,8 @@ describe('what a training of an additive network records', () => {
   })
 
   it('answers with the terms and the parameters the verbs give', () => {
-    const fitted = additive.additiveDistribution
-      .with(small)
+    const fitted = additive
+      .additiveDistribution(small)
       .withObservables({ predict: 'all' })
       .fit(data, { key: key(3) })
     const q = fitted.query(queries)

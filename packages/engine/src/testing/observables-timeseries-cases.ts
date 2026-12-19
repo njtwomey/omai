@@ -78,7 +78,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase(
     'bocpdDetector',
     () =>
-      ts.bocpdDetector.with({
+      ts.bocpdDetector({
         model: { kind: 'mean', sigma: 0.5, priorMean: 0, priorStd: 5 },
         hazard: { kind: 'constant', rate: 0.1 },
       }),
@@ -88,7 +88,7 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase(
     'nonlinearFilter',
     () =>
-      ts.nonlinearFilter.with({
+      ts.nonlinearFilter({
         model: completeOption(filtering.stateSpaceModels, { kind: 'range' }),
         filter: completeOption(filtering.nonlinearFilters, { kind: 'unscented' }),
       }),
@@ -97,7 +97,7 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase(
     'particleFilter',
-    () => ts.particleFilter.with({ particles: 50 }),
+    () => ts.particleFilter({ particles: 50 }),
     ts.stateSpaceData(filtering.simulateStateSpace(walk(), 6, key(0)).observations),
     { randomSteps: true, kind: 'bayesian', skip: { 'R3.stop': once } },
   ),

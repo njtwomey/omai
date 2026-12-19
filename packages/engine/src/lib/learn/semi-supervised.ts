@@ -2162,7 +2162,7 @@ export const s3vmChannels: ChannelTable<S3vmChannels> = {
  * ```ts
  * import { s3vmAlgorithm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc.with({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxSteps: 50 })
+ * const alg = s3vmAlgorithm({ x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] }, { base: svc({ kernel: 'linear' }), unlabelledWeight: 1, startWeight: 0.1, positiveFraction: null, maxSteps: 50 })
  * alg.name // => 's3vm'
  * ```
  */
@@ -2300,7 +2300,7 @@ export type S3vmEstimator = ObservableEstimator<
  * ```ts
  * import { s3vm } from 'omai-engine/learn'
  * import { svc } from 'omai-engine/svm'
- * const f = s3vm(svc.with({ kernel: 'linear', C: 10 })).fit({ x: [[0], [0.5], [1], [5], [5.5], [6]], y: [0, -1, -1, -1, -1, 1] })
+ * const f = s3vm(svc({ kernel: 'linear', C: 10 })).fit({ x: [[0], [0.5], [1], [5], [5.5], [6]], y: [0, -1, -1, -1, -1, 1] })
  * f.transduction // => [0, 0, 0, 1, 1, 1]
  * ```
  */

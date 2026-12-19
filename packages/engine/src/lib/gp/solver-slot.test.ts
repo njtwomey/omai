@@ -20,7 +20,7 @@ const kernel = sumKernel(
 )
 const slot = (kind: string): { solver: SpaceValue } => ({ solver: solverConfigOf(boundedSolvers, { kind }) })
 const fit = (hyper: Parameters<typeof gpRegression.with>[0]): { lml: number; theta: number[] } => {
-  const f = gpRegression.with({ kernel, ...hyper }).fit(data, { explain: false, key: key(0) })
+  const f = gpRegression({ kernel, ...hyper }).fit(data, { explain: false, key: key(0) })
   return { lml: f.params.logMarginalLikelihood, theta: f.params.theta }
 }
 
@@ -54,12 +54,12 @@ describe('the solver slot of the Gaussian-process hyperparameter fit', () => {
     const cx = [[-2.1], [-1.6], [-1.1], [-0.6], [-0.2], [0.3], [0.7], [1.2], [1.7], [2.2]]
     const cy = [0, 0, 0, 0, 1, 0, 1, 1, 1, 1]
     const c = (hyper: Parameters<typeof gpClassifier.with>[0]): number =>
-      gpClassifier.with(hyper).fit({ x: cx, y: cy }, { explain: false, key: key(0) }).params.logMarginalLikelihood
+      gpClassifier(hyper).fit({ x: cx, y: cy }, { explain: false, key: key(0) }).params.logMarginalLikelihood
     expect(c(slot('bfgs'))).toBeCloseTo(c({}), 2)
     const sx = Array.from({ length: 36 }, (_, i) => [i / 6])
     const sy = sx.map(([v], i) => Math.sin(v as number) + 0.1 * Math.sin(23 * i))
     const sp = (hyper: Parameters<typeof sparseGp.with>[0]): number =>
-      sparseGp.with({ inducing: 8, ...hyper }).fit({ x: sx, y: sy }, { explain: false, key: key(0) }).params.bound
+      sparseGp({ inducing: 8, ...hyper }).fit({ x: sx, y: sy }, { explain: false, key: key(0) }).params.bound
     expect(sp(slot('lbfgs'))).toBeCloseTo(sp({}), 1)
   }, 60_000)
 })

@@ -28,7 +28,7 @@ export const meta: ExampleModule['meta'] = {
 
 export function run(): Outcome<Exposition> {
   const data = iris()
-  const fit = pca.with({ nComponents: 4, solver: 'power' }).session(data, { key: key(1) })
+  const fit = pca({ nComponents: 4, solver: 'power' }).session(data, { key: key(1) })
   fit.advance() // one component per step
   const params = fit.probe(fit.t, 'model/params') as {
     components: number[][]

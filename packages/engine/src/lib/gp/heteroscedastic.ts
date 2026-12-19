@@ -16,6 +16,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import {
   type Kernel,
   rbfKernel,
@@ -244,7 +245,7 @@ export function heteroscedasticGpAlgorithm(
     const own = primalOf(thetaOf(kernel)) as F
     if (!optimise) return { theta: own, prior: Math.log(alpha) }
     const noisy = sumKernel(kernel, whiteNoiseKernel({ noiseLevel: alpha }))
-    const fitted = gpRegression.with({ kernel: noisy }).fit({ x: p.xs, y: p.y }).params.theta
+    const fitted = gpRegression({ kernel: noisy }).fit({ x: p.xs, y: p.y }).params.theta
     const count = own.shape[0] as number
     return { theta: tensor(fitted.slice(0, count)) as F, prior: fitted[count] as number }
   }
@@ -414,80 +415,84 @@ const chainOf =
  * // Quiet on the left, loud on the right.
  * const x = Array.from({ length: 40 }, (_, i) => [i / 39])
  * const y = x.map(([v = 0], i) => (i % 2 ? 1 : -1) * (v > 0.5 ? 1 : 0.05))
- * const [quiet = 0, loud = 0] = toFlat(heteroscedasticGp.fit({ x, y }).predictNoise([[0.2], [0.8]]))
+ * const [quiet = 0, loud = 0] = toFlat(heteroscedasticGp().fit({ x, y }).predictNoise([[0.2], [0.8]]))
  * loud > 5 * quiet // => true
  * ```
  */
-export const heteroscedasticGp: ObservableEstimator<
-  HeteroscedasticGpHyper,
-  HeteroscedasticGpState,
-  HeteroscedasticGpParams,
-  HeteroscedasticGpVerbs,
-  never,
-  RegressorAnswers,
-  HeteroscedasticGpFitChannels,
-  HeteroscedasticGpPredictChannels
-> = observable<
-  HeteroscedasticGpHyper,
-  HeteroscedasticGpState,
-  HeteroscedasticGpParams,
-  HeteroscedasticGpVerbs,
-  never,
-  RegressorAnswers,
-  HeteroscedasticGpFitChannels,
-  HeteroscedasticGpPredictChannels
->({
-  name: 'gp/heteroscedastic',
-  kind: 'regressor',
-  defaults: {
-    kernel: scaleKernel(rbfKernel(), 1),
-    noiseKernel: null,
-    alpha: 0.1,
-    optimise: true,
-    tol: 1e-4,
-    maxIter: 200,
-  },
-  hyperSpace: (h) => dict({ maxIter: int(1, Math.max(500, h.maxIter), { default: h.maxIter, label: 'rounds' }) }),
-  algorithm: (data, h) => heteroscedasticGpAlgorithm(data, h),
-  maxSteps: (h) => h.maxIter,
-  params: (s, data): HeteroscedasticGpParams => {
-    const p = prepare(data)
-    return {
-      theta: toFlat(s.theta),
-      prior: s.prior,
-      logNoise: toFlat(s.logNoise),
-      noiseWeights: toFlat(s.noiseWeights),
-      x: toArray(p.xs) as number[][],
-      y: toFlat(p.y),
-      yMean: p.yMean,
-      logMarginalLikelihood: s.logMarginalLikelihood,
-    }
-  },
-  channels: { fit: FIT, predict: PREDICT },
-  chain: (p, h) => chainOf(h)(p),
-  verbs: (p, _h, chain) => {
-    const meanOf = (x: TensorLike): Tensor => chain(x).answers.predicted()
-    const withStd = (x: TensorLike): { mean: Tensor; std: Tensor } => {
-      const c2 = chain(x)
-      return { mean: c2.answers.predicted(), std: c2.channels['query/std']() }
-    }
-    const noiseOf = (x: TensorLike): Tensor => chain(x).channels['query/noiseStd']()
-    return {
-      predict: meanOf,
-      predictWithStd: withStd,
-      predictNoise: noiseOf,
-      predictDistribution: (x) => {
+export const heteroscedasticGp: EstimatorFactory<
+  ObservableEstimator<
+    HeteroscedasticGpHyper,
+    HeteroscedasticGpState,
+    HeteroscedasticGpParams,
+    HeteroscedasticGpVerbs,
+    never,
+    RegressorAnswers,
+    HeteroscedasticGpFitChannels,
+    HeteroscedasticGpPredictChannels
+  >
+> = estimatorFactory(
+  observable<
+    HeteroscedasticGpHyper,
+    HeteroscedasticGpState,
+    HeteroscedasticGpParams,
+    HeteroscedasticGpVerbs,
+    never,
+    RegressorAnswers,
+    HeteroscedasticGpFitChannels,
+    HeteroscedasticGpPredictChannels
+  >({
+    name: 'gp/heteroscedastic',
+    kind: 'regressor',
+    defaults: {
+      kernel: scaleKernel(rbfKernel(), 1),
+      noiseKernel: null,
+      alpha: 0.1,
+      optimise: true,
+      tol: 1e-4,
+      maxIter: 200,
+    },
+    hyperSpace: (h) => dict({ maxIter: int(1, Math.max(500, h.maxIter), { default: h.maxIter, label: 'rounds' }) }),
+    algorithm: (data, h) => heteroscedasticGpAlgorithm(data, h),
+    maxSteps: (h) => h.maxIter,
+    params: (s, data): HeteroscedasticGpParams => {
+      const p = prepare(data)
+      return {
+        theta: toFlat(s.theta),
+        prior: s.prior,
+        logNoise: toFlat(s.logNoise),
+        noiseWeights: toFlat(s.noiseWeights),
+        x: toArray(p.xs) as number[][],
+        y: toFlat(p.y),
+        yMean: p.yMean,
+        logMarginalLikelihood: s.logMarginalLikelihood,
+      }
+    },
+    channels: { fit: FIT, predict: PREDICT },
+    chain: (p, h) => chainOf(h)(p),
+    verbs: (p, _h, chain) => {
+      const meanOf = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      const withStd = (x: TensorLike): { mean: Tensor; std: Tensor } => {
         const c2 = chain(x)
-        const spread = sqrt(add(square(c2.channels['query/std']()), square(c2.channels['query/noiseStd']())))
-        return normal(c2.answers.predicted(), spread as F)
-      },
-      score: (data) => {
-        const truth = tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
-        const residual = item(sum(square(sub(truth, meanOf(data.x))))) as number
-        const total = item(sum(square(sub(truth, mean(truth))))) as number
-        return total === 0 ? 0 : 1 - residual / total
-      },
-      logMarginalLikelihood: p.logMarginalLikelihood,
-    }
-  },
-})
+        return { mean: c2.answers.predicted(), std: c2.channels['query/std']() }
+      }
+      const noiseOf = (x: TensorLike): Tensor => chain(x).channels['query/noiseStd']()
+      return {
+        predict: meanOf,
+        predictWithStd: withStd,
+        predictNoise: noiseOf,
+        predictDistribution: (x) => {
+          const c2 = chain(x)
+          const spread = sqrt(add(square(c2.channels['query/std']()), square(c2.channels['query/noiseStd']())))
+          return normal(c2.answers.predicted(), spread as F)
+        },
+        score: (data) => {
+          const truth = tensor(Array.from(targetVector(data.y ?? [], WHO))) as F
+          const residual = item(sum(square(sub(truth, meanOf(data.x))))) as number
+          const total = item(sum(square(sub(truth, mean(truth))))) as number
+          return total === 0 ? 0 : 1 - residual / total
+        },
+        logMarginalLikelihood: p.logMarginalLikelihood,
+      }
+    },
+  }),
+)

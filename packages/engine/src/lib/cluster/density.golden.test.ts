@@ -10,8 +10,8 @@ goldenSuite('density clustering against scikit-learn', 'methods/cluster/density'
   core: ([x], o) => tensor(finite(opticsOrdering(x, { minSamples: o['minSamples'] as number }).coreDistances)),
   ordering: ([x], o) => tensor(opticsOrdering(x, { minSamples: o['minSamples'] as number }).ordering),
   opticsLabels: ([x], o) =>
-    tensor(optics.with({ minSamples: o['minSamples'] as number, eps: 0.5 }).fit({ x }).params.labels),
+    tensor(optics({ minSamples: o['minSamples'] as number, eps: 0.5 }).fit({ x }).params.labels),
   dbscan: ([x], o) =>
-    tensor(dbscan.with({ eps: o['eps'] as number, minSamples: o['minSamples'] as number }).fit({ x }).params.labels),
+    tensor(dbscan({ eps: o['eps'] as number, minSamples: o['minSamples'] as number }).fit({ x }).params.labels),
   hdbscan: ([x], o) => tensor(canonicalLabels(hdbscan(x, { minClusterSize: o['minClusterSize'] as number }).labels)),
 })

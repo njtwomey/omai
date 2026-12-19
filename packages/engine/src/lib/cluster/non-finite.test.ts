@@ -85,9 +85,7 @@ describe('clustering whose objective leaves the finite numbers ends diverged', (
   it('kernel k-means with a Gram matrix that overflows, and bisecting k-means', () => {
     const gram = [Number.POSITIVE_INFINITY, 0, 0, Number.POSITIVE_INFINITY]
     expect(runAlgorithm(kernelKMeansAlgorithm(gram, 2, [0, 1], 2), { maxSteps: 5 }).status).toBe('diverged')
-    expect(ended(bisectingKMeans.with({ nClusters: 2 }).fit({ x: huge }, { key: key(0), logs: 'all' }))).toBe(
-      'diverged',
-    )
+    expect(ended(bisectingKMeans({ nClusters: 2 }).fit({ x: huge }, { key: key(0), logs: 'all' }))).toBe('diverged')
   })
 
   it('affinity propagation on similarities that overflow, and BIRCH on sums of squares that do', () => {
@@ -98,7 +96,7 @@ describe('clustering whose objective leaves the finite numbers ends diverged', (
   })
 
   it('the trees keep the labels of every row', () => {
-    for (const est of [agglomerativeClustering.with({ nClusters: 2 }), hdbscanEstimator.with({ minClusterSize: 2 })]) {
+    for (const est of [agglomerativeClustering({ nClusters: 2 }), hdbscanEstimator({ minClusterSize: 2 })]) {
       const f = est.fit({ x: huge }, { logs: 'all' })
       expect(ended(f)).toBe('diverged')
       expect(f.params.labels).toHaveLength(6)

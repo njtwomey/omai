@@ -34,7 +34,7 @@ describe('MDS', () => {
     const { embedding } = classicalMds(d, 2)
     const e = embeddingStress(pts, embedding)
     expect(e.raw).toBeLessThan(1e-12)
-    const f = mds.fit({ x: pts }, { key: key(1), logs: 'all' })
+    const f = mds().fit({ x: pts }, { key: key(1), logs: 'all' })
     const stress = metricSeries(f.run, 'solver/stress').values
     for (let t = 1; t < stress.length; t++) expect(stress[t] ?? 0).toBeLessThanOrEqual((stress[t - 1] ?? 0) + 1e-9)
     expect(f.params.objective).toBeLessThan(1e-3)
@@ -57,14 +57,14 @@ describe('Isomap and quality', () => {
 
 describe('t-SNE', () => {
   it('the gradient descent lowers the KL divergence and separates the blobs', () => {
-    const f = tsne.with({ perplexity: 10, maxIter: 150, exaggerationIter: 50 }).fit(data, { logs: 'all' })
+    const f = tsne({ perplexity: 10, maxIter: 150, exaggerationIter: 50 }).fit(data, { logs: 'all' })
     const kl = metricSeries(f.run, 'solver/kl').values
     expect(kl.at(-1) ?? 0).toBeLessThan(kl[0] ?? 0)
     expect(trustworthiness(data.x, f.params.embedding, 5)).toBeGreaterThan(0.9)
   })
 
   it('a session shows the embedding early; Barnes-Hut agrees with the exact gradient as theta shrinks', () => {
-    const s = tsne.with({ perplexity: 10 }).session(data, { key: key(0), logs: 'all' })
+    const s = tsne({ perplexity: 10 }).session(data, { key: key(0), logs: 'all' })
     s.advance({ steps: 3 })
     expect((s.probe(3, 'model/embedding') as number[][]).length).toBe(45)
     const { p } = sparseJointProbabilities(data.x, 5)
@@ -82,7 +82,7 @@ describe('t-SNE', () => {
     }
     expect(grads[0]).toBeLessThan(1e-9)
     expect(grads[1] ?? 1).toBeLessThan(0.05)
-    const bh = tsne.with({ perplexity: 5, method: 'barnes-hut', maxIter: 50, exaggerationIter: 10 }).fit(data)
+    const bh = tsne({ perplexity: 5, method: 'barnes-hut', maxIter: 50, exaggerationIter: 10 }).fit(data)
     expect(bh.params.embedding.length).toBe(45)
   })
 
@@ -106,7 +106,7 @@ describe('UMAP', () => {
     const { a, b } = findAbParams(1, 0.1)
     expect(a).toBeCloseTo(1.577, 2)
     expect(b).toBeCloseTo(0.895, 2)
-    const f = umap.with({ nNeighbors: 10, nEpochs: 60 }).fit(data, { key: key(2), logs: 'all' })
+    const f = umap({ nNeighbors: 10, nEpochs: 60 }).fit(data, { key: key(2), logs: 'all' })
     expect(trustworthiness(data.x, f.params.embedding, 5)).toBeGreaterThan(0.9)
     expect(metricSeries(f.run, 'solver/crossEntropy').values.length).toBeGreaterThan(2)
     const { weights } = fuzzySimplicialSet(data.x, 10)
@@ -138,7 +138,7 @@ describe('the verdict of a large UMAP layout', () => {
 
 describe('self-organising map', () => {
   it('lowers the quantisation error, maps rows to grid positions, and has a U-matrix', () => {
-    const f = selfOrganisingMap.with({ rows: 3, cols: 3, epochs: 60 }).fit(data, { key: key(1), logs: 'all' })
+    const f = selfOrganisingMap({ rows: 3, cols: 3, epochs: 60 }).fit(data, { key: key(1), logs: 'all' })
     const err = metricSeries(f.run, 'solver/quantisationError').values
     expect(err.at(-1) ?? 0).toBeLessThan(err[5] ?? 0)
     expect(f.transform(data.x).shape).toEqual([45, 2])

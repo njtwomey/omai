@@ -29,39 +29,39 @@ const mixedQueries = queries.map((v, i) => [...v, i % 3])
 const levelQueries = queries.map((_, i) => [i % 3, i % 3, 0])
 
 const ROWS: readonly ChannelRow[] = [
-  row('affinityPropagation', () => cluster.affinityPropagation),
-  row('agglomerativeClustering', () => cluster.agglomerativeClustering.with({ nClusters: 3 })),
-  row('birch', () => cluster.birch.with({ threshold: 0.5, nClusters: 3 })),
-  row('bisectingKMeans', () => cluster.bisectingKMeans.with({ nClusters: 3 })),
-  row('consensusClustering', () => cluster.consensusClustering.with({ nClusters: 3, runs: 10 })),
-  row('copKMeans', () => cluster.copKMeans.with({ nClusters: 3 })),
-  row('dbscan', () => cluster.dbscan.with({ eps: 1.5, minSamples: 3 })),
+  row('affinityPropagation', () => cluster.affinityPropagation()),
+  row('agglomerativeClustering', () => cluster.agglomerativeClustering({ nClusters: 3 })),
+  row('birch', () => cluster.birch({ threshold: 0.5, nClusters: 3 })),
+  row('bisectingKMeans', () => cluster.bisectingKMeans({ nClusters: 3 })),
+  row('consensusClustering', () => cluster.consensusClustering({ nClusters: 3, runs: 10 })),
+  row('copKMeans', () => cluster.copKMeans({ nClusters: 3 })),
+  row('dbscan', () => cluster.dbscan({ eps: 1.5, minSamples: 3 })),
   row('deepEmbeddedClustering', () =>
-    cluster.deepEmbeddedClustering.with({ nClusters: 3, encoder: [8, 2], pretrain: 20, steps: 10 }),
+    cluster.deepEmbeddedClustering({ nClusters: 3, encoder: [8, 2], pretrain: 20, steps: 10 }),
   ),
-  row('elkanKMeans', () => cluster.elkanKMeans.with({ nClusters: 3 })),
-  row('fuzzyCMeans', () => cluster.fuzzyCMeans.with({ nClusters: 3 })),
+  row('elkanKMeans', () => cluster.elkanKMeans({ nClusters: 3 })),
+  row('fuzzyCMeans', () => cluster.fuzzyCMeans({ nClusters: 3 })),
   row('hdbscanClustering', () => cluster.hdbscanClustering({ minClusterSize: 4 })),
-  row('hdbscanEstimator', () => cluster.hdbscanEstimator.with({ minClusterSize: 4 })),
-  row('kMeans', () => cluster.kMeans.with({ nClusters: 3 })),
-  row('kMedoids', () => cluster.kMedoids.with({ nClusters: 3 })),
-  { name: 'kModes', make: () => cluster.kModes.with({ nClusters: 3 }), data: levels, queries: levelQueries },
+  row('hdbscanEstimator', () => cluster.hdbscanEstimator({ minClusterSize: 4 })),
+  row('kMeans', () => cluster.kMeans({ nClusters: 3 })),
+  row('kMedoids', () => cluster.kMedoids({ nClusters: 3 })),
+  { name: 'kModes', make: () => cluster.kModes({ nClusters: 3 }), data: levels, queries: levelQueries },
   {
     name: 'kPrototypes',
-    make: () => cluster.kPrototypes.with({ nClusters: 3, categorical: [2] }),
+    make: () => cluster.kPrototypes({ nClusters: 3, categorical: [2] }),
     data: mixed,
     queries: mixedQueries,
   },
-  row('kernelKMeans', () => cluster.kernelKMeans.with({ nClusters: 3 })),
-  row('meanShift', () => cluster.meanShift.with({ bandwidth: 2 })),
-  row('miniBatchKMeans', () => cluster.miniBatchKMeans.with({ nClusters: 3, batchSize: 8 })),
-  row('optics', () => cluster.optics.with({ minSamples: 3 })),
-  row('spectralBiclustering', () => cluster.spectralBiclustering.with({ nClusters: 2, nComponents: 3, nBest: 2 }), {
+  row('kernelKMeans', () => cluster.kernelKMeans({ nClusters: 3 })),
+  row('meanShift', () => cluster.meanShift({ bandwidth: 2 })),
+  row('miniBatchKMeans', () => cluster.miniBatchKMeans({ nClusters: 3, batchSize: 8 })),
+  row('optics', () => cluster.optics({ minSamples: 3 })),
+  row('spectralBiclustering', () => cluster.spectralBiclustering({ nClusters: 2, nComponents: 3, nBest: 2 }), {
     x: block,
   }),
-  row('spectralClustering', () => cluster.spectralClustering.with({ nClusters: 3 })),
-  row('sparseSubspaceClustering', () => cluster.sparseSubspaceClustering.with({ nClusters: 3 })),
-  row('spectralCoclustering', () => cluster.spectralCoclustering.with({ nClusters: 2 }), { x: block }),
+  row('spectralClustering', () => cluster.spectralClustering({ nClusters: 3 })),
+  row('sparseSubspaceClustering', () => cluster.sparseSubspaceClustering({ nClusters: 3 })),
+  row('spectralCoclustering', () => cluster.spectralCoclustering({ nClusters: 2 }), { x: block }),
 ]
 
 describeChannels(ROWS)
@@ -95,7 +95,7 @@ describe('what lies behind a label', () => {
   it('is the nearest centre, for the models with centres', () => {
     const models = [
       cluster.kMeans,
-      cluster.miniBatchKMeans.with({ batchSize: 8 }),
+      cluster.miniBatchKMeans({ batchSize: 8 }),
       cluster.bisectingKMeans,
       cluster.elkanKMeans,
       cluster.kernelKMeans,
@@ -115,7 +115,7 @@ describe('what lies behind a label', () => {
   })
 
   it('is the label of the nearest reference point, or -1 outside its reach', () => {
-    const fitted = cluster.dbscan.with({ eps: 1.5, minSamples: 3 }).withObservables({ predict: 'all' }).fit(data)
+    const fitted = cluster.dbscan({ eps: 1.5, minSamples: 3 }).withObservables({ predict: 'all' }).fit(data)
     const q = fitted.query([...queries, [100, 100]])
     const near = toFlat(q.observed['query/nearest'])
     const distances = toArray(q.observed['query/distances']) as number[][]
@@ -127,7 +127,7 @@ describe('what lies behind a label', () => {
   })
 
   it('gives fuzzy memberships that sum to one and pick the label', () => {
-    const fitted = cluster.fuzzyCMeans.with({ nClusters: 3 }).fit(data, { key: key(3) })
+    const fitted = cluster.fuzzyCMeans({ nClusters: 3 }).fit(data, { key: key(3) })
     const q = fitted.query(queries)
     for (const r of toArray(q.proba) as number[][]) expect(r.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
     expect(best(q.proba, -1)).toEqual(toFlat(q.predicted))
@@ -140,8 +140,8 @@ describe('the states a clustering fit used to drop', () => {
   it('says which rows of a line are core, border and neither', () => {
     // Within 1.1 and counting themselves, the middle two of four points have three rows: the ends border them.
     const line = { x: [[0], [1], [2], [3], [10]] }
-    const fitted = cluster.dbscan
-      .with({ eps: 1.1, minSamples: 3 })
+    const fitted = cluster
+      .dbscan({ eps: 1.1, minSamples: 3 })
       .withObservables({ fit: { 'solver/roles': true } })
       .fit(line)
     expect(lastOf(fitted.observed['solver/roles'])).toEqual([1, 2, 2, 1, 0])
@@ -150,8 +150,8 @@ describe('the states a clustering fit used to drop', () => {
 
   it('writes the core distances of OPTICS once, those of the fit', () => {
     const line = { x: [[0], [1], [3], [7]] }
-    const fitted = cluster.optics
-      .with({ minSamples: 2, maxEps: 3 })
+    const fitted = cluster
+      .optics({ minSamples: 2, maxEps: 3 })
       .withObservables({ fit: { 'solver/coreDistances': true } })
       .fit(line)
     // The nearest other row, and none within 3 for the last one.
@@ -160,7 +160,8 @@ describe('the states a clustering fit used to drop', () => {
   })
 
   it('gives the messages whose diagonals name the exemplars of affinity propagation', () => {
-    const fitted = cluster.affinityPropagation
+    const fitted = cluster
+      .affinityPropagation()
       .withObservables({ fit: { 'solver/responsibility': true, 'solver/availability': true } })
       .fit(points)
     const r = lastOf(fitted.observed['solver/responsibility'])

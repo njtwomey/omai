@@ -19,7 +19,7 @@ describe('nuSvr against scikit-learn NuSVR (libsvm)', () => {
         kernel: p['kernel'] as 'rbf',
         gamma: p['gamma'] as number,
       }
-      const fitted = nuSvr.with(hyper).fit({ x, y }, { explain: false })
+      const fitted = nuSvr(hyper).fit({ x, y }, { explain: false })
       expectMatches(tensor(fitted.params.supportIndex), out['support'], 0, 0, `${c.name} support_`)
       expectMatches(tensor([fitted.params.coef]), out['dualCoef'], c.rtol, c.atol, `${c.name} dual_coef_`)
       expectMatches(tensor([fitted.params.intercept]), out['intercept'], c.rtol, c.atol, `${c.name} intercept_`)

@@ -32,10 +32,10 @@ describe('Elkan k-means', () => {
   })
 
   it('the estimator fits and a session probes early', () => {
-    const f = elkanKMeans.with({ nClusters: 3 }).fit(blob, { key: key(1), logs: 'all' })
+    const f = elkanKMeans({ nClusters: 3 }).fit(blob, { key: key(1), logs: 'all' })
     expect(adjustedRandScore(blob.y, f.params.labels).estimate.value).toBeGreaterThan(0.99)
     expect(metricSeries(f.run, 'solver/computed').values.length).toBeGreaterThan(1)
-    const s = elkanKMeans.session(blob, { key: key(1), logs: 'all' })
+    const s = elkanKMeans().session(blob, { key: key(1), logs: 'all' })
     s.advance({ steps: 1 })
     expect((s.probe(1, 'model/assignments') as number[]).length).toBe(90)
   })
@@ -43,7 +43,7 @@ describe('Elkan k-means', () => {
 
 describe('bisecting k-means', () => {
   it('splits one cluster per step and recovers the blobs', () => {
-    const f = bisectingKMeans.with({ nClusters: 3 }).fit(blob, { key: key(2), logs: 'all' })
+    const f = bisectingKMeans({ nClusters: 3 }).fit(blob, { key: key(2), logs: 'all' })
     expect(adjustedRandScore(blob.y, f.params.labels).estimate.value).toBeGreaterThan(0.95)
     expect(f.params.centres.length).toBe(3)
     const inertia = metricSeries(f.run, 'solver/inertia').values
@@ -56,30 +56,31 @@ describe('bisecting k-means', () => {
 
 describe('kernel k-means', () => {
   it('separates concentric circles that k-means cannot', () => {
-    const f = kernelKMeans.with({ nClusters: 2, gamma: 5 }).fit(ring, { key: key(6) })
+    const f = kernelKMeans({ nClusters: 2, gamma: 5 }).fit(ring, { key: key(6) })
     expect(adjustedRandScore(ring.y, f.params.labels).estimate.value).toBeGreaterThan(0.5)
     expect(toFlat(f.predict(ring.x))).toEqual(f.params.labels)
   })
 
   it('separates two moons at gamma 10 and more restarts never raise the inertia of the first start', () => {
     const moon = generate(moons, { key: key(8), knobs: { n: 200, noise: 0.06 } }).data
-    const best = kernelKMeans.with({ nClusters: 2, gamma: 10, nInit: 5, init: 'spectral' }).fit(moon, { key: key(9) })
+    const best = kernelKMeans({ nClusters: 2, gamma: 10, nInit: 5, init: 'spectral' }).fit(moon, { key: key(9) })
     expect(adjustedRandScore(moon.y, best.params.labels).estimate.value).toBeGreaterThan(0.9)
-    const one = kernelKMeans.with({ nClusters: 2, gamma: 10, nInit: 1, init: 'spectral' }).fit(moon, { key: key(9) })
+    const one = kernelKMeans({ nClusters: 2, gamma: 10, nInit: 1, init: 'spectral' }).fit(moon, { key: key(9) })
     expect(best.params.objective).toBeLessThanOrEqual(one.params.objective + 1e-9)
   })
 
   it('fits at its default hyperparameters, with gamma 1 / d and the 2 clusters of the default', () => {
-    const f = kernelKMeans.fit(ring, { key: key(6) })
+    const f = kernelKMeans().fit(ring, { key: key(6) })
     expect(f.params.gamma).toBe(0.5)
     expect(new Set(f.params.labels).size).toBe(2)
-    expect(kernelKMeans.session(ring, { key: key(6), logs: 'all' }).run()).toBeDefined()
+    expect(
+      kernelKMeans()
+        .session(ring, { key: key(6), logs: 'all' })
+        .run(),
+    ).toBeDefined()
     // A width that is given is a knob of the space; the default width is not.
-    expect(Object.keys((kernelKMeans.hyperSpace as DictSpace).spaces)).toEqual(['nClusters'])
-    expect(Object.keys((kernelKMeans.with({ gamma: 5 }).hyperSpace as DictSpace).spaces)).toEqual([
-      'nClusters',
-      'gamma',
-    ])
+    expect(Object.keys((kernelKMeans().hyperSpace as DictSpace).spaces)).toEqual(['nClusters'])
+    expect(Object.keys((kernelKMeans({ gamma: 5 }).hyperSpace as DictSpace).spaces)).toEqual(['nClusters', 'gamma'])
   })
 
   it('feature-space distances are zero at the cluster mean of a point alone', () => {

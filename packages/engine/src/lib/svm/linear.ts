@@ -19,6 +19,7 @@ import {
   sampleWeightsOf,
   targetVector,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { type LabelAnswers, LINEAR_PREDICT, type LinearPredictChannels } from '../linear/index.ts'
 import { solverConfigOf, type VectorParams } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -408,80 +409,84 @@ function svcVerbs(
  * ```ts
  * import { linearSvc } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
- * const fitted = linearSvc.with({ C: 10 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] })
+ * const fitted = linearSvc({ C: 10 }).fit({ x: [[0], [1], [2], [3]], y: [0, 0, 1, 1] })
  * toFlat(fitted.predict([[0.2], [2.8]])) // => [0, 1]
  * ```
  */
-export const linearSvc: SvmEstimator<
-  LinearSvcHyper,
-  LinearSvmState,
-  LinearSvcParams,
-  LinearSvcVerbs,
-  LinearSvmFitChannels,
-  LinearSvcPredictChannels,
-  LabelAnswers
-> = observable<
-  LinearSvcHyper,
-  LinearSvmState,
-  LinearSvcParams,
-  LinearSvcVerbs,
-  never,
-  LabelAnswers,
-  LinearSvmFitChannels,
-  LinearSvcPredictChannels
->({
-  name: 'svm/linear-svc',
-  kind: 'classifier',
-  defaults: {
-    C: 1,
-    loss: 'squaredHinge',
-    penalty: 'l2',
-    tol: 1e-4,
-    maxIter: 1000,
-    fitIntercept: true,
-    interceptScaling: 1,
-    classWeight: null,
-    solver: solverConfigOf(linearSvcSolvers, { kind: 'dcd' }),
-  },
-  hyperSpace: (h) =>
-    dict({
-      C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
-      loss: choice(['squaredHinge', 'hinge'] as const, { default: h.loss, label: 'loss' }),
-      penalty: choice(['l2', 'l1'] as const, { default: h.penalty, label: 'penalty' }),
-      solver: linearSvcSolvers.space,
-    }),
-  algorithm: (data, h) => {
-    const { problems, design } = svcProblems(data, h)
-    return inTurn<LinearSvcProblem>({
-      name: 'linear-svc',
-      problems,
-      table: linearSvcSolvers,
-      solver: svcSolverOf(h),
-      maxIter: h.maxIter,
-      width: design.width,
-      primal: svcPrimal,
-    })
-  },
-  maxSteps: (h, data) => {
-    const k = new Set(targetVector(data.y ?? [], WHO_SVC)).size
-    return h.maxIter * (k === 2 ? 1 : k)
-  },
-  params: (s, data, h) => {
-    const m = matrixView(data.x, WHO_SVC)
-    const classes = Array.from(new Set(targetVector(data.y ?? [], WHO_SVC, m.n))).sort((a, b) => a - b)
-    const design = linearDesign(new Float64Array(0), 0, m.d, h.fitIntercept, h.interceptScaling)
-    const parts = s.weights.map((w) => splitWeights(w, design))
-    return {
-      classes,
-      coef: parts.map((q) => q.coef),
-      intercept: parts.map((q) => q.intercept),
-      converged: settled(s),
-    }
-  },
-  channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_SVC_PREDICT },
-  chain: svcChain,
-  verbs: (p, _h, chain) => svcVerbs(p, chain),
-})
+export const linearSvc: EstimatorFactory<
+  SvmEstimator<
+    LinearSvcHyper,
+    LinearSvmState,
+    LinearSvcParams,
+    LinearSvcVerbs,
+    LinearSvmFitChannels,
+    LinearSvcPredictChannels,
+    LabelAnswers
+  >
+> = estimatorFactory(
+  observable<
+    LinearSvcHyper,
+    LinearSvmState,
+    LinearSvcParams,
+    LinearSvcVerbs,
+    never,
+    LabelAnswers,
+    LinearSvmFitChannels,
+    LinearSvcPredictChannels
+  >({
+    name: 'svm/linear-svc',
+    kind: 'classifier',
+    defaults: {
+      C: 1,
+      loss: 'squaredHinge',
+      penalty: 'l2',
+      tol: 1e-4,
+      maxIter: 1000,
+      fitIntercept: true,
+      interceptScaling: 1,
+      classWeight: null,
+      solver: solverConfigOf(linearSvcSolvers, { kind: 'dcd' }),
+    },
+    hyperSpace: (h) =>
+      dict({
+        C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
+        loss: choice(['squaredHinge', 'hinge'] as const, { default: h.loss, label: 'loss' }),
+        penalty: choice(['l2', 'l1'] as const, { default: h.penalty, label: 'penalty' }),
+        solver: linearSvcSolvers.space,
+      }),
+    algorithm: (data, h) => {
+      const { problems, design } = svcProblems(data, h)
+      return inTurn<LinearSvcProblem>({
+        name: 'linear-svc',
+        problems,
+        table: linearSvcSolvers,
+        solver: svcSolverOf(h),
+        maxIter: h.maxIter,
+        width: design.width,
+        primal: svcPrimal,
+      })
+    },
+    maxSteps: (h, data) => {
+      const k = new Set(targetVector(data.y ?? [], WHO_SVC)).size
+      return h.maxIter * (k === 2 ? 1 : k)
+    },
+    params: (s, data, h) => {
+      const m = matrixView(data.x, WHO_SVC)
+      const classes = Array.from(new Set(targetVector(data.y ?? [], WHO_SVC, m.n))).sort((a, b) => a - b)
+      const design = linearDesign(new Float64Array(0), 0, m.d, h.fitIntercept, h.interceptScaling)
+      const parts = s.weights.map((w) => splitWeights(w, design))
+      return {
+        classes,
+        coef: parts.map((q) => q.coef),
+        intercept: parts.map((q) => q.intercept),
+        converged: settled(s),
+      }
+    },
+    channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_SVC_PREDICT },
+    chain: svcChain,
+    verbs: (p, _h, chain) => svcVerbs(p, chain),
+  }),
+)
 
 // --- the regressor ------------------------------------------------------------------------------------------------
 
@@ -581,92 +586,96 @@ function svrChain(p: LinearSvrParams): Chain<RegressorAnswers, LinearPredictChan
  * ```ts
  * import { linearSvr } from 'omai-engine/svm'
  * import { toFlat } from 'omai-engine/tensor'
- * const fitted = linearSvr.with({ C: 100, tol: 1e-8, maxIter: 5000 }).fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] })
+ * const fitted = linearSvr({ C: 100, tol: 1e-8, maxIter: 5000 }).fit({ x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] })
  * toFlat(fitted.predict([[4]])).map((v) => Math.round(v)) // => [9]
  * ```
  */
-export const linearSvr: SvmEstimator<
-  LinearSvrHyper,
-  LinearSvmState,
-  LinearSvrParams,
-  LinearSvrVerbs,
-  LinearSvmFitChannels,
-  LinearPredictChannels,
-  RegressorAnswers
-> = observable<
-  LinearSvrHyper,
-  LinearSvmState,
-  LinearSvrParams,
-  LinearSvrVerbs,
-  never,
-  RegressorAnswers,
-  LinearSvmFitChannels,
-  LinearPredictChannels
->({
-  name: 'svm/linear-svr',
-  kind: 'regressor',
-  defaults: {
-    C: 1,
-    epsilon: 0,
-    loss: 'epsilonInsensitive',
-    tol: 1e-4,
-    maxIter: 1000,
-    fitIntercept: true,
-    interceptScaling: 1,
-    solver: solverConfigOf(linearSvrSolvers, { kind: 'dcd' }),
-  },
-  hyperSpace: (h) =>
-    dict({
-      C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
-      epsilon: real(0, 10, { default: Math.min(h.epsilon, 10), label: 'epsilon' }),
-      loss: choice(['epsilonInsensitive', 'squaredEpsilonInsensitive'] as const, { default: h.loss, label: 'loss' }),
-      solver: linearSvrSolvers.space,
-    }),
-  algorithm: (data, h) => {
-    checkLinearSvr(WHO_SVR, linearSvrSolvers.modeOf(h.solver).name, h.loss)
-    const problem = svrProblem(data, h)
-    return inTurn<LinearSvrProblem>({
-      name: 'linear-svr',
-      problems: [problem],
-      table: linearSvrSolvers,
-      solver: h.solver,
-      maxIter: h.maxIter,
-      width: problem.design.width,
-      primal: svrPrimal,
-    })
-  },
-  maxSteps: (h) => h.maxIter,
-  params: (s, data, h) => {
-    const design = linearDesign(
-      new Float64Array(0),
-      0,
-      matrixView(data.x, WHO_SVR).d,
-      h.fitIntercept,
-      h.interceptScaling,
-    )
-    const { coef, intercept } = splitWeights(s.weights[0] ?? [], design)
-    return { coef, intercept, converged: settled(s) }
-  },
-  channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_PREDICT },
-  chain: svrChain,
-  verbs: (p, _h, chain) => {
-    const d = p.coef.length
-    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
-    return {
-      predict,
-      score: (data) => {
-        const truth = toFlat(asTensor(data.y ?? []))
-        const fit = toFlat(predict(data.x))
-        const mean = truth.reduce((a, b) => a + b, 0) / Math.max(1, truth.length)
-        let rss = 0
-        let tss = 0
-        for (const [i, v] of truth.entries()) {
-          rss += (v - (fit[i] ?? 0)) ** 2
-          tss += (v - mean) ** 2
-        }
-        return tss === 0 ? (rss === 0 ? 1 : 0) : 1 - rss / tss
-      },
-      nFeaturesIn: d,
-    }
-  },
-})
+export const linearSvr: EstimatorFactory<
+  SvmEstimator<
+    LinearSvrHyper,
+    LinearSvmState,
+    LinearSvrParams,
+    LinearSvrVerbs,
+    LinearSvmFitChannels,
+    LinearPredictChannels,
+    RegressorAnswers
+  >
+> = estimatorFactory(
+  observable<
+    LinearSvrHyper,
+    LinearSvmState,
+    LinearSvrParams,
+    LinearSvrVerbs,
+    never,
+    RegressorAnswers,
+    LinearSvmFitChannels,
+    LinearPredictChannels
+  >({
+    name: 'svm/linear-svr',
+    kind: 'regressor',
+    defaults: {
+      C: 1,
+      epsilon: 0,
+      loss: 'epsilonInsensitive',
+      tol: 1e-4,
+      maxIter: 1000,
+      fitIntercept: true,
+      interceptScaling: 1,
+      solver: solverConfigOf(linearSvrSolvers, { kind: 'dcd' }),
+    },
+    hyperSpace: (h) =>
+      dict({
+        C: real(1e-2, 1e3, { log: true, default: Math.min(Math.max(h.C, 1e-2), 1e3), label: 'C' }),
+        epsilon: real(0, 10, { default: Math.min(h.epsilon, 10), label: 'epsilon' }),
+        loss: choice(['epsilonInsensitive', 'squaredEpsilonInsensitive'] as const, { default: h.loss, label: 'loss' }),
+        solver: linearSvrSolvers.space,
+      }),
+    algorithm: (data, h) => {
+      checkLinearSvr(WHO_SVR, linearSvrSolvers.modeOf(h.solver).name, h.loss)
+      const problem = svrProblem(data, h)
+      return inTurn<LinearSvrProblem>({
+        name: 'linear-svr',
+        problems: [problem],
+        table: linearSvrSolvers,
+        solver: h.solver,
+        maxIter: h.maxIter,
+        width: problem.design.width,
+        primal: svrPrimal,
+      })
+    },
+    maxSteps: (h) => h.maxIter,
+    params: (s, data, h) => {
+      const design = linearDesign(
+        new Float64Array(0),
+        0,
+        matrixView(data.x, WHO_SVR).d,
+        h.fitIntercept,
+        h.interceptScaling,
+      )
+      const { coef, intercept } = splitWeights(s.weights[0] ?? [], design)
+      return { coef, intercept, converged: settled(s) }
+    },
+    channels: { fit: LINEAR_SVM_FIT, predict: LINEAR_PREDICT },
+    chain: svrChain,
+    verbs: (p, _h, chain) => {
+      const d = p.coef.length
+      const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+      return {
+        predict,
+        score: (data) => {
+          const truth = toFlat(asTensor(data.y ?? []))
+          const fit = toFlat(predict(data.x))
+          const mean = truth.reduce((a, b) => a + b, 0) / Math.max(1, truth.length)
+          let rss = 0
+          let tss = 0
+          for (const [i, v] of truth.entries()) {
+            rss += (v - (fit[i] ?? 0)) ** 2
+            tss += (v - mean) ** 2
+          }
+          return tss === 0 ? (rss === 0 ? 1 : 0) : 1 - rss / tss
+        },
+        nFeaturesIn: d,
+      }
+    },
+  }),
+)

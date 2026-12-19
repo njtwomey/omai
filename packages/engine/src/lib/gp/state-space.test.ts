@@ -11,14 +11,12 @@ const y = x.map((v, i) => Math.sin(2 * v) + 0.05 * (i % 3))
 const at = [5, 0, 0.3, 1.0, 2.1, 3.5, 2.0]
 
 const dense = (nu: 0.5 | 1.5 | 2.5, noise: number) =>
-  gpRegression
-    .with({
-      kernel: scaleKernel(maternKernel({ nu, lengthScale: 1.3 }), 1.5),
-      alpha: noise,
-      optimise: false,
-      normalizeY: false,
-    })
-    .fit({ x: x.map((v) => [v]), y })
+  gpRegression({
+    kernel: scaleKernel(maternKernel({ nu, lengthScale: 1.3 }), 1.5),
+    alpha: noise,
+    optimise: false,
+    normalizeY: false,
+  }).fit({ x: x.map((v) => [v]), y })
 
 describe('stateSpaceGp', () => {
   for (const nu of [0.5, 1.5, 2.5] as const) {
@@ -53,9 +51,12 @@ describe('stateSpaceGp', () => {
     const noise = toFlat(normal(key(4), [200]))
     const obs = t.map((v, i) => Math.sin(v) + 0.2 * (noise[i] as number))
     const fit = stateSpaceGp(maternStateSpace({ nu: 2.5, lengthScale: 1, variance: 1 }), t, obs, 0.04)
-    const reference = gpRegression
-      .with({ kernel: maternKernel({ nu: 2.5, lengthScale: 1 }), alpha: 0.04, optimise: false, normalizeY: false })
-      .fit({ x: t.map((v) => [v]), y: obs })
+    const reference = gpRegression({
+      kernel: maternKernel({ nu: 2.5, lengthScale: 1 }),
+      alpha: 0.04,
+      optimise: false,
+      normalizeY: false,
+    }).fit({ x: t.map((v) => [v]), y: obs })
     const dm = toFlat(reference.predict(t.map((v) => [v])))
     expect(Math.max(...toFlat(fit.mean).map((m, i) => Math.abs(m - (dm[i] as number))))).toBeLessThan(1e-7)
     expect(fit.logMarginalLikelihood).toBeCloseTo(reference.logMarginalLikelihood, 6)

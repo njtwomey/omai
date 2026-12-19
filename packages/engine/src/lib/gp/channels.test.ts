@@ -22,34 +22,34 @@ const fromIntercept: readonly Sum[] = [
 const ROWS: readonly ChannelRow[] = [
   {
     name: 'gpClassifier',
-    make: () => gp.gpClassifier.with({ maxIter: 4 }),
+    make: () => gp.gpClassifier({ maxIter: 4 }),
     data: { x, y: labels },
     queries,
     same: { decisionFunction: 'query/score' },
   },
   {
     name: 'gpRegression',
-    make: () => gp.gpRegression.with({ alpha: 1e-2, maxIter: 4 }),
+    make: () => gp.gpRegression({ alpha: 1e-2, maxIter: 4 }),
     data: { x, y },
     queries,
     sums: fromMean,
   },
-  { name: 'heteroscedasticGp', make: () => gp.heteroscedasticGp.with({ maxIter: 4 }), data: { x, y }, queries },
+  { name: 'heteroscedasticGp', make: () => gp.heteroscedasticGp({ maxIter: 4 }), data: { x, y }, queries },
   {
     name: 'multiFidelityGp',
-    make: () => gp.multiFidelityGp.with({ low: { x, y }, restarts: 0, maxIter: 4 }),
+    make: () => gp.multiFidelityGp({ low: { x, y }, restarts: 0, maxIter: 4 }),
     data: { x, y },
     queries,
   },
   {
     name: 'relevanceVectorMachine',
-    make: () => gp.relevanceVectorMachine,
+    make: () => gp.relevanceVectorMachine(),
     data: { x, y },
     queries,
     sums: fromIntercept,
   },
-  { name: 'sparseGp', make: () => gp.sparseGp.with({ inducing: 4, maxIter: 4 }), data: { x, y }, queries },
-  { name: 'svgp', make: () => gp.svgp.with({ inducing: 4, maxIter: 6, batch: 0 }), data: { x, y }, queries },
+  { name: 'sparseGp', make: () => gp.sparseGp({ inducing: 4, maxIter: 4 }), data: { x, y }, queries },
+  { name: 'svgp', make: () => gp.svgp({ inducing: 4, maxIter: 6, batch: 0 }), data: { x, y }, queries },
 ]
 
 describeChannels(ROWS)
@@ -64,9 +64,9 @@ describe('what lies behind a Gaussian-process prediction', () => {
   it('has the spread that predictWithStd gives', () => {
     const data = { x, y }
     const fits = [
-      gp.gpRegression.with({ alpha: 1e-2, maxIter: 4 }).withObservables({ predict: 'all' }).fit(data),
-      gp.sparseGp.with({ inducing: 4, maxIter: 4 }).withObservables({ predict: 'all' }).fit(data),
-      gp.relevanceVectorMachine.withObservables({ predict: 'all' }).fit(data),
+      gp.gpRegression({ alpha: 1e-2, maxIter: 4 }).withObservables({ predict: 'all' }).fit(data),
+      gp.sparseGp({ inducing: 4, maxIter: 4 }).withObservables({ predict: 'all' }).fit(data),
+      gp.relevanceVectorMachine().withObservables({ predict: 'all' }).fit(data),
     ]
     for (const fitted of fits) {
       const q = fitted.query(queries)
@@ -77,7 +77,7 @@ describe('what lies behind a Gaussian-process prediction', () => {
   })
 
   it('has the latent function of the variational model', () => {
-    const fitted = gp.svgp.with({ inducing: 4, maxIter: 6, batch: 0 }).withObservables({ predict: 'all' }).fit({ x, y })
+    const fitted = gp.svgp({ inducing: 4, maxIter: 6, batch: 0 }).withObservables({ predict: 'all' }).fit({ x, y })
     const q = fitted.query(queries)
     const latent = fitted.latent(queries)
     expect(toFlat(q.observed['query/score'] as Tensor)).toEqual(toFlat(latent.mean))
@@ -85,7 +85,7 @@ describe('what lies behind a Gaussian-process prediction', () => {
   })
 
   it('records a fit only when the channels are on, under the names it always had', () => {
-    const model = gp.gpRegression.with({ alpha: 1e-2, maxIter: 4 })
+    const model = gp.gpRegression({ alpha: 1e-2, maxIter: 4 })
     const on = model.withObservables({ fit: { 'gp/logMarginalLikelihood': true, 'gp/hyper': true } }).fit({ x, y })
     const lml = on.observed['gp/logMarginalLikelihood']
     expect(toFlat(lml.values).at(-1)).toBeCloseTo(on.logMarginalLikelihood, 12)
@@ -100,8 +100,8 @@ describe('which quantity each spread is', () => {
   const spread = (value: unknown): number => toFlat(value as Tensor)[0] as number
 
   it('is of the latent function for Gaussian-process regression: the noise is not in it', () => {
-    const fitted = gp.gpRegression
-      .with({ alpha: 0.5, optimise: false })
+    const fitted = gp
+      .gpRegression({ alpha: 0.5, optimise: false })
       .withObservables({ predict: { 'query/std': true } })
       .fit({ x, y })
     // The default kernel has unit variance, so this is 1: with the noise of 0.5 it would be sqrt(1.5).
@@ -109,7 +109,10 @@ describe('which quantity each spread is', () => {
   })
 
   it('is of a new observation for the relevance vector machine: the noise is in it', () => {
-    const fitted = gp.relevanceVectorMachine.withObservables({ predict: { 'query/std': true } }).fit({ x, y })
+    const fitted = gp
+      .relevanceVectorMachine()
+      .withObservables({ predict: { 'query/std': true } })
+      .fit({ x, y })
     expect(spread(fitted.query(far).observed['query/std'])).toBeGreaterThanOrEqual(1 / Math.sqrt(fitted.params.noise))
   })
 })

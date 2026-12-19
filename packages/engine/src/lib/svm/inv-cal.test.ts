@@ -19,7 +19,7 @@ const data = bagData(x, toFlat(bag), { proportions, y: label })
 
 describe('inverse calibration', () => {
   it('classifies rows from the proportions of bags alone', () => {
-    const fitted = invCal.with({ kernel: 'linear' }).fit(bagData(x, toFlat(bag), { proportions }))
+    const fitted = invCal({ kernel: 'linear' }).fit(bagData(x, toFlat(bag), { proportions }))
     expect(accuracyScore(toFlat(label), toFlat(fitted.predict(x))).estimate.value).toBeGreaterThan(0.85)
     expect(fitted.params.bagCoef).toHaveLength(B)
     const p = fitted.predictProba([
@@ -31,13 +31,13 @@ describe('inverse calibration', () => {
   })
 
   it('gives each bag a tube that is wider where its proportion is extreme', () => {
-    const { tubes } = invCal.fit(data).params
+    const { tubes } = invCal().fit(data).params
     expect(tubes[0] as number).toBeGreaterThan(tubes[4] as number)
     expect(tubes[4]).toBeCloseTo(0.05 / ((18 / 40) * (22 / 40)), 10)
   })
 
   it('records the solver at every pair it moves', () => {
-    const fitted = invCal
+    const fitted = invCal()
       .withObservables({ fit: { 'solver/dual': true, 'solver/gap': true, 'smo/alphaChanged': true } })
       .fit(data)
     const dual = toFlat(fitted.observed['solver/dual'].values)
@@ -47,9 +47,9 @@ describe('inverse calibration', () => {
   })
 
   it('needs two proportions per bag', () => {
-    expect(() => invCal.fit(bagData(x, toFlat(bag), { proportions: proportions.map(() => [0.2, 0.3, 0.5]) }))).toThrow(
-      /binary/,
-    )
-    expect(() => invCal.fit({ x, y: label })).toThrow(/bagData/)
+    expect(() =>
+      invCal().fit(bagData(x, toFlat(bag), { proportions: proportions.map(() => [0.2, 0.3, 0.5]) })),
+    ).toThrow(/binary/)
+    expect(() => invCal().fit({ x, y: label })).toThrow(/bagData/)
   })
 })

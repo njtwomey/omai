@@ -95,14 +95,12 @@ describe('self-organising map against k-means on well-separated blobs', () => {
       const [x] = inputsOf(c)
       const centroids = toArray(outputOf(c, 'centroids')) as number[][]
       const error = toFlat(outputOf(c, 'error'))[0] ?? Number.NaN
-      const fit = selfOrganisingMap
-        .with({
-          rows: numberOf(c.params, 'rows'),
-          cols: numberOf(c.params, 'cols'),
-          epochs: numberOf(c.params, 'epochs'),
-          learningRate: 0.5,
-        })
-        .fit({ x: x as Tensor }, { key: key(1) })
+      const fit = selfOrganisingMap({
+        rows: numberOf(c.params, 'rows'),
+        cols: numberOf(c.params, 'cols'),
+        epochs: numberOf(c.params, 'epochs'),
+        learningRate: 0.5,
+      }).fit({ x: x as Tensor }, { key: key(1) })
       const taken = new Set<number>()
       for (const w of fit.params.weights) {
         const gaps = centroids.map((m) => Math.hypot((w[0] ?? 0) - (m[0] ?? 0), (w[1] ?? 0) - (m[1] ?? 0)))

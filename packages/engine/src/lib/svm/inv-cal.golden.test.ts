@@ -7,9 +7,9 @@ learnGolden('inverse calibration against scikit-learn and scipy', 'svm/inv_cal',
   fit: (inputs, p) => {
     const [x, bags, proportions, queries] = inputs as [Tensor, Tensor, Tensor, Tensor]
     const pairs = toArray(proportions) as number[][]
-    const fitted = invCal
-      .with({ C: num(p, 'C'), epsilon: num(p, 'epsilon'), gamma: num(p, 'gamma'), tol: 1e-9 })
-      .fit(bagData(x, toFlat(bags), { proportions: pairs }))
+    const fitted = invCal({ C: num(p, 'C'), epsilon: num(p, 'epsilon'), gamma: num(p, 'gamma'), tol: 1e-9 }).fit(
+      bagData(x, toFlat(bags), { proportions: pairs }),
+    )
     return { decision: toFlat(fitted.decisionFunction(queries)) }
   },
 })

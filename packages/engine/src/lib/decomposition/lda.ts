@@ -9,6 +9,7 @@
 
 import { type Json, OmaiError, toRows } from '../base/index.ts'
 import { matrixView, type NoChannels, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { componentsRecord } from '../exposition/index.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { foldIn, gammaVariates, type Key } from '../random/index.ts'
@@ -549,154 +550,158 @@ const topicRecord = (components: Rows, docTopic: Rows | undefined, vocabulary: r
  * ```ts
  * import { latentDirichletAllocation } from 'omai-engine/decomposition'
  * const x = [[4, 3, 0, 0], [3, 4, 0, 1], [0, 0, 4, 3], [0, 1, 3, 4]]
- * const f = latentDirichletAllocation.with({ nComponents: 2, maxIter: 30 }).fit({ x })
+ * const f = latentDirichletAllocation({ nComponents: 2, maxIter: 30 }).fit({ x })
  * f.params.components.length // => 2
  * ```
  */
-export const latentDirichletAllocation: ObservableTransformer<
-  LdaHyper,
-  LdaState,
-  LdaParams,
-  LdaVerbs,
-  LdaFitChannels,
-  LdaPredictChannels,
-  TransformerAnswers,
-  LdaPath,
-  LdaTransformOptions
-> = observable<
-  LdaHyper,
-  LdaState,
-  LdaParams,
-  LdaVerbs,
-  LdaPath,
-  TransformerAnswers,
-  LdaFitChannels,
-  LdaPredictChannels,
-  NoChannels,
-  NoChannels,
-  LdaTransformOptions
->({
-  name: 'decomposition/lda',
-  kind: 'transformer',
-  defaults: {
-    nComponents: 10,
-    docTopicPrior: null,
-    topicWordPrior: null,
-    learningMethod: 'batch',
-    learningDecay: 0.7,
-    learningOffset: 10,
-    maxIter: 10,
-    batchSize: 128,
-    evaluateEvery: -1,
-    perpTol: 0.1,
-    meanChangeTol: 1e-3,
-    maxDocUpdateIter: 100,
-    totalSamples: 1e6,
-    componentsInit: null,
-    docInit: 'random',
-    evaluate: 'step',
-    vocabulary: null,
-  },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 100, { default: h.nComponents, label: 'topics' }),
-      learningMethod: choice(['batch', 'online'] as const, { default: h.learningMethod, label: 'learning method' }),
-      learningDecay: real(0.5, 1, { default: h.learningDecay, label: 'learning decay' }),
-      learningOffset: real(1, 100, { default: h.learningOffset, label: 'learning offset' }),
-      maxIter: int(1, 500, { default: h.maxIter, label: 'passes' }),
-      batchSize: int(1, 10_000, { default: h.batchSize, label: 'mini-batch size' }),
-    }),
-  // Widened: the estimator's contract names the paths.
-  algorithm: (data, h, key: Key): Algorithm<LdaState> => {
-    const x = asRows(data.x, 'latentDirichletAllocation')
-    const d = x[0]?.length ?? 0
-    let start: number[][]
-    if (h.componentsInit !== null) start = h.componentsInit.map((r) => [...r])
-    else {
-      const g = gammaVariates(foldIn(key, 0), new Array<number>(h.nComponents * d).fill(100))
-      start = toRows(g, h.nComponents, d).map((r) => r.map((c) => c * 0.01))
-    }
-    return ldaAlgorithm(x, start, {
-      ...(h.docTopicPrior === null ? {} : { docTopicPrior: h.docTopicPrior }),
-      ...(h.topicWordPrior === null ? {} : { topicWordPrior: h.topicWordPrior }),
-      learningMethod: h.learningMethod,
-      learningDecay: h.learningDecay,
-      learningOffset: h.learningOffset,
-      batchSize: h.batchSize,
-      maxDocUpdateIter: h.maxDocUpdateIter,
-      meanChangeTol: h.meanChangeTol,
-      evaluateEvery: h.evaluateEvery,
-      perpTol: h.perpTol,
-      docInit: h.docInit,
-      evaluate: h.evaluate,
-    })
-  },
-  maxSteps: (h, data) =>
-    h.maxIter * (h.learningMethod === 'online' ? Math.ceil(matrixView(data.x, 'lda').n / h.batchSize) : 1),
-  contract: (_data, h): Contract<LdaState, LdaPath> =>
-    defineContract({
-      'lda/topics': derived<LdaState>({
-        description: 'the topics (normalised topic-word distributions) and document proportions at this step',
-        cost: 'dear',
-        compute: (s) => topicRecord(s.components, s.docTopic, h.vocabulary) as unknown as Json,
+export const latentDirichletAllocation: EstimatorFactory<
+  ObservableTransformer<
+    LdaHyper,
+    LdaState,
+    LdaParams,
+    LdaVerbs,
+    LdaFitChannels,
+    LdaPredictChannels,
+    TransformerAnswers,
+    LdaPath,
+    LdaTransformOptions
+  >
+> = estimatorFactory(
+  observable<
+    LdaHyper,
+    LdaState,
+    LdaParams,
+    LdaVerbs,
+    LdaPath,
+    TransformerAnswers,
+    LdaFitChannels,
+    LdaPredictChannels,
+    NoChannels,
+    NoChannels,
+    LdaTransformOptions
+  >({
+    name: 'decomposition/lda',
+    kind: 'transformer',
+    defaults: {
+      nComponents: 10,
+      docTopicPrior: null,
+      topicWordPrior: null,
+      learningMethod: 'batch',
+      learningDecay: 0.7,
+      learningOffset: 10,
+      maxIter: 10,
+      batchSize: 128,
+      evaluateEvery: -1,
+      perpTol: 0.1,
+      meanChangeTol: 1e-3,
+      maxDocUpdateIter: 100,
+      totalSamples: 1e6,
+      componentsInit: null,
+      docInit: 'random',
+      evaluate: 'step',
+      vocabulary: null,
+    },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 100, { default: h.nComponents, label: 'topics' }),
+        learningMethod: choice(['batch', 'online'] as const, { default: h.learningMethod, label: 'learning method' }),
+        learningDecay: real(0.5, 1, { default: h.learningDecay, label: 'learning decay' }),
+        learningOffset: real(1, 100, { default: h.learningOffset, label: 'learning offset' }),
+        maxIter: int(1, 500, { default: h.maxIter, label: 'passes' }),
+        batchSize: int(1, 10_000, { default: h.batchSize, label: 'mini-batch size' }),
       }),
-    }),
-  params: (s, _data, h) => {
-    const k = s.components.length
-    return {
-      components: s.components,
-      docTopicPrior: h.docTopicPrior ?? 1 / k,
-      topicWordPrior: h.topicWordPrior ?? 1 / k,
-      docTopic: normalised(s.docTopic),
-      bound: s.bound,
-      perplexity: s.perplexity,
-      nBatchIterations: s.nBatchIter - 1,
-      nIter: s.epoch,
-      meanChangeTol: h.meanChangeTol,
-      maxDocUpdateIter: h.maxDocUpdateIter,
-      totalSamples: h.totalSamples,
-    }
-  },
-  records: (s, _data, h) => [topicRecord(s.components, s.docTopic, h.vocabulary)],
-  channels: { fit: LDA_FIT, predict: LDA_PREDICT },
-  chain: (p) => {
-    const v = p.components[0]?.length ?? 0
-    const gammaOf = gammaSolver(p)
-    return (x, step, options?: LdaTransformOptions) => {
-      const solved = step('solve', () => gammaOf(asRows(x, 'lda transform', v)))
-      const gamma = step('query/gamma', () => toTensor(solved()) as Tensor<'float64'>)
-      return {
-        answers: {
-          transformed: step('transformed', () =>
-            options?.normalize === false ? gamma() : toTensor(normalised(solved())),
-          ),
-        },
-        channels: { 'query/gamma': gamma },
+    // Widened: the estimator's contract names the paths.
+    algorithm: (data, h, key: Key): Algorithm<LdaState> => {
+      const x = asRows(data.x, 'latentDirichletAllocation')
+      const d = x[0]?.length ?? 0
+      let start: number[][]
+      if (h.componentsInit !== null) start = h.componentsInit.map((r) => [...r])
+      else {
+        const g = gammaVariates(foldIn(key, 0), new Array<number>(h.nComponents * d).fill(100))
+        start = toRows(g, h.nComponents, d).map((r) => r.map((c) => c * 0.01))
       }
-    }
-  },
-  verbs: (p, _h, chain) => {
-    const v = p.components[0]?.length ?? 0
-    const gammaOf = gammaSolver(p)
-    const boundOf = (rows: number[][], subSampling: boolean): number =>
-      ldaBound(
-        rows,
-        gammaOf(rows),
-        p.components,
-        { alpha: p.docTopicPrior, eta: p.topicWordPrior },
-        subSampling,
-        p.totalSamples,
-      )
-    return {
-      transform: (x, options) => chain(x, options).answers.transformed(),
-      perplexity: (x, subSampling = false) => {
-        const rows = asRows(x, 'lda perplexity', v)
-        const words = sum(rows.map(sum)) * (subSampling ? p.totalSamples / rows.length : 1)
-        return Math.exp(-boundOf(rows, subSampling) / words)
-      },
-      score: (data) => boundOf(asRows(data.x, 'lda score', v), false),
-      nFeaturesIn: v,
-      featureNamesOut: () => p.components.map((_, q) => `topic${q}`),
-    }
-  },
-})
+      return ldaAlgorithm(x, start, {
+        ...(h.docTopicPrior === null ? {} : { docTopicPrior: h.docTopicPrior }),
+        ...(h.topicWordPrior === null ? {} : { topicWordPrior: h.topicWordPrior }),
+        learningMethod: h.learningMethod,
+        learningDecay: h.learningDecay,
+        learningOffset: h.learningOffset,
+        batchSize: h.batchSize,
+        maxDocUpdateIter: h.maxDocUpdateIter,
+        meanChangeTol: h.meanChangeTol,
+        evaluateEvery: h.evaluateEvery,
+        perpTol: h.perpTol,
+        docInit: h.docInit,
+        evaluate: h.evaluate,
+      })
+    },
+    maxSteps: (h, data) =>
+      h.maxIter * (h.learningMethod === 'online' ? Math.ceil(matrixView(data.x, 'lda').n / h.batchSize) : 1),
+    contract: (_data, h): Contract<LdaState, LdaPath> =>
+      defineContract({
+        'lda/topics': derived<LdaState>({
+          description: 'the topics (normalised topic-word distributions) and document proportions at this step',
+          cost: 'dear',
+          compute: (s) => topicRecord(s.components, s.docTopic, h.vocabulary) as unknown as Json,
+        }),
+      }),
+    params: (s, _data, h) => {
+      const k = s.components.length
+      return {
+        components: s.components,
+        docTopicPrior: h.docTopicPrior ?? 1 / k,
+        topicWordPrior: h.topicWordPrior ?? 1 / k,
+        docTopic: normalised(s.docTopic),
+        bound: s.bound,
+        perplexity: s.perplexity,
+        nBatchIterations: s.nBatchIter - 1,
+        nIter: s.epoch,
+        meanChangeTol: h.meanChangeTol,
+        maxDocUpdateIter: h.maxDocUpdateIter,
+        totalSamples: h.totalSamples,
+      }
+    },
+    records: (s, _data, h) => [topicRecord(s.components, s.docTopic, h.vocabulary)],
+    channels: { fit: LDA_FIT, predict: LDA_PREDICT },
+    chain: (p) => {
+      const v = p.components[0]?.length ?? 0
+      const gammaOf = gammaSolver(p)
+      return (x, step, options?: LdaTransformOptions) => {
+        const solved = step('solve', () => gammaOf(asRows(x, 'lda transform', v)))
+        const gamma = step('query/gamma', () => toTensor(solved()) as Tensor<'float64'>)
+        return {
+          answers: {
+            transformed: step('transformed', () =>
+              options?.normalize === false ? gamma() : toTensor(normalised(solved())),
+            ),
+          },
+          channels: { 'query/gamma': gamma },
+        }
+      }
+    },
+    verbs: (p, _h, chain) => {
+      const v = p.components[0]?.length ?? 0
+      const gammaOf = gammaSolver(p)
+      const boundOf = (rows: number[][], subSampling: boolean): number =>
+        ldaBound(
+          rows,
+          gammaOf(rows),
+          p.components,
+          { alpha: p.docTopicPrior, eta: p.topicWordPrior },
+          subSampling,
+          p.totalSamples,
+        )
+      return {
+        transform: (x, options) => chain(x, options).answers.transformed(),
+        perplexity: (x, subSampling = false) => {
+          const rows = asRows(x, 'lda perplexity', v)
+          const words = sum(rows.map(sum)) * (subSampling ? p.totalSamples / rows.length : 1)
+          return Math.exp(-boundOf(rows, subSampling) / words)
+        },
+        score: (data) => boundOf(asRows(data.x, 'lda score', v), false),
+        nFeaturesIn: v,
+        featureNamesOut: () => p.components.map((_, q) => `topic${q}`),
+      }
+    },
+  }),
+)

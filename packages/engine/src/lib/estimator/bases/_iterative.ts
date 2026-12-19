@@ -32,6 +32,7 @@ import {
 } from '../../trace/index.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { withInputRows } from '../explained.ts'
+import { estimatorOptions } from '../options.ts'
 import { fitLogs } from './_observed.ts'
 import {
   fittedSession,
@@ -262,7 +263,7 @@ export function iterative<
     ...(knobs.length === 0 ? {} : { hyperSpace: space }),
     fit,
     revive: (params) => ({ ...build(params as P), exposition: [], run: EMPTY_RUN }),
-    with: (changes) => iterative(p, { ...hyper, ...changes }),
+    with: (changes) => iterative(p, estimatorOptions(p.name, hyper, changes)),
     method,
     session: (data, options = {}) => sessionOf(data, options, resolveKey(options, p.name)),
   }

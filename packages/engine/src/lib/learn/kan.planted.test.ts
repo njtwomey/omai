@@ -31,9 +31,10 @@ describe('the paper’s examples on planted truths', () => {
   const test = draw('exp-sin-square', 600, 2)
 
   it('f(x, y) = exp(sin(pi x) + y^2) is learned by a [2, 5, 1] KAN to a stated test error', () => {
-    const fit = kanRegressor
-      .with({ hidden: [5], epochs: 250, learningRate: 0.02 })
-      .fit(train, { key: key(3), explain: false })
+    const fit = kanRegressor({ hidden: [5], epochs: 250, learningRate: 0.02 }).fit(train, {
+      key: key(3),
+      explain: false,
+    })
     expect(fit.network.widths).toEqual([2, 5, 1])
     const err = rmse(fit.predict?.(test.x) as Tensor, test.y)
     // Counted: the test RMSE is a few percent of the spread of f (std 1.38); asserted with a margin.
@@ -46,8 +47,7 @@ describe('the paper’s examples on planted truths', () => {
     const te = draw('multiplication', 500, 2)
     const run = (hidden: number[]): number =>
       rmse(
-        kanRegressor
-          .with({ hidden, epochs: 250, learningRate: 0.02 })
+        kanRegressor({ hidden, epochs: 250, learningRate: 0.02 })
           .fit(tr, { key: key(3), explain: false })
           .predict?.(te.x) as Tensor,
         te.y,
@@ -60,9 +60,10 @@ describe('the paper’s examples on planted truths', () => {
   }, 60_000)
 
   it('has fewer parameters than a tanh MLP for the same error: counted RMSE at 30 parameters against MLPs of 25 to 33', () => {
-    const kan = kanRegressor
-      .with({ hidden: [1], epochs: 250, learningRate: 0.02 })
-      .fit(train, { key: key(3), explain: false })
+    const kan = kanRegressor({ hidden: [1], epochs: 250, learningRate: 0.02 }).fit(train, {
+      key: key(3),
+      explain: false,
+    })
     const kanError = rmse(kan.predict?.(test.x) as Tensor, test.y)
     expect(kan.network.parameterCount()).toBe(30)
     let best = Number.POSITIVE_INFINITY
@@ -86,7 +87,7 @@ describe('the paper’s examples on planted truths', () => {
 describe('the progressive KAN', () => {
   const train = draw('exp-sin-square', 200, 1)
   const test = draw('exp-sin-square', 600, 2)
-  const est = progressiveKan.with({ hidden: [1], grids: [3, 5], stepsPerStage: 120 })
+  const est = progressiveKan({ hidden: [1], grids: [3, 5], stepsPerStage: 120 })
 
   it('recovers the planted symbolic structure: sin and square into one node, then exp', () => {
     const fit = est.fit(train, { key: key(4), explain: false })
@@ -136,7 +137,7 @@ describe('the progressive KAN', () => {
   }, 120_000)
 
   it('prunes a wider network to the planted structure: [2, 5, 1] sparsified becomes [2, 1, 1] with the same accuracy', () => {
-    const wide = progressiveKan.with({
+    const wide = progressiveKan({
       hidden: [5],
       grids: [3, 5],
       stepsPerStage: 150,
@@ -157,21 +158,20 @@ describe('a [d, 1] KAN as a GAM', () => {
     const g = generate(additiveModel, { key: key(1), knobs: { n: 150, nFeatures: 2, nInformative: 2, noise: 0.1 } })
     const data = { x: g.data.x, y: g.data.y }
     const epochs = 600
-    const gam = additiveRegressor
-      .with({ interiorKnots: 8, degree: 3, epochs, learningRate: 0.05 })
-      .fit(data, { key: key(2), explain: false })
-    const kan = kanRegressor
-      .with({
-        hidden: [],
-        grid: 9,
-        degree: 3,
-        base: { kind: 'none' },
-        bias: true,
-        basis: { kind: 'bspline', boundary: 'clamped' },
-        epochs,
-        learningRate: 0.05,
-      })
-      .fit(data, { key: key(2), explain: false })
+    const gam = additiveRegressor({ interiorKnots: 8, degree: 3, epochs, learningRate: 0.05 }).fit(data, {
+      key: key(2),
+      explain: false,
+    })
+    const kan = kanRegressor({
+      hidden: [],
+      grid: 9,
+      degree: 3,
+      base: { kind: 'none' },
+      bias: true,
+      basis: { kind: 'bspline', boundary: 'clamped' },
+      epochs,
+      learningRate: 0.05,
+    }).fit(data, { key: key(2), explain: false })
     const a = toFlat(gam.predict?.(data.x) as Tensor)
     const b = toFlat(kan.predict?.(data.x) as Tensor)
     const y = toFlat(data.y as Tensor)

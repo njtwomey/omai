@@ -12,6 +12,7 @@ import { fittedSession, type IterativeSessionOptions } from '../../estimator/bas
 import { kindProbes } from '../../estimator/bases/kinds.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import { withInputRows } from '../../estimator/explained.ts'
+import { estimatorOptions } from '../../estimator/options.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import { type LearningRate, schedules } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
@@ -444,7 +445,7 @@ export function defineTrainer<H extends object, K extends string = string>(
         run: EMPTY_RUN,
       }
     },
-    with: (changes) => defineTrainer(p, { ...hyper, ...changes }),
+    with: (changes) => defineTrainer(p, estimatorOptions(p.name, hyper, changes)),
     method,
     session: (data, options = {}) => sessionOf(data, options, resolveKey(options, p.name)),
   }

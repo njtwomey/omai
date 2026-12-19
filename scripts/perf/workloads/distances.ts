@@ -49,7 +49,7 @@ export const distanceWorkloads: readonly Workload[] = [
       const { dbscan } = await use('cluster')
       const { key, normal } = await use('random')
       const x = normal(key(1), [500, 3])
-      return () => dbscan.with({ eps: 0.5, minSamples: 5 }).fit({ x }).params.labels
+      return () => dbscan({ eps: 0.5, minSamples: 5 }).fit({ x }).params.labels
     },
   },
 ]

@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { dict } from '../space/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, divergedIfNotFinite, type ObservationOf } from '../trace/index.ts'
@@ -232,44 +233,42 @@ export interface CopKMeansVerbs {
  * @example
  * ```ts
  * import { copKMeans } from 'omai-engine/cluster'
- * const fit = copKMeans.with({ nClusters: 2, mustLink: [[0, 3]] }).fit({ x: [[0], [1], [10], [11]] })
+ * const fit = copKMeans({ nClusters: 2, mustLink: [[0, 3]] }).fit({ x: [[0], [1], [10], [11]] })
  * fit.params.labels[0] === fit.params.labels[3] // => true
  * ```
  */
-export const copKMeans: ObservableClusterer<
-  CopKMeansHyper,
-  CopKMeansState,
-  CopKMeansParams,
-  CopKMeansVerbs,
-  CopKMeansFitChannels
-> = observable<
-  CopKMeansHyper,
-  CopKMeansState,
-  CopKMeansParams,
-  CopKMeansVerbs,
-  never,
-  ClustererAnswers,
-  CopKMeansFitChannels,
-  CentrePredictChannels
->({
-  name: 'cluster/cop-kmeans',
-  kind: 'clusterer',
-  defaults: { nClusters: 3, maxIter: 300, strict: false, mustLink: [], cannotLink: [] },
-  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
-  algorithm: (data, h, key) =>
-    copKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h, h.strict),
-  maxSteps: (h) => h.maxIter,
-  params: (s, _data, h) => {
-    const broken = brokenConstraints(s.labels, h)
-    return {
-      centres: s.centres,
-      labels: s.labels,
-      inertia: s.inertia,
-      brokenMustLink: broken.mustLink,
-      brokenCannotLink: broken.cannotLink,
-    }
-  },
-  channels: { fit: COP_KMEANS_FIT, predict: CENTRE_PREDICT },
-  chain: (p) => centreChain(p.centres),
-  verbs: (_p, _h, chain) => predictVerbs(chain),
-})
+export const copKMeans: EstimatorFactory<
+  ObservableClusterer<CopKMeansHyper, CopKMeansState, CopKMeansParams, CopKMeansVerbs, CopKMeansFitChannels>
+> = estimatorFactory(
+  observable<
+    CopKMeansHyper,
+    CopKMeansState,
+    CopKMeansParams,
+    CopKMeansVerbs,
+    never,
+    ClustererAnswers,
+    CopKMeansFitChannels,
+    CentrePredictChannels
+  >({
+    name: 'cluster/cop-kmeans',
+    kind: 'clusterer',
+    defaults: { nClusters: 3, maxIter: 300, strict: false, mustLink: [], cannotLink: [] },
+    hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
+    algorithm: (data, h, key) =>
+      copKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h, h.strict),
+    maxSteps: (h) => h.maxIter,
+    params: (s, _data, h) => {
+      const broken = brokenConstraints(s.labels, h)
+      return {
+        centres: s.centres,
+        labels: s.labels,
+        inertia: s.inertia,
+        brokenMustLink: broken.mustLink,
+        brokenCannotLink: broken.cannotLink,
+      }
+    },
+    channels: { fit: COP_KMEANS_FIT, predict: CENTRE_PREDICT },
+    chain: (p) => centreChain(p.centres),
+    verbs: (_p, _h, chain) => predictVerbs(chain),
+  }),
+)

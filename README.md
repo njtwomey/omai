@@ -89,7 +89,7 @@ import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 
 const { data, truth } = generate(moons, { knobs: { n: 120, noise: 0.25 }, key: key(0) })
-const run = svc.with({ kernel: 'rbf', C: 1 }).session(data, { key: key(1) })
+const run = svc({ kernel: 'rbf', C: 1 }).session(data, { key: key(1) })
 run.advance({ steps: 3 }) // pause after three steps of the solver
 run.advance() // run on to the end: 45 steps
 run.probe(3, 'model/decision-surface') // jump back to step 3 and ask for its decision surface
@@ -191,8 +191,8 @@ import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 
 const { data, truth } = generate(moons, { knobs: { n: 100, noise: 0.25 }, key: key(0) })
-const loose = svc.with({ kernel: 'rbf', C: 0.2 }).session(data, { key: key(1) })
-const tight = svc.with({ kernel: 'rbf', C: 50 }).session(data, { key: key(1) })
+const loose = svc({ kernel: 'rbf', C: 0.2 }).session(data, { key: key(1) })
+const tight = svc({ kernel: 'rbf', C: 50 }).session(data, { key: key(1) })
 loose.advance() // 48 steps: 68 support vectors, accuracy 0.895 on 400 new points
 tight.advance() // 119 steps: 17 support vectors, accuracy 0.945, where 1 - truth.bayesError = 0.940 is the best possible
 ```

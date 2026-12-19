@@ -24,9 +24,9 @@ describe('spectral clustering', () => {
   })
 
   it('separates concentric circles with a neighbour graph; the embedding has one column per cluster', () => {
-    const f = spectralClustering
-      .with({ nClusters: 2, affinity: 'nearest_neighbors', nNeighbors: 8 })
-      .fit(ring, { key: key(5) })
+    const f = spectralClustering({ nClusters: 2, affinity: 'nearest_neighbors', nNeighbors: 8 }).fit(ring, {
+      key: key(5),
+    })
     expect(adjustedRandScore(ring.y, f.params.labels).estimate.value).toBeGreaterThan(0.95)
     const e = spectralClusteringEmbedding(ring.x, { nClusters: 2, affinity: 'nearest_neighbors', nNeighbors: 8 })
     expect(e.data.length).toBe(160)
@@ -34,7 +34,7 @@ describe('spectral clustering', () => {
   })
 
   it('a session steps the k-means on the embedding and can be probed early', () => {
-    const s = spectralClustering.with({ nClusters: 2, gamma: 5 }).session(ring, { key: key(1), logs: 'all' })
+    const s = spectralClustering({ nClusters: 2, gamma: 5 }).session(ring, { key: key(1), logs: 'all' })
     s.advance({ steps: 1 })
     expect((s.probe(1, 'model/assignments') as number[]).length).toBe(80)
   })

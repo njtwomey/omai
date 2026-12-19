@@ -72,7 +72,7 @@ describe('the sampler of additive regression trees', () => {
 
   it('recovers a nonlinear function better than a line, and splits on the features that matter', () => {
     const { data } = generate(friedman1, { key: key(2), knobs: { n: 150, noise: 1, nFeatures: 8 } })
-    const fitted = bart.with({ trees: 20, burn: 100, draws: 100 }).fit(data)
+    const fitted = bart({ trees: 20, burn: 100, draws: 100 }).fit(data)
     expect(fitted.score(data)).toBeGreaterThan(0.9)
     const counts = toArray(fitted.variableCounts) as number[][]
     const share = Array.from({ length: 8 }, (_, j) => counts.reduce((a, row) => a + (row[j] ?? 0), 0))

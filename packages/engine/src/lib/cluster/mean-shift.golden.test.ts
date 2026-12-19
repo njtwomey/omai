@@ -3,7 +3,7 @@ import { tensor } from '../tensor/index.ts'
 import { estimateBandwidth, meanShift } from './density.ts'
 
 const fit = (x: Parameters<typeof estimateBandwidth>[0], o: Readonly<Record<string, unknown>>) =>
-  meanShift.with({ bandwidth: o['bandwidth'] as number, maxIter: 300 }).fit({ x }).params
+  meanShift({ bandwidth: o['bandwidth'] as number, maxIter: 300 }).fit({ x }).params
 
 goldenSuite('mean shift against scikit-learn', 'cluster/mean_shift', {
   centres: ([x], o) => tensor(fit(x, o).centres),

@@ -13,6 +13,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { componentsRecord } from '../exposition/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -337,88 +338,92 @@ function startingAtoms(
  * ```ts
  * import { dictionaryLearning } from 'omai-engine/decomposition'
  * const x = [[2, 0, 1], [0, 3, 0], [4, 0, 2], [0, -1, 0], [1, 1, 0.5], [2, 3, 1]]
- * const f = dictionaryLearning.with({ nComponents: 2, alpha: 0.1, maxIter: 30 }).fit({ x })
+ * const f = dictionaryLearning({ nComponents: 2, alpha: 0.1, maxIter: 30 }).fit({ x })
  * [f.params.components.length, f.transform(x).shape] // => [2, [6, 2]]
  * ```
  */
-export const dictionaryLearning: ObservableTransformer<
-  DictionaryLearningHyper,
-  DictionaryLearningState,
-  DictionaryLearningParams,
-  DictionaryVerbs,
-  DictionaryFitChannels,
-  CodingPredictChannels,
-  TransformerAnswers,
-  DictionaryPath
-> = observable<
-  DictionaryLearningHyper,
-  DictionaryLearningState,
-  DictionaryLearningParams,
-  DictionaryVerbs,
-  DictionaryPath,
-  TransformerAnswers,
-  DictionaryFitChannels,
-  CodingPredictChannels
->({
-  name: 'decomposition/dictionary-learning',
-  kind: 'transformer',
-  defaults: {
-    nComponents: null,
-    alpha: 1,
-    maxIter: 1000,
-    tol: 1e-8,
-    fitAlgorithm: 'lassoLars',
-    fitNonzeroCoefs: null,
-    fitMaxIter: 1000,
-    dictUpdate: 'cd',
-    init: 'svd',
-    dictInit: null,
-    transformAlgorithm: 'omp',
-    transformNonzeroCoefs: null,
-    transformAlpha: null,
-    transformMaxIter: 1000,
-    splitSign: false,
-    positiveCode: false,
-    positiveDict: false,
-  },
-  hyperSpace: (h) =>
-    dict({
-      ...(h.nComponents === null ? {} : { nComponents: int(1, 100, { default: h.nComponents, label: 'atoms' }) }),
-      alpha: real(0.001, 100, { log: true, default: h.alpha, label: 'penalty' }),
-      fitAlgorithm: choice(['lassoLars', 'lassoCd', 'omp', 'lars', 'threshold'] as const, {
-        default: h.fitAlgorithm,
-        label: 'coder',
+export const dictionaryLearning: EstimatorFactory<
+  ObservableTransformer<
+    DictionaryLearningHyper,
+    DictionaryLearningState,
+    DictionaryLearningParams,
+    DictionaryVerbs,
+    DictionaryFitChannels,
+    CodingPredictChannels,
+    TransformerAnswers,
+    DictionaryPath
+  >
+> = estimatorFactory(
+  observable<
+    DictionaryLearningHyper,
+    DictionaryLearningState,
+    DictionaryLearningParams,
+    DictionaryVerbs,
+    DictionaryPath,
+    TransformerAnswers,
+    DictionaryFitChannels,
+    CodingPredictChannels
+  >({
+    name: 'decomposition/dictionary-learning',
+    kind: 'transformer',
+    defaults: {
+      nComponents: null,
+      alpha: 1,
+      maxIter: 1000,
+      tol: 1e-8,
+      fitAlgorithm: 'lassoLars',
+      fitNonzeroCoefs: null,
+      fitMaxIter: 1000,
+      dictUpdate: 'cd',
+      init: 'svd',
+      dictInit: null,
+      transformAlgorithm: 'omp',
+      transformNonzeroCoefs: null,
+      transformAlpha: null,
+      transformMaxIter: 1000,
+      splitSign: false,
+      positiveCode: false,
+      positiveDict: false,
+    },
+    hyperSpace: (h) =>
+      dict({
+        ...(h.nComponents === null ? {} : { nComponents: int(1, 100, { default: h.nComponents, label: 'atoms' }) }),
+        alpha: real(0.001, 100, { log: true, default: h.alpha, label: 'penalty' }),
+        fitAlgorithm: choice(['lassoLars', 'lassoCd', 'omp', 'lars', 'threshold'] as const, {
+          default: h.fitAlgorithm,
+          label: 'coder',
+        }),
+        dictUpdate: choice(['cd', 'mod', 'ksvd'] as const, { default: h.dictUpdate, label: 'atom update' }),
+        maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
       }),
-      dictUpdate: choice(['cd', 'mod', 'ksvd'] as const, { default: h.dictUpdate, label: 'atom update' }),
-      maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
-    }),
-  // Widened: the estimator's contract names the paths.
-  algorithm: (data, h, key): Algorithm<DictionaryLearningState> => {
-    const x = asRows(data.x, 'dictionaryLearning')
-    return dictionaryLearningAlgorithm(x, startingAtoms(x, h, key), h)
-  },
-  contract: () => dictionaryContract<DictionaryLearningState>(),
-  maxSteps: (h) => h.maxIter,
-  params: (s, _data, h) => ({
-    components: s.dictionary,
-    codes: s.code,
-    objective: s.objective,
-    reconstructionErr: s.error,
-    nIter: s.iteration,
-    dictUpdate: h.dictUpdate,
-  }),
-  records: (s) => [
-    componentsRecord({
-      method: 'dictionary learning',
-      features: Array.from({ length: s.dictionary[0]?.length ?? 0 }, (_, q) => `x${q}`),
+    // Widened: the estimator's contract names the paths.
+    algorithm: (data, h, key): Algorithm<DictionaryLearningState> => {
+      const x = asRows(data.x, 'dictionaryLearning')
+      return dictionaryLearningAlgorithm(x, startingAtoms(x, h, key), h)
+    },
+    contract: () => dictionaryContract<DictionaryLearningState>(),
+    maxSteps: (h) => h.maxIter,
+    params: (s, _data, h) => ({
       components: s.dictionary,
-      scores: s.code,
+      codes: s.code,
+      objective: s.objective,
+      reconstructionErr: s.error,
+      nIter: s.iteration,
+      dictUpdate: h.dictUpdate,
     }),
-  ],
-  channels: { fit: DICTIONARY_FIT, predict: CODING_PREDICT },
-  chain: (p, h) => dictionaryChain(p.components, h),
-  verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
-})
+    records: (s) => [
+      componentsRecord({
+        method: 'dictionary learning',
+        features: Array.from({ length: s.dictionary[0]?.length ?? 0 }, (_, q) => `x${q}`),
+        components: s.dictionary,
+        scores: s.code,
+      }),
+    ],
+    channels: { fit: DICTIONARY_FIT, predict: CODING_PREDICT },
+    chain: (p, h) => dictionaryChain(p.components, h),
+    verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
+  }),
+)
 
 /** The result of {@link dictLearning}. */
 export interface DictLearningResult {

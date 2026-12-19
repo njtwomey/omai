@@ -117,7 +117,7 @@ describe('kmeansPlusPlus', () => {
 
 describe('kMeans and miniBatchKMeans estimators', () => {
   it('fit recovers the blobs; predict, transform and score agree with the centres', () => {
-    const f = kMeans.with({ nClusters: 3, nInit: 3 }).fit(data, { key: key(1) })
+    const f = kMeans({ nClusters: 3, nInit: 3 }).fit(data, { key: key(1) })
     expect(ari(f.params.labels)).toBeGreaterThan(0.99)
     expect(toArray(f.predict(data.x))).toEqual(f.params.labels)
     const dist = f.transform(data.x)
@@ -129,10 +129,10 @@ describe('kMeans and miniBatchKMeans estimators', () => {
   })
 
   it('keeps the restart with the lowest inertia', () => {
-    const many = kMeans.with({ nClusters: 5, nInit: 8 }).fit(data, { key: key(4) })
+    const many = kMeans({ nClusters: 5, nInit: 8 }).fit(data, { key: key(4) })
     const singles = Array.from(
       { length: 8 },
-      (_, r) => kMeans.with({ nClusters: 5 }).fit(data, { key: foldIn(key(4), r) }).params.inertia,
+      (_, r) => kMeans({ nClusters: 5 }).fit(data, { key: foldIn(key(4), r) }).params.inertia,
     )
     expect(many.params.inertia).toBeCloseTo(Math.min(...singles), 9)
   })
@@ -143,20 +143,20 @@ describe('kMeans and miniBatchKMeans estimators', () => {
       [0, 0],
       [5, 5],
     ]
-    const f = kMeans.with({ nClusters: 3, init, nInit: 10 }).fit(data)
-    const again = kMeans.revive(f.params)
+    const f = kMeans({ nClusters: 3, init, nInit: 10 }).fit(data)
+    const again = kMeans().revive(f.params)
     expect(toArray(again.predict(data.x))).toEqual(toArray(f.predict(data.x)))
   })
 
   it('a session steps the fit and fittedAt gives the model so far', () => {
-    const s = kMeans.with({ nClusters: 3 }).session(data, { key: key(2), logs: 'all' })
+    const s = kMeans({ nClusters: 3 }).session(data, { key: key(2), logs: 'all' })
     s.advance({ steps: 1 })
     expect((s.probe(1, 'model/assignments') as number[]).length).toBe(90)
     expect(s.fittedAt(1).params.centres.length).toBe(3)
   })
 
   it('mini-batch k-means clusters the blobs', () => {
-    const f = miniBatchKMeans.with({ nClusters: 3, batchSize: 30, maxIter: 40 }).fit(data, { key: key(2) })
+    const f = miniBatchKMeans({ nClusters: 3, batchSize: 30, maxIter: 40 }).fit(data, { key: key(2) })
     expect(ari(f.params.labels)).toBeGreaterThan(0.9)
     expect((toArray(f.transform(data.x)) as number[][])[0]?.length).toBe(3)
   })
@@ -187,8 +187,8 @@ describe('Lloyd iterations on unstructured points', () => {
   })
 
   it('the fit with three restarts is no worse than the fit with one', () => {
-    const many = kMeans.with({ nClusters: 6, nInit: 3 }).fit({ x: cloud })
-    const once = kMeans.with({ nClusters: 6, nInit: 1 }).fit({ x: cloud })
+    const many = kMeans({ nClusters: 6, nInit: 3 }).fit({ x: cloud })
+    const once = kMeans({ nClusters: 6, nInit: 1 }).fit({ x: cloud })
     const inertiaOf = (f: { params: unknown }): number =>
       nearestCentres(cloud, (f.params as { centres: number[][] }).centres).inertia
     expect(inertiaOf(many)).toBeLessThanOrEqual(inertiaOf(once) + 1e-9)
@@ -243,7 +243,7 @@ describe('mini-batch k-means', () => {
   })
 
   it('the estimator predicts the nearest centre, and scores a table by minus its inertia', () => {
-    const est = miniBatchKMeans.with({ nClusters: 3, batchSize: 16, maxIter: 20, nInit: 3 })
+    const est = miniBatchKMeans({ nClusters: 3, batchSize: 16, maxIter: 20, nInit: 3 })
     const f = est.fit({ x: X }, { key: key(2) })
     const { centres } = f.params as unknown as { centres: number[][] }
     const fresh = normal(key(9), [30, 3])
@@ -252,7 +252,7 @@ describe('mini-batch k-means', () => {
   })
 
   it('a session run to its end gives the fit of the same key', () => {
-    const est = miniBatchKMeans.with({ nClusters: 3, batchSize: 16, maxIter: 12 })
+    const est = miniBatchKMeans({ nClusters: 3, batchSize: 16, maxIter: 12 })
     const s = est.session({ x: X }, { key: key(4), mode: 'eager' })
     s.advance({ steps: 12 })
     expect(stateToJson(s.fittedAt(12).params as never)).toEqual(
@@ -299,14 +299,15 @@ describe("mini-batch k-means assigning only the batch (assign: 'batch')", () => 
   it('fits the same through the estimator, with restarts and without, and a session reads the same fit', () => {
     for (const nInit of [1, 3]) {
       const hyper = { nClusters: 4, batchSize: 16, maxIter: 20, nInit }
-      const a = miniBatchKMeans.with(hyper).fit({ x: cloud }, { key: key(2) })
-      const b = miniBatchKMeans.with({ ...hyper, assign: 'batch' }).fit({ x: cloud }, { key: key(2) })
+      const a = miniBatchKMeans(hyper).fit({ x: cloud }, { key: key(2) })
+      const b = miniBatchKMeans({ ...hyper, assign: 'batch' }).fit({ x: cloud }, { key: key(2) })
       expect(b.params, `nInit ${nInit}`).toEqual(a.params)
     }
     const run = (assign: 'all' | 'batch') => {
-      const s = miniBatchKMeans
-        .with({ nClusters: 4, batchSize: 16, maxIter: 8, assign })
-        .session({ x: cloud }, { key: key(4), logs: 'all' })
+      const s = miniBatchKMeans({ nClusters: 4, batchSize: 16, maxIter: 8, assign }).session(
+        { x: cloud },
+        { key: key(4), logs: 'all' },
+      )
       s.advance({ steps: 8 })
       return { fitted: s.fittedAt(8).params, inertia: metricSeries(s.run(), 'solver/inertia').values }
     }
@@ -318,28 +319,28 @@ describe('the number of clusters is not capped at 20', () => {
   const { data: wide } = generate(blobs, { key: key(5), knobs: { n: 240, centers: 4, clusterStd: 1 } })
 
   it('lets the k-means family take hundreds of clusters, as acoustic units and codebooks do', () => {
-    const fit = kMeans.with({ nClusters: 120 }).fit(wide)
+    const fit = kMeans({ nClusters: 120 }).fit(wide)
     expect(fit.params.centres).toHaveLength(120)
-    expect(miniBatchKMeans.with({ nClusters: 60, batchSize: 64, maxIter: 5 }).fit(wide).params.centres).toHaveLength(60)
-    expect(bisectingKMeans.with({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
-    expect(elkanKMeans.with({ nClusters: 30 }).fit(wide).params.centres).toHaveLength(30)
-    expect(kMedoids.with({ nClusters: 25 }).fit(wide).params.medoidIndices).toHaveLength(25)
-    expect(fuzzyCMeans.with({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
+    expect(miniBatchKMeans({ nClusters: 60, batchSize: 64, maxIter: 5 }).fit(wide).params.centres).toHaveLength(60)
+    expect(bisectingKMeans({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
+    expect(elkanKMeans({ nClusters: 30 }).fit(wide).params.centres).toHaveLength(30)
+    expect(kMedoids({ nClusters: 25 }).fit(wide).params.medoidIndices).toHaveLength(25)
+    expect(fuzzyCMeans({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
   })
 
   it('has zero inertia when every point is its own cluster, and less inertia with more clusters', () => {
     const points = { x: Array.from({ length: 40 }, (_, i) => [i * 1.5, (i * i) % 7]) }
-    expect(kMeans.with({ nClusters: 40 }).fit(points).params.inertia).toBeCloseTo(0, 10)
-    const inertia = (k: number): number => kMeans.with({ nClusters: k, nInit: 3 }).fit(wide).params.inertia
+    expect(kMeans({ nClusters: 40 }).fit(points).params.inertia).toBeCloseTo(0, 10)
+    const inertia = (k: number): number => kMeans({ nClusters: k, nInit: 3 }).fit(wide).params.inertia
     expect(inertia(40)).toBeLessThan(inertia(25))
     expect(inertia(25)).toBeLessThan(inertia(10))
   })
 
   it('still refuses a number outside the space: zero, a fraction, and more than the space allows', () => {
-    for (const k of [0, 2.5, 100_000]) expect(() => kMeans.with({ nClusters: k }).fit(wide)).toThrow()
+    for (const k of [0, 2.5, 100_000]) expect(() => kMeans({ nClusters: k }).fit(wide)).toThrow()
   })
 
   it("still refuses more clusters than there are rows, with the algorithm's own message", () => {
-    expect(() => kMeans.with({ nClusters: 500 }).fit(wide)).toThrow(/nClusters must be in 1\.\.240/)
+    expect(() => kMeans({ nClusters: 500 }).fit(wide)).toThrow(/nClusters must be in 1\.\.240/)
   })
 })

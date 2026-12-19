@@ -8,6 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix, type MetricSlot } from '../distances/index.ts'
 import { matrixView, observable, type TransformerAnswers } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { poolAdjacentViolators } from '../learn/calibration.ts'
 import { linalg } from '../numerics/index.ts'
 import { uniform } from '../random/index.ts'
@@ -308,42 +309,44 @@ export interface MdsHyper {
  * @example
  * ```ts
  * import { mds } from 'omai-engine/manifold'
- * mds.with({ variant: 'classical' }).fit({ x: [[0, 0], [3, 0], [0, 4]] }).params.embedding.length // => 3
+ * mds({ variant: 'classical' }).fit({ x: [[0, 0], [3, 0], [0, 4]] }).params.embedding.length // => 3
  * ```
  */
-export const mds: EmbeddingSolver<MdsHyper, SmacofState, MdsFitChannels> = observable<
-  MdsHyper,
-  SmacofState,
-  EmbeddingParams,
-  EmbeddingVerbs,
-  never,
-  TransformerAnswers,
-  MdsFitChannels,
-  EmbeddingPredictChannels
->({
-  name: 'manifold/mds',
-  kind: 'transformer',
-  channels: { fit: MDS_FIT, predict: EMBEDDING_PREDICT },
-  defaults: { nComponents: 2, variant: 'metric', dissimilarity: 'euclidean', maxIter: 300, eps: 1e-6, init: null },
-  hyperSpace: (h) =>
-    dict({
-      nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
-      variant: choice(['classical', 'metric', 'nonmetric'] as const, { default: h.variant }),
-      maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
+export const mds: EstimatorFactory<EmbeddingSolver<MdsHyper, SmacofState, MdsFitChannels>> = estimatorFactory(
+  observable<
+    MdsHyper,
+    SmacofState,
+    EmbeddingParams,
+    EmbeddingVerbs,
+    never,
+    TransformerAnswers,
+    MdsFitChannels,
+    EmbeddingPredictChannels
+  >({
+    name: 'manifold/mds',
+    kind: 'transformer',
+    channels: { fit: MDS_FIT, predict: EMBEDDING_PREDICT },
+    defaults: { nComponents: 2, variant: 'metric', dissimilarity: 'euclidean', maxIter: 300, eps: 1e-6, init: null },
+    hyperSpace: (h) =>
+      dict({
+        nComponents: int(1, 3, { default: h.nComponents, label: 'dimensions' }),
+        variant: choice(['classical', 'metric', 'nonmetric'] as const, { default: h.variant }),
+        maxIter: int(1, 1000, { default: h.maxIter, label: 'iterations' }),
+      }),
+    algorithm: (data, h, key) => {
+      const m = matrixView(data.x, 'mds', { minSamples: 2 })
+      const { n, data: d } = distanceMatrix(data.x, h.dissimilarity as MetricSlot)
+      if (h.variant === 'classical') return classicalMdsAlgorithm(d, n, h.nComponents)
+      const init = h.init?.map((r) => [...r]) ?? (toArray(uniform(key, [m.n, h.nComponents])) as number[][])
+      return smacofAlgorithm(d, init, { eps: h.eps, metric: h.variant === 'metric' })
+    },
+    maxSteps: (h) => (h.variant === 'classical' ? 1 : h.maxIter),
+    params: (s, data) => ({
+      embedding: s.x,
+      data: trainingRows(data.x, 'mds'),
+      objective: s.stress === Number.MAX_VALUE ? 0 : s.stress,
     }),
-  algorithm: (data, h, key) => {
-    const m = matrixView(data.x, 'mds', { minSamples: 2 })
-    const { n, data: d } = distanceMatrix(data.x, h.dissimilarity as MetricSlot)
-    if (h.variant === 'classical') return classicalMdsAlgorithm(d, n, h.nComponents)
-    const init = h.init?.map((r) => [...r]) ?? (toArray(uniform(key, [m.n, h.nComponents])) as number[][])
-    return smacofAlgorithm(d, init, { eps: h.eps, metric: h.variant === 'metric' })
-  },
-  maxSteps: (h) => (h.variant === 'classical' ? 1 : h.maxIter),
-  params: (s, data) => ({
-    embedding: s.x,
-    data: trainingRows(data.x, 'mds'),
-    objective: s.stress === Number.MAX_VALUE ? 0 : s.stress,
+    chain: (p) => embeddingChain(p),
+    verbs: (p, _h, query) => embeddingVerbs(p, 'mds', query),
   }),
-  chain: (p) => embeddingChain(p),
-  verbs: (p, _h, query) => embeddingVerbs(p, 'mds', query),
-})
+)

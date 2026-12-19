@@ -20,6 +20,7 @@ import {
   requireTargets,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { canonicalDirections } from '../learn/similarity.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
@@ -447,23 +448,27 @@ const plsEstimator = <A, Q>(
  * import { plsRegression } from 'omai-engine/decomposition'
  * const x = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
  * const y = [1, 2, 3, 4, 5]
- * plsRegression.with({ nComponents: 1 }).fit({ x, y }).params.xWeights.length // => 2
+ * plsRegression({ nComponents: 1 }).fit({ x, y }).params.xWeights.length // => 2
  * ```
  */
-export const plsRegression: ObservableTransformer<
-  PlsHyper,
-  PlsState,
-  PlsParams,
-  PlsVerbs,
-  PlsFitChannels,
-  StandardisedRegressorPredictChannels,
-  ScoreRegressorAnswers
-> = plsEstimator<ScoreRegressorAnswers, StandardisedRegressorPredictChannels>(
-  'regression',
-  'decomposition/pls-regression',
-  PLS_REGRESSION_PREDICT,
-  plsRegressionChain,
-  (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
+export const plsRegression: EstimatorFactory<
+  ObservableTransformer<
+    PlsHyper,
+    PlsState,
+    PlsParams,
+    PlsVerbs,
+    PlsFitChannels,
+    StandardisedRegressorPredictChannels,
+    ScoreRegressorAnswers
+  >
+> = estimatorFactory(
+  plsEstimator<ScoreRegressorAnswers, StandardisedRegressorPredictChannels>(
+    'regression',
+    'decomposition/pls-regression',
+    PLS_REGRESSION_PREDICT,
+    plsRegressionChain,
+    (p, chain) => plsVerbs(p, chain, (x) => chain(x).answers.predicted()),
+  ),
 )
 
 /**
@@ -475,22 +480,19 @@ export const plsRegression: ObservableTransformer<
  * import { plsCanonical } from 'omai-engine/decomposition'
  * const x = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
  * const y = [[1, 0], [2, 1], [3, 0], [4, 1], [5, 0]]
- * plsCanonical.with({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
+ * plsCanonical({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
  * ```
  */
-export const plsCanonical: ObservableTransformer<
-  PlsHyper,
-  PlsState,
-  PlsParams,
-  PlsVerbs,
-  PlsFitChannels,
-  PlsPredictChannels
-> = plsEstimator<TransformerAnswers, PlsPredictChannels>(
-  'canonical',
-  'decomposition/pls-canonical',
-  PLS_PREDICT,
-  plsChain,
-  plsVerbs,
+export const plsCanonical: EstimatorFactory<
+  ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels>
+> = estimatorFactory(
+  plsEstimator<TransformerAnswers, PlsPredictChannels>(
+    'canonical',
+    'decomposition/pls-canonical',
+    PLS_PREDICT,
+    plsChain,
+    plsVerbs,
+  ),
 )
 
 /**
@@ -503,11 +505,14 @@ export const plsCanonical: ObservableTransformer<
  * import { cca } from 'omai-engine/decomposition'
  * const x = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
  * const y = [[1, 0], [2, 1], [3, 0], [4, 1], [5, 0]]
- * cca.with({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
+ * cca({ nComponents: 1 }).fit({ x, y }).params.correlations.length // => 1
  * ```
  */
-export const cca: ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels> =
-  plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs)
+export const cca: EstimatorFactory<
+  ObservableTransformer<PlsHyper, PlsState, PlsParams, PlsVerbs, PlsFitChannels, PlsPredictChannels>
+> = estimatorFactory(
+  plsEstimator<TransformerAnswers, PlsPredictChannels>('cca', 'decomposition/cca', PLS_PREDICT, plsChain, plsVerbs),
+)
 
 /** Hyperparameters of {@link plsSvd}. */
 export interface PlsSvdHyper {
