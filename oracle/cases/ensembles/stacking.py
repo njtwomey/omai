@@ -1,7 +1,8 @@
 """Voting and stacking against scikit-learn: soft votes (equal and given weights), hard votes, a weighted vote of
 regressors, and stacks of classifiers and regressors over out-of-fold predictions (five unshuffled folds, stratified
-for the classifier, as scikit-learn takes `cv=5`). The bases are decision trees and Gaussian naive Bayes, which have no
-randomness; the features are float32-representable and continuous, so the trees have no split ties."""
+for the classifier, as scikit-learn takes `cv=5`). The bases are decision trees and Gaussian naive Bayes. The trees'
+only randomness is the order they try features in, fixed with `random_state=0` so the fixture is the same on every
+run; the features are float32-representable and continuous, so the trees have no split ties."""
 
 import numpy as np
 import sklearn
@@ -17,15 +18,18 @@ REFERENCE: dict[str, str] = {"scikit-learn": sklearn.__version__}
 def classifier_bases() -> list[tuple[str, DecisionTreeClassifier | GaussianNB]]:
     """A stump, a depth-three tree and Gaussian naive Bayes."""
     return [
-        ("t1", DecisionTreeClassifier(max_depth=1)),
-        ("t3", DecisionTreeClassifier(max_depth=3)),
+        ("t1", DecisionTreeClassifier(max_depth=1, random_state=0)),
+        ("t3", DecisionTreeClassifier(max_depth=3, random_state=0)),
         ("nb", GaussianNB()),
     ]
 
 
 def regressor_bases() -> list[tuple[str, DecisionTreeRegressor]]:
     """Trees of depth two and four."""
-    return [("a", DecisionTreeRegressor(max_depth=2)), ("b", DecisionTreeRegressor(max_depth=4))]
+    return [
+        ("a", DecisionTreeRegressor(max_depth=2, random_state=0)),
+        ("b", DecisionTreeRegressor(max_depth=4, random_state=0)),
+    ]
 
 
 def cases() -> list[Case]:
@@ -56,7 +60,9 @@ def cases() -> list[Case]:
     out.append(case("voting/hard", "votingHard", [x, y], {"predict": hard.predict(x)}, rtol=0, atol=0))
     vr = VotingRegressor(regressor_bases(), weights=[1.0, 3.0]).fit(x, t)
     out.append(case("voting/regressor", "votingRegressor", [x, t], {"predict": vr.predict(q)}, rtol=1e-10, atol=1e-12))
-    sc = StackingClassifier(classifier_bases(), final_estimator=DecisionTreeClassifier(max_depth=2), cv=5).fit(x, y)
+    sc = StackingClassifier(
+        classifier_bases(), final_estimator=DecisionTreeClassifier(max_depth=2, random_state=0), cv=5
+    ).fit(x, y)
     out.append(
         case(
             "stacking/classifier",
@@ -67,7 +73,9 @@ def cases() -> list[Case]:
             atol=1e-12,
         )
     )
-    sr = StackingRegressor(regressor_bases(), final_estimator=DecisionTreeRegressor(max_depth=2), cv=5).fit(x, t)
+    sr = StackingRegressor(
+        regressor_bases(), final_estimator=DecisionTreeRegressor(max_depth=2, random_state=0), cv=5
+    ).fit(x, t)
     out.append(
         case("stacking/regressor", "stackingRegressor", [x, t], {"predict": sr.predict(q)}, rtol=1e-10, atol=1e-12)
     )
