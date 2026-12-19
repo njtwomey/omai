@@ -349,6 +349,8 @@ function progressiveAlgorithm(
         : !Number.isNaN(s.train.loss) && !Number.isFinite(s.train.loss)
           ? 'diverged'
           : undefined,
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `every stage of the plan is trained (${plan.length})` : undefined,
     observe: (s) => ({
       metrics: {
         ...(Number.isNaN(s.train.loss) ? {} : { loss: s.train.loss, gradNorm: s.train.gradNorm }),

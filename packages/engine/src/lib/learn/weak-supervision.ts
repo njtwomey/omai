@@ -631,6 +631,8 @@ export function dawidSkeneAlgorithm(
         : s.iter >= hyper.maxIter
           ? 'completed'
           : undefined,
+    reason: (_s, _t, status) =>
+      status === 'completed' ? `maximum number of iterations (${hyper.maxIter}) reached` : undefined,
     observe: (s): ObservationOf<DawidSkeneChannels> => ({
       metrics: { logLikelihood: s.logLikelihood, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
@@ -2449,7 +2451,12 @@ export function multipleInstanceAlgorithm(
           : s.iter >= hyper.maxIter
             ? 'completed'
             : undefined,
-    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? BROKEN_BASE
+        : status === 'completed'
+          ? `maximum number of iterations (${hyper.maxIter}) reached`
+          : undefined,
     observe: (s): ObservationOf<MultipleInstanceChannels> => ({
       metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
     }),

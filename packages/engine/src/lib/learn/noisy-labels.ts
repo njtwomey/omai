@@ -268,7 +268,12 @@ export function coTeachingAlgorithm(
         : s.round >= hyper.maxRounds
           ? 'completed'
           : undefined,
-    reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+    reason: (_s, _t, status) =>
+      status === 'diverged'
+        ? BROKEN_BASE
+        : status === 'completed'
+          ? `every round is run (${hyper.maxRounds})`
+          : undefined,
     observe: (s): ObservationOf<CoTeachingChannels> => {
       const la = lossesOf(s.modelA)
       const lb = lossesOf(s.modelB)

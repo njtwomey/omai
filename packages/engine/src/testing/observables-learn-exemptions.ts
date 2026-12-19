@@ -43,10 +43,6 @@ export const exemptions: ObservableExemptions = {
       rule: 'R4.reason',
       why: 'L-F02: a run that did not converge ends with no reason (O-F01)',
       cases: [
-        'coTeaching',
-        'rfe',
-        'rfecv',
-        'progressiveKan',
         'adwinAlgorithm',
         'ddmAlgorithm',
         'eddmAlgorithm',

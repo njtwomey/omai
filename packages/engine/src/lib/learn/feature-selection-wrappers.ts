@@ -359,6 +359,7 @@ export function rfeAlgorithm(
       return { support, ranking, counts, scores, finished: false, estimator: fitted.params, fittedOn: s.support }
     },
     done: (s) => (s.finished ? 'completed' : undefined),
+    reason: () => 'the features are eliminated down to the number asked for',
     observe: (s): ObservationOf<RfeChannels> => ({ metrics: { nFeatures: s.support.filter(Boolean).length } }),
     serialise: (s) => stateToJson({ ...s, scores: scoresToJson(s.scores) }),
     deserialise: (j) => {
@@ -647,6 +648,7 @@ export function rfecvAlgorithm(
       }
     },
     done: (s) => (s.final !== null ? 'completed' : undefined),
+    reason: () => 'every fold is scored and the number of features chosen',
     observe: (s): ObservationOf<RfecvChannels> => ({
       metrics: s.final === null ? {} : { nFeatures: s.final.support.filter(Boolean).length },
     }),
