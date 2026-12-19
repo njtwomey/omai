@@ -21,7 +21,7 @@ import {
   observable,
   type PredictChain,
 } from '../estimator/index.ts'
-import { type NeighbourHits, type NeighbourIndex, type NeighbourSearch, neighbourIndex } from '../learn/index.ts'
+import { type NeighbourHits, type NeighbourIndex, type NeighbourSearch, neighbourIndex } from '../learn/neighbours.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'

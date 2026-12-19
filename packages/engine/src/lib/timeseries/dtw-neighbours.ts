@@ -17,7 +17,12 @@ import {
   observableEstimator,
   type Verbs,
 } from '../estimator/index.ts'
-import { K_CLASSIFIER_CHANNELS, type Neighbours, type NeighbourWeighting, neighbourWeights } from '../learn/index.ts'
+import {
+  K_CLASSIFIER_CHANNELS,
+  type Neighbours,
+  type NeighbourWeighting,
+  neighbourWeights,
+} from '../learn/neighbours.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import { type DtwOptions, type DtwResult, dtw, dtwDistance, lbKeogh, lbKim } from '../signal/index.ts'
 import { bool, choice, dict, int } from '../space/index.ts'

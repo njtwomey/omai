@@ -14,9 +14,8 @@ import {
   type AutoencoderFitChannels,
   type AutoencoderHyper,
   autoencoder,
-  VAE_FIT,
-  VQ_VAE_FIT,
-} from '../learn/index.ts'
+} from '../learn/autoencoder.ts'
+import { VAE_FIT, VQ_VAE_FIT } from '../learn/vae.ts'
 import type { TrainState } from '../nn/index.ts'
 import { TRAINER_FIT, type TrainerFitChannels, type TrainerParams } from '../nn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'

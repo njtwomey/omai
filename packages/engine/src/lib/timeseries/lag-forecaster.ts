@@ -19,7 +19,7 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
 } from '../estimator/index.ts'
-import { conformalQuantile } from '../learn/index.ts'
+import { conformalQuantile } from '../learn/conformal.ts'
 import { lagFeatures } from '../learn/preprocessing/index.ts'
 import { linearModel } from '../linear/index.ts'
 import { dict, int, real } from '../space/index.ts'

@@ -27,7 +27,7 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import type { BagData } from '../learn/index.ts'
+import type { BagData } from '../learn/weak-supervision.ts'
 import { accuracyScore } from '../metrics/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real } from '../space/index.ts'

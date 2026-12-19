@@ -523,7 +523,7 @@ it.each(Object.entries(SILENT))('%s lists no channel of its own', (_name, make) 
 })
 
 it('has a row for every indexed estimator, or lists it as silent', () => {
-  const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', import.meta.url), 'utf8')) as {
+  const index = JSON.parse(readFileSync(new URL('../../../index/index.json', import.meta.url), 'utf8')) as {
     readonly entries: readonly { readonly kind: string; readonly name: string; readonly folder: string }[]
   }
   // The estimators of the root of learn and of model selection.

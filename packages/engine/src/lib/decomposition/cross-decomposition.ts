@@ -20,7 +20,7 @@ import {
   requireTargets,
   type TransformerAnswers,
 } from '../estimator/index.ts'
-import { canonicalDirections } from '../learn/index.ts'
+import { canonicalDirections } from '../learn/similarity.ts'
 import { r2Score } from '../metrics/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { dict, int, real } from '../space/index.ts'

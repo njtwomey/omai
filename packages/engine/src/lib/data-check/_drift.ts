@@ -7,7 +7,7 @@
  */
 
 import { meanOf, quantilesOf } from '../base/index.ts'
-import { populationStabilityIndex } from '../learn/index.ts'
+import { populationStabilityIndex } from '../learn/drift.ts'
 import { chi2Contingency, holm, ks2samp, mannWhitneyU } from '../stats/tests/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type DataFinding, finding, percent } from './_finding.ts'

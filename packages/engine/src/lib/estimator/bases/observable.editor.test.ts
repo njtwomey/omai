@@ -5,7 +5,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { completionsAt } from '../../../testing/editor.ts'
 
-const SNIPPET = `import { type FitKey, kNeighboursClassifier, type PredictKey } from 'omai-engine/learn'
+const SNIPPET = `import { type FitKey, type PredictKey } from 'omai-engine/estimator'
+import { kNeighboursClassifier } from 'omai-engine/learn'
 import { decisionTreeClassifier } from 'omai-engine/trees'
 
 const data = { x: [[0], [1]], y: [0, 1] }

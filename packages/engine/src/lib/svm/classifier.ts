@@ -28,7 +28,7 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { plattScaling } from '../learn/index.ts'
+import { plattScaling } from '../learn/calibration.ts'
 import { type SmoState, nuSvcDual as solveNuSvc, solverConfigOf, svcDual as solveSvc } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
