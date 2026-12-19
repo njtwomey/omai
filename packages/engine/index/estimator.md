@@ -25,8 +25,10 @@ The bases estimators are built on (`docs/methods_port/bases.md`): each owns the 
 - function `defineEstimator`: Build an estimator with nothing to observe from a spec. `src/lib/estimator/bases/defined.ts:152` `omai-engine/estimator`
 - function `defineExplainedEstimator`: Build an estimator with nothing to observe whose fits carry records. `src/lib/estimator/bases/defined.ts:195` `omai-engine/estimator`
 - function `defineResampler`: Build a resampler with nothing to observe from a spec. `src/lib/estimator/bases/resampler.ts:261` `omai-engine/estimator`
-- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/estimator/bases/observable.ts:344` `omai-engine/estimator`
+- function `observable`: Build an estimator with typed, opt-in observables. `src/lib/estimator/bases/observable.ts:379` `omai-engine/estimator`
 - function `observableComposite`: Give a composite estimator typed observables. `src/lib/estimator/bases/observable-direct.ts:372` `omai-engine/estimator`
 - function `observableEstimator`: Build a one-call estimator with typed observables. `src/lib/estimator/bases/observable-direct.ts:304` `omai-engine/estimator`
 - function `observableExplained`: Build a one-call estimator with exposition and typed observables. `src/lib/estimator/bases/observable-direct.ts:448` `omai-engine/estimator`
 - function `observableResampler`: Build a resampler with typed, opt-in observables. `src/lib/estimator/bases/resampler.ts:183` `omai-engine/estimator`
+
+- table `kindProbeTable`: The probes of the estimator kinds, with their arguments and result types. `src/lib/estimator/bases/kinds.ts:114` `omai-engine/estimator`

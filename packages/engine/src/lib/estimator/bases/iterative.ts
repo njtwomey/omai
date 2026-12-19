@@ -20,6 +20,7 @@ import type {
   ForkOptions,
   Method,
   Mode,
+  ProbeTable,
   Run,
   Session,
   Subscription,
@@ -27,7 +28,7 @@ import type {
   TracePolicy,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
-import type { KindPath } from './kinds.ts'
+import type { KindPath, ModelProbeContext } from './kinds.ts'
 import { extendSession } from './session-verbs.ts'
 
 /**
@@ -85,6 +86,12 @@ export interface IterativeParticular<
   verbs(params: P, hyper: H): V
   /** What the state can tell beyond the solver's channels: aliases, derived paths, events. */
   contract?(data: LearnData, hyper: H): Contract<S, K>
+  /**
+   * The particular's own probes, as a table (see `probe`): each is given the data, the hyperparameters and the fitted
+   * value of a state beside the state, and becomes a derived path of the contract with its arguments checked. A session
+   * of an observable estimator types them (`ObservableSession.probe`).
+   */
+  readonly probes?: ProbeTable<S, ModelProbeContext<S, H>>
   /** Paths of the contract left out of a run, header and all: channels it records only when asked for. */
   readonly undeclared?: readonly string[]
   /** The step budget of a fit, which may depend on the data (default 10,000; the algorithm's `done` usually ends it sooner). */

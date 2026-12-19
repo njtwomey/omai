@@ -15,12 +15,12 @@ import {
   type Contract,
   dataCard,
   defineMethod,
-  derived,
   type EventSource,
   event,
   frame,
   type Method,
   message,
+  probeSources,
   type Run,
   type Session,
   type Source,
@@ -42,7 +42,7 @@ import {
   type IterativeSession,
   type IterativeSessionOptions,
 } from './iterative.ts'
-import { kindProbes } from './kinds.ts'
+import { kindProbes, paramsProbe } from './kinds.ts'
 import { chosenOnly, fitLogs, innerRuns } from './observed.ts'
 
 /** An estimator on the iterative loop without its observable surface. */
@@ -135,11 +135,11 @@ export function iterative<
       description: 'the fit finished an iteration of its algorithm',
       context: { t: 'the iteration just finished' },
     })
-    out['model/params'] = derived<S>({
-      description: 'the fitted parameters at this step',
-      compute: (s) => p.params(s, data, h) as Json,
-    })
-    Object.assign(out, kindProbes<S>(p.kind, { data, fitted: (s) => build(p.params(s, data, h), h) }))
+    const fitted = (s: S): Fitted<P> & V => build(p.params(s, data, h), h)
+    Object.assign(out, probeSources({ 'model/params': paramsProbe((s: S) => p.params(s, data, h)) }, undefined, p.name))
+    Object.assign(out, kindProbes<S>(p.kind, { data, fitted }))
+    // The particular's own probes, given the data, the hyperparameters and the fitted value of a state.
+    Object.assign(out, probeSources(p.probes ?? {}, { data, hyper: h, fitted }, p.name))
     // A particular that types a channel the solver already records adds its type and keeps the solver's own source.
     for (const [path, source] of Object.entries(
       p.contract?.(data, h) ?? ({} as Record<string, Source<S> | EventSource>),

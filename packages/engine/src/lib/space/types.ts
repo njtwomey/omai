@@ -146,6 +146,29 @@ export type SpaceValue =
   | readonly SpaceValue[]
   | { readonly [k: string]: SpaceValue }
 
+/**
+ * The value a space holds, as a type: a number for an interval or a discrete space, the options' type for a choice, a
+ * flag for a boolean, a list of numbers for a box and the multi-discrete and multi-binary spaces, a record of the values
+ * of a dict's spaces. A tuple or a union is any {@link SpaceValue}.
+ *
+ * @example
+ * ```ts
+ * import type { IntSpace, SpaceValueOf } from 'omai-engine/space'
+ * type Resolution = SpaceValueOf<IntSpace>   // number
+ * ```
+ */
+export type SpaceValueOf<S> = S extends { readonly kind: 'real' | 'int' | 'discrete' }
+  ? number
+  : S extends ChoiceSpace<infer T>
+    ? T
+    : S extends { readonly kind: 'bool' }
+      ? boolean
+      : S extends { readonly kind: 'box' | 'multiDiscrete' | 'multiBinary' }
+        ? readonly number[]
+        : S extends DictSpace<infer D>
+          ? { readonly [N in keyof D]: SpaceValueOf<D[N]> }
+          : SpaceValue
+
 function checkInterval(low: number, high: number, log: boolean | undefined, name: string): void {
   if (!(high >= low)) throw new OmaiError('value', `${name}: need high >= low, got [${low}, ${high}]`)
   if (log === true && !(low > 0)) throw new OmaiError('value', `${name}: a log scale needs low > 0`)
