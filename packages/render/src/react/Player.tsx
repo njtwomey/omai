@@ -5,6 +5,7 @@
  */
 
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { PlaybackController } from './controller.ts'
 import {
   type ControlSize,
   controlSizes,
@@ -28,7 +29,6 @@ import { Popover } from './controls/Popover.tsx'
 import { MathText } from './MathText.tsx'
 import { FPS_CHOICES, timeStamp } from './playhead.ts'
 import { STATE_ATTRIBUTE } from './settled.ts'
-import type { PlaybackController } from './usePlayback.ts'
 
 /** How long after playback stops the arrow keys still step a frame from anywhere on the page, in milliseconds. */
 const RECENT_MS = 10_000

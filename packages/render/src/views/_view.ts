@@ -3,6 +3,7 @@ import { maxOf, minOf } from 'omai-engine/base'
 import type { Layer } from '../charts/plot.ts'
 import { type Figure, type FigureOptions, figure as makeFigure } from '../figure/figure.ts'
 import { type GridSpec, gridSpec } from '../figure/grid.ts'
+import { type FigureClock, framesClock } from '../spec/clock.ts'
 import { formatNumber } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 
@@ -15,12 +16,23 @@ export interface ViewOptions {
 
 /**
  * A view that plays: a number of frames, a label per frame (for the player's stamp), and the chart option of each.
- * Steps of an iterative method (k-means iterations, EM steps, an embedding's optimisation) are views of this kind.
+ * Steps of an iterative method (k-means iterations, EM steps, an embedding's optimisation) are views of this kind. A
+ * player reads it as a figure clock (`viewClock`), the one contract of "the figure at step t".
  */
 export interface ViewFrames {
   readonly count: number
   readonly label: (frame: number) => string
   readonly option: (frame: number) => EChartsOption
+}
+
+/**
+ * The frames of a view as a figure clock: frame i at step i, its chart option the figure, its label the player's.
+ *
+ * @param frames - The view's frames.
+ * @returns The clock.
+ */
+export function viewClock(frames: ViewFrames): FigureClock<EChartsOption> {
+  return framesClock(frames.count, (i) => frames.option(i), frames.label)
 }
 
 /** The figure of a view: the one given, else the view's default size, in the given mode. */

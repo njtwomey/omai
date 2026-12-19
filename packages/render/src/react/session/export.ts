@@ -7,6 +7,10 @@
 import type { Json } from 'omai-engine/base'
 import { type MathMacros, mathTspans } from '../../maths/inline.ts'
 import type { ProbeRequest } from '../../producer/tape.ts'
+import { wrapText } from '../../spec/page.ts'
+
+export { wrapText }
+
 import { escapeXml } from '../../svg/svg.ts'
 import { type ColourMode, tokens } from '../../theme/tokens.ts'
 import type { Narrative, Panel } from './layout.ts'
@@ -88,26 +92,6 @@ export function framesBetween(from: number, to: number, max: number): number[] {
   const steps = new Set<number>()
   for (let i = 0; i < n; i++) steps.add(a + Math.round((i * (b - a)) / (n - 1)))
   return [...steps]
-}
-
-/**
- * The words of a caption wrapped to lines of at most `columns` characters.
- *
- * @param text - The caption.
- * @param columns - The most characters on a line.
- * @returns The lines; a word longer than a line stands alone on its own.
- */
-export function wrapText(text: string, columns: number): string[] {
-  const lines: string[] = []
-  let line = ''
-  for (const word of text.split(/\s+/).filter((w) => w !== '')) {
-    if (line !== '' && line.length + 1 + word.length > columns) {
-      lines.push(line)
-      line = word
-    } else line = line === '' ? word : `${line} ${word}`
-  }
-  if (line !== '') lines.push(line)
-  return lines
 }
 
 /** What the frame around a page's figures holds. */

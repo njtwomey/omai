@@ -35,13 +35,22 @@ export function axisScale(axis?: AxisSpec, previous?: readonly [number, number])
     ...(a.inverse === undefined ? {} : { reverse: a.inverse }),
     ...(a.format === undefined ? {} : { format: a.format }),
   }
-  const rotate = a.ticks?.rotate
-  const step = typeof a.ticks?.interval === 'number' ? a.ticks.interval : undefined
-  if (a.scale === 'category') return { kind: 'band', ...common, ...(rotate === undefined ? {} : { ticks: { rotate } }) }
-  const ticks =
-    step === undefined && rotate === undefined
-      ? {}
-      : { ticks: { ...(step === undefined ? {} : { step }), ...(rotate === undefined ? {} : { rotate }) } }
+  const t = a.ticks
+  // The tick labels' turn and font, on any axis.
+  const look = {
+    ...(t?.rotate === undefined ? {} : { rotate: t.rotate }),
+    ...(t?.fontSize === undefined ? {} : { size: t.fontSize }),
+    ...(t?.fontFamily === undefined ? {} : { family: t.fontFamily }),
+    ...(t?.fontWeight === undefined ? {} : { weight: t.fontWeight }),
+  }
+  const wrap = (o: object): { ticks?: object } => (Object.keys(o).length === 0 ? {} : { ticks: o })
+  if (a.scale === 'category') {
+    // ECharts' `interval` counts the labels skipped between shown ones; the spec's `every` counts one shown in so many.
+    const every = t?.interval === undefined ? undefined : t.interval === 'auto' ? 'auto' : t.interval + 1
+    return { kind: 'band', ...common, ...wrap({ ...look, ...(every === undefined ? {} : { every }) }) } as PositionScale
+  }
+  const step = typeof t?.interval === 'number' ? t.interval : undefined
+  const ticks = wrap({ ...(step === undefined ? {} : { step }), ...look })
   const reach = {
     ...(a.limits === undefined ? {} : { limits: a.limits }),
     ...(previous === undefined || a.limits === undefined || Array.isArray(a.limits) ? {} : { include: [...previous] }),

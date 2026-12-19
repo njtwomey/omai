@@ -19,8 +19,11 @@ Built in stage 1: every cartesian mark and scale below, in both backends; colour
 a secondary y axis and text cells; `histogramMark` and `cellMark` (`spec/derived.ts`); the bridge from a chart builder's
 `PlotOptions` to a one-panel spec (`spec/plot.ts`: `plotSpec`, `plotChart`, `axisScale`); twenty builders of `charts/`
 drawing through the spec (below); reference SVGs of one figure per mark family from both backends (`family-*.svg`); the
-recipe `charts/17-figure-spec-marks`. Not built: brush and zoom on the store, scenes as panels, fork, export of a page,
-tooltip content per mark.
+recipe `charts/17-figure-spec-marks`. Not built in stage 1: brush and zoom on the store, scenes as panels, fork,
+export of a page, tooltip content per mark (all built in stage 2, below).
+
+Built in stage 2: one clock for every player and export, scenes under the spec, one link store, the stage-1 leftovers
+that the spec can now say, and the references of a played, a composed and a synchronised figure (section "Stage 2").
 
 ## The spec
 
@@ -191,6 +194,55 @@ own) so the figure owns their colour, padding and legend: `lineChart`, `scatterC
   drawn grid agree.
 - Cost: resolving a family figure takes 0.3 to 5 ms (painting a field is the 5), the ECharts option 0.1 to 1.5 ms,
   ECharts' server-side SVG 3 to 35 ms and the scene's SVG 0.3 to 3.4 ms.
+
+## Stage 2: one clock, scenes under the spec, one link store
+
+**The figure at step t.** `FigureClock<F>` (`spec/clock.ts`) is the one definition, for any kind of figure (a spec, a
+scene, an ECharts option, a frame of a timeline). The six definitions the review found now sit on it:
+
+| Before | Now |
+| --- | --- |
+| `ViewFrames` (`views/_view.ts`) read by `FramesPlayer` | `viewClock(frames)`; `FramesPlayer` plays it with `useClockPlayback`, on a shared store when given `link` |
+| `Timeline` frames (`animation/`) | `timelineClock` and `timelineSceneClock` (one steady layout) |
+| `usePlayback(count)` | `useClockPlayback` over `framesClock(count)` on a store of its own |
+| `useTimelinePlayback` | `useClockPlayback` over `timelineClock` |
+| `useLiveRun`'s ring of states | `LiveRun.clock` (`start` moves as the ring drops states; `open` and `advance`) |
+| `useSession` + `StepCursor`, and the page export reading the DOM | the cursor reads and writes a `LinkStore` (`useStepLink`); `SessionExport` takes a `page` clock and records it headless with `pageClock` and `clockFrames` (the DOM path stays for layout panels until R3) |
+
+`useClockPlayback` is the one controller: `usePlayback` and `useTimelinePlayback` are clocks under it. Seek is a
+write of `LinkState.step`; `sessionClock(s).fork(t, { seed, config, edit })` forks through the session API and gives
+a clock starting at `t`. A live clock (`open`) advances only forward: past frames do not change (tested on two runs
+in `clock.test.ts`). `clockOfClocks` puts several clocks (different methods, different lengths) on one step axis;
+`spanRates` maps a short run onto a long one so they end together, and while any clock is live the outer end is the
+least reach of the live ones.
+
+**Export.** `clockFrames` and `clockGif` draw through the scene backend and the rasteriser, headless, with text as
+stroke glyphs (`animation/strokes.ts`, digits from the engine's `digitPenPaths`). `pageClock` lays figures out as a
+page with a title and a caption. Cost in Node: a 640 by 400 frame about 37 ms, an 860 by 480 frame about 32 ms, a GIF
+of 11 frames 315 ms (about 29 ms a frame, 112 KB). WebM needs WebCodecs and so stays browser-only
+(`animation/video.ts`).
+
+**Scenes under the spec.** `FigureSpec.scenes` holds scene cells (`SceneCellSpec`: a `Scene`, a title, `fit`)
+laid out on the grid with the panels; the scene backend draws them as a scaled group, the ECharts backend as an image of
+`sceneToSvg`. A chart and a diagram so compose in one figure and play on one clock (acceptance figures 04 and 06).
+
+**One link store.** `LinkState` gains `zoomScale` and the brush's scale names. `spec/links.ts`: `linkHit` (the datum
+or scene node under a pixel by id), `tooltipAt` (a row per mark there, with a mark's own `tooltip` text per datum),
+`highlightScene`, `linkHandlers` (hover, select, seek, brush by drag, zoom by wheel, reset by double click) and
+`withLinks` (the state drawn back on a spec). `SpecChart` uses them with a tooltip of its own (ECharts' is off);
+`Chart` (`bindLink`: item hover by data id or name, `datazoom`, `brushEnd`; it highlights the store's hover and
+follows its zoom) and `SceneView` (hover and click by node id, highlight of the hovered and selected) write the same
+store. `react/linked.test.tsx` hovers a chart, reaches a scene and comes back.
+
+**Stage 1 leftovers.** Scales take tick fonts (`size`, `family` in the live backend, `weight`) and `every` (one
+category label in so many, or `auto`); `axisScale` maps ECharts' `interval` and fonts onto them, so no axis option
+sends a builder back to the layer path. `intervalChart` draws through the spec. `barChart`'s `labelSize` and
+`colourOffset` are spec options. Field marks paint the smoothing modes (`smooth`, `levels`) and dim the values
+outside `selected`; `heatmapChart` keeps the layer path because its colour bar takes a live range selection.
+
+**Left for stage 3.** Point markers of their own (`plane`, `path://`), turned markers and labels on bubbles; a live
+colour-bar selection on the spec (then `heatmapChart` moves); `cellText` hover cells; the DOM fallback of the page
+export for layout panels (R3); removing the layer branches that `plainPlot` no longer reaches.
 
 ## Changes to the plan the prototype suggests
 

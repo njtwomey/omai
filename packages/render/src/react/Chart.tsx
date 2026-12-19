@@ -11,6 +11,7 @@ import { reencodeImages } from '../charts/matrices.ts'
 import { colourSelection, type ImageEncoder } from '../charts/selection.ts'
 import { typesetOption } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
+import type { LinkState, LinkStore } from '../figure/linking.ts'
 import { type MathMacros, plainText } from '../maths/inline.ts'
 import { pngDataUrl } from '../svg/png.ts'
 import { echartsTheme, themeName } from '../theme/echarts.ts'
@@ -120,6 +121,12 @@ export interface ChartProps {
   /** Charts with the same group are connected: hover, tooltips and zoom are shared (`echarts.connect`). */
   readonly group?: string
   /**
+   * A store shared with other figures (`linkStore`): the chart writes the item under the pointer as `hover` (its data
+   * `id`, else its name, else its index), a zoom as `zoom` and a brush as `brush`, and highlights the store's hovered
+   * item and follows its zoom, so a chart, a figure spec and a scene on one store hover and zoom together.
+   */
+  readonly link?: LinkStore
+  /**
    * Called with the chart's `data-omai-state` each time it changes: `preparing` when its instance is made (and again
    * if the instance is remade for another theme or renderer), `ready` after the first frame is drawn.
    */
@@ -128,6 +135,93 @@ export interface ChartProps {
   readonly merge?: boolean
   readonly className?: string
   readonly style?: CSSProperties
+}
+
+/** What a chart's item events carry, as far as a link store needs it. */
+interface ItemEvent {
+  readonly name?: unknown
+  readonly dataIndex?: unknown
+  readonly data?: unknown
+}
+
+// The id an item is linked by: its data's `id`, else its name, else its index.
+function itemId(e: ItemEvent): string | number | undefined {
+  const data = e.data
+  if (typeof data === 'object' && data !== null && 'id' in data) {
+    const id = (data as { readonly id?: unknown }).id
+    if (typeof id === 'string' || typeof id === 'number') return id
+  }
+  if (typeof e.name === 'string' && e.name !== '') return e.name
+  return typeof e.dataIndex === 'number' ? e.dataIndex : undefined
+}
+
+/**
+ * Bind a chart to a link store: item hover written as `hover`, zoom as `zoom`, a brush's first area as `brush`; the
+ * store's hover highlighted on the chart and its zoom applied to the chart's data zoom. Returns the unbinding.
+ *
+ * @param chart - The ECharts instance.
+ * @param link - The store.
+ * @returns A function that removes the handlers and the subscription.
+ */
+export function bindLink(chart: EChartsInstance, link: LinkStore): () => void {
+  let shown: string | number | undefined
+  let zoomed: readonly [number, number] | undefined
+  const over = (e: unknown): void => {
+    const id = itemId(e as ItemEvent)
+    if (id !== undefined) link.set((s) => (s.hover === id ? s : { ...s, hover: id }))
+  }
+  const out = (): void =>
+    link.set((s) => {
+      if (s.hover === undefined) return s
+      const { hover: _, ...rest } = s
+      return rest as LinkState
+    })
+  const zoom = (): void => {
+    const dz = (chart.getOption() as { readonly dataZoom?: readonly { startValue?: unknown; endValue?: unknown }[] })
+      .dataZoom?.[0]
+    const a = dz?.startValue
+    const b = dz?.endValue
+    if (typeof a !== 'number' || typeof b !== 'number') return
+    zoomed = [a, b]
+    link.set({ zoom: [a, b] })
+  }
+  const brushed = (e: unknown): void => {
+    const area = (e as { readonly areas?: readonly { readonly coordRange?: unknown }[] }).areas?.[0]?.coordRange
+    if (!Array.isArray(area)) return
+    const pair = (v: unknown): [number, number] | undefined =>
+      Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' ? [v[0], v[1]] : undefined
+    const x = typeof area[0] === 'number' ? pair(area) : pair(area[0])
+    const y = typeof area[0] === 'number' ? undefined : pair(area[1])
+    link.set({ brush: { ...(x === undefined ? {} : { x }), ...(y === undefined ? {} : { y }) } })
+  }
+  chart.on('mouseover', over)
+  chart.on('mouseout', out)
+  chart.on('datazoom', zoom)
+  chart.on('brushEnd', brushed)
+  const follow = (s: LinkState): void => {
+    if (chart.isDisposed()) return
+    if (s.hover !== shown) {
+      if (shown !== undefined) chart.dispatchAction({ type: 'downplay' })
+      shown = s.hover
+      if (typeof shown === 'string') chart.dispatchAction({ type: 'highlight', name: shown })
+      else if (typeof shown === 'number') chart.dispatchAction({ type: 'highlight', dataIndex: shown })
+    }
+    const z = s.zoom
+    if (z !== undefined && (zoomed === undefined || z[0] !== zoomed[0] || z[1] !== zoomed[1])) {
+      zoomed = z
+      chart.dispatchAction({ type: 'dataZoom', startValue: z[0], endValue: z[1] })
+    }
+  }
+  follow(link.get())
+  const unsubscribe = link.subscribe(follow)
+  return () => {
+    unsubscribe()
+    if (chart.isDisposed()) return
+    chart.off('mouseover', over)
+    chart.off('mouseout', out)
+    chart.off('datazoom', zoom)
+    chart.off('brushEnd', brushed)
+  }
 }
 
 /**
@@ -251,6 +345,13 @@ export function Chart(props: ChartProps): ReactElement {
       if (!chart.isDisposed()) for (const [name, fn] of bound) chart.off(name, fn)
     }
   }, [chart, onEvents])
+
+  // The link store: what this chart points at and zooms to goes into it, and what other figures point at comes out.
+  const link = props.link
+  useEffect(() => {
+    if (chart === null || link === undefined) return
+    return bindLink(chart, link)
+  }, [chart, link])
 
   useEffect(() => {
     if (chart === null || group === undefined) return

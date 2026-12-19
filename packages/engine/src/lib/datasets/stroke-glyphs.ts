@@ -122,6 +122,18 @@ const PATHS: readonly (readonly (readonly [number, number])[])[] = [
   ],
 ]
 
+/**
+ * The pen path of each digit, 0 to 9, as points in the unit square (y down): the strokes the generator wobbles, and a
+ * single-stroke figure of each digit (omai-render writes the digits of headless raster frames with them).
+ *
+ * @example
+ * ```ts
+ * import { digitPenPaths } from 'omai-engine/datasets'
+ * [digitPenPaths.length, digitPenPaths[1]?.length] // => [10, 3]
+ * ```
+ */
+export const digitPenPaths: readonly (readonly (readonly [number, number])[])[] = PATHS
+
 /** The points every path is padded to, by repeating its last point (which adds zero-length segments, no ink). */
 const MAX_POINTS = 9
 

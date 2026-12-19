@@ -2,10 +2,16 @@
  * The export menu of a method page: the whole page (every figure at the viewed step, under its title and over its
  * caption) as one PNG or SVG, the page played from step a to step b as a GIF or a WebM, and the tape as a JSON file
  * (the recorded events and the probes the layout reads) that the same menu loads back, so a page can be reproduced from
- * a file with nothing recomputed. The menu sits in the session player; the figures it captures are the ones inside the
- * element it is given.
+ * a file with nothing recomputed. The menu sits in the session player.
+ *
+ * A page that gives its figures as a clock (`page`, a `pageClock` of figure specs and scenes) is exported from the
+ * clock: the page at each step is drawn headless by the scene backend, with no cursor moved and nothing read from the
+ * DOM, so the recording does not depend on render timing and leaves the player where it was. A page without one is
+ * captured from the figures inside the element it is given, by moving the cursor through the steps (the session
+ * layouts' panels, until they draw through the figure spec).
  */
 
+import type { Scene } from 'omai-engine/scene'
 import { nonFiniteReplacer } from 'omai-engine/trace'
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from 'react'
 import { encodeGif } from '../../animation/gif.ts'
@@ -13,7 +19,11 @@ import { canEncodeVideo, encodeWebm } from '../../animation/video.ts'
 import type { MethodRegistry } from '../../producer/registry.ts'
 import { canProbeAsync } from '../../producer/remote.ts'
 import { parseTape, type TapeFile, tapeOf } from '../../producer/tape.ts'
+import { clockFrames, type Drawable } from '../../spec/animate.ts'
+import type { FigureClock } from '../../spec/clock.ts'
+import { pageClock } from '../../spec/page.ts'
 import { svgDataUrl, svgToPixels, svgToPng } from '../../svg/export.ts'
+import { sceneToSvg } from '../../svg/svg.ts'
 import { type ColourMode, tokens } from '../../theme/tokens.ts'
 import { nextPaint, saveBlob, saveUrl } from '../_download.ts'
 import { useMathMacros } from '../_math-settings.ts'
@@ -47,6 +57,11 @@ export interface SessionExportProps {
    * with a note in the menu instead of being handed to `onLoadTape` and failing when the page renders.
    */
   readonly registry?: MethodRegistry
+  /**
+   * The page's figures as a clock (one figure, or a `pageClock` of several): given, the stills and recordings are drawn
+   * from it headless, the page at each step, with no cursor moved and nothing read from the DOM.
+   */
+  readonly page?: FigureClock<Drawable>
 }
 
 /** The most frames of a recording. */
@@ -101,10 +116,21 @@ export function SessionExport(props: SessionExportProps): ReactElement {
     }
   }, [])
 
+  // The page from its clock, under the title and over the caption, at a step.
+  const framed = props.page === undefined ? undefined : pageClock([props.page], { ...frame, mode, columns: 1 })
+  const fromClock = (step: number): Scene | undefined =>
+    framed?.at(Math.min(Math.max(step, framed.start), framed.end()))
+
   const still = (format: 'png' | 'svg'): void => {
+    const scene = fromClock(viewed)
     const el = root.current
-    if (el === null) return
-    const page = capture(el, mode, frame)
+    if (scene === undefined && el === null) return
+    const page =
+      scene !== undefined
+        ? { svg: sceneToSvg(scene, { mode, macros }), width: scene.width, height: scene.height }
+        : el === null
+          ? undefined
+          : capture(el, mode, frame)
     if (page === undefined) {
       setNote('nothing to export yet')
       return
@@ -123,9 +149,29 @@ export function SessionExport(props: SessionExportProps): ReactElement {
   // recording (the player's clock would move the cursor between the recorder's steps) and resumed after if it played.
   // Sessions in a worker are asked for the step's probes first, so the page draws complete when it is captured.
   const record = async (format: 'gif' | 'webm'): Promise<void> => {
+    const steps = framesBetween(from, last, MAX_FRAMES)
+    const fps = Math.min(30, Math.max(4, Math.round(steps.length / 6)))
+    // A page with a clock: every frame drawn headless from it; the player and the cursor stay as they are.
+    if (framed !== undefined) {
+      if (busy !== null) return
+      setOpen(false)
+      setNote(null)
+      try {
+        setBusy(`drawing ${steps.length} frames`)
+        const pixels = await clockFrames(framed, steps, { mode })
+        if (!mounted.current) return
+        setBusy('encoding')
+        if (format === 'gif') saveBlob(encodeGif(pixels, { fps }) as BlobPart, 'image/gif', `${name}.gif`)
+        else saveBlob((await encodeWebm(pixels, { fps })) as BlobPart, 'video/webm', `${name}.webm`)
+      } catch (e) {
+        setNote(e instanceof Error ? e.message : String(e))
+      } finally {
+        if (mounted.current) setBusy(null)
+      }
+      return
+    }
     const el = root.current
     if (el === null || busy !== null) return
-    const steps = framesBetween(from, last, MAX_FRAMES)
     const previous = at
     const wasPlaying = live.playing
     live.pause()
@@ -156,7 +202,6 @@ export function SessionExport(props: SessionExportProps): ReactElement {
       }
       if (!mounted.current) return
       setBusy('encoding')
-      const fps = Math.min(30, Math.max(4, Math.round(steps.length / 6)))
       if (format === 'gif') saveBlob(encodeGif(pixels, { fps }) as BlobPart, 'image/gif', `${name}.gif`)
       else saveBlob((await encodeWebm(pixels, { fps })) as BlobPart, 'video/webm', `${name}.webm`)
     } catch (e) {

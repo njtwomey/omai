@@ -1,14 +1,9 @@
 import type { Algorithm } from 'omai-engine/trace'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type FakeFrames, fakeFrames, inAct, mountHook, resetGlobals } from './_harness.tsx'
-import {
-  type LiveRunOptions,
-  type PlaybackController,
-  type PlaybackOptions,
-  useLiveRun,
-  usePlayback,
-  useTicker,
-} from './usePlayback.ts'
+import type { PlaybackController, PlaybackOptions } from './controller.ts'
+import { useTicker } from './ticker.ts'
+import { type LiveRunOptions, useLiveRun, usePlayback } from './usePlayback.ts'
 
 // The races between a controller call and a clock tick that was already queued: a frame callback that comes after
 // `pause(); seek(n)` (or `reset()`, `step()`) was called but before the render that call causes. The harness runs the
