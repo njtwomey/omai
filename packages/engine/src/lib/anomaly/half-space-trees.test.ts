@@ -66,7 +66,7 @@ describe('half-space trees', () => {
     const { model } = halfSpaceTrees({ trees: 7, height: 6, window: 100 }).fit({ x: rows }).params
     expect(model.windows).toBe(1)
     const fitted = halfSpaceTrees({ trees: 7, height: 6, window: 100 }).fit({ x: rows })
-    expect(toFlat(fitted.scoreSamples(rows))).toEqual(model.scores)
+    expect(toFlat(fitted.anomalyScores(rows))).toEqual(model.scores)
   })
 
   it('finds rows between two clusters, which distance from the mean ranks last', () => {
@@ -78,7 +78,7 @@ describe('half-space trees', () => {
       ),
     ).toBeLessThan(0.05)
     expect(auc(y, fitted.params.model.scores)).toBeGreaterThan(0.99)
-    expect(auc(y, fitted.scoreSamples(x))).toBeGreaterThan(0.99)
+    expect(auc(y, fitted.anomalyScores(x))).toBeGreaterThan(0.99)
   })
 
   it('forgets an old distribution after a window', () => {

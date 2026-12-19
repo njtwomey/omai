@@ -2,7 +2,7 @@
 // forecaster, a matrix profile. The fit is an `Algorithm`, so it is stepped and watched through its own paths; the
 // detector adds a score for each row, the threshold from the training scores, and the verbs every detector has.
 
-import { type Json, OmaiError } from '../base/index.ts'
+import type { Json } from '../base/index.ts'
 import { type Chain, type LearnData, type OutlierAnswers, observable, type PredictChain } from '../estimator/index.ts'
 import { anomalyScores } from '../exposition/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
@@ -22,7 +22,13 @@ import {
 } from '../trace/index.ts'
 import { chainVerbs, outlierAnswers, vector } from './_chains.ts'
 import { DETECTOR_FIT, type DetectorFitChannels } from './channels.ts'
-import { contaminationThreshold, type DetectorParams, type FittedDetector, type OutlierVerbs } from './combine.ts'
+import {
+  checkContamination,
+  contaminationThreshold,
+  type DetectorParams,
+  type FittedDetector,
+  type OutlierVerbs,
+} from './combine.ts'
 
 /** A fit a detector stands on: its algorithm, what it writes, and the fitted model a state of it holds. */
 export interface DetectorFit<S, M> {
@@ -155,8 +161,7 @@ export function fittedDetector<H extends object, S, M extends Json, K extends Js
   hyper: H = p.defaults,
 ): FittedDetector<H, S, M, K, V, F, Q> {
   const given = contaminationOf(hyper)
-  if (given !== undefined && !(given > 0 && given <= 0.5))
-    throw new OmaiError('value', `${p.name}: contamination must be in (0, 0.5], got ${given}`)
+  if (given !== undefined) checkContamination(p.name, given)
   const fits = new WeakMap<LearnData, Map<string, DetectorFit<S, M>>>()
   const fitOf = (data: LearnData, h: H): DetectorFit<S, M> => {
     const id = JSON.stringify(h)

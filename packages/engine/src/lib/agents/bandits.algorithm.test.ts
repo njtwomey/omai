@@ -129,6 +129,12 @@ describe('banditAlgorithm', () => {
     expect(run(5)).toEqual(run(5))
   })
 
+  it('offers Gittins indices up to a discount of 0.99, where a pull costs a tenth of a second', () => {
+    const gittins = banditStrategies.optionOf({ [banditStrategies.tag]: 'gittins' })
+    const space = gittins.space as unknown as { readonly spaces: { readonly discount: { readonly high: number } } }
+    expect(space.spaces.discount.high).toBe(0.99)
+  })
+
   it('runs on a made bandit, whose time limit keeps the oracle', () => {
     const made = make(bernoulliBandit, { probs: [0.2, 0.5, 0.8] })
     expect(runBandit(made, ucb1(made), { pulls: 20, key: key(1) }).regret).toHaveLength(20)

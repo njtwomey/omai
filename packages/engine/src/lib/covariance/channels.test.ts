@@ -23,7 +23,7 @@ const row = (name: string, make: () => unknown, answers: Record<string, string> 
   sums: [{ contributions: 'query/contributions', score: 'mahalanobis', intercept: () => 0 }],
 })
 
-const outlier = { predicted: 'predict', scores: 'scoreSamples' }
+const outlier = { predicted: 'predict', scores: 'anomalyScores' }
 
 const ROWS: readonly ChannelRow[] = [
   row('covarianceEstimator', () => covariance.covarianceEstimator({ method: 'oas' })),

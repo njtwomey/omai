@@ -7827,11 +7827,11 @@ outlier factor (`averageChainingDistance` of the set-based nearest path, `cofAlg
 and the k-nearest-neighbour distance (`knnAlgorithm`, `knnDetector`, aggregation `largest`, `mean` or `median`), all over
 `neighbourIndex` of `learn` (any metric of `distances`, brute force or tree); a training row is left out of its own
 neighbourhood as `kneighbors()` does, the verbs score new rows (novelty mode). `combine.ts` is what every detector ends
-in: `outlierVerbs` (`scoreSamples` higher is more anomalous, `decisionFunction` as `threshold - score`, `predict` -1 or
+in: `outlierVerbs` (`anomalyScores` higher is more anomalous, `decisionFunction` as `threshold - score`, `predict` -1 or
 1), `outlierExposition`, the thresholds (`contaminationThreshold`, `quantileThreshold`, `potThreshold` peaks over
 threshold with a generalised Pareto tail, `iqrThreshold`, `madThreshold`), the normalisations (`zscoreNormalise`,
 `minmaxNormalise`, `rankNormalise`, `unifyScores`) and the combinations (`averageScores`, `maximizationScores`,
-`aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `scoreSamples` is the negative
+`aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `anomalyScores` is the negative
 of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one feature at a time and add up: `hbos` (a histogram per
 feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
 values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,

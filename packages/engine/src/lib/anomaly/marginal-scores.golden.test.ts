@@ -18,7 +18,7 @@ learnGolden('the marginal-distribution outlier scores against the papers in nump
     }).fit({ x })
     return {
       featureScores: toArray(f.featureScores(q)) as number[][],
-      scores: flat(f.scoreSamples(q)),
+      scores: flat(f.anomalyScores(q)),
       decision: flat(f.decisionFunction(q)),
       predict: flat(f.predict(q)),
       threshold: f.params.threshold,
@@ -31,11 +31,11 @@ learnGolden('the marginal-distribution outlier scores against the papers in nump
     const c = fitted[1]
     if (f === undefined || c === undefined) throw new Error('no fit')
     // COPOD is the same score under the name of the earlier paper.
-    expect(flat(c.scoreSamples(q))).toEqual(flat(f.scoreSamples(q)))
+    expect(flat(c.anomalyScores(q))).toEqual(flat(f.anomalyScores(q)))
     const terms = f.dimensionalScores(q)
     return {
-      scores: flat(f.scoreSamples(q)),
-      inSample: flat(f.scoreSamples(x, { inSample: true })),
+      scores: flat(f.anomalyScores(q)),
+      inSample: flat(f.anomalyScores(x, { inSample: true })),
       left: toArray(terms.left) as number[][],
       right: toArray(terms.right) as number[][],
       skewed: toArray(terms.skewed) as number[][],

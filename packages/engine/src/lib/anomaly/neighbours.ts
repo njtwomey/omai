@@ -23,7 +23,7 @@ import {
 } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { type NeighbourHits, type NeighbourIndex, type NeighbourSearch, neighbourIndex } from '../learn/neighbours.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { choice, dict, int } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channelSchema, type ObservationOf, type Step, type Steps } from '../trace/index.ts'
@@ -48,7 +48,7 @@ import {
   NEIGHBOUR_PREDICT,
   type NeighbourPredictChannels,
 } from './channels.ts'
-import { contaminationThreshold, type OutlierVerbs, outlierExposition } from './combine.ts'
+import { contaminationSpace, contaminationThreshold, type OutlierVerbs, outlierExposition } from './combine.ts'
 
 const DEFAULT_SEARCH: NeighbourSearch = { metric: 'euclidean', metricOptions: {}, algorithm: 'auto', leafSize: 30 }
 
@@ -235,7 +235,7 @@ export type LofParams = {
   readonly threshold: number
 }
 
-/** The verbs of a fitted local outlier factor model: `scoreSamples` is the novelty score of new rows. */
+/** The verbs of a fitted local outlier factor model: `anomalyScores` is the novelty score of new rows. */
 export type LofVerbs = NeighbourDetectorVerbs
 
 /** A fitted local outlier factor model. */
@@ -369,11 +369,10 @@ export function localOutlierFactor(
           }),
           ...(typeof h.contamination === 'number'
             ? {
-                contamination: real(0.01, 0.5, {
-                  default: h.contamination,
-                  label: 'contamination',
-                  description: 'The expected fraction of outliers: sets the threshold on the factor.',
-                }),
+                contamination: contaminationSpace(
+                  h.contamination,
+                  'The expected fraction of outliers: sets the threshold on the factor.',
+                ),
               }
             : {}),
         }),
@@ -807,11 +806,10 @@ export function connectivityOutlierFactor(
           label: 'neighbours',
           description: 'The size k of the neighbourhood.',
         }),
-        contamination: real(0.01, 0.5, {
-          default: h.contamination,
-          label: 'contamination',
-          description: 'The expected fraction of outliers: sets the threshold on the factor.',
-        }),
+        contamination: contaminationSpace(
+          h.contamination,
+          'The expected fraction of outliers: sets the threshold on the factor.',
+        ),
       }),
     algorithm: (data, h) => cofAlgorithm(data.x, { ...searchOf(h), nNeighbors: h.nNeighbors }),
     maxSteps: () => 3,
@@ -1074,11 +1072,10 @@ export function knnDetector(
           label: 'aggregation',
           description: 'How the k distances become a score: the k-th, their mean or their median.',
         }),
-        contamination: real(0.01, 0.5, {
-          default: h.contamination,
-          label: 'contamination',
-          description: 'The expected fraction of outliers: sets the threshold on the score.',
-        }),
+        contamination: contaminationSpace(
+          h.contamination,
+          'The expected fraction of outliers: sets the threshold on the score.',
+        ),
       }),
     algorithm: (data, h) =>
       knnAlgorithm(data.x, { ...searchOf(h), nNeighbors: h.nNeighbors, aggregation: h.aggregation }),

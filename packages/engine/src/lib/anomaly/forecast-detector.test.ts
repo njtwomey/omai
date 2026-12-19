@@ -48,15 +48,15 @@ describe('anomalies from forecast errors', () => {
       const fitted = forecastResidualDetector(make(), { contamination: 0.025 }).fit({ x }, { key: key(0) })
       const mean = x.reduce((a, v) => a + v, 0) / x.length
       expect(precision(asTensor(x.map((v) => Math.abs(v - mean))) as Tensor)).toBeLessThan(0.2)
-      expect(precision(fitted.scoreSamples(x))).toBe(1)
+      expect(precision(fitted.anomalyScores(x))).toBe(1)
       expect(flagged(fitted.predict(x))).toEqual(SPIKES.map(([t]) => t))
     })
 
   it('is better than the seasonal naive rule, which a gate keeps from raising echoes', () => {
     const plain = forecastResidualDetector(seasonalNaive({ period: 12 })).fit({ x })
     const gated = forecastResidualDetector(seasonalNaive({ period: 12 }), { gate: 4 }).fit({ x })
-    expect(precision(plain.scoreSamples(x))).toBeLessThan(0.6)
-    expect(precision(gated.scoreSamples(x))).toBeGreaterThan(precision(plain.scoreSamples(x)) + 0.2)
+    expect(precision(plain.anomalyScores(x))).toBeLessThan(0.6)
+    expect(precision(gated.anomalyScores(x))).toBeGreaterThan(precision(plain.anomalyScores(x)) + 0.2)
   })
 
   it('reads the forecasts of the Kalman filter of the structural model', () => {
@@ -104,7 +104,7 @@ describe('anomalies from forecast errors', () => {
     const estimator = forecasters.structural()
     const fitted = forecastResidualDetector(estimator, { limit: 5, scale: 'model' }).fit({ x }, { key: key(0) })
     expect(fitted.params.threshold).toBe(5)
-    const scores = toFlat(fitted.scoreSamples(gappy))
+    const scores = toFlat(fitted.anomalyScores(gappy))
     expect(scores[100]).toBe(0)
     expect(scores.every((v) => Number.isFinite(v))).toBe(true)
   })
@@ -117,7 +117,7 @@ describe('anomalies from forecast errors', () => {
     for (const path of ['solver/logLikelihood', 'detector/threshold', 'detector/scores']) expect(paths).toContain(path)
     const fitted = estimator.fit({ x }, { key: key(0) })
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
-    expect(toFlat(revived.scoreSamples(x))).toEqual(toFlat(fitted.scoreSamples(x)))
+    expect(toFlat(revived.anomalyScores(x))).toEqual(toFlat(fitted.anomalyScores(x)))
   })
 
   it('refuses what has no one-step forecast, and data that is not a series', () => {

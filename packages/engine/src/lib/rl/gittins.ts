@@ -208,7 +208,10 @@ export function gittinsAlgorithm(
       }
     },
     done: (s) => (s.upper - s.lower <= tol ? 'converged' : undefined),
-    reason: (s) => `the bracket is ${s.upper - s.lower} wide, at most ${tol}`,
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? `the bracket is ${s.upper - s.lower} wide, at most ${tol}`
+        : `the bracket is still ${s.upper - s.lower} wide, more than ${tol}`,
     observe: (s): ObservationOf<GittinsChannels> =>
       s.playing.length === 0
         ? {}
@@ -331,7 +334,10 @@ export function gittinsIndicesAlgorithm(
       return { lower: where(up, middle, s.lower) as Tensor, upper: where(up, s.upper, middle) as Tensor, advantage }
     },
     done: (s) => (width(s) <= tol ? 'converged' : undefined),
-    reason: (s) => `the widest bracket is ${width(s)} wide, at most ${tol}`,
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? `the widest bracket is ${width(s)} wide, at most ${tol}`
+        : `the widest bracket is still ${width(s)} wide, more than ${tol}`,
     observe: (s): ObservationOf<GittinsIndicesChannels> => ({
       metrics: { width: width(s) },
       tensors: {

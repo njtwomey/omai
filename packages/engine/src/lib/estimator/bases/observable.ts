@@ -150,7 +150,7 @@ export interface TransformerAnswers {
 export interface OutlierAnswers {
   /** `-1` for an outlier, `1` for an inlier `[queries]`, what `predict` returns. */
   readonly predicted: Tensor
-  /** The anomaly score of each query `[queries]`, higher more anomalous, what `scoreSamples` returns. */
+  /** The anomaly score of each query `[queries]`, higher more anomalous, what `anomalyScores` returns. */
   readonly scores: Tensor
 }
 

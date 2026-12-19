@@ -31,7 +31,7 @@ describe('the autoencoder detector', () => {
   it('finds rows off the plane the others lie near, which distance from the mean does not', () => {
     const fitted = autoencoderDetector({ code: 2, hidden: [16], epochs: 100 }).fit({ x }, { key: key(0) })
     expect(auc(y, fromMean(x))).toBeLessThan(0.7)
-    expect(auc(y, fitted.scoreSamples(x))).toBeGreaterThan(0.99)
+    expect(auc(y, fitted.anomalyScores(x))).toBeGreaterThan(0.99)
   })
 
   it('scores as the PCA residual does when it is linear', () => {
@@ -42,7 +42,7 @@ describe('the autoencoder detector', () => {
     )
     const pca = pcaDetector({ nComponents: 2 }).withObservables({ predict: 'all' }).fit({ x: rows })
     const q = toFlat(pca.query(rows).observed['query/q'] as Tensor)
-    const errors = toFlat(linear.scoreSamples(rows)).map((v) => v * 8)
+    const errors = toFlat(linear.anomalyScores(rows)).map((v) => v * 8)
     // L-BFGS stops on the relative reduction of the loss, which leaves the subspace this close to the principal one.
     for (const [i, v] of errors.entries()) expect(v).toBeCloseTo(q[i] as number, 3)
   })
@@ -55,7 +55,7 @@ describe('the autoencoder detector', () => {
       const fitted = reconstructionDetector(model, { contamination: 0.05 }).fit({ x }, { key: key(1) })
       const alone = model.fit({ x }, { key: key(1) })
       const missed = mean(square(sub(x, alone.inverseTransform(alone.transform(x)))), 1) as Tensor
-      expect(toFlat(fitted.scoreSamples(x))).toEqual(toFlat(missed).map((v) => expect.closeTo(v, 10)))
+      expect(toFlat(fitted.anomalyScores(x))).toEqual(toFlat(missed).map((v) => expect.closeTo(v, 10)))
       expect(toFlat(fitted.predict(x)).filter((v) => v === -1).length).toBe(11)
     }
   })
@@ -67,7 +67,7 @@ describe('the autoencoder detector', () => {
     const scores = session.run().events.filter((e) => e.type === 'tensor' && e.name === 'detector/scores')
     expect(scores.length).toBeGreaterThan(1)
     const fitted = estimator.fit({ x }, { key: key(0) })
-    expect(toFlat(session.fittedAt(12).scoreSamples(x))).toEqual(toFlat(fitted.scoreSamples(x)))
+    expect(toFlat(session.fittedAt(12).anomalyScores(x))).toEqual(toFlat(fitted.anomalyScores(x)))
     const revived = estimator.revive(JSON.parse(JSON.stringify(fitted.params)))
     expect(toArray(revived.predict(x))).toEqual(toArray(fitted.predict(x)))
   })

@@ -596,7 +596,12 @@ export function gittinsBernoulli(
           fromVector(missing.map((a) => s.alpha[a] ?? a0)),
           fromVector(missing.map((a) => s.beta[a] ?? b0)),
           // Enough to rank arms by; gittinsIndex's own defaults give the index to more digits.
-          { discount, tol: 1e-4, horizon: discount === 0 ? 1 : Math.ceil(Math.log(1e-3) / Math.log(discount)) },
+          // The horizon is capped as gittinsIndex caps its own (2000 pulls), so a discount near one stays affordable.
+          {
+            discount,
+            tol: 1e-4,
+            horizon: discount === 0 ? 1 : Math.min(2000, Math.ceil(Math.log(1e-3) / Math.log(discount))),
+          },
         ),
       ) as number[]
       for (const [i, a] of missing.entries()) known.set(names[a] as string, found[i] ?? 0)
@@ -1557,7 +1562,8 @@ export const banditStrategies: OptionTable<BanditStrategyBuilder, BanditStrategy
     gittins: {
       description: 'the arm with the largest Gittins index (Bernoulli, discounted)',
       properties: { principle: 'index', logarithmicRegret: false },
-      space: dict({ discount: real(0, 0.999, { default: 0.95, label: 'discount of the indices' }) }),
+      // Up to 0.99: the indices cost the square of the horizon, which grows as 1 / (1 - discount).
+      space: dict({ discount: real(0, 0.99, { default: 0.95, label: 'discount of the indices' }) }),
       make: (config) => (env) => gittinsBernoulli(env, { discount: Number(config['discount'] ?? 0.95) }),
     },
     exp3: {

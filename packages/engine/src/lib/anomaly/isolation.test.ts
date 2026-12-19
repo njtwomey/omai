@@ -99,11 +99,11 @@ describe('the isolation forest', () => {
 
   it('scores an outlier above the inliers, and inliers near the middle below 0.5', () => {
     const f = new IsolationForest({ nEstimators: 100, contamination: 0.01 }).fit(x, undefined, { key: key(0) }).model
-    const scores = f.params.trees.length === 100 ? toFlat(f.scoreSamples(x)) : []
+    const scores = f.params.trees.length === 100 ? toFlat(f.anomalyScores(x)) : []
     expect(scores.length).toBe(201)
     expect(scores[200]).toBeGreaterThan(Math.max(...scores.slice(0, 200)))
     expect(scores[200]).toBeGreaterThan(0.6)
-    expect(toFlat(f.scoreSamples([[0, 0]]))[0]).toBeLessThan(0.5)
+    expect(toFlat(f.anomalyScores([[0, 0]]))[0]).toBeLessThan(0.5)
     expect(toFlat(f.predict(x)).filter((v) => v === -1).length).toBeGreaterThanOrEqual(1)
     expect(scores.every((s) => s > 0 && s <= 1)).toBe(true)
   })
@@ -121,7 +121,7 @@ describe('the isolation forest', () => {
       toFlat(
         isolationForest({ nEstimators: trees })
           .fit({ x }, { key: key(seed) })
-          .scoreSamples([[7, 7]]),
+          .anomalyScores([[7, 7]]),
       )[0] ?? 0
     const spread = (trees: number): number => std([0, 1, 2, 3, 4, 5, 6, 7].map((s) => outlier(trees, s)))
     expect(spread(80)).toBeLessThan(spread(4))
@@ -167,7 +167,7 @@ describe('the isolation forest', () => {
         (pts, seed) => {
           const data = pts.map(([a, b]) => [a, b])
           const f = isolationForest({ nEstimators: 5 }).fit({ x: data }, { key: key(seed) })
-          for (const s of toFlat(f.scoreSamples(data))) {
+          for (const s of toFlat(f.anomalyScores(data))) {
             expect(s).toBeGreaterThan(0)
             expect(s).toBeLessThanOrEqual(1)
           }
@@ -192,7 +192,7 @@ describe('the extended isolation forest', () => {
       let total = 0
       for (let seed = 0; seed < 4; seed++) {
         const f = isolationForest({ nEstimators: 100, extended }).fit({ x }, { key: key(seed) })
-        const s = toFlat(f.scoreSamples(x))
+        const s = toFlat(f.anomalyScores(x))
         total += s.filter((v) => v > (s[150] ?? 0)).length
       }
       return total / 4

@@ -68,7 +68,7 @@ describe('control limits', () => {
       const f = pcaDetector({ nComponents: 2, statistic, threshold: 'control-limit', confidence: 0.99 }).fit({
         x: train,
       })
-      const scores = toFlat(f.scoreSamples(fresh))
+      const scores = toFlat(f.anomalyScores(fresh))
       return Array.from(scores).filter((v) => v > f.params.threshold).length / scores.length
     })
     expect(fractions[0]).toBeGreaterThan(0.005)
@@ -113,7 +113,7 @@ describe('pcaDetector as a detector', () => {
   it('revives from its JSON parameters and gives the same scores', () => {
     const f = pcaDetector({ nComponents: 2 }).fit({ x })
     const revived = pcaDetector({ nComponents: 2 }).revive(JSON.parse(JSON.stringify(f.params)))
-    expect(toFlat(revived.scoreSamples(x))).toEqual(toFlat(f.scoreSamples(x)))
+    expect(toFlat(revived.anomalyScores(x))).toEqual(toFlat(f.anomalyScores(x)))
   })
 
   it('refuses a statistic that does not exist, a contamination out of range and components beyond the data', () => {

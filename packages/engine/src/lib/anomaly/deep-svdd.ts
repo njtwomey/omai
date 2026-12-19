@@ -57,7 +57,7 @@ import {
 import { vector } from './_chains.ts'
 import { type DetectorFit, fittedDetector } from './_fitted-detector.ts'
 import { DEEP_SVDD_FIT, DEEP_SVDD_PREDICT, type DeepSvddFitChannels, type DeepSvddPredictChannels } from './channels.ts'
-import type { FittedDetector } from './combine.ts'
+import { contaminationSpace, type FittedDetector } from './combine.ts'
 
 /** What is minimised: every row drawn to the centre, or a sphere that leaves the share `nu` of the rows outside. */
 export type SvddObjective = 'one-class' | 'soft-boundary'
@@ -328,7 +328,7 @@ export type DeepSvdd = FittedDetector<
  * import { key } from 'omai-engine/random'
  * const x = [[0, 1], [1, 0], [1, 1], [0, 0], [0.5, 0.5], [0.2, 0.8]]
  * const detector = deepSvdd({ epochs: 20, contamination: 0.2 }).fit({ x }, { key: key(0) })
- * detector.scoreSamples([[0.5, 0.5], [9, -9]]).shape // => [2]
+ * detector.anomalyScores([[0.5, 0.5], [9, -9]]).shape // => [2]
  * ```
  */
 export function deepSvdd(hyper: Partial<DeepSvddHyper> = {}): DeepSvdd {
@@ -370,7 +370,7 @@ export function deepSvdd(hyper: Partial<DeepSvddHyper> = {}): DeepSvdd {
           epochs: int(1, 1000, { default: h.epochs }),
           batchSize: int(1, 1024, { default: h.batchSize, label: 'batch size' }),
           learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
-          contamination: real(0.01, 0.5, { default: h.contamination }),
+          contamination: contaminationSpace(h.contamination),
         }),
       channels: { fit: DEEP_SVDD_FIT, predict: DEEP_SVDD_PREDICT },
       fit: fitOf,

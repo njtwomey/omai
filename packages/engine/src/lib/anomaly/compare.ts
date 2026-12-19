@@ -39,7 +39,7 @@ export interface ComparedDetector {
     data: LearnData,
     options?: FitOptions,
   ): {
-    readonly scoreSamples: (x: TensorLike) => Tensor
+    readonly anomalyScores: (x: TensorLike) => Tensor
     readonly decisionFunction: (x: TensorLike) => Tensor
     readonly predict: (x: TensorLike) => Tensor
   }
@@ -372,7 +372,7 @@ export function compareDetectorsAlgorithm(
       ...(parent === undefined ? {} : { parent }),
       ...(options.key === undefined ? {} : { key: foldIn(options.key, at) }),
     })
-    const raw = toFlat(fitted.scoreSamples(data.x))
+    const raw = toFlat(fitted.anomalyScores(data.x))
     if (raw.length !== labels.length)
       throw new OmaiError('shape', `compareDetectors: ${name} gave ${raw.length} scores for ${labels.length} labels`)
     if (raw.some((v) => Number.isNaN(v)))

@@ -19,6 +19,7 @@ import {
 import { type AnomalyScores, anomalyScores, type Exposition } from '../exposition/index.ts'
 import { special } from '../numerics/index.ts'
 import { type Key, permutation } from '../random/index.ts'
+import { type RealSpace, real } from '../space/index.ts'
 import { fitGpd, peaksOverThreshold, quantile, ranksOf } from '../stats/index.ts'
 import { asTensor, fromStorage, greater, type Tensor, type TensorLike, toFlat, where } from '../tensor/index.ts'
 import type { DetectorFitChannels } from './channels.ts'
@@ -60,7 +61,7 @@ export type FittedDetector<
 /** The verbs of an outlier detector: anomaly scores (higher is more anomalous) and labels (`-1` outlier, `1` inlier). */
 export interface OutlierVerbs {
   /** Anomaly scores `[m]`, higher is more anomalous. */
-  readonly scoreSamples: (x: TensorLike) => Tensor
+  readonly anomalyScores: (x: TensorLike) => Tensor
   /** `threshold - score`: negative for outliers (scikit-learn's sign convention). */
   readonly decisionFunction: (x: TensorLike) => Tensor
   /** `-1` for outliers, `1` for inliers. */
@@ -88,7 +89,7 @@ export function outlierFlags(scores: TensorLike, threshold: number): Tensor {
 }
 
 /**
- * Build the standard outlier verbs (`scoreSamples`, `decisionFunction`, `predict`, `nFeaturesIn`) of a scorer with a
+ * Build the standard outlier verbs (`anomalyScores`, `decisionFunction`, `predict`, `nFeaturesIn`) of a scorer with a
  * threshold.
  *
  * @param scores - Anomaly scores of new rows (higher is more anomalous).
@@ -106,11 +107,50 @@ export function outlierFlags(scores: TensorLike, threshold: number): Tensor {
 export function outlierVerbs(scores: (x: TensorLike) => number[], threshold: number, d: number): OutlierVerbs {
   const vec = (v: readonly number[]): Tensor => fromStorage(Float64Array.from(v), [v.length], 'float64')
   return {
-    scoreSamples: (x) => vec(scores(x)),
+    anomalyScores: (x) => vec(scores(x)),
     decisionFunction: (x) => vec(scores(x).map((s) => threshold - s)),
     predict: (x) => outlierFlags(scores(x), threshold),
     nFeaturesIn: d,
   }
+}
+
+/**
+ * The one rule for a contamination, scikit-learn's: a fraction in `(0, 0.5]`.
+ *
+ * @param name - Who asks, for the message.
+ * @param contamination - The fraction.
+ * @returns The fraction.
+ * @throws OmaiError with code `value` for a fraction outside `(0, 0.5]`.
+ * @example
+ * ```ts
+ * import { checkContamination } from 'omai-engine/anomaly'
+ * checkContamination('detector', 0.005) // => 0.005
+ * ```
+ */
+export function checkContamination(name: string, contamination: number): number {
+  if (!(contamination > 0 && contamination <= 0.5))
+    throw new OmaiError('value', `${name}: contamination must be in (0, 0.5], got ${contamination}`)
+  return contamination
+}
+
+/**
+ * The space of a detector's contamination: `(0, 0.5]` (its least value the least positive double), the range
+ * {@link checkContamination} and {@link contaminationThreshold} accept, so a space and a fit never disagree.
+ *
+ * @param defaultValue - The default fraction.
+ * @param description - What the fraction sets, for controls.
+ * @returns The space.
+ * @example
+ * ```ts
+ * import { contaminationSpace } from 'omai-engine/anomaly'
+ * contaminationSpace(0.1).high // => 0.5
+ * ```
+ */
+export function contaminationSpace(
+  defaultValue: number,
+  description = 'The expected fraction of outliers: sets the threshold on the scores.',
+): RealSpace {
+  return real(Number.MIN_VALUE, 0.5, { default: defaultValue, label: 'contamination', description })
 }
 
 /**
@@ -126,7 +166,7 @@ export function outlierVerbs(scores: (x: TensorLike) => number[], threshold: num
  * ```
  */
 export function contaminationThreshold(scores: readonly number[], contamination: number = 0.1): number {
-  if (!(contamination > 0 && contamination <= 0.5)) throw new OmaiError('value', 'contamination must be in (0, 0.5]')
+  checkContamination('contaminationThreshold', contamination)
   return quantile(scores as number[], 1 - contamination)
 }
 
@@ -276,12 +316,12 @@ export function outlierExposition(
   training?: readonly number[],
 ): Exposition[] {
   const out: Exposition[] = [
-    anomalyScores({ method, scores: training ?? toFlat(fitted.scoreSamples(x)), threshold, evidence }),
+    anomalyScores({ method, scores: training ?? toFlat(fitted.anomalyScores(x)), threshold, evidence }),
   ]
   const d = matrixView(x, method).d
   if (d <= 2)
     out.push(
-      decisionSurfaceOf({ ...fitted, predict: fitted.scoreSamples }, x, {
+      decisionSurfaceOf({ ...fitted, predict: fitted.anomalyScores }, x, {
         resolution: 30,
         field: { name: 'anomaly score' },
         // Ground-truth flags, when the rows have them, read 0 inlier and 1 outlier.

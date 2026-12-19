@@ -22,7 +22,7 @@ import {
 } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, normal, subsample, uniformStream } from '../random/index.ts'
-import { bool, dict, int, real } from '../space/index.ts'
+import { bool, dict, int } from '../space/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -42,7 +42,7 @@ import {
   type IsolationFitChannels,
   type IsolationPredictChannels,
 } from './channels.ts'
-import { contaminationThreshold, type OutlierVerbs, outlierExposition } from './combine.ts'
+import { contaminationSpace, contaminationThreshold, type OutlierVerbs, outlierExposition } from './combine.ts'
 
 /**
  * An isolation tree node, flat: a split (feature index, or a hyperplane normal for extended trees, and threshold) or a
@@ -518,11 +518,10 @@ export function isolationForest(hyper: Partial<IsolationForestHyper> = {}): Isol
         maxSamples: int(2, 1024, { default: h.maxSamples, label: 'rows per tree' }),
         ...(typeof h.contamination === 'number'
           ? {
-              contamination: real(0.01, 0.5, {
-                label: 'contamination',
-                description: 'The expected fraction of outliers: sets the threshold on the scores.',
-                default: h.contamination,
-              }),
+              contamination: contaminationSpace(
+                h.contamination,
+                'The expected fraction of outliers: sets the threshold on the scores.',
+              ),
             }
           : {}),
         extended: bool({
