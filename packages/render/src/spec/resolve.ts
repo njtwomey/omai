@@ -995,7 +995,13 @@ function placeMarks(panel: PanelSpec, rect: Rect, ctx: Context): ResolvedMark[] 
         for (const level of levelsList) {
           const paths = contourLines(rows, level, { x: xs, y: ys })
           if (paths.length === 0) continue
-          out.push({ kind: 'paths', paths, colour: ramp?.at(level) ?? colourOf(m), width: m.width ?? 1, opacity: 1 })
+          out.push({
+            kind: 'paths',
+            paths,
+            colour: ramp?.at(level) ?? colourOf(m),
+            width: m.width ?? 1,
+            opacity: m.opacity ?? 1,
+          })
         }
         break
       }

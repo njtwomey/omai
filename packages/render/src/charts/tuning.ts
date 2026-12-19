@@ -15,18 +15,26 @@ import {
   sliceData,
   parallelCoordinates as studyAxes,
 } from 'omai-engine/tune'
+import type { Range } from '../figure/aspect.ts'
 import { type Figure, figure as makeFigure } from '../figure/figure.ts'
-import { gridSpec } from '../figure/grid.ts'
 import { extentOf } from '../figure/limits.ts'
+import { specToECharts } from '../spec/echarts.ts'
+import { axisScale, plotChart } from '../spec/plot.ts'
+import {
+  barMark,
+  contourMark,
+  fieldMark,
+  figureSpec,
+  lineMark,
+  pointMark,
+  type ScaleSpec,
+  textMark,
+} from '../spec/spec.ts'
 import { formatNumber, formatPercent } from '../theme/format.ts'
-import { type ColourMode, tokens } from '../theme/tokens.ts'
+import type { ColourMode } from '../theme/tokens.ts'
 import { deferModes, isModeless } from './_mode.ts'
-import { bars } from './bars.ts'
-import { type Panel, subplots } from './compose.ts'
-import { contours } from './fields.ts'
 import { lines } from './lines.ts'
-import { heatmap } from './matrices.ts'
-import { type AxisSpec, cartesian, type Layer } from './plot.ts'
+import type { AxisSpec, Layer, PlotOptions } from './plot.ts'
 import { points } from './points.ts'
 
 /** Options shared by the study charts. */
@@ -97,15 +105,43 @@ export function historyLayers(study: Study, options: Pick<StudyChartOptions, 'ob
  * ```
  */
 export function historyChart(study: Study, options: StudyChartOptions = {}): EChartsOption {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
-  return cartesian(historyLayers(study, { ...options, mode }), {
-    mode,
+  // Drawn through the figure spec: the trials as points, the running best as a step line.
+  const h = optimisationHistory(study, options.objective)
+  const done = h.number.flatMap((_n, i) => (Number.isNaN(h.value[i] ?? Number.NaN) ? [] : [i]))
+  const best = h.number.flatMap((_n, i) => (Number.isNaN(h.best[i] ?? Number.NaN) ? [] : [i]))
+  return plotChart(
+    [
+      pointMark({
+        x: done.map((i) => h.number[i] ?? 0),
+        y: done.map((i) => h.value[i] ?? 0),
+        key: 'trial',
+        size: 6,
+        opacity: 0.75,
+      }),
+      lineMark({
+        x: best.map((i) => h.number[i] ?? 0),
+        y: best.map((i) => h.best[i] ?? 0),
+        key: 'best so far',
+        step: 'end',
+        colour: 'tab3',
+      }),
+    ],
+    {
+      ...plotFrame(options),
+      x: { label: 'trial' },
+      y: { label: objectiveLabel(study, options), ...(options.log === true ? { scale: 'log' as const } : {}) },
+      legend: true,
+    },
+  )
+}
+
+// The figure, mode and title of a study chart, as plot options.
+function plotFrame(options: Pick<StudyChartOptions, 'mode' | 'figure' | 'title'>): PlotOptions {
+  return {
+    ...(options.mode === undefined ? {} : { mode: options.mode }),
     ...(options.figure === undefined ? {} : { figure: options.figure }),
     ...(options.title === undefined ? {} : { title: options.title }),
-    x: { label: 'trial' },
-    y: { label: objectiveLabel(study, options), ...(options.log === true ? { scale: 'log' as const } : {}) },
-    legend: true,
-  })
+  }
 }
 
 /**
@@ -127,38 +163,25 @@ export function importanceChart(
   importances: ParamImportances,
   options: Pick<StudyChartOptions, 'mode' | 'figure' | 'title'> & { readonly top?: number } = {},
 ): EChartsOption {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
   const ranked = Object.entries(importances)
     .sort((a, b) => b[1] - a[1])
     .slice(0, options.top ?? Number.POSITIVE_INFINITY)
     .reverse()
-  const layer = bars(
-    ranked.map(([name]) => name),
-    [{ name: 'importance', values: ranked.map(([, v]) => v) }],
-    { horizontal: true, mode },
-  )
-  const option = cartesian([layer], {
-    mode,
-    ...(options.figure === undefined ? {} : { figure: options.figure }),
-    ...(options.title === undefined ? {} : { title: options.title }),
-    x: { label: 'importance', limits: [0, Math.max(0.05, maxOf(ranked.map(([, v]) => v))) * 1.18], format: 'percent' },
-    legend: false,
-  }) as Record<string, unknown>
-  // Each bar's share written at its end.
-  const t = tokens(mode)
-  const series = (option['series'] as Record<string, unknown>[]).map((s) => ({
-    ...s,
-    label: {
-      show: true,
-      position: 'right',
-      color: t.fgSecondary,
-      formatter: (p: { value: unknown }) => {
-        const v = Array.isArray(p.value) ? p.value[0] : p.value
-        return typeof v === 'number' ? formatPercent(v, 0) : ''
-      },
+  const names = ranked.map(([name]) => name)
+  const shares = ranked.map(([, v]) => v)
+  // Drawn through the figure spec: horizontal bars, the most important at the top, each share written at its end.
+  return plotChart(
+    [
+      barMark({ at: names, value: shares, key: 'importance', horizontal: true }),
+      textMark({ x: shares, y: names, text: shares.map((v) => formatPercent(v, 0)), anchor: 'start', offset: [4, 0] }),
+    ],
+    {
+      ...plotFrame(options),
+      x: { label: 'importance', limits: [0, Math.max(0.05, maxOf(shares)) * 1.18], format: 'percent' },
+      y: { scale: 'category' },
+      legend: false,
     },
-  }))
-  return { ...option, series } as EChartsOption
+  )
 }
 
 /** The axis of a parameter: log for log-scaled parameters, option names for choices. */
@@ -202,35 +225,37 @@ export function sliceChart(
   const slices = sliceData(study, options.objective).filter(
     (s) => options.params === undefined || options.params.includes(s.path),
   )
-  const n = Math.max(1, slices.length)
-  const ids = slices.map((_, i) => `r0c${i}`)
-  const grid = gridSpec(1, n, {
-    wspace: 28,
-    cells: ids.map((id, i) => ({ id, row: 0, col: i, ...(i === 0 ? {} : { sharey: ids[0] as string }) })),
-  })
-  const allY = slices.flatMap((s) => s.y)
-  const yLimits = extentOf(allY)
-  const panels: Record<string, Panel> = {}
+  // Drawn through the figure spec: a panel per parameter, each with its own x scale, all sharing the objective's scale
+  // and the trial-number colour scale (no colour bar: later trials are yellower).
+  const scales: Record<string, ScaleSpec> = {
+    y: {
+      ...axisScale({
+        label: objectiveLabel(study, options),
+        ...(options.log === true ? { scale: 'log' as const } : { limits: { kind: 'auto' as const, pad: 0.06 } }),
+      }),
+    },
+    colour: { kind: 'sequential', ramp: 'viridis', bar: 'none' },
+  }
   slices.forEach((s, i) => {
-    panels[ids[i] as string] = {
-      layers: [points([{ x: s.x, y: s.y, values: s.numbers, name: '__trials', size: 6, opacity: 0.85 }], { mode })],
-      options: {
-        x: { ...parameterAxis(study, s.path), splitLine: false },
-        y: {
-          ...(i === 0 ? { label: objectiveLabel(study, options) } : {}),
-          ...(options.log === true ? { scale: 'log' as const } : {}),
-          ...(yLimits === undefined || options.log === true ? {} : { limits: { kind: 'auto' as const, pad: 0.06 } }),
-        },
-      },
-    }
+    scales[`x${i}`] = axisScale({ ...parameterAxis(study, s.path), splitLine: false })
   })
-  return subplots(grid, panels, {
-    figure: { ...fig, mode },
-    mode,
-    legend: false,
-    tooltip: false,
-    ...(options.title === undefined ? {} : { title: options.title }),
-  })
+  return specToECharts(
+    figureSpec({
+      figure: { ...fig, mode },
+      ...(options.title === undefined ? {} : { title: options.title }),
+      cols: Math.max(1, slices.length),
+      wspace: 28,
+      scales,
+      panels: slices.map((s, i) => ({
+        id: `r0c${i}`,
+        col: i,
+        x: `x${i}`,
+        marks: [pointMark({ x: s.x, y: s.y, values: s.numbers, size: 6, opacity: 0.85 })],
+      })),
+      legend: false,
+      interaction: { tooltip: false },
+    }),
+  )
 }
 
 /**
@@ -271,47 +296,37 @@ export function contourChart(
   const power = (v: number): string => formatNumber(10 ** v, { digits: 2 })
   const xs = c.x.ticks.map(tx)
   const ys = c.y.ticks.map(ty)
-  const t = tokens(mode)
   const grid = c.z.map((row) => [...row])
-  const field = heatmap(grid, { x: xs, y: ys, mode, label: objectiveLabel(study, options) })
-  const levels = contours(grid, {
-    x: xs,
-    y: ys,
-    levels: options.levels ?? 8,
-    colour: t.fg,
-    opacity: 0.35,
-    width: 0.8,
-    labels: false,
-    mode,
-  })
-  const trials = points(
-    [
-      {
-        x: c.points.map((p) => tx(p.x)),
-        y: c.points.map((p) => ty(p.y)),
-        name: '__trials',
-        colour: t.fg,
-        size: 5,
-        opacity: 0.85,
-      },
-    ],
-    { mode },
-  )
-  const axis = (path: string, log: boolean, ticks: readonly number[], study: Study): AxisSpec => {
-    const r = extentOf(ticks) ?? [0, 1]
+  const xr = extentOf(xs) ?? [0, 1]
+  const yr = extentOf(ys) ?? [0, 1]
+  const axis = (path: string, log: boolean, r: Range): AxisSpec => {
     if (log) return { label: path, limits: r, format: power }
     const spec = parameterAxis(study, path)
     return { ...spec, limits: spec.limits ?? r }
   }
-  return cartesian([field, levels, trials], {
-    mode,
-    ...(options.figure === undefined ? {} : { figure: options.figure }),
-    ...(options.title === undefined ? {} : { title: options.title }),
-    x: axis(xPath, c.x.log, xs, study),
-    y: axis(yPath, c.y.log, ys, study),
-    legend: false,
-    tooltip: false,
-  })
+  // Drawn through the figure spec: the surrogate as a field with its colour bar, contour lines over it, the trials on top.
+  return plotChart(
+    [
+      fieldMark({ x: xr, y: yr, values: grid }),
+      contourMark({ x: xr, y: yr, values: grid, levels: options.levels ?? 8, colour: 'fg', opacity: 0.35, width: 0.8 }),
+      pointMark({
+        x: c.points.map((p) => tx(p.x)),
+        y: c.points.map((p) => ty(p.y)),
+        colour: 'fg',
+        size: 5,
+        opacity: 0.85,
+      }),
+    ],
+    {
+      ...plotFrame(options),
+      ...(options.mode === undefined ? { mode } : {}),
+      x: axis(xPath, c.x.log, xr),
+      y: axis(yPath, c.y.log, yr),
+      legend: false,
+      tooltip: false,
+    },
+    { colour: { kind: 'sequential', label: objectiveLabel(study, options) } },
+  )
 }
 
 /**
@@ -335,47 +350,25 @@ export function intermediateChart(
   study: Study,
   options: StudyChartOptions & { readonly step?: string } = {},
 ): EChartsOption {
-  const mode = options.mode ?? options.figure?.mode ?? 'light'
-  const t = tokens(mode)
   const curves = intermediateValues(study)
+  // Drawn through the figure spec: one line per trial, pruned ones muted and complete ones blue, a legend entry each.
   const pruned = curves.filter((c) => c.state === 'pruned')
   const complete = curves.filter((c) => c.state !== 'pruned')
-  const layers: Layer[] = []
-  if (pruned.length > 0)
-    layers.push(
-      lines(
-        pruned.map((c, i) => ({
-          x: c.steps,
-          y: c.values,
-          name: i === 0 ? 'pruned' : '__pruned',
-          colour: t.muted,
-          width: 1,
-          opacity: 0.55,
-        })),
-        { mode },
+  return plotChart(
+    [
+      ...pruned.map((c) =>
+        lineMark({ x: c.steps, y: c.values, key: 'pruned', colour: 'muted', width: 1, opacity: 0.55 }),
       ),
-    )
-  if (complete.length > 0)
-    layers.push(
-      lines(
-        complete.map((c, i) => ({
-          x: c.steps,
-          y: c.values,
-          name: i === 0 ? 'complete' : '__complete',
-          colour: t.tab0,
-          width: 1.4,
-          opacity: 0.85,
-        })),
-        { mode },
+      ...complete.map((c) =>
+        lineMark({ x: c.steps, y: c.values, key: 'complete', colour: 'tab0', width: 1.4, opacity: 0.85 }),
       ),
-    )
-  return cartesian(layers, {
-    mode,
-    ...(options.figure === undefined ? {} : { figure: options.figure }),
-    ...(options.title === undefined ? {} : { title: options.title }),
-    x: { label: options.step ?? 'step' },
-    y: { label: objectiveLabel(study, options), ...(options.log === true ? { scale: 'log' as const } : {}) },
-    legend: true,
-    tooltip: false,
-  })
+    ],
+    {
+      ...plotFrame(options),
+      x: { label: options.step ?? 'step' },
+      y: { label: objectiveLabel(study, options), ...(options.log === true ? { scale: 'log' as const } : {}) },
+      legend: true,
+      tooltip: false,
+    },
+  )
 }

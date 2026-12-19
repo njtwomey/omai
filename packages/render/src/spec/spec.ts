@@ -312,6 +312,8 @@ export interface ContourMark extends MarkBase {
   readonly levels?: number | readonly number[]
   readonly colourScale?: string
   readonly width?: number
+  /** Line opacity (default 1). */
+  readonly opacity?: number
 }
 
 /**
