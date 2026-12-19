@@ -14,11 +14,10 @@ import { extentOf, padRange } from '../figure/limits.ts'
 import { plotChart } from '../spec/plot.ts'
 import { lineMark } from '../spec/spec.ts'
 import type { ColourMode } from '../theme/tokens.ts'
-import { colourFor, modeOf, numbers } from './_data.ts'
+import { colourFor, numbers } from './_data.ts'
 import { deferMode, isModeless } from './_mode.ts'
-import { plainPlot } from './_spec.ts'
 import { band, lines } from './lines.ts'
-import { cartesian, type Layer, layer, type PlotOptions } from './plot.ts'
+import { type Layer, layer, type PlotOptions } from './plot.ts'
 import { points } from './points.ts'
 
 /** Options shared by the distribution layers. */
@@ -550,37 +549,23 @@ export function densityChart(
   dists: readonly { readonly name: string; readonly dist: Distribution; readonly colour?: string }[],
   options: PlotOptions & { readonly range?: Range; readonly n?: number } = {},
 ): EChartsOption {
-  const mode = modeOf(options)
   const ranges = dists.map((d) => distributionRange(d.dist))
   const range: Range = options.range ?? [minOf(ranges.map((r) => r[0])), maxOf(ranges.map((r) => r[1]))]
   const { range: _, n: count, ...plot } = options
-  if (plainPlot(plot)) {
-    // Drawn through the figure spec: each density a line keyed by its name, on one grid of x values.
-    const x = linspace(range[0], range[1], Math.max(2, count ?? 200))
-    const xs = toFlat(x)
-    return plotChart(
-      dists.map((d) =>
-        lineMark({
-          x: xs,
-          y: toFlat(d.dist.prob(x)),
-          key: d.name,
-          ...(d.colour === undefined ? {} : { colour: d.colour }),
-        }),
-      ),
-      { tooltip: 'axis', ...plot },
-    )
-  }
-  const layers = dists.map((d, i) =>
-    density(d.dist, {
-      range,
-      mode,
-      name: d.name,
-      colourOffset: i,
-      ...(d.colour === undefined ? {} : { colour: d.colour }),
-      ...(options.n === undefined ? {} : { n: options.n }),
-    }),
+  // Drawn through the figure spec: each density a line keyed by its name, on one grid of x values.
+  const x = linspace(range[0], range[1], Math.max(2, count ?? 200))
+  const xs = toFlat(x)
+  return plotChart(
+    dists.map((d) =>
+      lineMark({
+        x: xs,
+        y: toFlat(d.dist.prob(x)),
+        key: d.name,
+        ...(d.colour === undefined ? {} : { colour: d.colour }),
+      }),
+    ),
+    { tooltip: 'axis', ...plot },
   )
-  return cartesian(layers, { tooltip: 'axis', ...options })
 }
 
 /**

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { heatmapSpec } from '../charts/heatmap.ts'
+import { figure } from '../figure/figure.ts'
 import { sceneToSvg } from '../svg/svg.ts'
 import { decisionClock, gridClock, lossClock, multiplesClock, pairSpecs, treeClock } from './_acceptance.ts'
 import { FAMILIES } from './_families.ts'
 import { specToChartSvg } from './echarts.ts'
+import { withLinks } from './links.ts'
 import { specToScene } from './scene.ts'
 
 // The reference pictures of the acceptance figures (R7), drawn by both backends at one step each. A change to them
@@ -63,4 +66,26 @@ describe('reference pictures of a synchronised pair', () => {
     await expect(sceneToSvg(specToScene(right))).toMatchFileSnapshot(`${REFERENCES}/08-right.scene.svg`)
     await expect(specToChartSvg(left)).toMatchFileSnapshot(`${REFERENCES}/08-left.echarts.svg`)
   })
+})
+
+// A heatmap with a range selected on its colour bar: the values outside dimmed, the range marked on the bar.
+describe('reference pictures of a colour-bar selection', () => {
+  for (const mode of ['light', 'dark'] as const)
+    it(`a heatmap with a selected range (${mode})`, async () => {
+      const z = [
+        [0, 1, 2, 3],
+        [1, 2, 3, 4],
+        [2, 3, 4, 5],
+      ]
+      const spec = heatmapSpec(
+        z,
+        { smooth: 'cells', label: 'value' },
+        { figure: figure({ width: 320, height: 220, mode }) },
+      )
+      const chosen = withLinks(spec, { selection: [], colourRange: { scale: 'colour', range: [1.5, 3.5] } })
+      await expect(specToChartSvg(chosen)).toMatchFileSnapshot(`${REFERENCES}/heatmap-selected-${mode}.echarts.svg`)
+      await expect(sceneToSvg(specToScene(chosen))).toMatchFileSnapshot(
+        `${REFERENCES}/heatmap-selected-${mode}.scene.svg`,
+      )
+    })
 })

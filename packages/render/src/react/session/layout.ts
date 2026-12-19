@@ -61,9 +61,33 @@ export type Facet =
 /**
  * One panel of a layout. Panels of the tape (`curves`, `series`, `sweep`) scrub the cursor on click; panels of a step
  * (`rows`, `probe`, `tensor`, `trajectory`, `field`, `strip`, `table`, `images`, `graph`, `points`, `scene`) follow it.
+ *
+ * The vocabulary is closed (R3 of the render programme): the generic kinds ({@link GenericPanel}: `figure`, `curves`,
+ * `series`, `sweep`, `trajectory`, `tensor`, `probe`, `projection`, `multiples`, `inner`, `tape`) compose
+ * anything, and the kinds that draw one record kind or read model paths ({@link FrozenPanel}) are frozen: they keep
+ * working, take no new options, and no kind of their sort is added. A new figure is a `figure` panel (a builder the page
+ * registers by name), and a record is drawn by its view through a `probe` panel.
  */
 export type Panel =
-  /** The training rows with the probe overlay at the viewed step (sessions on a dataset only). */
+  /**
+   * A figure the page builds (the generic panel): `name` picks a builder from `SessionPanels`' `figures` prop, a
+   * function from what the viewed step shows (the step, the tape, the state, probes, the panel's figure) to a figure
+   * spec or a scene, or a `FigureClock` of its own. It plays on the page's clock and link store (hover, brush, zoom and
+   * seek shared with every figure there) and exports headless like any panel. `args` reach the builder (a small-multiples
+   * facet over `args` sets them per cell); `reads` lists the derived paths it probes, so a tape file stores them;
+   * `hold` fixes the figure's fitted scales over the run so far, so the axes stay still while it plays.
+   */
+  | {
+      readonly kind: 'figure'
+      readonly name: string
+      readonly args?: Json
+      readonly reads?: readonly { readonly path: string; readonly args?: Json }[]
+      readonly hold?: boolean
+      /** The x scale whose values are steps of the run: a click on a panel on it moves the step cursor there. */
+      readonly seek?: string
+      readonly title?: string
+    }
+  /** Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel. The training rows with the probe overlay at the viewed step (sessions on a dataset only). */
   | {
       readonly kind: 'rows'
       /**
@@ -195,6 +219,7 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A vector field probed at the viewed step (a `vectorField` record: a flow, a score field, a phase portrait with
    * nullclines and classified fixed points) drawn as arrows or streamlines, and, with `trajectory`, tensor paths of the
    * tape over it up to the viewed step, each ending in its current point.
@@ -213,15 +238,18 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A position-aligned strip probed at the viewed step (a `strip` record): tokens on x, a row of cells per track beneath
    * them (probabilities, an attention row, gates, the states of a trellis), tags, the chosen path and marks.
    */
   | { readonly kind: 'strip'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A small table probed at the viewed step (a `markedTable` record): cells tinted by status, the decision outlined.
    */
   | { readonly kind: 'table'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * Many small images probed at the viewed step (an `imageSteps` record; the latest step at or before the viewed one):
    * a row per group with its name, and a caption under each image when the step has them.
    */
@@ -234,6 +262,7 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A graph probed at the viewed step (a `structureSteps` record): the same nodes and edges, each node's colour, size,
    * label and position and each edge's width, label and dash read from the latest recorded step at or before the viewed
    * one.
@@ -246,6 +275,7 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A point set probed at the viewed step (a `pointsSteps` record): the points of every step up to it, or the set at it,
    * on axes that hold still over the whole run; in three dimensions a cloud to orbit.
    */
@@ -265,11 +295,13 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A scene probed at the viewed step (a `sceneSteps` record): the latest recorded scene at or before it, with its
    * caption (agents on a plane, a plant and its horizon, a drawing being built).
    */
   | { readonly kind: 'scene'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A zoomable picture of a grid: the panel probes `path` with `args` extended by `view` (`{ x: [low, high], y: [low,
    * high] }`, the viewport being drawn) and `size` (`[columns, rows]` of the raster wanted), and draws the
    * `decisionSurface` with `values` it returns (a fractal's escape times, a field). The wheel, dragging and pinching
@@ -291,6 +323,7 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A slice through a loss landscape probed at the viewed step (a `landscapeSlice` record): the loss along one
    * direction through the iterate as a curve with the optimiser's iterates and the Armijo and Wolfe lines on it, or
    * over a plane as contours (or a surface to orbit) with the path of the iterates drawn over them.
@@ -303,30 +336,35 @@ export type Panel =
       readonly title?: string
     }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * The region of absolute stability of an ODE method probed at the viewed step (a `stabilityRegion` record): the
    * region of the complex plane where `|R(z)| <= 1` filled, with its boundary, and the eigenvalues times the step size
    * marked inside or outside it.
    */
   | { readonly kind: 'stability'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A fitted equation probed at the viewed step (an `equationFit` record): the expression typeset beside the true one
    * with each coefficient coloured by its error and listed with its status in words, the fit against the truth, and
    * the residual in a strip beneath.
    */
   | { readonly kind: 'equation'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * An audio clip probed at the viewed step (an `audio` record): the waveform above its spectrogram, with a playhead
    * at the time the step stands at (the record's `frames`). Clicking the picture moves the step cursor; the button
    * plays the clip through WebAudio from the playhead and the cursor follows the sound.
    */
   | { readonly kind: 'audio'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * A transcript probed at the viewed step (a `transcript` record): the tokens so far in turns by role, tinted by the
    * weights of a track (an attention head; buttons choose among several), the token the step emitted outlined and
    * marked, and the heaviest tokens named beneath.
    */
   | { readonly kind: 'transcript'; readonly path: string; readonly args?: Json; readonly title?: string }
   /**
+   * Frozen (R3): no new options or kinds of this sort; a new figure is a `figure` panel.
    * Samples of a generative model probed at the viewed step (a `sampleGrid` record: small images or text from fixed
    * noise at recorded steps): the grid of the latest recorded step at or before it, with, when `filmstrip` is more than
    * zero, a row per earlier step (log-spaced) beneath, so the samples are seen to sharpen.
@@ -374,6 +412,42 @@ export type Panel =
   | { readonly kind: 'projection'; readonly name: string; readonly title?: string }
   /** The generic view of everything the tape holds, for debugging. */
   | { readonly kind: 'tape' }
+
+/**
+ * The panel kinds frozen by R3 of the render programme: each draws one record kind with its view, or reads paths that
+ * a few estimators name (`rows`). They keep working and take no new options; nothing of their sort is added. A new
+ * figure is a `figure` panel; a record is drawn by its view through a `probe` panel.
+ */
+export const FROZEN_PANEL_KINDS = [
+  'rows',
+  'field',
+  'strip',
+  'table',
+  'images',
+  'graph',
+  'points',
+  'scene',
+  'zoom',
+  'landscape',
+  'stability',
+  'equation',
+  'audio',
+  'transcript',
+  'samples',
+] as const
+
+/** A frozen panel kind (see {@link FROZEN_PANEL_KINDS}). */
+export type FrozenPanelKind = (typeof FROZEN_PANEL_KINDS)[number]
+
+/** A panel of a frozen kind: kept working, closed to new options and new kinds of its sort (R3). */
+export type FrozenPanel = Extract<Panel, { readonly kind: FrozenPanelKind }>
+
+/**
+ * A panel of a generic kind: the generic `figure`, the channels of the tape (`curves`, `series`, `sweep`,
+ * `trajectory`, `tensor`), a record through its view (`probe`, `projection`), and the panels that hold panels
+ * (`multiples`, `inner`) or the tape (`tape`).
+ */
+export type GenericPanel = Exclude<Panel, { readonly kind: FrozenPanelKind }>
 
 /**
  * A key moment of a narrative page: a step (`at`: a number, `'start'` or `'end'` for the head of a finished run), or

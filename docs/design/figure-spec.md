@@ -25,6 +25,10 @@ export of a page, tooltip content per mark (all built in stage 2, below).
 Built in stage 2: one clock for every player and export, scenes under the spec, one link store, the stage-1 leftovers
 that the spec can now say, and the references of a played, a composed and a synchronised figure (section "Stage 2").
 
+Built in stage 3: the generic figure panel of session layouts and the frozen record kinds, the tape panels as figure
+clocks, every panel exported headless, the colour mode fixed when a figure is built, a live colour-bar range selection,
+and the stage-2 leftovers (section "Stage 3").
+
 ## The spec
 
 A `FigureSpec` is plain data: the `Figure` (size, padding, mode, font size), a title, a grid (`rows`, `cols`, gaps),
@@ -242,6 +246,69 @@ outside `selected`; `heatmapChart` keeps the layer path because its colour bar t
 **Left for stage 3.** Point markers of their own (`plane`, `path://`), turned markers and labels on bubbles; a live
 colour-bar selection on the spec (then `heatmapChart` moves); `cellText` hover cells; the DOM fallback of the page
 export for layout panels (R3); removing the layer branches that `plainPlot` no longer reaches.
+
+## Stage 3: the session panels, the colour mode and the leftovers
+
+**One generic panel (R3).** A layout's `figure` panel (`{ kind: 'figure', name, args?, hold?, seek? }`) draws a figure
+the page registers by name in `figures`: a builder from what the viewed step shows (the step, the run so far, the
+state at the step, probes, the page's figure and mode, the panel's arguments) to a figure spec or a scene, or a
+`FigureClock` of its own. `panelFigureClock` (`react/session/figures.ts`) makes the builder a clock over the session;
+`PlayedFigure` (`SessionFigurePanel.tsx`) plays it on the page's step and link store through `SpecChart`, so it
+seeks, links and exports with the page. The record kinds are frozen: `FROZEN_PANEL_KINDS` (rows, field, strip, table,
+images, graph, points, scene, zoom, landscape, stability, equation, audio, transcript, samples) keep working and take no
+new options or siblings; `GenericPanel` is the rest. A new picture is a figure panel.
+
+**The tape panels onto the generic panel.** The panels that are only a chart of channels now build a figure spec at
+step t (`react/session/channels.ts`) and play it as a clock in `PlayedFigure`:
+
+| Panel                           | Before (layer path)                                    | After (spec clock)                                                    |
+| ------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
+| `curves` (overlay, comparison)  | ECharts lines, a step marker layer                     | the same lines and legend; truth and events keyed rules in the legend |
+| `curves` with `runs` (a family) | faint runs, the mean in bold                           | the same                                                              |
+| `curves` with intervals         | an interval strip on y from -1                         | the same bars and colours; y from 0                                   |
+| `sweep`                         | trials, the viewed one an `emptyCircle`                | the same, the viewed one a hollow spec marker                         |
+| `series`                        | one line per element                                   | the same                                                              |
+| `trajectory`                    | paths, heads, an ellipse, the surface as a ramp at 0.6 | the same paths; the surface as muted contour lines                    |
+| `tensor` (no labels or marks)   | an ECharts heatmap of cells                            | labelled cells (values written up to 36), a viridis bar               |
+
+The marked tensor (row and column labels, marks) keeps `matrixMarksView`; `probe` and `projection` draw records
+through their views. Two backend fixes came with it: keyed rules reach the ECharts legend, and cells on a one-category
+band axis no longer collapse.
+
+**Every panel exports headless.** `layoutParts(layout, ctx, t)` (`react/session/stills.ts`) draws each panel of a
+layout at a step from the session alone: figure panels from their clocks, the tape panels from `channels.ts`, the rows
+and field panels from pure builders split out of their components (`rows.ts`, `field.ts`), record panels from their
+still views (`stillOf`), multiples per facet cell; `partsPage` sets the parts in a grid under their titles and
+`pageSvg` frames it. `SessionExport` draws stills and recordings from it: the DOM capture and the recorder that moved
+the cursor are gone (`root` is accepted and unused). Not exported yet: the `tape` debug view and `inner` sessions.
+
+**The colour mode is fixed when a figure is built (R6).** Builders note the mode an option was built in
+(`theme/_built.ts`, on a symbol key, kept by a spread copy and ignored by ECharts and JSON); `chartToSvg` draws it in
+that mode, so an export never puts a light chart under the dark theme, and draws a hand-written option in the site's
+dark theme unless asked for light, with an optional background. Headless clock frames of scenes default to dark.
+Building defaults stay light (a decision for the owner). Contrast against the background: text at least 4.5:1 in both
+modes (muted 4.74 light, 7.85 dark); grid and axis lines are faint by design (1.3 to 1.9); the Tableau palette reaches
+3:1 for every colour in dark, but in light tab1, tab6, tab8 and tab9 fall to 2.0 to 2.7.
+
+**A live colour-bar selection.** `LinkState.colourRange` (a colour scale and a range of its values): `withLinks` sets
+it as the `selected` of every field on that scale (kept per field and range, so a hover repaints nothing), the
+resolved bar carries it (`ResolvedColourBar.selected`, `barSelection`) and both backends veil the bar outside the
+range with a handle at each end. `linkHandlers` selects by a drag along a bar and clears by a click on it
+(`colourRange`, default on), so `SpecChart` has it with no option. `heatmapSpec` (`charts/heatmap.ts`) builds a
+heatmap as a spec and `heatmapChart` draws it through the ECharts backend; the layer `heatmap` keeps its visual-map
+selection for the views that compose it.
+
+**The stage-2 leftovers.** Point marks take markers of their own (`symbol`, an SVG path, drawn as polygons by the scene
+backend, `spec/_symbol.ts`), turned markers (`rotate`, clockwise, one or per point), `hollow` markers and labels beside
+each marker clear of its size (`labels`, `label`); `scatterChart` keeps the layer path only for `image://` symbols.
+`cellText` becomes transparent rectangles with their own tooltip text (an ECharts formatter, a scene `<title>`).
+`plainPlot` and its fourteen unreachable layer branches are gone (no reference to it remains). A field of cells now
+reaches half a cell past its end nodes, as its image is painted.
+
+**References.** `panel-figure-t{1,4,8}.scene.svg` (a builder over a session at three steps), `page-dark.svg` (a page
+exported headless, dark) and `heatmap-selected-{light,dark}.{echarts,scene}.svg` (`react/session/references.test.ts`,
+`spec/references.test.ts`). Gallery: `charts/18-point-markers`, `interaction/08-colour-bar-selection`,
+`panels/12-figure-panel`.
 
 ## Changes to the plan the prototype suggests
 

@@ -12,10 +12,12 @@ import { imageSeries } from '../charts/matrices.ts'
 import { type AxisSpec, chartFrame, type Layer, layer, panelParts } from '../charts/plot.ts'
 import { SYMBOLS } from '../charts/symbols.ts'
 import { chartToSvg, svgDataUrl } from '../svg/export.ts'
-import { sceneToSvg } from '../svg/svg.ts'
+import { escapeXml, sceneToSvg } from '../svg/svg.ts'
+import { builtIn } from '../theme/_built.ts'
 import { formatNumber } from '../theme/format.ts'
 import { tokens } from '../theme/tokens.ts'
 import {
+  barSelection,
   type LegendEntry,
   type ResolvedAxis,
   type ResolvedFigure,
@@ -23,7 +25,7 @@ import {
   type ResolvedPanel,
   resolveFigure,
 } from './resolve.ts'
-import type { FigureSpec, Shape } from './spec.ts'
+import type { FigureSpec, MarkShape } from './spec.ts'
 
 /** What a custom series' renderItem is given: the value of a dimension, a point's pixel, and a band's size. */
 interface ItemApi {
@@ -37,7 +39,7 @@ interface ItemParams {
   readonly coordSys: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 }
 
-const SYMBOL: Readonly<Record<Shape, string>> = {
+const SYMBOL: Readonly<Record<MarkShape, string>> = {
   circle: 'circle',
   square: 'rect',
   triangle: 'triangle',
@@ -52,9 +54,13 @@ function pixelOf(panel: ResolvedPanel, secondary: boolean): (api: ItemApi, x: nu
   const ya = secondary && panel.y2 !== undefined ? panel.y2 : panel.y
   const xb = xa.kind === 'band'
   const yb = ya.kind === 'band'
+  // The nearest category, kept inside the axis: the edge of the last band (a half past it) rounds past the axis, where
+  // ECharts has no category to measure from (on a one-category axis, everything would land on its centre).
+  const inside = (v: number, a: ResolvedPanel['x']): number =>
+    Math.min(Math.max(Math.round(v), 0), Math.max(0, (a.categories?.length ?? 1) - 1))
   return (api, x, y) => {
-    const xi = xb ? Math.round(x) : x
-    const yi = yb ? Math.round(y) : y
+    const xi = xb ? inside(x, xa) : x
+    const yi = yb ? inside(y, ya) : y
     const [cx = Number.NaN, cy = Number.NaN] = api.coord([xi, yi])
     if (!xb && !yb) return [cx, cy]
     const [sx = 0, sy = 0] = api.size([1, 1])
@@ -164,14 +170,39 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
     }
     case 'points': {
       const bg = tokens(mode).bg
+      // A hollow marker is its outline in the colour, over nothing.
+      const paint = (c: string | undefined): Record<string, unknown> =>
+        mark.hollow ? { color: 'transparent', borderColor: c, borderWidth: 1.5 } : { color: c }
       const data = mark.x.map((x, i) => ({
         value: [x, mark.y[i] ?? Number.NaN],
         ...(mark.sizes === undefined ? {} : { symbolSize: mark.sizes[i] ?? 0 }),
-        ...(mark.shapes === undefined ? {} : { symbol: SYMBOL[mark.shapes[i] ?? 'circle'] }),
-        ...(mark.colours === undefined ? {} : { itemStyle: { color: mark.colours[i] } }),
+        ...(mark.shapes === undefined || mark.symbol !== undefined
+          ? {}
+          : { symbol: SYMBOL[mark.shapes[i] ?? 'circle'] }),
+        // ECharts turns a symbol anticlockwise; the spec's angle is clockwise.
+        ...(mark.rotations === undefined ? {} : { symbolRotate: -(mark.rotations[i] ?? 0) }),
+        ...(mark.colours === undefined ? {} : { itemStyle: paint(mark.colours[i]) }),
         ...(mark.ids?.[i] === undefined ? {} : { id: mark.ids[i] }),
         ...(mark.tooltip?.[i] === undefined ? {} : { text: mark.tooltip[i] }),
       }))
+      const labels = mark.labels
+      const style = mark.label
+      const label =
+        labels === undefined || style === undefined
+          ? {}
+          : {
+              label: {
+                show: true,
+                position: style.position,
+                distance: 4,
+                offset: [...style.offset],
+                fontSize: style.size,
+                color: style.colour,
+                fontWeight: style.weight,
+                fontFamily: style.family ?? tokens(mode).font,
+                formatter: (p: { readonly dataIndex: number }) => labels[p.dataIndex] ?? '',
+              },
+            }
       // A mark's own tooltip text per datum, when it has some.
       const own =
         mark.tooltip === undefined
@@ -183,18 +214,19 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
             type: 'scatter',
             name: mark.key ?? '__points',
             data,
-            symbol: SYMBOL[mark.shape],
+            symbol: mark.symbol ?? SYMBOL[mark.shape],
             symbolSize: mark.size,
-            ...(mark.shape === 'cross' ? { symbolKeepAspect: true } : {}),
+            ...(mark.shape === 'cross' || mark.symbol !== undefined ? { symbolKeepAspect: true } : {}),
             color: mark.colour,
             itemStyle: {
-              color: mark.colour,
               opacity: mark.opacity,
-              ...(mark.outline ? { borderColor: bg, borderWidth: 1 } : { borderWidth: 0 }),
+              ...(mark.outline && !mark.hollow ? { borderColor: bg, borderWidth: 1 } : { borderWidth: 0 }),
+              ...paint(mark.colour),
             },
             emphasis: { scale: 1.3 },
             clip: true,
             ...own,
+            ...label,
           } as SeriesOption,
         ]),
       )
@@ -217,8 +249,12 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
         layer([
           {
             type: 'line',
-            name: '__rule',
+            // Named by its key, so the legend's entry toggles it (several rules of one key share the entry).
+            name: mark.key ?? '__rule',
             data: [],
+            ...(mark.key === undefined
+              ? {}
+              : { color: mark.colour, lineStyle: { color: mark.colour, type: mark.dash } }),
             markLine: {
               silent: true,
               symbol: 'none',
@@ -262,7 +298,15 @@ function layerOf(mark: ResolvedMark, panel: ResolvedPanel, fig: ResolvedFigure):
             {
               color: mark.colour,
               silent: false,
-              tooltip: { show: true },
+              // A mark's own tooltip text per rectangle (a heatmap's cells), or the rectangle's corners.
+              tooltip:
+                mark.tooltip === undefined
+                  ? { show: true }
+                  : {
+                      show: true,
+                      formatter: (p: { readonly value?: readonly number[] }) =>
+                        escapeXml(mark.tooltip?.[p.value?.[4] ?? -1] ?? '').replaceAll('\n', '<br/>'),
+                    },
               encode: { x: [0, 1], y: [2, 3], tooltip: [0, 1, 2, 3] },
             },
           ),
@@ -561,6 +605,27 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
       },
       silent: true,
     })
+    // A selection on the bar: the parts outside it veiled in the background, a handle at each end.
+    const chosen = barSelection(bar)
+    if (chosen !== undefined) {
+      const { x, y, width, height } = bar.rect
+      const veil = { fill: t.bg, opacity: 0.75 }
+      graphic.push(
+        { type: 'rect', shape: { x, y, width, height: chosen.top - y }, style: veil, silent: true },
+        {
+          type: 'rect',
+          shape: { x, y: chosen.bottom, width, height: y + height - chosen.bottom },
+          style: veil,
+          silent: true,
+        },
+        ...[chosen.top, chosen.bottom].map((at) => ({
+          type: 'rect',
+          shape: { x: x - 3, y: at - 1, width: width + 6, height: 2 },
+          style: { fill: t.fg },
+          silent: true,
+        })),
+      )
+    }
     const right = bar.rect.x + bar.rect.width + 6
     graphic.push(
       {
@@ -694,7 +759,7 @@ export function specToECharts(spec: FigureSpec | ResolvedFigure, options: EChart
         }
       : {}),
   }
-  return option as EChartsOption
+  return builtIn(option, mode) as EChartsOption
 }
 
 /**

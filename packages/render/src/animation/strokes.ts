@@ -6,15 +6,14 @@
  * without the markup. The browser draws text itself and needs none of this.
  */
 
+import type { Vec2 } from 'omai-engine/base'
 import { digitPenPaths } from 'omai-engine/datasets'
 import type { GroupNode, Paint, PathNode, Scene, SceneNode, TextNode } from 'omai-engine/scene'
-
-type Point = readonly [number, number]
 
 /** A glyph: its advance in grid units and its strokes, on a grid with the cap height 0 to 6 (y down, baseline at 6). */
 interface Glyph {
   readonly advance: number
-  readonly strokes: readonly (readonly Point[])[]
+  readonly strokes: readonly (readonly Vec2[])[]
 }
 
 // The glyphs other than digits, as polylines: points "x,y" apart by spaces, polylines apart by ";". Width 4 unless
@@ -119,12 +118,12 @@ const DRAWN: Readonly<Record<string, string | readonly [string, number]>> = {
   '\u{3c0}': '0,2 4.4,2;1,2 1,6;3.4,2 3.4,6',
 }
 
-function parse(source: string): (readonly Point[])[] {
+function parse(source: string): (readonly Vec2[])[] {
   return source.split(';').map((line) =>
     line
       .trim()
       .split(/\s+/)
-      .map((p): Point => {
+      .map((p): Vec2 => {
         const [x, y] = p.split(',').map(Number)
         return [x ?? 0, y ?? 0]
       }),
@@ -135,7 +134,7 @@ function parse(source: string): (readonly Point[])[] {
 const DIGITS: Readonly<Record<string, Glyph>> = Object.fromEntries(
   digitPenPaths.map((path, d) => [
     String(d),
-    { advance: 3.6, strokes: [path.map(([x, y]): Point => [x * 3.6, ((y - 0.1) / 0.8) * 6])] },
+    { advance: 3.6, strokes: [path.map(([x, y]): Vec2 => [x * 3.6, ((y - 0.1) / 0.8) * 6])] },
   ]),
 )
 

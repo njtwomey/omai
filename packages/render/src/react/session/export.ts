@@ -46,6 +46,8 @@ function requestsOfPanel(panel: Panel): ProbeRequest[] {
       return at(panel.over?.path, panel.over?.args)
     case 'tensor':
       return at(panel.marksPath, panel.marksArgs)
+    case 'figure':
+      return (panel.reads ?? []).flatMap((r) => at(r.path, r.args))
     default:
       return []
   }

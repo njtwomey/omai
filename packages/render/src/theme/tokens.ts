@@ -324,7 +324,7 @@ export function isThemeToken(name: string): name is ThemeToken {
  * @example
  * ```ts
  * import { paintRgba } from 'omai-render/theme'
- * paintRgba('fg', 'dark') // => [230, 237, 243, 1]
+ * paintRgba('fg', 'dark') // => [250, 250, 250, 1]
  * ```
  */
 export function paintRgba(
