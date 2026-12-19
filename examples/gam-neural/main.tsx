@@ -16,7 +16,7 @@ import { Log, metricSeries } from 'omai-engine/trace'
 import { cartesian, lines, points } from 'omai-render/charts'
 import { MUTED, mix, PAPER, tab } from '../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 import { pixelText, pixelTextWidth } from '../_shared/pixel-text.ts'
 
 export const meta: ExampleModule['meta'] = {
@@ -279,12 +279,14 @@ export function View({ result }: { result: Result }) {
       ]),
     ],
     {
+      figure: panelFigure(710, 420),
       x: { label: 'x', limits: [lo, hi] },
       y: { label: 'effect', limits: [yLo, yHi] },
       legend: true,
     },
   )
   const loss = cartesian([lines([{ y: [...result.loss], name: 'training loss', colour: 'tab0', width: 2 }])], {
+    figure: panelFigure(320, 420),
     x: { label: 'step' },
     y: { label: 'loss', scale: 'log' },
     legend: false,

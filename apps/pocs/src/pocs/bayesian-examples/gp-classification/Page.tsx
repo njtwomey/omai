@@ -35,7 +35,7 @@ const PANELS = {
 }
 // The reference: a long NUTS run of the same problem (the latent function whitened, so no funnel), in a worker of its own.
 const REFERENCE = { method: 'nuts', numChains: 2, numWarmup: 150, numDraws: 250, thin: 1 }
-const ORANGE = '#e8743b'
+const ORANGE = 'tab1'
 
 interface Bands {
   readonly mean: readonly number[]

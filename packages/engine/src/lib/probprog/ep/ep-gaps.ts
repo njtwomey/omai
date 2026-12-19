@@ -276,8 +276,6 @@ export interface EpDirection {
   /** What supporting it takes beyond what exists (a rule, a mapping, a family), or what already supports it. */
   readonly needs: string
   readonly size: 'small' | 'medium' | 'large'
-  /** The suite's pages (poc slugs) that already show something of it. */
-  readonly pages: readonly string[]
 }
 
 /**
@@ -300,7 +298,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Gates and an interval constraint exist; the copy index as a lookup on the data side may need a mapping. Higher dimensions (a torus) are a grid of copies.',
     size: 'medium',
-    pages: [],
   },
   {
     id: 'kalman',
@@ -311,7 +308,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Runs: a `scan` whose state is a multivariate normal and whose step is `ops.matvec(F, prev)` is a Gaussian vector per step with a dense `gaussian-transition` between neighbours, and the readings are `ops.dot(h, state)` rows; a position and velocity tracker agrees with the Kalman smoother and the filter log likelihood to rounding (EP is exact on the chain). A random transition matrix, a time-varying one, non-square observations (several readings per step as one vector) and a non-Gaussian reading in a vector scan are not mapped.',
     size: 'medium',
-    pages: ['ep-program-tracker', 'ep-program-kalman'],
   },
   {
     id: 'switching',
@@ -322,7 +318,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Discrete chains and Gaussian emissions run exactly; unknown emission parameters shared across time are loopy (the changepoint program is overconfident when a regime is barely visited), unknown transition rows (a Dirichlet per row, one gate per step) run and agree with Gibbs when every regime is visited, and a gate over a whole sub-chain needs the gate node.',
     size: 'large',
-    pages: ['ep-program-changepoint', 'ep-program-changepoint-extended'],
   },
   {
     id: 'volatility',
@@ -333,7 +328,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'A correlated pair of chains (dense transitions), a jump gate, and for GARCH a deterministic non-Gaussian recursion (`apply` through time).',
     size: 'large',
-    pages: ['ep-log-scale'],
   },
   {
     id: 'survival',
@@ -344,7 +338,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Weibull and log-normal likelihoods with right censoring are in the registry and a Weibull with a random shape is a pair site (`weibull-shape-learned`); interval censoring, a censoring flag in the model language and the Cox partial likelihood (a ranking over risk sets) are not.',
     size: 'medium',
-    pages: [],
   },
   {
     id: 'count-models',
@@ -355,7 +348,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'The hurdle count (`hurdlePoisson`: a Beta zero probability, a zero-truncated Poisson on a log-linear rate, the coefficients within 0.004 sds of a grid) runs; a count with a random rate shape and a hurdle on a negative binomial (a truncated negative binomial row) are not mapped.',
     size: 'medium',
-    pages: ['ep-poisson-log', 'ep-program-zero-inflated', 'ep-hurdle-poisson'],
   },
   {
     id: 'ranking',
@@ -366,7 +358,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Win/loss and draws (an ordinal probit with the draw margin as cut points) on a skill difference run, teams are sums (affine, supported); a learned draw margin is not mapped, a Plackett-Luce ranking is a softmax over the remaining players (the multiclass site, not yet written as a ranking), drifting skills need a scalar chain per player.',
     size: 'medium',
-    pages: ['ep-skill-difference', 'ep-program-skills', 'ep-skill-draws'],
   },
   {
     id: 'factor-models',
@@ -377,7 +368,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'The numeric `product` factor exists for scalars; a bilinear factor on whole vectors with packed beliefs, and an ARD precision per factor (the gamma precision rule); many loops, so structured or stochastic EP. A latent-variable model of smooth functions (a GPLVM written with random Fourier features, `gplvmFourierModel`) runs as one `gplvm-row` factor per point (its weights integrated out on a grid over the coordinate), with the limits of the gap `gplvm-features`.',
     size: 'large',
-    pages: [],
   },
   {
     id: 'mixed-membership',
@@ -388,7 +378,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Topic models run (a plate of Dirichlet mixtures, a word read through its topic as a gate of conjugate discrete factors: LDA-lite agrees with the exact enumeration within 0.3 sds); a pair of indices (blocks) needs a two-index gate, and a large corpus stochastic EP.',
     size: 'large',
-    pages: ['ep-gate-weight-dirichlet', 'ep-topic-model'],
   },
   {
     id: 'mixture-regression',
@@ -399,7 +388,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Runs: `ops.pick(matmul(X, B), z)` is the prediction of the class `z` picks, one gate of Gaussian likelihoods per row (a known index, as in a change point, is the lookup of the branches); a mixture of two lines agrees with the enumeration of the assignments within 0.2 sds. A class that picks a different family (`d.gate(z, [poisson(..), negativeBinomial(..)])`: a count that is a Poisson or an overdispersed one, a regression or a constant) is one gate per row whose branches are the factors each family maps to alone; a branch that is a hurdle or a nested gate, and an index that is a computed random value, are refused. Experts with a class that depends on the input (a gating network) and unknown noise per class are not mapped.',
     size: 'medium',
-    pages: ['ep-gate', 'ep-gate-random', 'ep-mixture-regression'],
   },
   {
     id: 'multiclass',
@@ -410,7 +398,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'The multinomial logit (softmax) and probit run for any number of classes (`multiclass-site`: the product grid up to six, an auxiliary-variable integral beyond, a linear classifier atom with its calibration over seeds and one of eight alternatives), and a multiclass GP as one dense Gaussian vector over inputs and classes (`gp-softmax`); variational message passing stops at six classes, and a joint belief over the classes of an observation is not built.',
     size: 'small',
-    pages: ['ep-softmax-regression', 'ep-softmax-regression-learned'],
   },
   {
     id: 'bnn',
@@ -421,7 +408,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       '`tanh`, `relu` and the rest run as a unit of a regression (the unary rule); a network layer (units of weights that rows share, multiplied by weights that rows share) is refused, because the posterior is multimodal (sign and permutation symmetries) and the run either settles on the uninformative symmetric fixed point or does not settle (the gap `network-layer-modes`): a fixed point per mode weighted by evidence, and the forward pass of a row as one factor (probabilistic backpropagation) so that no hidden variable carries an improper message.',
     size: 'large',
-    pages: ['ep-tanh'],
   },
   {
     id: 'sparse-recovery',
@@ -432,7 +418,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Connect the two: express the AMP problem on the compiler and compare EP with the AMP state evolution on the same data.',
     size: 'small',
-    pages: ['ep-spike-and-slab', 'ep-program-sparse'],
   },
   {
     id: 'spatial',
@@ -443,7 +428,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Fixed-kernel dense GPs run (a one-dimensional Cox process, GP classification); learned kernels (an outer loop), low-rank (inducing point) priors and Kronecker structure for grids.',
     size: 'large',
-    pages: ['ep-program-cox', 'ep-gp-probit'],
   },
   {
     id: 'nonparametric',
@@ -454,7 +438,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'The truncated stick-breaking mixture runs (`stickBreaking` as a model operator, a `stick-breaking` factor per assignment: the three breaks of the benchmark within 0.02 sds of the quadrature); a random concentration on the Beta breaks, components with unknown means and other nonparametric priors (Pitman-Yor, the Indian buffet process) are not mapped.',
     size: 'medium',
-    pages: ['ep-stick-breaking'],
   },
   {
     id: 'measurement-error',
@@ -465,7 +448,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Truncation factors and products of random inputs exist; a Tobit-style truncated-normal observation and a missing-value mechanism (a gate on missingness) need mappings.',
     size: 'medium',
-    pages: ['ep-ordered-pair'],
   },
   {
     id: 'calibration',
@@ -476,7 +458,6 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'The extended setups and the programs carry the panels; a suite-level table across all of them and the choice of a better default.',
     size: 'medium',
-    pages: ['ep-coverage'],
   },
   {
     id: 'scale',
@@ -487,6 +468,5 @@ export const epDirections: readonly EpDirection[] = [
     needs:
       'Stochastic EP (the engine has it) in the examples, vectorised plates for the likelihood rules, and timing and size limits recorded in the coverage table.',
     size: 'medium',
-    pages: [],
   },
 ]

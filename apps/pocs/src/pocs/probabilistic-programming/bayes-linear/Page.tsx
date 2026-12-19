@@ -29,8 +29,9 @@ const CELL = 288
 const GAP = 16
 const MAIN = figure({ width: 3 * CELL + 2 * GAP, height: 3 * CELL + 2 * GAP })
 const SQUARE = figure({ width: CELL, height: CELL })
-const FG = '#e6edf3'
-const ORANGE = '#e8743b'
+// Theme tokens, resolved in the mode each chart is built in, so the lines read on the light and the dark page.
+const FG = 'fg'
+const ORANGE = 'tab1'
 const GRID = 121
 
 const SPACE = dict({
@@ -82,9 +83,8 @@ function Run(props: { readonly controls: Controls; readonly reset: () => void })
   }, [controls.n, controls.noise, controls.intercept, controls.slope, controls.seed])
   const method = useMemo(
     () =>
-      bayesianOnlineLinear
+      bayesianOnlineLinear({ alpha: 1 / controls.priorStd ** 2, beta: 1 / controls.modelNoise ** 2, intercept: true })
         .withObservables({ fit: { 'blr/log-evidence': true } })
-        .with({ alpha: 1 / controls.priorStd ** 2, beta: 1 / controls.modelNoise ** 2, intercept: true })
         .method({ x: data.x.map((v) => [v]), y: data.y }),
     [data, controls.priorStd, controls.modelNoise],
   )

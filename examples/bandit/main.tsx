@@ -11,7 +11,7 @@ import { metricSeries, type Run, recorder, runAlgorithm, tracePolicy } from 'oma
 import { barChart } from 'omai-render/charts'
 import { runsChart } from 'omai-render/trace'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Row } from '../_shared/figure.tsx'
+import { panelFigure, Row } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'Which arm to pull',
@@ -86,7 +86,7 @@ export function View({ result }: { result: Record<Strategy, Run> }) {
           still: runsChart(
             names.map((name) => ({ name, run: result[name] })),
             'bandit/regret',
-            { y: { label: 'regret' } },
+            { figure: panelFigure(470, 320), y: { label: 'regret' } },
           ),
         },
         {
@@ -94,7 +94,7 @@ export function View({ result }: { result: Record<Strategy, Run> }) {
           still: barChart(
             probabilities.map((p) => `p = ${p}`),
             names.map((name) => ({ name, values: countArms(result[name]) })),
-            { legend: true, y: { label: 'pulls' } },
+            { figure: panelFigure(470, 320), legend: true, y: { label: 'pulls' } },
           ),
         },
       ]}

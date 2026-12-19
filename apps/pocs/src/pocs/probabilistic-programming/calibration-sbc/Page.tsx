@@ -48,9 +48,7 @@ export default function CalibrationSbc(): ReactNode {
                     <span className="text-fg">{m.label}</span>
                     <span className="text-muted">{r === undefined ? 'waiting' : `${r.replications} replications`}</span>
                   </div>
-                  <span
-                    className={r === undefined ? 'text-muted' : r.passes ? 'text-fg' : 'text-(--wb-danger,#cf222e)'}
-                  >
+                  <span className={r === undefined ? 'text-muted' : r.passes ? 'text-fg' : 'text-danger'}>
                     {r === undefined
                       ? '…'
                       : r.passes

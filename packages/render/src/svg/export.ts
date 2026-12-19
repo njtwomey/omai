@@ -11,7 +11,7 @@ import { echartsCore } from '../charts/echarts-core.ts'
 import { typesetSvg } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
 import type { MathMacros } from '../maths/inline.ts'
-import { builtMode } from '../theme/_built.ts'
+import { type BuiltSize, builtMode, builtSize } from '../theme/_built.ts'
 import { themeName } from '../theme/echarts.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { escapeXml } from './svg.ts'
@@ -22,7 +22,9 @@ import { escapeXml } from './svg.ts'
  * `omai-render` notes it: its colours were resolved in that mode, so the theme and the background follow them); an
  * option written by hand is drawn in `size.mode`, by default the site's dark theme. With `background: true` the
  * background is painted in the mode's background colour (a chart to stand alone; a page that sets charts on its own
- * background leaves it off).
+ * background leaves it off). A chart whose boxes a builder pinned in pixels (`cartesian`, `subplots`, a figure spec) is
+ * drawn at the size it was laid out for and scaled to fit the box, centred (its axes, ticks and labels stay inside the
+ * picture); the background, when painted, fills the whole box.
  *
  * @param option - The option.
  * @param size - Width and height in pixels, the colour mode for an option of no known mode (default dark), whether to
@@ -47,15 +49,17 @@ export function chartToSvg(
   },
 ): string {
   const mode = builtMode(option) ?? size.mode ?? 'dark'
+  const built = builtSize(option)
+  const at = built ?? size
   const echarts = echartsCore()
   const chart = echarts.init(null, themeName(mode), {
     renderer: 'svg',
     ssr: true,
-    width: size.width,
-    height: size.height,
+    width: at.width,
+    height: at.height,
   })
   try {
-    return stableNames(
+    const svg = stableNames(
       typesetSvg(
         option,
         (set) => {
@@ -69,9 +73,34 @@ export function chartToSvg(
         size.macros === undefined ? {} : { macros: size.macros },
       ),
     )
+    if (built === undefined || (built.width === size.width && built.height === size.height)) return svg
+    return fitted(svg, built, size, size.background === true ? tokens(mode).bg : undefined)
   } finally {
     chart.dispose()
   }
+}
+
+// A drawing made at its built size shown in a box of another: the root keeps the box's width and height, and its view
+// box is the drawing grown on one side to the box's aspect and centred, so the drawing is scaled by one factor and
+// nothing is cut. A background, when painted, covers the whole view box (ECharts' own covers only the drawing).
+function fitted(svg: string, built: BuiltSize, box: BuiltSize, background: string | undefined): string {
+  const s = Math.min(box.width / built.width, box.height / built.height)
+  const round = (v: number): number => Math.round(v * 1000) / 1000
+  const vw = round(box.width / s)
+  const vh = round(box.height / s)
+  const x0 = round((built.width - vw) / 2)
+  const y0 = round((built.height - vh) / 2)
+  return svg.replace(/^<svg\b[^>]*>/, (root) => {
+    const tag = root
+      .replace(/ width="[^"]*"/, ` width="${box.width}"`)
+      .replace(/ height="[^"]*"/, ` height="${box.height}"`)
+      .replace(/ viewBox="[^"]*"/, ` viewBox="${x0} ${y0} ${vw} ${vh}"`)
+    const back =
+      background === undefined
+        ? ''
+        : `<rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="${escapeXml(background)}"></rect>`
+    return `${tag}${back}`
+  })
 }
 
 // ECharts' renderer names the classes and clip paths of an SVG with counters that run on from one chart to the next

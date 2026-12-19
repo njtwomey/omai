@@ -157,7 +157,7 @@ function Fit(props: { readonly curve: CurveData; readonly controls: Controls; re
         : {}),
       ...(controls.basis === 'bs' ? { degree: controls.degree } : {}),
     })
-    const model = gam.with({
+    const model = gam({
       terms: [term],
       method: controls.method as never,
       iteration: controls.iteration as never,

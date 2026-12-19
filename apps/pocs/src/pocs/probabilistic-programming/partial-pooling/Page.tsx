@@ -200,7 +200,7 @@ function Outputs(props: {
         </ControlPanel>
         <p className="m-0 pb-1 text-sm tabular-nums text-muted">
           {counts.draws} draws so far,{' '}
-          <span className={counts.divergent > 0 ? 'text-(--wb-danger,#cf222e)' : ''}>{counts.divergent} divergent</span>
+          <span className={counts.divergent > 0 ? 'text-danger' : ''}>{counts.divergent} divergent</span>
         </p>
       </div>
       <div className="grid items-start gap-4 lg:grid-cols-2">

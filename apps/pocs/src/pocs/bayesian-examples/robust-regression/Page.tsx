@@ -37,8 +37,8 @@ const FIG = figure({ width: 640, height: 380 })
 const SMALL = figure({ width: 520, height: 260 })
 // The reference for every likelihood but a Gaussian one with the noise known: a long NUTS run in a worker of its own.
 const REFERENCE = { method: 'nuts', numChains: 2, numWarmup: 300, numDraws: 500, thin: 1 }
-const ORANGE = '#e8743b'
-const RED = '#d6334a'
+const ORANGE = 'tab1'
+const RED = 'tab3'
 
 interface Fit {
   readonly seen: number

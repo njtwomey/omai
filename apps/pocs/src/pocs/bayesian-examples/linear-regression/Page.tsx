@@ -38,7 +38,7 @@ const TOP = figure({ width: 640, height: 240 })
 const BOTTOM = figure({ width: 640, height: 200 })
 // The reference when the noise is learned: a long NUTS run of the same problem, in a worker of its own.
 const REFERENCE = { method: 'nuts', numChains: 2, numWarmup: 300, numDraws: 500, thin: 1 }
-const ORANGE = '#e8743b'
+const ORANGE = 'tab1'
 
 interface Fit {
   readonly seen: number

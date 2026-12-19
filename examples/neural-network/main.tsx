@@ -16,7 +16,7 @@ import { type ChannelTable, metricSeries, onceChannel, type Run, valueTypes } fr
 import { metricChart } from 'omai-render/trace'
 import type { Mode } from '../_shared/colours.ts'
 import type { ExampleModule, Live, Outcome } from '../_shared/contract.ts'
-import { Row } from '../_shared/figure.tsx'
+import { panelFigure, Row } from '../_shared/figure.tsx'
 import { probabilitySurface } from '../_shared/probability-surface.ts'
 
 export const meta: ExampleModule['meta'] = {
@@ -135,12 +135,19 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
         width={380}
         height={340}
         panels={[
-          { title: 'training loss', still: metricChart(run, ['train/loss'], { mode }) },
+          {
+            title: 'training loss',
+            still: metricChart(run, ['train/loss'], { mode, figure: panelFigure(380, 340, mode) }),
+          },
           {
             title: Number.isFinite(now.accuracy)
               ? `step ${now.step}: accuracy ${now.accuracy.toFixed(3)}`
               : `step ${now.step}`,
-            still: probabilitySurface(now.surface as unknown as DecisionSurface, { legend: false, mode }),
+            still: probabilitySurface(now.surface as unknown as DecisionSurface, {
+              legend: false,
+              mode,
+              figure: panelFigure(380, 340, mode),
+            }),
           },
         ]}
       />
@@ -154,10 +161,17 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
       width={300}
       height={300}
       panels={[
-        { title: 'training loss', still: metricChart(result.run, ['train/loss'], { mode }) },
+        {
+          title: 'training loss',
+          still: metricChart(result.run, ['train/loss'], { mode, figure: panelFigure(300, 300, mode) }),
+        },
         ...shown.map(({ step, accuracy, surface }) => ({
           title: `step ${step}: accuracy ${accuracy.toFixed(3)}`,
-          still: probabilitySurface(surface as unknown as DecisionSurface, { legend: false, mode }),
+          still: probabilitySurface(surface as unknown as DecisionSurface, {
+            legend: false,
+            mode,
+            figure: panelFigure(300, 300, mode),
+          }),
         })),
       ]}
     />

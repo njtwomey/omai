@@ -47,7 +47,7 @@ export default function EightSchoolsFunnel(): ReactNode {
                   <tr key={f} className="border-t border-line">
                     <td className="py-1">{f}</td>
                     <td>{k === undefined ? '…' : k.draws}</td>
-                    <td className={k !== undefined && k.divergences > 0 ? 'text-(--wb-danger,#cf222e)' : ''}>
+                    <td className={k !== undefined && k.divergences > 0 ? 'text-danger' : ''}>
                       {k === undefined ? '…' : k.divergences}
                     </td>
                     <td>{k === undefined || Number.isNaN(k.essTau) ? '…' : Math.round(k.essTau)}</td>

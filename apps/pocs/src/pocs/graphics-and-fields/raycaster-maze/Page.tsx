@@ -151,7 +151,7 @@ export default function RaycasterMazePage(): ReactNode {
             maxWidth: 800,
             minWidth: 0,
             aspectRatio: `${W} / ${H}`,
-            background: '#000',
+            background: 'var(--wb-surface)',
             borderRadius: 6,
             imageRendering: 'pixelated',
           }}

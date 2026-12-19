@@ -8,7 +8,7 @@ import { type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { runsChart } from 'omai-render/trace'
 import { INK } from '../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'Two SAT solvers on a hard puzzle',
@@ -61,13 +61,19 @@ export function View({ result }: { result: Result }) {
         Can 6 pigeons each have their own hole among 5 holes? No: two SAT solvers prove it, one step at a time
       </text>
       <g transform="translate(0, 30)">
-        <Panel x={0} width={450} height={320} title="conflicts found so far" still={runsChart(both, 'conflicts')} />
+        <Panel
+          x={0}
+          width={450}
+          height={320}
+          title="conflicts found so far"
+          still={runsChart(both, 'conflicts', { figure: panelFigure(450, 320) })}
+        />
         <Panel
           x={450}
           width={450}
           height={320}
           title="decision level (how deep the search is)"
-          still={runsChart(both, 'level')}
+          still={runsChart(both, 'level', { figure: panelFigure(450, 320) })}
         />
       </g>
       <text x={450} y={410} textAnchor="middle" fontFamily="system-ui, sans-serif" fontSize={12} fill={INK}>

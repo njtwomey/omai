@@ -8,7 +8,7 @@ import { make, trainAgent } from 'omai-engine/rl'
 import { type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { episodeChart } from 'omai-render/trace'
 import type { ExampleModule, Outcome } from '../_shared/contract.ts'
-import { Figure, Panel } from '../_shared/figure.tsx'
+import { Figure, Panel, panelFigure } from '../_shared/figure.tsx'
 
 export const meta: ExampleModule['meta'] = {
   title: 'An agent learning',
@@ -36,7 +36,11 @@ export function run(): Outcome<Run> {
 export function View({ result }: { result: Run }) {
   return (
     <Figure width={640} height={340} title={meta.alt}>
-      <Panel width={640} height={340} still={episodeChart(result, { y: { limits: [-200, 0] } })} />
+      <Panel
+        width={640}
+        height={340}
+        still={episodeChart(result, { figure: panelFigure(640, 340), y: { limits: [-200, 0] } })}
+      />
     </Figure>
   )
 }

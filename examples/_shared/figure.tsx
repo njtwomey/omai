@@ -5,6 +5,7 @@
  */
 
 import { isScene } from 'omai-engine/scene'
+import { figure, type Figure as RenderFigure } from 'omai-render/figure'
 import { chartToSvg, sceneToSvg } from 'omai-render/svg'
 import { createContext, type ReactElement, type ReactNode, useContext } from 'react'
 import { inkOf, type Mode, paperOf } from './colours.ts'
@@ -24,6 +25,14 @@ export function svgOf(still: Still, width: number, height: number, mode: Mode = 
   // ECharts draws an image element with the default aspect ratio rule (the picture kept square and centred), which leaves
   // blank bands beside a heat map; stretching it to the plotting area is what makes the shading fill the axes.
   return chartToSvg(option, { width, height, mode }).replace(/<image /g, '<image preserveAspectRatio="none" ')
+}
+
+/**
+ * The figure a chart is built for when it goes into a panel of `width` by `height`: built at the panel's own size,
+ * it keeps its type size and fills the panel (a chart built for another size is scaled to fit, smaller).
+ */
+export function panelFigure(width: number, height: number, mode: Mode = 'light'): RenderFigure {
+  return figure({ width, height, mode })
 }
 
 /** The page: `width` by `height` pixels, in the colour of the mode (white in light); its panels draw in the same mode. */

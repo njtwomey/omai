@@ -32,8 +32,9 @@ const GRID = 301
 const FIRST = (): DatasetSelection => selectEntry(DATA, 'sineCurve')
 const WIDE = figure({ width: 640, height: 380 })
 const NARROW = figure({ width: 420, height: 380 })
-const FG = '#e6edf3'
-const ORANGE = '#e8743b'
+// Theme tokens, resolved in the mode each chart is built in, so the lines read on the light and the dark page.
+const FG = 'fg'
+const ORANGE = 'tab1'
 
 const SPACE = dict({
   term: choice(['spline', 'net'], {
@@ -125,7 +126,7 @@ function Training(props: {
   const prefs = useSessionPreferences()
   const [at, setAt] = useState<number | null>(null)
   const method = useMemo(() => {
-    const model = additiveRegressor.with({
+    const model = additiveRegressor({
       lambda: controls.lambda,
       knots: { kind: controls.knots },
       interiorKnots: controls.interiorKnots,
@@ -163,9 +164,10 @@ function Training(props: {
   // The classic fit of the same smooth, for comparison: REML chooses its own smoothing.
   const classic = useMemo(() => {
     try {
-      const fitted = gam
-        .with({ terms: [splineOf(0, { k: controls.interiorKnots + 4 })] })
-        .fit({ x: curve.x.map((v) => [v]), y: [...curve.y] })
+      const fitted = gam({ terms: [splineOf(0, { k: controls.interiorKnots + 4 })] }).fit({
+        x: curve.x.map((v) => [v]),
+        y: [...curve.y],
+      })
       const grid = gridOf(curve.lo, curve.hi, GRID)
       return { grid, values: Array.from(fitted.predictTerms(grid.map((v) => [v])).data as Float64Array) }
     } catch {

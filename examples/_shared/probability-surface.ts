@@ -6,6 +6,7 @@
 
 import type { DecisionSurface } from 'omai-engine/exposition'
 import { cartesian, contours, heatmap, points } from 'omai-render/charts'
+import type { Figure } from 'omai-render/figure'
 import { type Mode, mix, paperOf, tab } from './colours.ts'
 
 /** The two class colours (tab10 blue and orange), used by the surface and by the points. */
@@ -19,7 +20,7 @@ const tints = (mode: Mode): readonly [string, string] => [
 /** The chart of a binary classifier's probability surface with its training rows (from a `decisionSurface` record). */
 export function probabilitySurface(
   surface: DecisionSurface,
-  options: { readonly legend?: boolean; readonly mode?: Mode } = {},
+  options: { readonly legend?: boolean; readonly mode?: Mode; readonly figure?: Figure } = {},
 ): unknown {
   const mode = options.mode ?? 'light'
   const TINTS = tints(mode)
@@ -63,6 +64,7 @@ export function probabilitySurface(
   }
   return cartesian(layers, {
     mode,
+    ...(options.figure === undefined ? {} : { figure: options.figure }),
     x: { label: surface.features[0], limits: [x[0], x[1]] },
     y: { label: surface.features[1], limits: [y[0], y[1]] },
     legend: options.legend ?? false,

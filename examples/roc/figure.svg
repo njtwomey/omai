@@ -1,65 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700"><title>The ROC, precision-recall and precision-recall gain curves of a classifier, and its contingency table with totals and rates</title><rect width="100%" height="100%" fill="#ffffff"></rect><text x="200" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">ROC curve</text><svg x="0" y="26" width="400" height="330" overflow="visible"><svg width="400" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 330">
 <rect width="400" height="330" x="0" y="0" fill="#ffffff"></rect>
-<path d="M56 356.5L620 356.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 323.5L620 323.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 290.5L620 290.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 257.5L620 257.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 225.5L620 225.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 192.5L620 192.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 159.5L620 159.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 126.5L620 126.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 93.5L620 93.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 61.5L620 61.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 28.5L620 28.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56.5 28L56.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M112.5 28L112.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M169.5 28L169.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M225.5 28L225.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M281.5 28L281.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M338.5 28L338.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M394.5 28L394.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M451.5 28L451.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M507.5 28L507.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M563.5 28L563.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M620.5 28L620.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,192)" fill="#d4d4d4">true positive rate</text>
-<path d="M56.5 356L56.5 28" fill="none" pointer-events="visible" stroke="#404040" stroke-linecap="round" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="5.5" transform="translate(338 384)" fill="#d4d4d4">false positive rate</text>
-<path d="M56 356.5L620 356.5" fill="none" pointer-events="visible" stroke="#404040" stroke-linecap="round" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 356)" fill="#a3a3a3">0</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 323.2)" fill="#a3a3a3">0.1</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 290.4)" fill="#a3a3a3">0.2</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 257.6)" fill="#a3a3a3">0.3</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 224.8)" fill="#a3a3a3">0.4</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 192)" fill="#a3a3a3">0.5</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 159.2)" fill="#a3a3a3">0.6</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 126.4)" fill="#a3a3a3">0.7</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 93.6)" fill="#a3a3a3">0.8</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 60.8)" fill="#a3a3a3">0.9</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 28)" fill="#a3a3a3">1</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 364)" fill="#a3a3a3">0</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(112.4 364)" fill="#a3a3a3">0.1</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(168.8 364)" fill="#a3a3a3">0.2</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(225.2 364)" fill="#a3a3a3">0.3</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(281.6 364)" fill="#a3a3a3">0.4</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(338 364)" fill="#a3a3a3">0.5</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(394.4 364)" fill="#a3a3a3">0.6</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(450.8 364)" fill="#a3a3a3">0.7</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(507.2 364)" fill="#a3a3a3">0.8</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(563.6 364)" fill="#a3a3a3">0.9</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(620 364)" fill="#a3a3a3">1</text>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 234.5L380 234.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 183.5L380 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 131.5L380 131.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 79.5L380 79.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 28.5L380 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">true positive rate</text>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="5.5" transform="translate(218 314)" fill="#525252">false positive rate</text>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 234.4)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 182.8)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 131.2)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 79.6)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 28)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 294)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(120.8 294)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(185.6 294)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(250.4 294)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(315.2 294)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(380 294)" fill="#737373">1</text>
 <g clip-path="url(#zr0-c0)">
-<path d="M56 356L620 28" fill="none" pointer-events="visible" stroke="#a3a3a3" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M56 286L380 28" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <g clip-path="url(#zr0-c1)">
-<path d="M56 356L56 353.8L56 157L59.8 157L59.8 130.8L63.5 130.8L63.5 117.7L67.3 117.7L67.3 115.5L71 115.5L71 100.2L74.8 100.2L74.8 95.8L78.6 95.8L78.6 80.5L82.3 80.5L82.3 78.3L86.1 78.3L86.1 67.4L93.6 67.4L93.6 65.2L97.4 65.2L97.4 63L104.9 63L104.9 60.8L108.6 60.8L108.6 58.6L119.9 58.6L119.9 52.1L127.4 52.1L127.4 49.9L131.2 49.9L131.2 45.5L135 45.5L135 38.9L165 38.9L165 36.7L180.1 36.7L180.1 34.6L187.6 34.6L187.6 32.4L296.6 32.4L296.6 30.2L315.4 30.2L315.4 28L620 28" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M56 286L56 284.3L56 129.5L58.2 129.5L58.2 108.8L60.3 108.8L60.3 98.5L62.5 98.5L62.5 96.8L64.6 96.8L64.6 84.8L66.8 84.8L66.8 81.3L69 81.3L69 69.3L71.1 69.3L71.1 67.6L73.3 67.6L73.3 59L77.6 59L77.6 57.2L79.8 57.2L79.8 55.5L84.1 55.5L84.1 53.8L86.2 53.8L86.2 52.1L92.7 52.1L92.7 46.9L97 46.9L97 45.2L99.2 45.2L99.2 41.8L101.4 41.8L101.4 36.6L118.6 36.6L118.6 34.9L127.3 34.9L127.3 33.2L131.6 33.2L131.6 31.4L194.2 31.4L194.2 29.7L205 29.7L205 28L380 28" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <defs >
 <clipPath id="zr0-c0">
-<path d="M55 27.5l566 0l0 329l-566 0Z" fill="#000" class="zr0-cls-2"></path>
+<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr0-cls-2"></path>
 </clipPath>
 <clipPath id="zr0-c1">
-<path d="M55 27l566 0l0 330l-566 0Z" fill="#000" class="zr0-cls-2"></path>
+<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr0-cls-2"></path>
 </clipPath>
 </defs>
 <style ><![CDATA[
@@ -79,66 +59,46 @@ cursor:pointer;
 </style>
 </svg></svg><text x="600" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">precision-recall curve</text><svg x="400" y="26" width="400" height="330" overflow="visible"><svg width="400" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 330">
 <rect width="400" height="330" x="0" y="0" fill="#ffffff"></rect>
-<path d="M56 356.5L620 356.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 324.5L620 324.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 291.5L620 291.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 259.5L620 259.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 227.5L620 227.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 195.5L620 195.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 163.5L620 163.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 131.5L620 131.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 98.5L620 98.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 66.5L620 66.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 34.5L620 34.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56.5 28L56.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M112.5 28L112.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M169.5 28L169.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M225.5 28L225.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M281.5 28L281.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M338.5 28L338.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M394.5 28L394.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M451.5 28L451.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M507.5 28L507.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M563.5 28L563.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M620.5 28L620.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="-5.5" transform="matrix(0,-1,1,0,14,192)" fill="#d4d4d4">precision</text>
-<path d="M56.5 356L56.5 28" fill="none" pointer-events="visible" stroke="#404040" stroke-linecap="round" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(338 384)" fill="#d4d4d4">recall</text>
-<path d="M56 356.5L620 356.5" fill="none" pointer-events="visible" stroke="#404040" stroke-linecap="round" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 356)" fill="#a3a3a3">0</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 323.8431)" fill="#a3a3a3">0.1</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 291.6863)" fill="#a3a3a3">0.2</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 259.5294)" fill="#a3a3a3">0.3</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 227.3725)" fill="#a3a3a3">0.4</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 195.2157)" fill="#a3a3a3">0.5</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 163.0588)" fill="#a3a3a3">0.6</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 130.902)" fill="#a3a3a3">0.7</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 98.7451)" fill="#a3a3a3">0.8</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 66.5882)" fill="#a3a3a3">0.9</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 34.4314)" fill="#a3a3a3">1</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 364)" fill="#a3a3a3">0</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(112.4 364)" fill="#a3a3a3">0.1</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(168.8 364)" fill="#a3a3a3">0.2</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(225.2 364)" fill="#a3a3a3">0.3</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(281.6 364)" fill="#a3a3a3">0.4</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(338 364)" fill="#a3a3a3">0.5</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(394.4 364)" fill="#a3a3a3">0.6</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(450.8 364)" fill="#a3a3a3">0.7</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(507.2 364)" fill="#a3a3a3">0.8</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(563.6 364)" fill="#a3a3a3">0.9</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(620 364)" fill="#a3a3a3">1</text>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 235.5L380 235.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 185.5L380 185.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 134.5L380 134.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 83.5L380 83.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 33.5L380 33.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">precision</text>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(218 314)" fill="#525252">recall</text>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 235.4118)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 184.8235)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 134.2353)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 83.6471)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 33.0588)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 294)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(120.8 294)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(185.6 294)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(250.4 294)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(315.2 294)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(380 294)" fill="#737373">1</text>
 <g clip-path="url(#zr0-c0)">
-<path d="M56 195.2L620 195.2" fill="none" pointer-events="visible" stroke="#a3a3a3" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M56 159.5L380 159.5" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <g clip-path="url(#zr0-c1)">
-<path d="M620 195.2L620 194.1L620 193L620 191.9L620 190.8L620 189.7L620 188.5L620 187.3L620 186.2L620 185L620 183.7L620 182.5L620 181.2L620 180L620 178.7L620 177.4L620 176L620 174.7L620 173.3L620 171.9L620 170.5L620 169.8L620 169L620 168.3L620 167.6L620 166.8L620 166.1L620 165.3L620 164.6L620 163.8L620 163.1L620 162.3L620 161.5L620 160.7L620 159.9L620 159.1L620 158.3L620 157.5L620 156.7L620 155.9L620 155L620 154.2L620 153.3L620 152.5L620 151.6L620 150.7L620 149.9L620 149L620 148.1L620 147.2L620 146.3L620 145.4L620 144.4L620 143.5L620 142.6L620 141.6L620 140.7L620 139.7L620 138.7L620 137.7L620 136.7L620 135.7L616.2 136.2L616.2 135.2L616.2 134.2L616.2 133.1L616.2 132.1L616.2 131.1L612.5 131.5L612.5 130.4L612.5 129.4L612.5 128.3L612.5 127.2L612.5 126.1L612.5 125L612.5 123.8L612.5 122.7L612.5 121.6L612.5 120.4L612.5 119.2L612.5 118L612.5 116.8L612.5 115.6L612.5 114.4L612.5 113.2L612.5 111.9L612.5 110.7L612.5 109.4L612.5 108.1L612.5 106.8L612.5 105.5L612.5 104.2L612.5 102.9L612.5 101.5L612.5 100.1L612.5 98.7L612.5 97.3L612.5 95.9L608.7 96.3L608.7 94.8L608.7 93.4L605 93.7L605 92.2L605 90.8L605 89.2L605 87.7L601.2 88L601.2 86.5L601.2 84.9L601.2 83.3L601.2 81.7L601.2 80.1L601.2 78.5L601.2 76.8L601.2 75.1L597.4 75.4L593.7 75.6L589.9 75.9L589.9 74.1L586.2 74.4L582.4 74.6L582.4 72.9L578.6 73.1L578.6 71.3L578.6 69.5L574.9 69.7L571.1 69.9L567.4 70.2L567.4 68.3L567.4 66.4L567.4 64.4L563.6 64.6L563.6 62.7L559.8 62.9L559.8 60.9L559.8 58.8L556.1 59L556.1 56.9L552.3 57.1L552.3 55L552.3 52.8L548.6 52.9L544.8 53.1L541 53.2L537.3 53.3L533.5 53.5L533.5 51.2L529.8 51.4L529.8 49L526 49.2L522.2 49.3L518.5 49.4L514.7 49.5L511 49.6L507.2 49.7L503.4 49.9L503.4 47.4L499.7 47.5L495.9 47.6L495.9 45.1L492.2 45.2L488.4 45.2L484.6 45.3L480.9 45.4L477.1 45.5L473.4 45.6L469.6 45.7L469.6 43L465.8 43L465.8 40.2L462.1 40.3L458.3 40.3L454.6 40.4L450.8 40.4L447 40.5L443.3 40.6L443.3 37.5L439.5 37.6L435.8 37.6L432 37.6L428.2 37.6L424.5 37.7L420.7 37.7L417 37.7L413.2 37.8L409.4 37.8L405.7 37.9L401.9 37.9L398.2 37.9L398.2 34.4L394.4 34.4L390.6 34.4L386.9 34.4L383.1 34.4L379.4 34.4L375.6 34.4L371.8 34.4L368.1 34.4L364.3 34.4L360.6 34.4L356.8 34.4L353 34.4L349.3 34.4L345.5 34.4L341.8 34.4L338 34.4L334.2 34.4L330.5 34.4L326.7 34.4L323 34.4L319.2 34.4L315.4 34.4L311.7 34.4L307.9 34.4L304.2 34.4L300.4 34.4L296.6 34.4L292.9 34.4L289.1 34.4L285.4 34.4L281.6 34.4L277.8 34.4L274.1 34.4L270.3 34.4L266.6 34.4L262.8 34.4L259 34.4L255.3 34.4L251.5 34.4L247.8 34.4L244 34.4L240.2 34.4L236.5 34.4L232.7 34.4L229 34.4L225.2 34.4L221.4 34.4L217.7 34.4L213.9 34.4L210.2 34.4L206.4 34.4L202.6 34.4L198.9 34.4L195.1 34.4L191.4 34.4L187.6 34.4L183.8 34.4L180.1 34.4L176.3 34.4L172.6 34.4L168.8 34.4L165 34.4L161.3 34.4L157.5 34.4L153.8 34.4L150 34.4L146.2 34.4L142.5 34.4L138.7 34.4L135 34.4L131.2 34.4L127.4 34.4L123.7 34.4L119.9 34.4L116.2 34.4L112.4 34.4L108.6 34.4L104.9 34.4L101.1 34.4L97.4 34.4L93.6 34.4L89.8 34.4L86.1 34.4L82.3 34.4L78.6 34.4L74.8 34.4L71 34.4L67.3 34.4L63.5 34.4L59.8 34.4L56 34.4" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M380 159.5L380 158.7L380 157.8L380 156.9L380 156.1L380 155.2L380 154.3L380 153.3L380 152.4L380 151.5L380 150.5L380 149.5L380 148.5L380 147.5L380 146.5L380 145.5L380 144.4L380 143.4L380 142.3L380 141.2L380 140.1L380 138.9L380 137.8L380 136.6L380 135.4L380 134.2L380 133L380 131.8L380 130.5L380 129.2L380 127.9L380 126.6L380 125.2L380 123.9L380 122.5L380 121.8L380 121L380 120.3L380 119.6L380 118.9L380 118.1L380 117.4L380 116.6L380 115.9L380 115.1L380 114.3L380 113.5L380 112.8L377.8 113.1L377.8 112.3L377.8 111.5L377.8 110.7L377.8 109.9L377.8 109.1L375.7 109.4L375.7 108.6L375.7 107.7L375.7 106.9L375.7 106L375.7 105.2L375.7 104.3L375.7 103.4L375.7 102.5L375.7 101.6L375.7 100.7L375.7 99.8L375.7 98.8L375.7 97.9L375.7 96.9L375.7 96L375.7 95L375.7 94L375.7 93L375.7 92L375.7 91L375.7 90L375.7 89L375.7 87.9L375.7 86.9L375.7 85.8L375.7 84.7L375.7 83.6L375.7 82.5L375.7 81.4L373.5 81.7L373.5 80.6L373.5 79.4L371.4 79.7L371.4 78.5L371.4 77.4L371.4 76.2L371.4 75L369.2 75.2L369.2 74L369.2 72.8L369.2 71.5L369.2 70.3L369.2 69L369.2 67.7L369.2 66.4L369.2 65.1L367 65.3L364.9 65.4L362.7 65.6L362.7 64.3L360.6 64.5L358.4 64.7L358.4 63.3L356.2 63.5L356.2 62.1L356.2 60.6L354.1 60.8L351.9 61L349.8 61.2L349.8 59.7L349.8 58.2L349.8 56.7L347.6 56.8L347.6 55.3L345.4 55.4L345.4 53.8L345.4 52.2L343.3 52.4L343.3 50.7L341.1 50.9L341.1 49.2L341.1 47.5L339 47.6L336.8 47.7L334.6 47.8L332.5 47.9L330.3 48L330.3 46.3L328.2 46.4L328.2 44.6L326 44.6L323.8 44.7L321.7 44.8L319.5 44.9L317.4 45L315.2 45.1L313 45.2L313 43.3L310.9 43.3L308.7 43.4L308.7 41.4L306.6 41.5L304.4 41.6L302.2 41.6L300.1 41.7L297.9 41.8L295.8 41.9L293.6 41.9L293.6 39.8L291.4 39.8L291.4 37.6L289.3 37.7L287.1 37.7L285 37.7L282.8 37.8L280.6 37.8L278.5 37.9L278.5 35.5L276.3 35.5L274.2 35.5L272 35.6L269.8 35.6L267.7 35.6L265.5 35.6L263.4 35.7L261.2 35.7L259 35.7L256.9 35.7L254.7 35.8L252.6 35.8L252.6 33.1L250.4 33.1L248.2 33.1L246.1 33.1L243.9 33.1L241.8 33.1L239.6 33.1L237.4 33.1L235.3 33.1L233.1 33.1L231 33.1L228.8 33.1L226.6 33.1L224.5 33.1L222.3 33.1L220.2 33.1L218 33.1L215.8 33.1L213.7 33.1L211.5 33.1L209.4 33.1L207.2 33.1L205 33.1L202.9 33.1L200.7 33.1L198.6 33.1L196.4 33.1L194.2 33.1L192.1 33.1L189.9 33.1L187.8 33.1L185.6 33.1L183.4 33.1L181.3 33.1L179.1 33.1L177 33.1L174.8 33.1L172.6 33.1L170.5 33.1L168.3 33.1L166.2 33.1L164 33.1L161.8 33.1L159.7 33.1L157.5 33.1L155.4 33.1L153.2 33.1L151 33.1L148.9 33.1L146.7 33.1L144.6 33.1L142.4 33.1L140.2 33.1L138.1 33.1L135.9 33.1L133.8 33.1L131.6 33.1L129.4 33.1L127.3 33.1L125.1 33.1L123 33.1L120.8 33.1L118.6 33.1L116.5 33.1L114.3 33.1L112.2 33.1L110 33.1L107.8 33.1L105.7 33.1L103.5 33.1L101.4 33.1L99.2 33.1L97 33.1L94.9 33.1L92.7 33.1L90.6 33.1L88.4 33.1L86.2 33.1L84.1 33.1L81.9 33.1L79.8 33.1L77.6 33.1L75.4 33.1L73.3 33.1L71.1 33.1L69 33.1L66.8 33.1L64.6 33.1L62.5 33.1L60.3 33.1L58.2 33.1L56 33.1" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <defs >
 <clipPath id="zr0-c0">
-<path d="M55 27.5l566 0l0 329l-566 0Z" fill="#000" class="zr0-cls-2"></path>
+<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr0-cls-2"></path>
 </clipPath>
 <clipPath id="zr0-c1">
-<path d="M55 27l566 0l0 330l-566 0Z" fill="#000" class="zr0-cls-2"></path>
+<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr0-cls-2"></path>
 </clipPath>
 </defs>
 <style ><![CDATA[
@@ -158,66 +118,46 @@ cursor:pointer;
 </style>
 </svg></svg><text x="1000" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">precision-recall gain curve</text><svg x="800" y="26" width="400" height="330" overflow="visible"><svg width="400" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 330">
 <rect width="400" height="330" x="0" y="0" fill="#ffffff"></rect>
-<path d="M56 356.5L620 356.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 323.5L620 323.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 290.5L620 290.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 257.5L620 257.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 225.5L620 225.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 192.5L620 192.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 159.5L620 159.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 126.5L620 126.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 93.5L620 93.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 61.5L620 61.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56 28.5L620 28.5" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M56.5 28L56.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M112.5 28L112.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M169.5 28L169.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M225.5 28L225.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M281.5 28L281.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M338.5 28L338.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M394.5 28L394.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M451.5 28L451.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M507.5 28L507.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M563.5 28L563.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<path d="M620.5 28L620.5 356" fill="none" pointer-events="visible" stroke="#262626" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,192)" fill="#d4d4d4">precision gain</text>
-<path d="M56.5 356L56.5 28" fill="none" pointer-events="visible" stroke="#404040" stroke-linecap="round" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="5.5" transform="translate(338 384)" fill="#d4d4d4">recall gain</text>
-<path d="M56 356.5L620 356.5" fill="none" pointer-events="visible" stroke="#404040" stroke-linecap="round" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 356)" fill="#a3a3a3">0</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 323.2)" fill="#a3a3a3">0.1</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 290.4)" fill="#a3a3a3">0.2</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 257.6)" fill="#a3a3a3">0.3</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 224.8)" fill="#a3a3a3">0.4</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 192)" fill="#a3a3a3">0.5</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 159.2)" fill="#a3a3a3">0.6</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 126.4)" fill="#a3a3a3">0.7</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 93.6)" fill="#a3a3a3">0.8</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 60.8)" fill="#a3a3a3">0.9</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 28)" fill="#a3a3a3">1</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 364)" fill="#a3a3a3">0</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(112.4 364)" fill="#a3a3a3">0.1</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(168.8 364)" fill="#a3a3a3">0.2</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(225.2 364)" fill="#a3a3a3">0.3</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(281.6 364)" fill="#a3a3a3">0.4</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(338 364)" fill="#a3a3a3">0.5</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(394.4 364)" fill="#a3a3a3">0.6</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(450.8 364)" fill="#a3a3a3">0.7</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(507.2 364)" fill="#a3a3a3">0.8</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(563.6 364)" fill="#a3a3a3">0.9</text>
-<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(620 364)" fill="#a3a3a3">1</text>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 234.5L380 234.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 183.5L380 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 131.5L380 131.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 79.5L380 79.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 28.5L380 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">precision gain</text>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="5.5" transform="translate(218 314)" fill="#525252">recall gain</text>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 234.4)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 182.8)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 131.2)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 79.6)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 28)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 294)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(120.8 294)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(185.6 294)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(250.4 294)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(315.2 294)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(380 294)" fill="#737373">1</text>
 <g clip-path="url(#zr0-c0)">
-<path d="M56 28L620 356" fill="none" pointer-events="visible" stroke="#a3a3a3" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M56 28L380 286" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <g clip-path="url(#zr0-c1)">
-<path d="M56 28L70.8 28L85.3 28L99.4 28L113.1 28L126.5 28L139.6 28L152.3 28L164.7 28L176.9 28L188.7 28L200.3 28L211.6 28L222.6 28L233.4 28L244 28L254.3 28L254.3 31.6L264.4 31.6L274.3 31.5L284 31.5L293.5 31.5L302.8 31.4L311.8 31.4L320.7 31.3L329.5 31.3L338 31.3L346.4 31.2L354.6 31.2L362.6 31.2L362.6 34.4L370.5 34.3L378.3 34.2L385.9 34.2L393.3 34.1L400.7 34.1L407.9 34L407.9 37L414.9 36.9L414.9 39.9L421.8 39.8L428.6 39.7L435.3 39.6L441.9 39.5L448.3 39.4L454.7 39.3L460.9 39.2L460.9 42L467.1 41.9L473.1 41.8L473.1 44.5L479 44.4L484.8 44.3L490.6 44.1L496.2 44L501.7 43.9L507.2 43.7L512.6 43.6L512.6 46.2L517.9 46.1L517.9 48.7L523.1 48.5L528.2 48.3L533.2 48.2L538.2 48L543.1 47.9L543.1 50.4L543.1 52.8L547.9 52.7L547.9 55.1L552.7 54.9L552.7 57.4L552.7 59.8L557.3 59.6L557.3 62L561.9 61.8L561.9 64.2L561.9 66.6L561.9 69L566.5 68.7L571 68.4L575.4 68.1L575.4 70.5L575.4 72.8L579.7 72.5L579.7 74.9L584 74.5L588.2 74.2L588.2 76.5L592.4 76.2L596.5 75.8L600.6 75.5L600.6 77.8L600.6 80L600.6 82.3L600.6 84.6L600.6 86.8L600.6 89.1L600.6 91.3L600.6 93.6L604.5 93.2L604.5 95.4L604.5 97.6L604.5 99.9L604.5 102.1L608.5 101.6L608.5 103.9L608.5 106.1L612.4 105.6L612.4 107.8L612.4 110L612.4 112.2L612.4 114.4L612.4 116.6L612.4 118.9L612.4 121.1L612.4 123.3L612.4 125.5L612.4 127.7L612.4 129.9L612.4 132.2L612.4 134.4L612.4 136.6L612.4 138.8L612.4 141L612.4 143.2L612.4 145.5L612.4 147.7L612.4 149.9L612.4 152.1L612.4 154.3L612.4 156.5L612.4 158.8L612.4 161L612.4 163.2L612.4 165.4L612.4 167.6L612.4 169.8L616.2 168.9L616.2 171.1L616.2 173.3L616.2 175.5L616.2 177.7L616.2 179.9L620 178.9L620 181.1L620 183.3L620 185.4L620 187.6L620 189.8L620 192L620 194.2L620 196.4L620 198.6L620 200.7L620 202.9L620 205.1L620 207.3L620 209.5L620 211.7L620 213.9L620 216.1L620 218.2L620 220.4L620 222.6L620 224.8L620 227L620 229.2L620 231.4L620 233.5L620 235.7L620 237.9L620 240.1L620 242.3L620 244.5L620 246.7L620 248.9L620 251L620 253.2L620 255.4L620 257.6L620 259.8L620 262L620 264.2L620 266.3L620 268.5L620 270.7L620 272.9L620 275.1L620 277.3L620 279.5L620 281.7L620 283.8L620 286L620 288.2L620 290.4L620 292.6L620 294.8L620 297L620 299.1L620 301.3L620 303.5L620 305.7L620 307.9L620 310.1L620 312.3L620 314.5L620 316.6L620 318.8L620 321L620 323.2L620 325.4L620 327.6L620 329.8L620 331.9L620 334.1L620 336.3L620 338.5L620 340.7L620 342.9L620 345.1L620 347.3L620 349.4L620 351.6L620 353.8L620 356" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<path d="M56 28L64.5 28L72.8 28L80.9 28L88.8 28L96.5 28L104 28L111.3 28L118.5 28L125.4 28L132.2 28L138.9 28L145.4 28L151.7 28L157.9 28L164 28L169.9 28L169.9 30.8L175.7 30.8L181.4 30.8L187 30.7L192.4 30.7L197.8 30.7L203 30.7L208.1 30.6L213.1 30.6L218 30.6L222.8 30.6L227.5 30.5L232.2 30.5L232.2 33L236.7 33L241.1 32.9L245.5 32.9L249.8 32.8L254 32.8L258.1 32.7L258.1 35.1L262.2 35L262.2 37.4L266.2 37.3L270.1 37.2L273.9 37.1L277.7 37.1L281.4 37L285 36.9L288.6 36.8L288.6 39L292.1 38.9L295.6 38.8L295.6 41L299 40.9L302.3 40.8L305.6 40.7L308.9 40.6L312.1 40.5L315.2 40.4L318.3 40.3L318.3 42.3L321.3 42.2L321.3 44.3L324.3 44.1L327.3 44L330.2 43.9L333 43.8L335.8 43.6L335.8 45.6L335.8 47.5L338.6 47.4L338.6 49.3L341.3 49.2L341.3 51.1L341.3 53L344 52.8L344 54.8L346.6 54.6L346.6 56.5L346.6 58.4L346.6 60.3L349.3 60L351.8 59.8L354.4 59.6L354.4 61.4L354.4 63.3L356.9 63L356.9 64.9L359.3 64.6L361.7 64.3L361.7 66.2L364.1 65.9L366.5 65.6L368.8 65.4L368.8 67.1L368.8 68.9L368.8 70.7L368.8 72.5L368.8 74.3L368.8 76L368.8 77.8L368.8 79.6L371.1 79.2L371.1 81L371.1 82.8L371.1 84.5L371.1 86.3L373.4 85.9L373.4 87.7L373.4 89.4L375.6 89L375.6 90.8L375.6 92.5L375.6 94.2L375.6 96L375.6 97.7L375.6 99.5L375.6 101.2L375.6 103L375.6 104.7L375.6 106.4L375.6 108.2L375.6 109.9L375.6 111.7L375.6 113.4L375.6 115.2L375.6 116.9L375.6 118.6L375.6 120.4L375.6 122.1L375.6 123.9L375.6 125.6L375.6 127.4L375.6 129.1L375.6 130.9L375.6 132.6L375.6 134.3L375.6 136.1L375.6 137.8L375.6 139.6L377.8 138.8L377.8 140.6L377.8 142.3L377.8 144L377.8 145.7L377.8 147.5L380 146.7L380 148.4L380 150.1L380 151.8L380 153.6L380 155.3L380 157L380 158.7L380 160.4L380 162.2L380 163.9L380 165.6L380 167.3L380 169L380 170.8L380 172.5L380 174.2L380 175.9L380 177.6L380 179.4L380 181.1L380 182.8L380 184.5L380 186.2L380 188L380 189.7L380 191.4L380 193.1L380 194.8L380 196.6L380 198.3L380 200L380 201.7L380 203.4L380 205.2L380 206.9L380 208.6L380 210.3L380 212L380 213.8L380 215.5L380 217.2L380 218.9L380 220.6L380 222.4L380 224.1L380 225.8L380 227.5L380 229.2L380 231L380 232.7L380 234.4L380 236.1L380 237.8L380 239.6L380 241.3L380 243L380 244.7L380 246.4L380 248.2L380 249.9L380 251.6L380 253.3L380 255L380 256.8L380 258.5L380 260.2L380 261.9L380 263.6L380 265.4L380 267.1L380 268.8L380 270.5L380 272.2L380 274L380 275.7L380 277.4L380 279.1L380 280.8L380 282.6L380 284.3L380 286" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
 <defs >
 <clipPath id="zr0-c0">
-<path d="M55 27.5l566 0l0 329l-566 0Z" fill="#000" class="zr0-cls-2"></path>
+<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr0-cls-2"></path>
 </clipPath>
 <clipPath id="zr0-c1">
-<path d="M55 27l566 0l0 330l-566 0Z" fill="#000" class="zr0-cls-2"></path>
+<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr0-cls-2"></path>
 </clipPath>
 </defs>
 <style ><![CDATA[

@@ -166,7 +166,7 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
     yLabel: 'x1',
     mode,
   })
-  const small = figure({ width: 300, height: 340, padding: { top: 30, right: 14, bottom: 38, left: 56 } })
+  const small = figure({ width: 300, height: 340, padding: { top: 30, right: 14, bottom: 46, left: 56 } })
   const middle = cartesian(
     [
       lines([

@@ -82,7 +82,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `sliceChart`: Slice plots of a study's trials. `src/charts/tuning.ts:220` `omai-render/charts`
 - function `stackedAreas`: Series stacked into bands over a shared x. `src/charts/stacks.ts:31` `omai-render/charts`
 - function `streamlines`: Streamlines as lines. `src/charts/fields.ts:433` `omai-render/charts`
-- function `subplots`: Draw panels of layers on a grid spec: `subplots(grid, panels)`. `src/charts/compose.ts:115` `omai-render/charts`
+- function `subplots`: Draw panels of layers on a grid spec: `subplots(grid, panels)`. `src/charts/compose.ts:116` `omai-render/charts`
 - function `sunburstChart`: Sunburst of a hierarchy. `src/charts/hierarchies.ts:94` `omai-render/charts`
 - function `tangentLine`: The tangent line of a function at a point. `src/charts/functions.ts:215` `omai-render/charts`
 - function `taylor`: Taylor polynomial of a function about a point. `src/charts/functions.ts:371` `omai-render/charts`
