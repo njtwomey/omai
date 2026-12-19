@@ -81,7 +81,7 @@
     "autoencoderDetector": "d4e92c2d0a535fa1",
     "halfSpaceTreesAlgorithm": "f8efd5785bbc4fba",
     "halfSpaceTrees": "2006305e601209df",
-    "forecastResidualDetector": "f6eed28c417f7354",
+    "forecastResidualDetector": "185dc2bf125a3ece",
     "matrixProfileDetector": "d9e8ebe3d7fc1e17",
     "changePointDetector": "6848cc3a9e9947e1",
     "compareDetectorsAlgorithm": "6157ec666e4624f6"
@@ -1477,6 +1477,7 @@
     "rolloutAlgorithm": "216952cd9efbaa14",
     "rolloutPlannerAlgorithm": "5a144a3295f6022a",
     "mctsAlgorithm": "da34a8369c9a4ead",
+    "treeSearch": "da34a8369c9a4ead",
     "trainingAlgorithm": "9ada82e91d43605e",
     "valueIteration": "5b85df506dd3267b",
     "policyEvaluation": "1d02167bd0b4623d",

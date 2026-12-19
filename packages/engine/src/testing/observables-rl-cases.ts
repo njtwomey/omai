@@ -199,6 +199,11 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('mctsAlgorithm', () => rl.mctsAlgorithm(cartPole.create(), balanced, { depth: 5 }), {
     failure: failureFixture(() => rl.mctsAlgorithm(unrewarded(cartPole.create()), balanced, { depth: 5 })),
   }),
+  simulationCase('treeSearch', () => rl.treeSearch(rl.envSimulator(cartPole.create()), balanced, { depth: 5 }), {
+    failure: failureFixture(() =>
+      rl.treeSearch(rl.envSimulator(unrewarded(cartPole.create())), balanced, { depth: 5 }),
+    ),
+  }),
   onlineCase('trainingAlgorithm', () => rl.trainingAlgorithm(cart(), policyAgent(push), trained), {
     startOnly: true,
     steps: 60,

@@ -26,6 +26,7 @@ export const exemptions: ObservableExemptions = {
     ['rolloutAlgorithm', 0, 0, 0, 0],
     ['rolloutPlannerAlgorithm', 0, 0, 2, 0],
     ['mctsAlgorithm', 1, 0, 2, 1],
+    ['treeSearch', 1, 0, 2, 1],
     ['trainingAlgorithm', 1, 0, 0, 1],
     ['valueIteration', 2, 0, 1, 0],
     ['policyEvaluation', 1, 0, 1, 0],
