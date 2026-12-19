@@ -6,16 +6,21 @@ The figure spec: render's own description of a figure as plain data (panels on a
 
 - structure `spec.ts` (file): Open first: the figure spec, its marks and scales, built with `figureSpec`. `src/spec/spec.ts:1` `omai-render/spec`
 
+- function `axisScale`: A chart builder's axis spec as a figure-spec position scale. `src/spec/plot.ts:29` `omai-render/spec`
+- function `cellMark`: A grid of values as labelled cells on two band scales: `cellMark(counts)›. `src/spec/derived.ts:106` `omai-render/spec`
 - function `clockAnimatedSvg`: A playing figure as a self-playing animated SVG, headless: `clockAnimatedSvg(clock, steps)`. `src/spec/animate.ts:59` `omai-render/spec`
 - function `clockGif`: A playing figure as a GIF, headless: `await clockGif(clock, steps)`. `src/spec/animate.ts:87` `omai-render/spec`
 - function `figureClock`: A figure as a pure function of the step: `figureClock(99, (t) => spec)`. `src/spec/clock.ts:48` `omai-render/spec`
-- function `figureSpec`: Make a figure spec of panels, marks and scales: `figureSpec({ figure, panels })`. `src/spec/spec.ts:183` `omai-render/spec`
+- function `figureSpec`: Make a figure spec of panels, marks and scales: `figureSpec({ figure, panels })`. `src/spec/spec.ts:460` `omai-render/spec`
+- function `histogramMark`: A histogram of values as a figure-spec mark: `histogramMark(values, { bins: 20 })›. `src/spec/derived.ts:46` `omai-render/spec`
 - function `holdStill`: Fix a playing figure's scales to their domains over the whole run: `holdStill(clock)`. `src/spec/clock.ts:138` `omai-render/spec`
-- function `panelAt`: The panel and data position under a pixel of a resolved figure spec. `src/spec/links.ts:46` `omai-render/spec`
-- function `resolveFigure`: Decide a figure spec's colours, scales, ticks, layout and legend for any backend. `src/spec/resolve.ts:530` `omai-render/spec`
-- function `scaleDomains`: The domain of each scale of a figure spec, over one or several steps. `src/spec/resolve.ts:255` `omai-render/spec`
-- function `seriesUpTo`: A metric series cut at step t, for the figure at t. `src/spec/clock.ts:166` `omai-render/spec`
+- function `panelAt`: The panel and data position under a pixel of a resolved figure spec. `src/spec/links.ts:42` `omai-render/spec`
+- function `plotChart`: Marks under a chart builder's plot options, as an ECharts option. `src/spec/plot.ts:120` `omai-render/spec`
+- function `plotSpec`: A chart builder's plot options and marks as a one-panel figure spec. `src/spec/plot.ts:70` `omai-render/spec`
+- function `resolveFigure`: Decide a figure spec's colours, scales, ticks, layout and legend for any backend. `src/spec/resolve.ts:1143` `omai-render/spec`
+- function `scaleDomains`: The domain of each scale of a figure spec, over one or several steps. `src/spec/resolve.ts:385` `omai-render/spec`
+- function `seriesUpTo`: A metric series cut at step t, for the figure at t. `src/spec/clock.ts:167` `omai-render/spec`
 - function `sessionClock`: A clock over an engine session: `sessionClock(session, ({ t, run, state }) => spec)`. `src/spec/clock.ts:88` `omai-render/spec`
-- function `specToECharts`: The ECharts backend: a figure spec as one ECharts option. `src/spec/echarts.ts:152` `omai-render/spec`
-- function `specToScene`: The scene backend: a figure spec as a Scene, headless, for export and animation. `src/spec/scene.ts:371` `omai-render/spec`
-- function `withLinks`: Mark the linked pointer on the panels of a figure spec that share its scale. `src/spec/links.ts:78` `omai-render/spec`
+- function `specToECharts`: The ECharts backend: a figure spec as one ECharts option. `src/spec/echarts.ts:475` `omai-render/spec`
+- function `specToScene`: The scene backend: a figure spec as a Scene, headless, for export and animation. `src/spec/scene.ts:619` `omai-render/spec`
+- function `withLinks`: Mark the linked pointer on the panels of a figure spec that share its scale. `src/spec/links.ts:74` `omai-render/spec`

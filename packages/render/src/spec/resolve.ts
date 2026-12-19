@@ -1159,15 +1159,22 @@ export function resolveFigure(spec: FigureSpec): ResolvedFigure {
   const entryWidth = Math.max(0, ...labels.map((l) => 14 + 5 + textWidth(l, fontSize)))
   let padding = fig.padding
   let legendTop = 4
+  // Where the header (the title, and the legend when it is on top) ends.
+  let headerBottom = 0
   if (show && position === 'top') {
     if (title === undefined) {
       padding = { ...padding, top: padding.top + (legendRows(fig, labels) - 1) * (fontSize + 9) }
+      headerBottom = legendTop + legendRows(fig, labels) * (fontSize + 9)
     } else {
       const header = headerLayout(fig, title, labels)
       padding = { ...padding, top: Math.max(padding.top, header.top) }
       legendTop = header.legendTop ?? 4
+      headerBottom = header.top
     }
-  }
+  } else if (title !== undefined) headerBottom = headerLayout(fig, title, []).top
+  // Panel titles on the top row sit between the header and their panels.
+  const topTitled = spec.panels.some((p) => (p.row ?? 0) === 0 && p.title !== undefined)
+  if (topTitled && headerBottom > 0) padding = { ...padding, top: Math.max(padding.top, headerBottom + fontSize + 10) }
   const bottomRoom = show && position === 'bottom' ? legendRows(fig, labels) * (fontSize + 9) + 6 : 0
   padding = { ...padding, bottom: padding.bottom + bottomRoom }
   const figure: Figure = { ...fig, padding }
