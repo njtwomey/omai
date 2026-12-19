@@ -42,3 +42,4 @@ All read the engine's source; none changes anything.
   aliases.
 
 - `summary.md`: where the review stands at the end of 2026-11-07 (state, what changed, surface changes, what is not done, before pushing).
+- [Render programme, December 2026](render-programme-2026-12.md): the seven render decisions adopted and their stages.
