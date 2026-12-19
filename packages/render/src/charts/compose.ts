@@ -40,8 +40,9 @@ export interface SubplotOptions {
 
 /**
  * Where {@link subplots} places each cell of a grid in a figure, in pixels: the gridspec laid out in the figure's
- * plotting area, each cell narrowed by the room for the widest colour bar of the panels that end in its column, so a
- * panel's bar sits beside it and never over the next panel, and the panels of a column stay aligned.
+ * plotting area, each cell narrowed by the room for the widest colour bar and secondary y axis of the panels that end
+ * in its column, so a panel's bar and right-hand axis sit beside it and never over the next panel or off the figure,
+ * and the panels of a column stay aligned.
  *
  * @param grid - The grid.
  * @param panels - The panels by cell id.
@@ -60,14 +61,15 @@ export function subplotRects(
   fig: Figure,
 ): Record<string, Rect> {
   const rects = layoutGrid(grid, plotArea(fig))
-  // A panel draws its colour bar right of its own box, so the room comes out of its cell. Every cell that ends in the
-  // same column gives up the widest bar of that column, so the column's panels stay aligned with one another.
+  // A panel draws its colour bar and its secondary y axis right of its own box, so the room comes out of its cell (40
+  // pixels for the axis, as `cartesian` keeps). Every cell that ends in the same column gives up the widest room of
+  // that column, so the column's panels stay aligned with one another.
   const lastColumn = (c: CellSpec): number => c.col + (c.colSpan ?? 1) - 1
   const room = new Map<number, number>()
   for (const c of grid.cells) {
     const layers = panels[c.id]?.layers
     if (layers === undefined) continue
-    const w = colourBarWidth(layers, fig.fontSize)
+    const w = colourBarWidth(layers, fig.fontSize) + (layers.some((l) => l.secondary === true) ? 40 : 0)
     if (w > (room.get(lastColumn(c)) ?? 0)) room.set(lastColumn(c), w)
   }
   if (room.size === 0) return rects
