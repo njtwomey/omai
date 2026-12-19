@@ -32,21 +32,21 @@ named scales, panels, cells of text, a legend (shown or not, and where) and what
 zoom). A panel has a place on the grid (row, column, spans), a title, the names of its x, y and secondary y scales
 (default `x`, `y` and `y2`), a data aspect and a list of marks. A mark is one layer with its encodings:
 
-| mark | encodings |
-| --- | --- |
-| `line` | x (numbers or category names), y, width, dash, steps, markers |
-| `area` | x, y, a base, a stack, its edge line, steps |
-| `band` | x, lower, upper |
-| `points` | x, y; classes (categorical colour), values (sequential or diverging colour), sizes (size scale), shapes (shape scale) |
-| `bars` | positions (a band or a number scale), values, a base, a stack, horizontal, value labels, error bars |
-| `rect` | x0, x1, y0, y1, values, a gap, labels written in contrasting ink |
-| `errorbars` | positions, lower, upper, horizontal, caps |
-| `text` | x, y, strings, anchor, baseline, offset in pixels |
-| `field` | a grid of values on a colour scale, or class probabilities with their boundaries |
-| `contours` | a grid of values, levels (a count or values), coloured on a scale or fixed |
-| `vectors` | x, y, u, v, arrow scale and head |
-| `rule` | a line at an x or a y across the panel |
-| `span` | an x range, a y range or both, filled across the panel |
+| mark        | encodings                                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `line`      | x (numbers or category names), y, width, dash, steps, markers                                                         |
+| `area`      | x, y, a base, a stack, its edge line, steps                                                                           |
+| `band`      | x, lower, upper                                                                                                       |
+| `points`    | x, y; classes (categorical colour), values (sequential or diverging colour), sizes (size scale), shapes (shape scale) |
+| `bars`      | positions (a band or a number scale), values, a base, a stack, horizontal, value labels, error bars                   |
+| `rect`      | x0, x1, y0, y1, values, a gap, labels written in contrasting ink                                                      |
+| `errorbars` | positions, lower, upper, horizontal, caps                                                                             |
+| `text`      | x, y, strings, anchor, baseline, offset in pixels                                                                     |
+| `field`     | a grid of values on a colour scale, or class probabilities with their boundaries                                      |
+| `contours`  | a grid of values, levels (a count or values), coloured on a scale or fixed                                            |
+| `vectors`   | x, y, u, v, arrow scale and head                                                                                      |
+| `rule`      | a line at an x or a y across the panel                                                                                |
+| `span`      | an x range, a y range or both, filled across the panel                                                                |
 
 `histogramMark` (bins from the engine's `stats.histogram`) and `cellMark` (a matrix as labelled cells on two band scales)
 make rectangle marks. A mark may carry a `key` (its legend entry and colour), a fixed colour, and `secondary` (the
@@ -180,7 +180,6 @@ own) so the figure owns their colour, padding and legend: `lineChart`, `scatterC
 `waterfallChart`, `densityChart`, `rocChart`, `precisionRecallChart`, `prGainChart`, `calibrationChart`,
 `learningCurveChart`, `residualChart`, `metricBarChart`, `confusionMatrixChart`, `correlationChart`, `historyChart`,
 `importanceChart`, `sliceChart`, `contourChart` and `intermediateChart`.
-
 - The ECharts backend draws curves, bands and rules with series of its own and imports from `charts/` only the axes
   (`plot.ts`), symbols and the image series of `matrices.ts`. So a builder in a file the spec does not import can draw
   through the spec without an import cycle; `confusionMatrixChart` and `correlationChart` moved out of `matrices.ts`
@@ -200,13 +199,13 @@ own) so the figure owns their colour, padding and legend: `lineChart`, `scatterC
 **The figure at step t.** `FigureClock<F>` (`spec/clock.ts`) is the one definition, for any kind of figure (a spec, a
 scene, an ECharts option, a frame of a timeline). The six definitions the review found now sit on it:
 
-| Before | Now |
-| --- | --- |
-| `ViewFrames` (`views/_view.ts`) read by `FramesPlayer` | `viewClock(frames)`; `FramesPlayer` plays it with `useClockPlayback`, on a shared store when given `link` |
-| `Timeline` frames (`animation/`) | `timelineClock` and `timelineSceneClock` (one steady layout) |
-| `usePlayback(count)` | `useClockPlayback` over `framesClock(count)` on a store of its own |
-| `useTimelinePlayback` | `useClockPlayback` over `timelineClock` |
-| `useLiveRun`'s ring of states | `LiveRun.clock` (`start` moves as the ring drops states; `open` and `advance`) |
+| Before                                                           | Now                                                                                                                                                                                                        |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ViewFrames` (`views/_view.ts`) read by `FramesPlayer`           | `viewClock(frames)`; `FramesPlayer` plays it with `useClockPlayback`, on a shared store when given `link`                                                                                                  |
+| `Timeline` frames (`animation/`)                                 | `timelineClock` and `timelineSceneClock` (one steady layout)                                                                                                                                               |
+| `usePlayback(count)`                                             | `useClockPlayback` over `framesClock(count)` on a store of its own                                                                                                                                         |
+| `useTimelinePlayback`                                            | `useClockPlayback` over `timelineClock`                                                                                                                                                                    |
+| `useLiveRun`'s ring of states                                    | `LiveRun.clock` (`start` moves as the ring drops states; `open` and `advance`)                                                                                                                             |
 | `useSession` + `StepCursor`, and the page export reading the DOM | the cursor reads and writes a `LinkStore` (`useStepLink`); `SessionExport` takes a `page` clock and records it headless with `pageClock` and `clockFrames` (the DOM path stays for layout panels until R3) |
 
 `useClockPlayback` is the one controller: `usePlayback` and `useTimelinePlayback` are clocks under it. Seek is a
