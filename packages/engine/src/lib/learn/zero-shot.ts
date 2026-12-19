@@ -18,6 +18,7 @@ import {
   type LearnData,
   type Verbs,
 } from '../estimator/estimator.ts'
+import { labelTensor } from '../estimator/labels.ts'
 import { type SteppedEstimator, steppedEstimator } from '../estimator/stepped.ts'
 import { matrixView } from '../estimator/validation.ts'
 import {
@@ -195,7 +196,7 @@ export function attributeClassifier<E extends Estimator>(
               answers: {
                 predicted: step('predicted', () => {
                   const index = argmax(scores(), 1)
-                  return (classes === undefined ? index : take(tensor([...classes]), index)) as Tensor
+                  return labelTensor(classes === undefined ? index : take(tensor([...classes]), index))
                 }),
                 proba: step('proba', () => softmax(scores(), 1) as Tensor),
               },

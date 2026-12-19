@@ -1,5 +1,5 @@
 omai-engine/agents	660	5e73c40b4c3c
-omai-engine/anomaly	219	4c87696ed35e
+omai-engine/anomaly	220	0a8fa9f7fe35
 omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	92	aa64a72abb1c
 omai-engine/causal	185	ce50633a12bb
@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	180	209e85ee1972
 omai-engine/embedding	94	4d241fa431ea
 omai-engine/ensembles	228	884e5879d9ef
 omai-engine/environments	283	3df653c9a9ca
-omai-engine/estimator	140	a7a3c689f55a
+omai-engine/estimator	142	0ac3f1846892
 omai-engine/explain	452	3e7c7310f527
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	f9cf1d45abdc
@@ -107,7 +107,7 @@ omai-engine/systems	127	9bc3b5832b7d
 omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	402	10d269eef389
 omai-engine/text/subword	41	c420f53cffed
-omai-engine/timeseries	562	cb2f23bcf096
+omai-engine/timeseries	562	bddc650f08d4
 omai-engine/trace	308	597b8108e992
 omai-engine/trees	309	51498ba48fd5
 omai-engine/tune	240	387aff67fe01
@@ -132,4 +132,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	27165	3bb9457c0d73
+total	27168	73e641d70d41

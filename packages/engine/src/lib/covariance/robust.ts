@@ -5,7 +5,13 @@
  * `Algorithm`, then corrected for consistency and reweighted.
  */
 
-import { contaminationThreshold, type OutlierVerbs, outlierExposition, outlierVerbs } from '../anomaly/index.ts'
+import {
+  contaminationThreshold,
+  type OutlierVerbs,
+  outlierExposition,
+  outlierFlags,
+  outlierVerbs,
+} from '../anomaly/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { chi2 } from '../dists/index.ts'
@@ -476,14 +482,7 @@ function envelopeChain(p: EllipticEnvelopeParams): Chain<EnvelopeAnswers, Mahala
     const m = mahalanobisSteps(x, step, p.location, p.precision)
     return {
       answers: {
-        predicted: step('predicted', () => {
-          const v = m.values()
-          return fromStorage(
-            Int32Array.from(v, (s) => (s > p.threshold ? -1 : 1)),
-            [v.length],
-            'int32',
-          )
-        }),
+        predicted: step('predicted', () => outlierFlags(m.values(), p.threshold)),
         scores: step('scores', () => m.distance()),
         mahalanobis: m.distance,
       },

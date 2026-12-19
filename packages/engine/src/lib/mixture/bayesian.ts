@@ -8,6 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { labelTensor } from '../estimator/labels.ts'
 import { cholesky, solveTriangular } from '../numerics/linalg/index.ts'
 import { lgamma } from '../numerics/special/index.ts'
 import { categorical, foldIn, type Key, permutation } from '../random/index.ts'
@@ -485,7 +486,7 @@ function chainOf(p: DpMixtureParams): Chain<MixtureAnswers, MixturePredictChanne
     const logDensity = step('logDensity', () => logsumexp(joint(), 1) as Tensor)
     return {
       answers: {
-        predicted: step('predicted', () => argmax(sliceAxis(joint(), 1, 0, clusters.length), 1) as Tensor),
+        predicted: step('predicted', () => labelTensor(argmax(sliceAxis(joint(), 1, 0, clusters.length), 1)) as Tensor),
         proba: step('proba', () => softmax(joint(), 1) as Tensor),
         logDensity,
       },

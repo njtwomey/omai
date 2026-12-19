@@ -17,6 +17,7 @@ import { resolveKey } from '../context/index.ts'
 import type { IterativeSession } from '../estimator/bases/iterative.ts'
 import type { ClassifierAnswers, RegressorAnswers } from '../estimator/bases/observable.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { labelTensor } from '../estimator/labels.ts'
 import {
   bayesEstimators,
   bayesianElbo,
@@ -308,7 +309,7 @@ function verbsOf(
     predictProba: (x) => predictive(x).mean,
     predict: (x) => {
       const index = argmax(predictive(x).mean, 1)
-      return classes.reduce<Value>((label, value, i) => where(equal(index, i), value, label), index) as Tensor
+      return labelTensor(classes.reduce<Value>((label, value, i) => where(equal(index, i), value, label), index))
     },
   }
 }

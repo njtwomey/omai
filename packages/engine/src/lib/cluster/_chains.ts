@@ -5,8 +5,21 @@
  */
 
 import { type DistanceAlias, type DistanceName, pairwiseDistances } from '../distances/index.ts'
-import { type Chain, type ClustererAnswers, matrixView, type PredictChain } from '../estimator/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat, zeros } from '../tensor/index.ts'
+import { type Chain, type ClustererAnswers, labelTensor, matrixView, type PredictChain } from '../estimator/index.ts'
+import {
+  asTensor,
+  cast,
+  concat,
+  fromStorage,
+  less,
+  type Tensor,
+  type TensorLike,
+  take,
+  tensor,
+  toFlat,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import type { Step, Steps } from '../trace/index.ts'
 import { rowsTensor, smallestOfRows, squaredRows } from './_support.ts'
 import type { CentrePredictChannels, NearestPredictChannels } from './channels.ts'
@@ -85,9 +98,10 @@ export function nearestChain(
       return fromStorage(out, [n], 'int32') as Tensor<'int32'>
     })
     const predicted = step('predicted', () => {
-      const at = toFlat(nearest())
-      const out = Int32Array.from(at, (j) => (j < 0 ? -1 : (labels[j] ?? -1)))
-      return fromStorage(out, [out.length], 'int32') as Tensor
+      // The label of the nearest point, or -1 where none is near enough (gathered from the labels with a -1 at the end).
+      const at = asTensor(nearest())
+      const known = labelTensor(concat([asTensor([...labels]), tensor([-1])]))
+      return take(known, cast(where(less(at, 0), labels.length, at), 'int32')) as Tensor
     })
     return { answers: { predicted }, channels: { 'query/distances': distances, 'query/nearest': nearest } }
   }

@@ -3,7 +3,7 @@
 
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Step, type Steps, steps } from '../trace/index.ts'
-import { type OutlierVerbs, outlierVerbs } from './combine.ts'
+import { type OutlierVerbs, outlierFlags, outlierVerbs } from './combine.ts'
 
 /** The answers of an outlier detector as steps over its scores. */
 export interface OutlierSteps {
@@ -13,14 +13,7 @@ export interface OutlierSteps {
 
 export function outlierAnswers(step: Steps, scores: () => readonly number[], threshold: number): OutlierSteps {
   return {
-    predicted: step('predicted', () => {
-      const s = scores()
-      return fromStorage(
-        Int32Array.from(s, (v) => (v > threshold ? -1 : 1)),
-        [s.length],
-        'int32',
-      )
-    }),
+    predicted: step('predicted', () => outlierFlags(scores(), threshold)),
     scores: step('scores', () => vector(scores())),
   }
 }

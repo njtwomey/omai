@@ -13,6 +13,7 @@ import {
   observable,
   type Verbs,
 } from '../estimator/index.ts'
+import { labelTensor } from '../estimator/labels.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { dtwDistance } from '../signal/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -316,7 +317,7 @@ export function dtwKMeans(hyper: Partial<DtwKMeansHyper> = {}): DtwKMeans {
     (x, step) => {
       const found = step('assign', () => assign(seriesList(x, who), p.centres, h.window))
       return {
-        answers: { predicted: step('predicted', (): Tensor => asTensor(found().labels, 'int32') as Tensor) },
+        answers: { predicted: step('predicted', (): Tensor => labelTensor(found().labels)) },
         channels: {
           'query/distances': step(
             'query/distances',
