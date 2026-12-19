@@ -9,6 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type LearnData, type ObservableEstimator, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { cholesky, solve } from '../numerics/linalg/index.ts'
 import {
   analyticObjective,
@@ -226,6 +227,7 @@ function answersOf(data: LearnData): { differences: number[][]; preferred: numbe
  * ```
  */
 export function preferenceRewardModel(options: PreferenceRewardOptions = {}): PreferenceRewardEstimator {
+  checkOptions('agents/preference-reward', options, { alpha: 'number', solver: 'any' })
   const defaults: PreferenceRewardHyper = {
     alpha: options.alpha ?? 0.01,
     solver: options.solver === undefined ? newtonAt(1e-10) : solverConfigOf(smoothSolvers, options.solver),

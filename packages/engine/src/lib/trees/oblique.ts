@@ -25,6 +25,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { linearModel } from '../linear/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -1133,6 +1134,18 @@ function obliqueEstimator<A>(name: string, classifier: boolean, defaults: Obliqu
  * ```
  */
 export function obliqueTreeClassifier(hyper: Partial<ObliqueTreeHyper> = {}): ObliqueClassifierEstimator {
+  checkOptions('oblique-tree-classifier', hyper, {
+    splitter: ['logistic', 'oc1'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    minImpurityDecrease: 'number',
+    criterion: ['gini', 'entropy', 'squared_error'],
+    alpha: 'number',
+    restarts: 'number',
+    jumps: 'number',
+    cycles: 'number',
+  })
   return obliqueEstimator<ClassifierAnswers>('oblique-tree-classifier', true, { ...obliqueTreeDefaults, ...hyper })
 }
 
@@ -1154,6 +1167,18 @@ export function obliqueTreeClassifier(hyper: Partial<ObliqueTreeHyper> = {}): Ob
  * ```
  */
 export function obliqueTreeRegressor(hyper: Partial<ObliqueTreeHyper> = {}): ObliqueRegressorEstimator {
+  checkOptions('oblique-tree-regressor', hyper, {
+    splitter: ['logistic', 'oc1'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    minImpurityDecrease: 'number',
+    criterion: ['gini', 'entropy', 'squared_error'],
+    alpha: 'number',
+    restarts: 'number',
+    jumps: 'number',
+    cycles: 'number',
+  })
   return obliqueEstimator<RegressorAnswers>('oblique-tree-regressor', false, {
     ...obliqueTreeDefaults,
     criterion: 'squared_error',

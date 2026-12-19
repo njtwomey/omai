@@ -11,6 +11,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { type LearnData, observable, observableExplained, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dgemv, dpotrf, weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
@@ -244,6 +245,7 @@ export function glsFit(data: LearnData, hyper: Partial<GlsHyper> = {}): GlsParam
  * ```
  */
 export function gls(hyper: Partial<GlsHyper> = {}): ExplainedLinearEstimator<GlsHyper, GlsParams, GlsVerbs> {
+  checkOptions('gls', hyper, { sigma: 'any', fitIntercept: 'boolean' })
   return observableExplained<GlsHyper, GlsParams, GlsVerbs, RegressorAnswers, NoFitChannels, LinearPredictChannels>(
     {
       name: 'gls',
@@ -463,6 +465,13 @@ const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIter: 3, rtol: 1e-4
 export function glsar(
   hyper: Partial<GlsarHyper> = {},
 ): LinearEstimator<GlsarHyper, GlsarState, GlsarParams, GlsVerbs, GlsarFitChannels> {
+  checkOptions('glsar', hyper, {
+    order: 'number',
+    rho: 'any',
+    maxIter: 'number',
+    rtol: 'number',
+    fitIntercept: 'boolean',
+  })
   const options = (h: GlsarHyper): GlsarOptions => ({
     order: h.order,
     ...(h.rho === null ? {} : { rho: h.rho }),
@@ -823,6 +832,14 @@ export function heteroscedasticRegressor(
   GlsVerbs,
   HeteroscedasticFitChannels
 > {
+  checkOptions('heteroscedastic-regressor', hyper, {
+    method: ['ml', 'fgls'],
+    varianceFeatures: 'any',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  })
   const paramsOf = (s: HeteroscedasticState, data: LearnData, h: HeteroscedasticHyper): HeteroscedasticParams => {
     const problem = heteroProblemOf(data, h)
     const { n, p, q } = problem

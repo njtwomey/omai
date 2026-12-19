@@ -8,6 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type ObservableEstimator, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { digamma, lgamma } from '../numerics/special/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -239,6 +240,7 @@ export function multivariateStudentTEstimator(
   StudentTFitChannels,
   MahalanobisPredictChannels
 > {
+  checkOptions('multivariate-student-t', hyper, { df: 'number', dfRange: 'any', tol: 'number', maxIter: 'number' })
   return observable<
     StudentTHyper,
     StudentTFitState,

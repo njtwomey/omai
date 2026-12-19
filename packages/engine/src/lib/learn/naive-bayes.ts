@@ -16,6 +16,8 @@ import {
   observable,
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import {
   encodeLabels,
   type MatrixView,
@@ -34,7 +36,6 @@ import {
   defineContract,
   type ObservationOf,
 } from '../trace/index.ts'
-import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from './_classify.ts'
 import {
   AODE_PREDICT,
   type AodePredictChannels,
@@ -453,7 +454,9 @@ export function naiveBayesAlgorithm(
     schema: channelSchema(naiveBayesChannels),
     init: () => absorb({ stats: empty, rows: 0, correct: 0, logLoss: 0 }, 0),
     step: (s) => absorb(s, s.rows),
-    done: (s) => (s.rows >= m.n ? 'converged' : undefined),
+    // Counting every row is a count, not a stop test: the run ends completed and says so.
+    done: (s) => (s.rows >= m.n ? 'completed' : undefined),
+    reason: () => `every row is counted (${m.n})`,
     observe: (s): ObservationOf<NaiveBayesChannels> => ({
       metrics: {
         rows: s.rows,
@@ -507,6 +510,16 @@ export type NaiveBayesEstimator = ObservableEstimator<
  * ```
  */
 export function naiveBayes(hyper: Partial<NaiveBayesHyper> = {}): NaiveBayesEstimator {
+  checkOptions('naive-bayes', hyper, {
+    family: ['categorical', 'gaussian', 'multinomial', 'bernoulli', 'complement'],
+    alpha: 'number',
+    varSmoothing: 'number',
+    binarize: 'number',
+    norm: 'boolean',
+    fitPrior: 'boolean',
+    classPrior: 'any',
+    minCategories: 'number',
+  })
   return observable<
     NaiveBayesHyper,
     NaiveBayesState,
@@ -914,7 +927,9 @@ export function tanAlgorithm(
       }
       return best === undefined ? s : { edges: [...s.edges, best] }
     },
-    done: (s) => (s.edges.length >= d - 1 ? 'converged' : undefined),
+    // The tree is whole once it spans the features: a count, so the run ends completed and says so.
+    done: (s) => (s.edges.length >= d - 1 ? 'completed' : undefined),
+    reason: () => `the tree spans every feature (${d - 1} edges)`,
     observe: (s): ObservationOf<TanChannels> => {
       const last = s.edges[s.edges.length - 1]
       return {
@@ -961,6 +976,12 @@ export type TreeAugmentedEstimator = ObservableEstimator<
  * ```
  */
 export function treeAugmentedNaiveBayes(hyper: Partial<DiscreteBayesHyper> = {}): TreeAugmentedEstimator {
+  checkOptions('tree-augmented-naive-bayes', hyper, {
+    alpha: 'number',
+    minCategories: 'number',
+    minCount: 'number',
+    root: 'number',
+  })
   return observable<
     DiscreteBayesHyper,
     TanState,
@@ -1155,7 +1176,9 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
     }),
     init: () => absorb({ stats: empty, rows: 0, correct: 0, logLoss: 0 }, 0),
     step: (s) => absorb(s, s.rows),
-    done: (s) => (s.rows >= m.n ? 'converged' : undefined),
+    // Counting every row is a count, not a stop test: the run ends completed and says so.
+    done: (s) => (s.rows >= m.n ? 'completed' : undefined),
+    reason: () => `every row is counted (${m.n})`,
     observe: (s): ObservationOf<NaiveBayesChannels> => ({
       metrics: {
         rows: s.rows,
@@ -1202,6 +1225,7 @@ export type AodeEstimator = ObservableEstimator<
  * ```
  */
 export function aode(hyper: Partial<DiscreteBayesHyper> = {}): AodeEstimator {
+  checkOptions('aode', hyper, { alpha: 'number', minCategories: 'number', minCount: 'number', root: 'number' })
   return observable<
     DiscreteBayesHyper,
     AodeState,

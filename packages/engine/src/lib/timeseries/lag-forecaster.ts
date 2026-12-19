@@ -19,6 +19,7 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { conformalQuantile } from '../learn/conformal.ts'
 import { lagFeatures } from '../learn/preprocessing/index.ts'
 import { linearModel } from '../linear/index.ts'
@@ -215,6 +216,12 @@ function forecastOf(model: Fitted, p: LagForecasterParams, horizon: number, opti
  * ```
  */
 export function lagForecaster(hyper: Partial<LagForecasterHyper> = {}): LagForecaster {
+  checkOptions('timeseries/lag-forecaster', hyper, {
+    estimator: 'any',
+    lags: 'any',
+    difference: 'number',
+    calibration: 'number',
+  })
   const defaults: LagForecasterHyper = {
     estimator: linearModel(),
     lags: [1, 2, 3],

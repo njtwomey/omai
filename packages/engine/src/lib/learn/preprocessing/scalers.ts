@@ -19,6 +19,7 @@ import {
   observableEstimator,
 } from '../../estimator/bases/observable-direct.ts'
 import type { FitOptions, Fitted, LearnData } from '../../estimator/estimator.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import {
   columnOf,
   fromView,
@@ -191,6 +192,7 @@ function isConstant(variance: number, mean: number, n: number): boolean {
 export function standardScaler(
   hyper: Partial<StandardScalerHyper> = {},
 ): ScalerEstimator<StandardScalerHyper, StandardScalerParams, CentredPredictChannels> {
+  checkOptions('standard-scaler', hyper, { withMean: 'boolean', withStd: 'boolean' })
   return observableScaler<StandardScalerHyper, StandardScalerParams, CentredPredictChannels>({
     name: 'standard-scaler',
     label: 'standardScaler',
@@ -284,6 +286,7 @@ function columnRange(col: Float64Array): [number, number] {
 export function minMaxScaler(
   hyper: Partial<MinMaxScalerHyper> = {},
 ): ScalerEstimator<MinMaxScalerHyper, MinMaxScalerParams, UnclippedPredictChannels> {
+  checkOptions('min-max-scaler', hyper, { featureRange: 'any', clip: 'boolean' })
   const range = hyper.featureRange ?? [0, 1]
   if (!(range[0] < range[1])) throw new OmaiError('value', 'minMaxScaler: featureRange must be increasing')
   return observableScaler<MinMaxScalerHyper, MinMaxScalerParams, UnclippedPredictChannels>({
@@ -332,7 +335,10 @@ export type MaxAbsScalerParams = { readonly maxAbs: number[]; readonly scale: nu
  * toArray(maxAbsScaler().fit({ x: [[-4], [2]] }).transform([[1]])) // => [[0.25]]
  * ```
  */
-export function maxAbsScaler(): DefinedEstimator<Record<string, never>, MaxAbsScalerParams, ScalerVerbs> {
+export function maxAbsScaler(
+  options: Readonly<Record<string, never>> = {},
+): DefinedEstimator<Record<string, never>, MaxAbsScalerParams, ScalerVerbs> {
+  checkOptions('max-abs-scaler', options, {})
   return defineEstimator(
     {
       name: 'max-abs-scaler',
@@ -389,6 +395,12 @@ export type RobustScalerParams = { readonly center: number[]; readonly scale: nu
 export function robustScaler(
   hyper: Partial<RobustScalerHyper> = {},
 ): ScalerEstimator<RobustScalerHyper, RobustScalerParams, CentredPredictChannels> {
+  checkOptions('robust-scaler', hyper, {
+    withCentering: 'boolean',
+    withScaling: 'boolean',
+    quantileRange: 'any',
+    unitVariance: 'boolean',
+  })
   const q = hyper.quantileRange ?? [25, 75]
   if (!(q[0] >= 0 && q[0] < q[1] && q[1] <= 100)) {
     throw new OmaiError('value', 'robustScaler: quantileRange must satisfy 0 <= lo < hi <= 100')
@@ -464,6 +476,7 @@ export function normalizer(hyper: { readonly norm?: RowNorm } = {}): ObservableD
   NoChannels,
   NormPredictChannels
 > {
+  checkOptions('normalizer', hyper, { norm: ['l1', 'l2', 'max'] })
   return observableEstimator(
     {
       name: 'normalizer',
@@ -625,6 +638,11 @@ function toNormal(places: Float64Array): Float64Array {
 export function quantileTransformer(
   hyper: Partial<QuantileTransformerHyper> = {},
 ): ScalerEstimator<QuantileTransformerHyper, QuantileTransformerParams, UniformPredictChannels> {
+  checkOptions('quantile-transformer', hyper, {
+    nQuantiles: 'number',
+    outputDistribution: ['normal', 'uniform'],
+    subsample: 'number',
+  })
   return observableScaler<QuantileTransformerHyper, QuantileTransformerParams, UniformPredictChannels>({
     name: 'quantile-transformer',
     label: 'quantileTransformer',
@@ -725,6 +743,7 @@ function powerColumn(
 export function powerTransformer(
   hyper: Partial<PowerTransformerHyper> = {},
 ): ScalerEstimator<PowerTransformerHyper, PowerTransformerParams, PowerPredictChannels> {
+  checkOptions('power-transformer', hyper, { method: ['yeo-johnson', 'box-cox'], standardize: 'boolean' })
   return observableScaler<PowerTransformerHyper, PowerTransformerParams, PowerPredictChannels>({
     name: 'power-transformer',
     label: 'powerTransformer',

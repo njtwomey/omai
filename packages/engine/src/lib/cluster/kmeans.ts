@@ -513,6 +513,7 @@ export const kMeans: EstimatorFactory<KMeansEstimator<KMeansHyper, LloydState>> 
     chain: kmeansChain,
     verbs: (p, _h, chain) => kmeansVerbs(p, chain),
   }),
+  { nClusters: 'number', init: 'any', nInit: 'number', maxIter: 'number', tol: 'number' },
 )
 
 /** Hyperparameters of {@link miniBatchKMeans}. */
@@ -575,4 +576,12 @@ export const miniBatchKMeans: EstimatorFactory<KMeansEstimator<MiniBatchKMeansHy
       chain: kmeansChain,
       verbs: (p, _h, chain) => kmeansVerbs(p, chain),
     }),
+    {
+      nClusters: 'number',
+      init: 'any',
+      nInit: 'number',
+      batchSize: 'number',
+      maxIter: 'number',
+      assign: ['all', 'batch'],
+    },
   )

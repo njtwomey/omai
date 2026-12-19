@@ -559,6 +559,32 @@ export const agglomerativeClustering: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    nClusters: 'number',
+    linkage: ['median', 'single', 'complete', 'average', 'weighted', 'ward', 'centroid'],
+    distanceThreshold: 'number',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+  },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -866,4 +892,5 @@ export const birch: EstimatorFactory<
     chain: birchChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { threshold: 'number', branchingFactor: 'number', nClusters: 'number' },
 )

@@ -8,6 +8,7 @@
  */
 
 import { type LearnData, type MatrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dgemm, dgemv, eigh, slogdet } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -389,6 +390,16 @@ const ARD_DEFAULTS: ArdHyper = {
 export function ardRegression(
   hyper: Partial<ArdHyper> = {},
 ): LinearEstimator<ArdHyper, ArdState, ArdPosterior, ArdVerbs, ArdFitChannels, StdPredictChannels> {
+  checkOptions('ard-regression', hyper, {
+    alpha1: 'number',
+    alpha2: 'number',
+    lambda1: 'number',
+    lambda2: 'number',
+    thresholdLambda: 'number',
+    tol: 'number',
+    maxIter: 'number',
+    fitIntercept: 'boolean',
+  })
   return observable<
     ArdHyper,
     ArdState,

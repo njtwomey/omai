@@ -11,8 +11,8 @@
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { CallOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { encodeLabels, type MatrixView, matrixView } from '../estimator/validation.ts'
-import { runOptionsFor } from '../learn/_shared.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { type GaussianKde, gaussianKde } from '../stats/index.ts'
@@ -484,5 +484,5 @@ function treeOfState(s: TrepanState): TrepanTree {
 export function trepan(predict: PredictFunction, training: TensorLike, options: TrepanOptions = {}): TrepanTree {
   const algorithm = trepanAlgorithm(predict, training, options)
   const maxSteps = options.maxInternalNodes ?? 15
-  return treeOfState(runAlgorithm(algorithm, { ...runOptionsFor(options, 'trepan'), maxSteps }).state)
+  return treeOfState(runAlgorithm(algorithm, { ...fitRunOptions(options, 'trepan'), maxSteps }).state)
 }

@@ -8,14 +8,15 @@
 
 import type { Json } from '../base/index.ts'
 import { type LearnData, matrixView } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   AUTOENCODER_DEFAULTS,
   AUTOENCODER_FIT,
   type AutoencoderFitChannels,
   type AutoencoderHyper,
   autoencoder,
-} from '../learn/autoencoder.ts'
-import { VAE_FIT, VQ_VAE_FIT } from '../learn/vae.ts'
+} from '../networks/autoencoder.ts'
+import { VAE_FIT, VQ_VAE_FIT } from '../networks/vae.ts'
 import type { TrainState } from '../nn/index.ts'
 import { TRAINER_FIT, type TrainerFitChannels, type TrainerParams } from '../nn/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -101,7 +102,7 @@ export type ReconstructionDetector = FittedDetector<
  * @example
  * ```ts
  * import { reconstructionDetector } from 'omai-engine/anomaly'
- * import { variationalAutoencoder } from 'omai-engine/learn'
+ * import { variationalAutoencoder } from 'omai-engine/networks'
  * import { key } from 'omai-engine/random'
  * const x = [[0, 0], [1, 1], [2, 2], [3, 3], [4, 4], [5, 5]]
  * const model = variationalAutoencoder({ latent: 1, hidden: [4], epochs: 3 })
@@ -176,6 +177,24 @@ export type AutoencoderDetector = FittedDetector<
  * ```
  */
 export function autoencoderDetector(hyper: Partial<AutoencoderDetectorHyper> = {}): AutoencoderDetector {
+  checkOptions('autoencoder-detector', hyper, {
+    contamination: 'number',
+    code: 'number',
+    hidden: 'any',
+    activation: ['relu', 'tanh', 'logistic', 'identity'],
+    noise: 'number',
+    masking: 'number',
+    solver: ['gradient', 'lbfgs'],
+    optimiser: 'any',
+    learningRate: 'number',
+    schedule: 'any',
+    epochs: 'number',
+    steps: 'number',
+    batchSize: 'number',
+    tol: 'number',
+    validationFraction: 'number',
+    clipNorm: 'number',
+  })
   const full: AutoencoderDetectorHyper = { ...AUTOENCODER_DEFAULTS, contamination: 0.1, ...hyper }
   const inner = (h: AutoencoderDetectorHyper) => {
     const { contamination: _, ...rest } = h

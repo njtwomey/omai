@@ -10,6 +10,7 @@ import { resolveKey } from '../context/index.ts'
 import { xy } from '../data/index.ts'
 import type { ControlModel } from '../environments/index.ts'
 import { type DirectValue, type ObservableDirectEstimator, observableEstimator } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { mse } from '../losses/index.ts'
 import { fit, type Module, mlp, type Params, Tanh } from '../nn/index.ts'
 import { adam } from '../optim/index.ts'
@@ -457,6 +458,22 @@ function splitRows(x: TensorLike, base: ControlModel): { states: Value; actions:
  * ```
  */
 export function dynamicsEnsemble(options: FitDynamicsOptions): DynamicsEnsembleEstimator {
+  checkOptions('agents/dynamics-ensemble', options, {
+    members: 'number',
+    hidden: 'any',
+    activation: 'any',
+    steps: 'number',
+    learningRate: 'number',
+    batchSize: 'number',
+    bootstrap: 'boolean',
+    normalise: 'boolean',
+    base: 'any',
+    encode: 'any',
+    predictDelta: 'boolean',
+    aggregate: ['mean', 'sample'],
+    key: 'any',
+    id: 'string',
+  })
   return observableEstimator<
     FitDynamicsOptions,
     DynamicsEnsembleParams,

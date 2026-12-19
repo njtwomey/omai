@@ -2105,15 +2105,6 @@
       "cases": 5
     },
     {
-      "fixture": "learn/dual_encoder.json",
-      "source": "oracle/cases/learn/dual_encoder.py",
-      "reference": {
-        "torch": "2.14.1",
-        "numpy": "2.5.4"
-      },
-      "cases": 5
-    },
-    {
       "fixture": "learn/dummy.json",
       "source": "oracle/cases/learn/dummy.py",
       "reference": {
@@ -2138,20 +2129,22 @@
       "cases": 23
     },
     {
-      "fixture": "learn/graph_autoencoder.json",
-      "source": "oracle/cases/learn/graph_autoencoder.py",
+      "fixture": "learn/kernel_fisher.json",
+      "source": "oracle/cases/learn/kernel_fisher.py",
       "reference": {
-        "torch": "2.14.1"
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
       },
-      "cases": 2
+      "cases": 4
     },
     {
-      "fixture": "learn/graph_classification.json",
-      "source": "oracle/cases/learn/graph_classification.py",
+      "fixture": "learn/laplacian_rls.json",
+      "source": "oracle/cases/learn/laplacian_rls.py",
       "reference": {
-        "torch": "2.14.1"
+        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1"
       },
-      "cases": 12
+      "cases": 9
     },
     {
       "fixture": "learn/mean_map.json",
@@ -2266,7 +2259,7 @@
       "reference": {
         "scikit-learn": "1.9.1"
       },
-      "cases": 36
+      "cases": 37
     },
     {
       "fixture": "learn/preprocessing/imputation.json",
@@ -2320,13 +2313,13 @@
       "cases": 20
     },
     {
-      "fixture": "learn/recommender.json",
-      "source": "oracle/cases/learn/recommender.py",
+      "fixture": "learn/prototype_classifier.json",
+      "source": "oracle/cases/learn/prototype_classifier.py",
       "reference": {
-        "scikit-learn": "1.9.1",
+        "scipy": "1.18.1",
         "numpy": "2.5.4"
       },
-      "cases": 14
+      "cases": 12
     },
     {
       "fixture": "learn/relevant_components.json",
@@ -3546,6 +3539,40 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 18
+    },
+    {
+      "fixture": "networks/dual_encoder.json",
+      "source": "oracle/cases/networks/dual_encoder.py",
+      "reference": {
+        "torch": "2.14.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 5
+    },
+    {
+      "fixture": "networks/graph_autoencoder.json",
+      "source": "oracle/cases/networks/graph_autoencoder.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "networks/graph_classification.json",
+      "source": "oracle/cases/networks/graph_classification.py",
+      "reference": {
+        "torch": "2.14.1"
+      },
+      "cases": 12
+    },
+    {
+      "fixture": "networks/reservoir.json",
+      "source": "oracle/cases/networks/reservoir.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 2
     },
     {
       "fixture": "nn/blocks/graph.json",
@@ -4882,6 +4909,23 @@
         "scipy": "1.18.1"
       },
       "cases": 20
+    },
+    {
+      "fixture": "recommenders/recommender.json",
+      "source": "oracle/cases/recommenders/recommender.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 14
+    },
+    {
+      "fixture": "recommenders/recommender_neighbours.json",
+      "source": "oracle/cases/recommenders/recommender_neighbours.py",
+      "reference": {
+        "numpy": "2.5.4"
+      },
+      "cases": 4
     },
     {
       "fixture": "rl/evaluation.json",

@@ -22,6 +22,7 @@ import {
   observable,
   type RegressorAnswers,
 } from '../estimator/bases/observable.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { mixtureDensityNll } from '../losses/index.ts'
 import { adam, applyUpdates, chain as chainOptimisers, clipByGlobalNorm, globalNorm } from '../optim/index.ts'
@@ -831,6 +832,19 @@ export function svfm(
   FitChannels,
   PredictChannels
 > {
+  checkOptions('learn/svfm', hyper, {
+    components: 'number',
+    selection: ['pick-and-stick', 'forward-filtering'],
+    losses: 'any',
+    hidden: 'number',
+    grid: 'number',
+    stickiness: 'number',
+    priorRate: 'number',
+    batchSize: 'number',
+    steps: 'number',
+    learningRate: 'number',
+    clipNorm: 'number',
+  })
   const given = settled(hyper)
   check(given)
   return observable<SvfmHyper, SvfmState, SvfmParams, SvfmVerbs, never, RegressorAnswers, FitChannels, PredictChannels>(

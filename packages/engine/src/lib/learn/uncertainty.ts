@@ -16,6 +16,8 @@ import {
   type SerialisedFitted,
   serialiseFitted,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { BROKEN_BASE, brokenFit, innerFitOptions } from '../estimator/members.ts'
 import { integerOption, matrixView, takeData, targetVector } from '../estimator/validation.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -32,8 +34,6 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from './_shared.ts'
-import { BROKEN_BASE, brokenFit } from './_staged.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 
 /** Decomposition of predictive uncertainty across ensemble members or stochastic passes. */
@@ -397,7 +397,7 @@ export function deepEnsemble<F extends Fitted = Fitted>(
 ): DeepEnsemble<F> {
   const alg = deepEnsembleAlgorithm(estimator, data, options)
   const { state } = runAlgorithm(alg, {
-    ...runOptionsFor(options, 'deepEnsemble'),
+    ...fitRunOptions(options, 'deepEnsemble'),
     maxSteps: integerOption(options.members ?? 5, 'members', 'deepEnsemble', 1),
   })
   const members = state.members.map((m) => revive(estimator, m))
@@ -605,7 +605,7 @@ export function mcDropoutPredict(
 ): UncertaintySummary & { readonly samples: readonly Tensor<'float64'>[] } {
   const passes = integerOption(options.passes ?? 20, 'passes', 'mcDropoutPredict', 1)
   const alg = mcDropoutAlgorithm(forward, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'mcDropoutPredict'), maxSteps: passes })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'mcDropoutPredict'), maxSteps: passes })
   const summary = deepEnsemblePredict(state.samples, {
     ...(options.kind === undefined ? {} : { kind: options.kind }),
     ...(state.hasVariances ? { memberVariances: state.variances } : {}),

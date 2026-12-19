@@ -13,6 +13,7 @@ import {
   observableEstimator,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { floydWarshall, graph as makeGraph } from '../graph/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -102,6 +103,7 @@ export interface IsomapHyper {
  * ```
  */
 export function isomap(hyper: Partial<IsomapHyper> = {}): EmbeddingModel<IsomapHyper> {
+  checkOptions('manifold/isomap', hyper, { nNeighbors: 'number', nComponents: 'number' })
   const full: IsomapHyper = { nNeighbors: 5, nComponents: 2, ...hyper }
   return observableEstimator<
     IsomapHyper,

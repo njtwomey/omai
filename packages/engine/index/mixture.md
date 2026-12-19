@@ -9,7 +9,7 @@ Mixture models as traced `Algorithm`s: expectation-maximisation for a Gaussian m
 - function `clusterThenLabel`: Name clusters by the class of their labelled rows; class probabilities of points. `src/lib/mixture/cluster-then-label.ts:133` `omai-engine/mixture`
 - function `dpMixtureLogJoint`: Log joint of rows and a partition under a Dirichlet process mixture. `src/lib/mixture/bayesian.ts:233` `omai-engine/mixture`
 
-- estimator `bayesianGaussianMixture`: Bayesian Gaussian mixture by variational inference; unused components fade out. `src/lib/mixture/estimators.ts:320` `omai-engine/mixture`
+- estimator `bayesianGaussianMixture`: Bayesian Gaussian mixture by variational inference; unused components fade out. `src/lib/mixture/estimators.ts:329` `omai-engine/mixture`
 - estimator `clusterThenLabelClassifier`: Semi-supervised classifier: cluster all rows, name each cluster by its labelled rows. `src/lib/mixture/cluster-then-label.ts:426` `omai-engine/mixture`
 - estimator `dirichletProcessMixture`: Dirichlet process Gaussian mixture by collapsed Gibbs; clusters inferred. `src/lib/mixture/bayesian.ts:531` `omai-engine/mixture`
 - estimator `gaussianMixture`: Gaussian mixture by EM: predict, predictProba, scoreSamples, bic, aic. `src/lib/mixture/estimators.ts:176` `omai-engine/mixture`

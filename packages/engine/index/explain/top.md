@@ -18,7 +18,7 @@ Part of [explain](../explain.md).
 - function `conceptActivationVector`: A concept activation vector. `src/lib/explain/concepts.ts:97` `omai-engine/explain`
 - function `conditionalPermutationImportance`: Conditional permutation importance. `src/lib/explain/inspection.ts:981` `omai-engine/explain`
 - function `crossLayerTranscoderDecode`: Every layer's outputs predicted by a cross-layer transcoder. `src/lib/explain/transcoder.ts:616` `omai-engine/explain`
-- function `dataBanzhaf`: Data Banzhaf by the maximum sample reuse estimator. `src/lib/explain/valuation.ts:613` `omai-engine/explain`
+- function `dataBanzhaf`: Data Banzhaf by the maximum sample reuse estimator. `src/lib/explain/valuation.ts:614` `omai-engine/explain`
 - function `dciScores`: DCI disentanglement, completeness and informativeness of a code. `src/lib/explain/disentanglement.ts:271` `omai-engine/explain`
 - function `deepLift`: DeepLIFT attribution. `src/lib/explain/gradients.ts:382` `omai-engine/explain`
 - function `deletionCurve`: Deletion and insertion curves. `src/lib/explain/evaluation.ts:84` `omai-engine/explain`
@@ -38,11 +38,11 @@ Part of [explain](../explain.md).
 - function `growingSpheres`: Growing spheres (Laugel et al. 2018): a model-agnostic counterfactual search. `src/lib/explain/counterfactuals.ts:1429` `omai-engine/explain`
 - function `hStatistic`: Friedman and Popescu's H-statistic of interaction strength. `src/lib/explain/inspection.ts:545` `omai-engine/explain`
 - function `headReadouts`: Per-head attention weights and value norms, read inside the forward pass. `src/lib/explain/head-readouts.ts:47` `omai-engine/explain`
-- function `influenceFunctions`: Influence functions. `src/lib/explain/valuation.ts:93` `omai-engine/explain`
+- function `influenceFunctions`: Influence functions. `src/lib/explain/valuation.ts:94` `omai-engine/explain`
 - function `inputXGradient`: Input times gradient. `src/lib/explain/gradients.ts:122` `omai-engine/explain`
 - function `integratedGradients`: Integrated-gradients attribution for differentiable models. `src/lib/explain/gradients.ts:214` `omai-engine/explain`
 - function `kernelShap`: KernelSHAP feature attributions for any model. `src/lib/explain/shapley.ts:186` `omai-engine/explain`
-- function `knnShapley`: Exact KNN-Shapley. `src/lib/explain/valuation.ts:382` `omai-engine/explain`
+- function `knnShapley`: Exact KNN-Shapley. `src/lib/explain/valuation.ts:383` `omai-engine/explain`
 - function `lime`: LIME local linear surrogate explanation. `src/lib/explain/surrogates.ts:213` `omai-engine/explain`
 - function `limeFit`: Fit LIME's local explanation to a given neighbourhood. `src/lib/explain/surrogates.ts:141` `omai-engine/explain`
 - function `linearProbe`: A linear probing classifier. `src/lib/explain/concepts.ts:38` `omai-engine/explain`
@@ -72,7 +72,7 @@ Part of [explain](../explain.md).
 - function `steeringVector`: Steering vector: difference of mean activations at a site. `src/lib/explain/steering.ts:74` `omai-engine/explain`
 - function `superpositionToy`: Toy model of superposition: sparse features packed into fewer dimensions, best of restarts. `src/lib/explain/superposition.ts:328` `omai-engine/explain`
 - function `tcav`: Testing with concept activation vectors. `src/lib/explain/concepts.ts:183` `omai-engine/explain`
-- function `tracIn`: TracIn training-point influence. `src/lib/explain/valuation.ts:149` `omai-engine/explain`
+- function `tracIn`: TracIn training-point influence. `src/lib/explain/valuation.ts:150` `omai-engine/explain`
 - function `trainProbe`: Softmax probe fitted by L-BFGS, with its log probabilities. `src/lib/explain/probing.ts:274` `omai-engine/explain`
 - function `transcoderDecode`: Block output a transcoder predicts from its code. `src/lib/explain/transcoder.ts:304` `omai-engine/explain`
 - function `transcoderEncode`: Sparse code of a block's inputs under a transcoder. `src/lib/explain/transcoder.ts:285` `omai-engine/explain`
@@ -82,7 +82,7 @@ Part of [explain](../explain.md).
 
 - algorithm `anchorsAlgorithm`: Anchors rule explanations. `src/lib/explain/surrogates.ts:655` `omai-engine/explain`
 - algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:650` `omai-engine/explain`
-- algorithm `dataShapleyAlgorithm`: Data Shapley values by truncated Monte Carlo. `src/lib/explain/valuation.ts:318` `omai-engine/explain`
+- algorithm `dataShapleyAlgorithm`: Data Shapley values by truncated Monte Carlo. `src/lib/explain/valuation.ts:319` `omai-engine/explain`
 - algorithm `diverseCounterfactualsAlgorithm`: Diverse counterfactual explanations (DiCE). `src/lib/explain/counterfactuals.ts:655` `omai-engine/explain`
 - algorithm `faceCounterfactualAlgorithm`: FACE feasible counterfactual paths. `src/lib/explain/counterfactuals.ts:940` `omai-engine/explain`
 - algorithm `featureVisualisation`: Feature visualisation by activation maximisation. `src/lib/explain/visualisation.ts:245` `omai-engine/explain`

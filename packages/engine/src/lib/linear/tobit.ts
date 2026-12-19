@@ -10,6 +10,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { weightedGram } from '../numerics/linalg/index.ts'
 import { logNdtr, ndtr, normalLogPdf, normalPdf } from '../numerics/special/index.ts'
@@ -476,6 +477,14 @@ function censoredMean(par: TobitParams, eta: Float64Array): Tensor<'float64'> {
 export function tobit(
   hyper: Partial<TobitHyper> = {},
 ): LinearEstimator<TobitHyper, TobitState, TobitParams, TobitVerbs, ParameterFitChannels, CensoredPredictChannels> {
+  checkOptions('tobit', hyper, {
+    lower: 'number',
+    upper: 'number',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  })
   const who = 'tobit'
   return observable<
     TobitHyper,

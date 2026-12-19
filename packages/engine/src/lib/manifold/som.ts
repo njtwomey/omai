@@ -280,4 +280,5 @@ export const selfOrganisingMap: EstimatorFactory<
       nFeaturesIn: p.weights[0]?.length ?? 0,
     }),
   }),
+  { rows: 'number', cols: 'number', epochs: 'number', learningRate: 'number', sigma: 'number' },
 )

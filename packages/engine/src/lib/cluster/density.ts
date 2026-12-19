@@ -16,7 +16,7 @@ import {
   pairwiseDistances,
 } from '../distances/index.ts'
 import { type ClustererAnswers, matrixView, observable } from '../estimator/index.ts'
-import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { checkOptions, type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
   asTensor,
@@ -266,6 +266,31 @@ export const dbscan: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    eps: 'number',
+    minSamples: 'number',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+  },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -654,6 +679,36 @@ export const optics: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    minSamples: 'number',
+    maxEps: 'number',
+    eps: 'number',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    clusterMethod: ['xi', 'dbscan'],
+    xi: 'number',
+    minClusterSize: 'number',
+    predecessorCorrection: 'boolean',
+  },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1427,6 +1482,34 @@ export const hdbscanEstimator: EstimatorFactory<
     verbs: (_p, _h, chain) => predictVerbs(chain),
     contract: () => hdbscanContract as Contract<HdbscanState, HdbscanPath>,
   }),
+  {
+    minClusterSize: 'number',
+    minSamples: 'number',
+    allowSingleCluster: 'boolean',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    selection: ['eom', 'leaf'],
+    alpha: 'number',
+  },
 )
 
 /**
@@ -1445,6 +1528,34 @@ export const hdbscanEstimator: EstimatorFactory<
 export function hdbscanClustering(
   hyper: Partial<HdbscanHyper> = {},
 ): ReferenceClusterer<HdbscanHyper, HdbscanState, HdbscanParams, DensityVerbs, HdbscanFitChannels, HdbscanPath> {
+  checkOptions('cluster/hdbscan', hyper, {
+    minClusterSize: 'number',
+    minSamples: 'number',
+    allowSingleCluster: 'boolean',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    selection: ['eom', 'leaf'],
+    alpha: 'number',
+  })
   return hdbscanEstimator(hyper)
 }
 
@@ -1661,4 +1772,5 @@ export const meanShift: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { bandwidth: 'number', kernel: ['flat', 'gaussian'], maxIter: 'number', clusterAll: 'boolean' },
 )

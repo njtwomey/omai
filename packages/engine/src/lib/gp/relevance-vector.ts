@@ -532,4 +532,15 @@ export const relevanceVectorMachine: EstimatorFactory<
       })
     },
   }),
+  {
+    kernel: 'any',
+    fitIntercept: 'boolean',
+    threshold: 'number',
+    alpha1: 'number',
+    alpha2: 'number',
+    lambda1: 'number',
+    lambda2: 'number',
+    tol: 'number',
+    maxIter: 'number',
+  },
 )

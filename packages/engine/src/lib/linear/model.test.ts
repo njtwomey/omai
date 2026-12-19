@@ -89,7 +89,10 @@ describe('the binomial family as a classifier', () => {
 
   it('is a base of self-training', () => {
     const x = [[0], [0.2], [0.4], [3], [3.2], [3.4]]
-    const f = selfTraining(linearModel({ family: 'binomial', alpha: 0.1 })).fit({ x, y: [0, -1, -1, 1, -1, -1] })
+    const f = selfTraining({ estimator: linearModel({ family: 'binomial', alpha: 0.1 }) }).fit({
+      x,
+      y: [0, -1, -1, 1, -1, -1],
+    })
     expect(f.transduction).toEqual([0, 0, 0, 1, 1, 1])
   })
 

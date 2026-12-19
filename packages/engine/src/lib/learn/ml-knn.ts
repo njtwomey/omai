@@ -9,6 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, rowsOf } from '../estimator/validation.ts'
 import type { DistanceMetric, MetricOptions } from '../numerics/geometry/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
@@ -272,6 +273,28 @@ const space = (h: MlKnnHyper) =>
  * ```
  */
 export function mlKnn(hyper: Partial<MlKnnHyper> = {}): MlKnnEstimator {
+  checkOptions('ml-knn', hyper, {
+    k: 'number',
+    smoothing: 'number',
+    metric: [
+      'euclidean',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'cityblock',
+      'sqeuclidean',
+    ],
+    metricOptions: 'any',
+    threshold: 'number',
+  })
   // The queries and the verbs of one set of parameters read the same training tensors.
   const readings = new WeakMap<MlKnnParams, ReturnType<typeof readingOf>>()
   const reading = (p: MlKnnParams, h: MlKnnHyper): ReturnType<typeof readingOf> => {

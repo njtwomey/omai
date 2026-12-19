@@ -15,6 +15,7 @@ import {
   matrixView,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { regularisationPath } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { lassoCoordinateDescent } from '../optim/index.ts'
@@ -378,6 +379,14 @@ export function graphicalLassoEstimator(
   CovarianceVerbs,
   GraphicalLassoFitChannels
 > {
+  checkOptions('graphical-lasso', hyper, {
+    alpha: 'number',
+    tol: 'number',
+    enetTol: 'number',
+    maxIter: 'number',
+    pathPenalties: 'any',
+    precomputed: 'boolean',
+  })
   return observable<
     GraphicalLassoHyper,
     GraphicalLassoState,

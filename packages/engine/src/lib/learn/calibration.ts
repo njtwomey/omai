@@ -24,23 +24,30 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
+import { innerFitOptions } from '../estimator/members.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, sampleWeightsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { interp } from '../numerics/interpolate/index.ts'
-import { solve } from '../numerics/linalg/index.ts'
-import { fminbound, lbfgs } from '../optim/index.ts'
-import { foldIn } from '../random/index.ts'
+import { fminbound, lbfgs, newtonAt } from '../optim/index.ts'
+import { foldIn, key as seedKey } from '../random/index.ts'
 import {
   add,
   asTensor,
   cast,
+  div,
   equal,
   fromStorage,
   full,
+  item,
   logSoftmax,
+  matmul,
   mul,
   neg,
   reshape,
   sliceAxis,
+  softplus,
+  stack,
+  sub,
   sum,
   type Tensor,
   type TensorLike,
@@ -48,8 +55,8 @@ import {
   toFlat,
   type Value,
 } from '../tensor/index.ts'
-import { steps as querySteps, type Run, runAlgorithm } from '../trace/index.ts'
-import { innerFitOptions } from './_shared.ts'
+import { steps as querySteps, type Run, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import { smoothFit } from './_shared.ts'
 import { CALIBRATED_PREDICT, type CalibratedPredictChannels } from './channels.ts'
 import { type CvOption, checkCv, crossValPredict, splitInputOf } from './model-selection/cross-validation.ts'
 import { splitIndices } from './model-selection/splitters.ts'
@@ -180,7 +187,7 @@ export function isotonicCalibration(
 }
 
 /** Parameters of a Platt map p = 1 / (1 + exp(a s + b)). */
-export type PlattParams = { readonly a: number; readonly b: number }
+export type PlattParams = { readonly a: number; readonly b: number } & CalibrationFit
 
 /** Options of {@link plattScaling}. */
 export interface PlattOptions extends CalibratorOptions {
@@ -193,43 +200,51 @@ export interface PlattOptions extends CalibratorOptions {
   readonly targets?: 'platt' | 'labels'
 }
 
-/** Newton's method for a weighted logistic fit of targets t on features (with an intercept as the last column). */
+/** How the Newton fit of a parametric calibration map ended: its status, the words for it and the steps it took. */
+export interface CalibrationFit {
+  readonly status: RunStatus
+  readonly reason: string | null
+  readonly iterations: number
+}
+
+/** The budget of Newton steps of a parametric calibration map. */
+const NEWTON_STEPS = 100
+
+/**
+ * A weighted logistic fit of targets t on features (with an intercept as one of them): the weighted mean log-loss
+ * minimised by the `newton` mode of `smoothSolvers`, run as an algorithm for at most {@link NEWTON_STEPS} steps.
+ */
 function logisticNewton(
-  features: readonly Float64Array[],
+  features: readonly TensorLike[],
   t: Float64Array,
   w: Float64Array,
   init: readonly number[],
   who: string,
-): number[] {
-  const p = features.length
-  let beta = [...init]
-  for (let iter = 0; iter < 100; iter++) {
-    const g = new Float64Array(p)
-    const h = new Float64Array(p * p)
-    for (let i = 0; i < t.length; i++) {
-      let z = 0
-      for (let a = 0; a < p; a++) z += (beta[a] ?? 0) * (features[a]?.[i] ?? 0)
-      const q = sigmoidOf(z)
-      const r = (w[i] ?? 0) * (q - (t[i] ?? 0))
-      const s = (w[i] ?? 0) * q * (1 - q)
-      for (let a = 0; a < p; a++) {
-        g[a] = (g[a] ?? 0) + r * (features[a]?.[i] ?? 0)
-        for (let b = 0; b < p; b++)
-          h[a * p + b] = (h[a * p + b] ?? 0) + s * (features[a]?.[i] ?? 0) * (features[b]?.[i] ?? 0)
-      }
-    }
-    for (let a = 0; a < p; a++) h[a * p + a] = (h[a * p + a] ?? 0) + 1e-12
-    const step = toFlat(solve(fromStorage(h, [p, p], 'float64'), fromStorage(g, [p], 'float64')))
-    beta = beta.map((v, a) => v - (step[a] ?? 0))
-    if (
-      step.reduce((m, v) => Math.max(m, Math.abs(v)), 0) <
-      1e-12 * (1 + beta.reduce((m, v) => Math.max(m, Math.abs(v)), 0))
-    )
-      return beta
-    if (beta.some((v) => !Number.isFinite(v)))
-      throw new OmaiError('convergence', `${who}: the fit diverged (separable scores?)`)
+): { readonly beta: number[] } & CalibrationFit {
+  const design = stack(
+    features.map((f) => asTensor(f, 'float64')),
+    1,
+  )
+  const targets = asTensor(t, 'float64')
+  const weights = asTensor(w, 'float64')
+  const total = item(sum(weights))
+  const objective = (beta: TensorLike): Value => {
+    const z = matmul(design, beta)
+    return div(sum(mul(weights, sub(softplus(z), mul(targets, z)))), total)
   }
-  return beta
+  const algorithm = smoothFit({ objective, x0: asTensor([...init], 'float64') }, newtonAt(1e-12), seedKey(0))
+  const run = runAlgorithm(algorithm, { maxSteps: NEWTON_STEPS })
+  const beta = Array.from(run.state.x)
+  if (run.status === 'diverged' || beta.some((v) => !Number.isFinite(v)))
+    throw new OmaiError('convergence', `${who}: the fit diverged (separable scores?)`)
+  const own = run.status === 'completed' ? undefined : algorithm.reason?.(run.state, run.steps, run.status)
+  const reason =
+    run.status === 'completed'
+      ? `maximum number of iterations (${NEWTON_STEPS}) reached`
+      : typeof own === 'string'
+        ? own
+        : (own?.reason ?? null)
+  return { beta, status: run.status, reason, iterations: run.steps }
 }
 
 /**
@@ -266,19 +281,20 @@ export function plattScaling(
   })
   const t = options.targets === 'labels' ? y : y.map((v) => (v > 0 ? (prior1 + 1) / (prior1 + 2) : 1 / (prior0 + 2)))
   // Fit p = sigmoidOf(-(a s + b)) as a logistic model in (-s, -1).
-  const [na = 0, nb = 0] = logisticNewton(
-    [s.map((v) => -v), new Float64Array(s.length).fill(-1)],
+  const fit = logisticNewton(
+    [s.map((v) => -v), full([s.length], -1, { dtype: 'float64' })],
     t,
     w,
     [0, Math.log((prior0 + 1) / (prior1 + 1))],
     'plattScaling',
   )
-  const params = { a: na, b: nb }
+  const [na = 0, nb = 0] = fit.beta
+  const params = { a: na, b: nb, status: fit.status, reason: fit.reason, iterations: fit.iterations }
   return { method: 'sigmoid', params, predict: predictorFor('sigmoid', params) }
 }
 
 /** Parameters of a beta calibration map: logit(p) = a ln s - b ln(1 - s) + c. */
-export type BetaParams = { readonly a: number; readonly b: number; readonly c: number }
+export type BetaParams = { readonly a: number; readonly b: number; readonly c: number } & CalibrationFit
 
 /**
  * Beta calibration (Kull, Silva Filho and Flach 2017) of probability scores: logit(q) = a ln s - b ln(1 - s) + c, a
@@ -306,16 +322,19 @@ export function betaCalibration(
   const w = sampleWeightsOf(options.weights, s.length, 'betaCalibration')
   const f1 = s.map(Math.log)
   const f2 = s.map((v) => -Math.log1p(-v))
-  const ones = new Float64Array(s.length).fill(1)
-  let [a = 0, b = 0, c = 0] = logisticNewton([f1, f2, ones], y, w, [0, 0, 0], 'betaCalibration')
+  const ones = full([s.length], 1, { dtype: 'float64' })
+  let fit = logisticNewton([f1, f2, ones], y, w, [0, 0, 0], 'betaCalibration')
+  let [a = 0, b = 0, c = 0] = fit.beta
   if (a < 0 || b < 0) {
     const keepA = a >= b
-    const [coef = 0, intercept = 0] = logisticNewton([keepA ? f1 : f2, ones], y, w, [0, 0], 'betaCalibration')
+    // The refit gives the coefficients returned, so its end is the one reported.
+    fit = logisticNewton([keepA ? f1 : f2, ones], y, w, [0, 0], 'betaCalibration')
+    const [coef = 0, intercept = 0] = fit.beta
     const fixed = Math.max(coef, 0)
     if (keepA) [a, b, c] = [fixed, 0, coef < 0 ? Math.log(weightedMean(y, w) / (1 - weightedMean(y, w))) : intercept]
     else [a, b, c] = [0, fixed, coef < 0 ? Math.log(weightedMean(y, w) / (1 - weightedMean(y, w))) : intercept]
   }
-  const params = { a, b, c }
+  const params = { a, b, c, status: fit.status, reason: fit.reason, iterations: fit.iterations }
   return { method: 'beta', params, predict: predictorFor('beta', params) }
 }
 
@@ -538,12 +557,12 @@ function predictorFor(method: CalibrationMethod, params: Json): (scores: TensorL
       return fromStorage(Float64Array.from(v, f), [v.length], 'float64')
     }
   if (method === 'sigmoid') {
-    const { a, b } = p as PlattParams
+    const { a, b } = p as unknown as PlattParams
     return elementwise((z) => sigmoidOf(-(a * z + b)), 'plattScaling')
   }
   if (method === 'isotonic') return isotonicPredict(p as IsotonicParams)
   if (method === 'beta') {
-    const { a, b, c } = p as BetaParams
+    const { a, b, c } = p as unknown as BetaParams
     return elementwise(
       (q) => sigmoidOf(a * Math.log(clipProbability(q)) - b * Math.log1p(-clipProbability(q)) + c),
       'betaCalibration',
@@ -611,10 +630,11 @@ const BINARY: Readonly<
 function responseOf(
   fitted: Fitted,
   x: TensorLike,
+  response: CalibrationResponse = 'auto',
 ): { readonly values: readonly number[]; readonly n: number; readonly k: number; readonly kind: 'decision' | 'proba' } {
-  const f = fitted.decisionFunction ?? fitted.predictProba
-  if (f === undefined)
-    throw new OmaiError('value', `calibration: ${fitted.estimator} has neither decisionFunction nor predictProba`)
+  const method = responseMethod(fitted, response)
+  const f = method === 'decisionFunction' ? fitted.decisionFunction : fitted.predictProba
+  if (f === undefined) throw new OmaiError('value', `calibration: ${fitted.estimator} has no ${method}`)
   const out = f(x)
   const n = out.shape[0] ?? 0
   const k = out.shape.length === 2 ? (out.shape[1] ?? 1) : 1
@@ -622,8 +642,22 @@ function responseOf(
     values: toFlat(out),
     n,
     k,
-    kind: fitted.decisionFunction !== undefined ? 'decision' : 'proba',
+    kind: method === 'decisionFunction' ? 'decision' : 'proba',
   }
+}
+
+/**
+ * Which response of a classifier a calibrator is fitted to: `'auto'` takes the decision function when there is one and
+ * the probabilities otherwise (scikit-learn's order); `'decision'` and `'proba'` ask for one.
+ */
+export type CalibrationResponse = 'auto' | 'decision' | 'proba'
+
+function responseMethod(fitted: Fitted, response: CalibrationResponse): 'decisionFunction' | 'predictProba' {
+  if (response === 'decision') return 'decisionFunction'
+  if (response === 'proba') return 'predictProba'
+  if (fitted.decisionFunction !== undefined) return 'decisionFunction'
+  if (fitted.predictProba !== undefined) return 'predictProba'
+  throw new OmaiError('value', `calibration: ${fitted.estimator} has neither decisionFunction nor predictProba`)
 }
 
 /** One fitted member of a calibrated classifier: the classifier and one calibrator per class column. */
@@ -758,6 +792,12 @@ export interface CalibratedHyper {
   readonly cv?: CvOption
   /** Keep one calibrated classifier per fold and average them (default true), or calibrate one classifier on out-of-fold scores. */
   readonly ensemble: boolean
+  /**
+   * What the calibrators are fitted to (default `'auto'`: the decision function when the classifier has one, else its
+   * probabilities). `naiveBayes` has a decision function (its log-odds) where scikit-learn's GaussianNB has none, so
+   * `'proba'` is what reproduces scikit-learn over naive Bayes.
+   */
+  readonly response: CalibrationResponse
 }
 
 /** Parameters of a fitted calibrated classifier. */
@@ -778,9 +818,10 @@ export interface FittedCalibrated extends Fitted<CalibratedParams> {
  * classifier on the training rows and a calibrator (Platt, isotonic, beta, histogram, temperature or vector scaling)
  * on its scores for the held-out rows; predictions average the folds' calibrated probabilities. With `ensemble:
  * false`, one calibrator is fitted on out-of-fold scores and the classifier refitted on all the data. Multiclass
- * one-vs-rest calibrations are renormalised (uniform when they sum to 0).
+ * one-vs-rest calibrations are renormalised (uniform when they sum to 0). The calibrators are fitted to the decision
+ * function when the classifier has one and to its probabilities otherwise, unless `response` asks for one of them.
  *
- * @param hyper - estimator, method (default `'sigmoid'`), cv and ensemble.
+ * @param hyper - estimator, method (default `'sigmoid'`), cv, ensemble and response.
  * @returns The estimator.
  * @index estimator Calibrate a classifier's probabilities by cross-validation.
  * @example
@@ -813,9 +854,17 @@ function calibratedParts(
   NoChannels,
   CalibratedPredictChannels
 > {
+  checkOptions('calibrated-classifier', hyper, {
+    estimator: 'any',
+    method: ['sigmoid', 'isotonic', 'beta', 'histogram', 'temperature', 'vector'],
+    cv: 'any',
+    ensemble: 'boolean',
+    response: ['auto', 'decision', 'proba'],
+  })
   const h: CalibratedHyper = {
     method: hyper.method ?? 'sigmoid',
     ensemble: hyper.ensemble ?? true,
+    response: hyper.response ?? 'auto',
     estimator: hyper.estimator,
     ...(hyper.cv === undefined ? {} : { cv: hyper.cv }),
   }
@@ -823,7 +872,7 @@ function calibratedParts(
   const build = (classes: readonly number[], members: readonly Member[]): FittedCalibrated => {
     const k = classes.length
     const chain: Chain<CalibratedAnswers, CalibratedPredictChannels> = (x, step) => {
-      const responses = step('responses', () => members.map((m) => responseOf(m.fitted, x)))
+      const responses = step('responses', () => members.map((m) => responseOf(m.fitted, x, h.response)))
       const parts = step('members', () =>
         members.map((m, i) => memberProba(m, responses()[i] as ReturnType<typeof responseOf>, classes, h.method)),
       )
@@ -908,7 +957,7 @@ function calibratedParts(
           const test = takeData(data, fold.test)
           return calibrateMember(
             fitted,
-            responseOf(fitted, test.x),
+            responseOf(fitted, test.x, h.response),
             toFlat(take(asTensor(codes), fold.test)),
             classes,
             h.method,
@@ -918,7 +967,7 @@ function calibratedParts(
         return build(classes, members)
       }
       const probe = h.estimator.fit(data, innerFitOptions(options, foldIn(key, 1), options.parent))
-      const method = probe.decisionFunction !== undefined ? 'decisionFunction' : 'predictProba'
+      const method = responseMethod(probe, h.response)
       const oof = crossValPredict(h.estimator, data, {
         cv: splitter,
         method,
@@ -964,6 +1013,7 @@ function calibratedParts(
  * @param fitted - The fitted classifier.
  * @param data - Calibration data (not used to fit the classifier).
  * @param method - The calibration method (default `'sigmoid'`).
+ * @param response - What the calibrator is fitted to (default `'auto'`, as {@link calibratedClassifierCV}).
  * @returns Calibrated class probabilities as a function of features.
  * @example
  * ```ts
@@ -978,11 +1028,12 @@ export function calibrateFitted(
   fitted: Fitted,
   data: LearnData,
   method: CalibrationMethod = 'sigmoid',
+  response: CalibrationResponse = 'auto',
 ): (x: TensorLike) => Tensor {
   const { classes, codes } = encodeLabels(requireTargets(data, 'calibrateFitted'), 'calibrateFitted')
   const member = calibrateMember(
     fitted,
-    responseOf(fitted, data.x),
+    responseOf(fitted, data.x, response),
     codes,
     fitted.classes ?? classes,
     method,
@@ -990,7 +1041,7 @@ export function calibrateFitted(
   )
   const all = fitted.classes ?? classes
   return (x) => {
-    const p = memberProba(member, responseOf(member.fitted, x), all, method)
+    const p = memberProba(member, responseOf(member.fitted, x, response), all, method)
     return fromStorage(p, [p.length / all.length, all.length], 'float64')
   }
 }

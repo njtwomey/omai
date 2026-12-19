@@ -10,6 +10,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -429,6 +430,15 @@ const S_DEFAULTS: SHyper = {
 export function sEstimator(
   hyper: Partial<SHyper> = {},
 ): LinearEstimator<SHyper, SState, SParams, AffineVerbs, SFitChannels> {
+  checkOptions('s-estimator', hyper, {
+    breakdown: 'number',
+    starts: 'number',
+    initialSteps: 'number',
+    keep: 'number',
+    cSteps: 'number',
+    tol: 'number',
+    fitIntercept: 'boolean',
+  })
   return observable<SHyper, SState, SParams, AffineVerbs, never, RegressorAnswers, SFitChannels, LinearPredictChannels>(
     {
       name: 's-estimator',
@@ -656,6 +666,19 @@ const MM_DEFAULTS: MmHyper = { ...S_DEFAULTS, efficiency: 0.95, mTol: 1e-8, maxI
 export function mmEstimator(
   hyper: Partial<MmHyper> = {},
 ): LinearEstimator<MmHyper, MmState, MmParams, AffineVerbs, MmFitChannels> {
+  checkOptions('mm-estimator', hyper, {
+    efficiency: 'number',
+    c: 'number',
+    mTol: 'number',
+    maxIter: 'number',
+    breakdown: 'number',
+    starts: 'number',
+    initialSteps: 'number',
+    keep: 'number',
+    cSteps: 'number',
+    tol: 'number',
+    fitIntercept: 'boolean',
+  })
   return observable<
     MmHyper,
     MmState,

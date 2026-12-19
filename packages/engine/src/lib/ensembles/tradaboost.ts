@@ -27,6 +27,7 @@ import {
   type Verbs,
   withDefaultScore,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView, rowsOf } from '../estimator/validation.ts'
 import { foldIn } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
@@ -270,6 +271,13 @@ function defaultsOf(hyper: Partial<TrAdaBoostHyper>): TrAdaBoostHyper {
 export function trAdaBoostClassifier<E extends Estimator = Estimator>(
   hyper: Partial<TrAdaBoostHyper> & { readonly estimator?: E } = {},
 ): Holding<TrAdaBoostEstimator, E> {
+  checkOptions('tr-ada-boost-classifier', hyper, {
+    estimator: 'any',
+    rounds: 'number',
+    targetShare: 'number',
+    dynamic: 'boolean',
+    minError: 'number',
+  })
   const defaults = defaultsOf(hyper)
   const algorithmOf = (given: LearnData, h: TrAdaBoostHyper): Algorithm<TrAdaBoostState, TrAdaBoostPath> => {
     // The matrix is built once, so that every member shares one split index.

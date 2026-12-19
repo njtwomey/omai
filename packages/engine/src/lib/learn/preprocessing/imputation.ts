@@ -21,6 +21,9 @@ import {
   type LearnData,
   requireVerb,
 } from '../../estimator/estimator.ts'
+import { fitRunOptions } from '../../estimator/explained.ts'
+import { innerFitOptions } from '../../estimator/members.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { type SteppedEstimator, steppedEstimator, timedSteps } from '../../estimator/stepped.ts'
 import {
   columnOf,
@@ -61,7 +64,7 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../../trace/index.ts'
-import { innerFitOptions, inputNames, present, runOptionsFor } from '../_shared.ts'
+import { inputNames, present } from '../_shared.ts'
 import {
   ITERATIVE_IMPUTER_FIT,
   ITERATIVE_IMPUTER_PREDICT,
@@ -180,6 +183,11 @@ function indicatorView(m: MatrixView, features: readonly number[], marker: numbe
 export function missingIndicator(
   hyper: Partial<MissingIndicatorHyper> = {},
 ): ImputerEstimator<MissingIndicatorHyper, MissingIndicatorParams, MissingPredictChannels> {
+  checkOptions('missing-indicator', hyper, {
+    features: ['all', 'missing-only'],
+    missingValues: 'number',
+    errorOnNew: 'boolean',
+  })
   const chosen = {
     features: hyper.features ?? 'missing-only',
     missingValues: hyper.missingValues ?? Number.NaN,
@@ -299,6 +307,13 @@ export function simpleImputer(
   NoChannels,
   ImputerVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
 > {
+  checkOptions('simple-imputer', hyper, {
+    strategy: ['mean', 'median', 'constant', 'most_frequent'],
+    fillValue: 'number',
+    missingValues: 'number',
+    addIndicator: 'boolean',
+    keepEmptyFeatures: 'boolean',
+  })
   const chosen = {
     strategy: hyper.strategy ?? 'mean',
     fillValue: hyper.fillValue ?? 0,
@@ -434,6 +449,13 @@ function nanEuclidean(a: ArrayLike<number>, b: ArrayLike<number>, d: number): nu
 export function knnImputer(
   hyper: Partial<KnnImputerHyper> = {},
 ): ImputerEstimator<KnnImputerHyper, KnnImputerParams, KnnImputerPredictChannels> {
+  checkOptions('knn-imputer', hyper, {
+    nNeighbors: 'number',
+    weights: ['uniform', 'distance'],
+    missingValues: 'number',
+    addIndicator: 'boolean',
+    keepEmptyFeatures: 'boolean',
+  })
   const chosen = {
     nNeighbors: hyper.nNeighbors ?? 5,
     weights: hyper.weights ?? 'uniform',
@@ -681,11 +703,11 @@ function imputerLoop(
     }
     return { filled: cur, steps }
   }
-  const rounds = anyMissing && d > 1 && h.maxIter > 0 && missingCount < x.n * d
+  const rounds = anyMissing && d > 1 && h.maxIterations > 0 && missingCount < x.n * d
   // Each round regresses every feature on the others; stop when the largest row sum of changes is below tol.
   const algorithm: Algorithm<ImputerState> = {
     name: 'iterative-imputer',
-    config: { features: d, maxIter: h.maxIter, order: h.imputationOrder },
+    config: { features: d, maxIterations: h.maxIterations, order: h.imputationOrder },
     schema: channels({
       metrics: {
         change: {
@@ -744,7 +766,7 @@ export interface IterativeImputerHyper {
   /** The regressor fitted per feature (default ridge regression, alpha 1). */
   readonly estimator: Estimator
   /** Rounds over the features (default 10). */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Stop when the largest row sum of absolute changes falls below tol times the largest observed magnitude. */
   readonly tol: number
   readonly initialStrategy: 'mean' | 'median' | 'most_frequent' | 'constant'
@@ -780,7 +802,7 @@ export type IterativeImputerParams = {
  * observed) and replace its missing entries by the predictions, until the imputations stop changing. `transform`
  * replays the fitted sequence of regressors on new data.
  *
- * @param hyper - estimator, maxIter (default 10), tol (default 1e-3), initialStrategy, imputationOrder and limits.
+ * @param hyper - estimator, maxIterations (default 10), tol (default 1e-3), initialStrategy, imputationOrder and limits.
  * @returns The estimator.
  * @index estimator Impute missing values by chained equations.
  * @example
@@ -807,9 +829,22 @@ export function iterativeImputer<E extends Estimator = Estimator>(
   >,
   E
 > {
+  checkOptions('iterative-imputer', hyper, {
+    estimator: 'any',
+    maxIterations: 'number',
+    tol: 'number',
+    initialStrategy: ['mean', 'median', 'constant', 'most_frequent'],
+    imputationOrder: ['random', 'ascending', 'descending', 'roman', 'arabic'],
+    skipComplete: 'boolean',
+    nNearestFeatures: 'number',
+    minValue: 'number',
+    maxValue: 'number',
+    missingValues: 'number',
+    addIndicator: 'boolean',
+  })
   const chosen = {
     estimator: hyper.estimator ?? ridgeImputationModel(),
-    maxIter: hyper.maxIter ?? 10,
+    maxIterations: hyper.maxIterations ?? 10,
     tol: hyper.tol ?? 1e-3,
     initialStrategy: hyper.initialStrategy ?? 'mean',
     imputationOrder: hyper.imputationOrder ?? 'ascending',
@@ -836,7 +871,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
         defaults: chosen,
         channels: { fit: ITERATIVE_IMPUTER_FIT, predict: ITERATIVE_IMPUTER_PREDICT },
         hyperSpace: (): Space =>
-          dict({ maxIter: int(1, 50), imputationOrder: choice(['ascending', 'descending', 'roman', 'arabic']) }),
+          dict({ maxIterations: int(1, 50), imputationOrder: choice(['ascending', 'descending', 'roman', 'arabic']) }),
         fit: (data, h, options, report) => {
           const loop = imputerLoop(data, h, options)
           const algorithm = timedSteps(
@@ -852,8 +887,8 @@ export function iterativeImputer<E extends Estimator = Estimator>(
           )
           if (!loop.rounds) return loop.params(algorithm.init(loop.key))
           const { state } = runAlgorithm(algorithm, {
-            ...runOptionsFor(options, 'iterativeImputer'),
-            maxSteps: h.maxIter,
+            ...fitRunOptions(options, 'iterativeImputer'),
+            maxSteps: h.maxIterations,
           })
           return loop.params(state)
         },
@@ -914,7 +949,7 @@ export function iterativeImputer<E extends Estimator = Estimator>(
             params: loop.params,
             observe: (st) => ({ change: Number.isFinite(st.change) ? st.change : undefined }),
             key: loop.key,
-            maxSteps: h.maxIter,
+            maxSteps: h.maxIterations,
           }
         },
       },

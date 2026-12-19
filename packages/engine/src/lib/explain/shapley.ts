@@ -9,9 +9,9 @@
 import { factorialOf, minOf, OmaiError, popcount } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type CallOptions, type LearnData, requireTargets } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type CoalitionalGame, coalitionalGame, shapleyInteractionIndex, shapleyValue } from '../games/index.ts'
-import { runOptionsFor } from '../learn/_shared.ts'
 import { choleskyJitter, pinv, solve } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
@@ -437,7 +437,7 @@ export function samplingShapley(
   options: SamplingShapleyOptions = {},
 ): { readonly values: readonly number[]; readonly standardErrors: readonly number[] } {
   const { algorithm, nPerm } = samplingShapleyRun(predict, x, background, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'samplingShapley'), maxSteps: nPerm })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'samplingShapley'), maxSteps: nPerm })
   return shapleyEstimates(state)
 }
 
@@ -1080,7 +1080,7 @@ export function sage(
 ): SageResult {
   const run = sageRun(predict, data, background, options)
   if ('exact' in run) return run.exact
-  const { state } = runAlgorithm(run.algorithm, { ...runOptionsFor(options, 'sage'), maxSteps: run.nPerm })
+  const { state } = runAlgorithm(run.algorithm, { ...fitRunOptions(options, 'sage'), maxSteps: run.nPerm })
   const { values, standardErrors } = shapleyEstimates(state)
   return { values, standardErrors, lossEmpty: run.lossEmpty, lossFull: run.lossFull }
 }

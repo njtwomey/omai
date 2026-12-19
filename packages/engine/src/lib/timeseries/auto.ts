@@ -14,6 +14,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { bool, choice, dict, int } from '../space/index.ts'
 import { kpss } from '../stats/tests/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
@@ -534,6 +535,16 @@ export type AutoArimaForecaster = ObservableEstimator<
  * ```
  */
 export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {}): AutoArimaForecaster {
+  checkOptions('timeseries/auto-arima-forecaster', hyper, {
+    period: 'number',
+    maxP: 'number',
+    maxQ: 'number',
+    maxSeasonalP: 'number',
+    maxSeasonalQ: 'number',
+    criterion: ['aic', 'bic', 'aicc'],
+    search: ['grid', 'stepwise'],
+    maxModels: 'number',
+  })
   const defaults: AutoArimaForecasterHyper = {
     period: 1,
     maxP: 5,
@@ -646,6 +657,12 @@ export type AutoEtsForecaster = ObservableEstimator<
  * ```
  */
 export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): AutoEtsForecaster {
+  checkOptions('timeseries/auto-ets-forecaster', hyper, {
+    period: 'number',
+    criterion: ['aic', 'bic', 'aicc'],
+    multiplicative: 'boolean',
+    multiplicativeTrend: 'boolean',
+  })
   const defaults: AutoEtsForecasterHyper = {
     period: 1,
     criterion: 'aicc',

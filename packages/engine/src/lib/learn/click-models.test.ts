@@ -164,7 +164,7 @@ describe('the dynamic Bayesian network model', () => {
   })
   const sessions = clickSessions(data)
   const latents = truth.latents ?? {}
-  const fit = dbnModel(sessions, data.nItems, { maxIter: 300 })
+  const fit = dbnModel(sessions, data.nItems, { maxIterations: 300 })
 
   it('recovers the attractiveness, the satisfaction and the continuation of the planted network', () => {
     expect(Math.abs(fit.model.continuation - 0.85)).toBeLessThan(0.05)

@@ -750,6 +750,24 @@ export const svc: EstimatorFactory<
       })
     },
   }),
+  {
+    form: ['nu', 'c'],
+    C: 'number',
+    nu: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+    tol: 'number',
+    selection: ['second-order', 'first-order'],
+    maxIter: 'number',
+    probability: 'boolean',
+    folds: 'number',
+    classWeight: 'any',
+    decisionShape: ['ovr', 'ovo'],
+    loss: ['hinge', 'squaredHinge'],
+    solver: 'any',
+  },
 )
 
 /**
@@ -764,4 +782,21 @@ export const svc: EstimatorFactory<
  */
 export const nuSvc: EstimatorFactory<
   SvmEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvcFitChannels, SvcPredictChannels, SvcAnswers, SvmPath>
-> = estimatorFactory(svc({ form: 'nu' }))
+> = estimatorFactory(svc({ form: 'nu' }), {
+  form: ['nu', 'c'],
+  C: 'number',
+  nu: 'number',
+  kernel: 'any',
+  gamma: 'any',
+  degree: 'number',
+  coef0: 'number',
+  tol: 'number',
+  selection: ['second-order', 'first-order'],
+  maxIter: 'number',
+  probability: 'boolean',
+  folds: 'number',
+  classWeight: 'any',
+  decisionShape: ['ovr', 'ovo'],
+  loss: ['hinge', 'squaredHinge'],
+  solver: 'any',
+})

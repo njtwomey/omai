@@ -45,7 +45,7 @@ Part of [vision](../vision.md).
 - function `equalizeChannels`: Equalise each channel's histogram. `src/lib/vision/enhance.ts:245` `omai-engine/vision`
 - function `equalizeHist`: Histogram equalisation at OpenCV's 256 levels. `src/lib/vision/histograms.ts:149` `omai-engine/vision`
 - function `estimateAffine2D`: Estimate the affine map between two point sets. `src/lib/vision/geometry.ts:296` `omai-engine/vision`
-- function `extractPatches2d`: Every overlapping window of an image, or a random sample of them. `src/lib/vision/patches.ts:98` `omai-engine/vision`
+- function `extractPatches2d`: Every overlapping window of an image, or a random sample of them. `src/lib/vision/patches.ts:99` `omai-engine/vision`
 - function `fast`: FAST-9 corner detector. `src/lib/vision/fast.ts:92` `omai-engine/vision`
 - function `findContours`: Find the contours of a binary image. `src/lib/vision/contours.ts:338` `omai-engine/vision`
 - function `findEssentialMat`: The essential matrix from pixel correspondences and the camera matrix. `src/lib/vision/epipolar.ts:76` `omai-engine/vision`
@@ -59,7 +59,7 @@ Part of [vision](../vision.md).
 - function `grabCut`: Segment the object in a rectangle by GrabCut. `src/lib/vision/grabcut.ts:232` `omai-engine/vision`
 - function `guidedFilter`: The guided filter. `src/lib/vision/denoise.ts:423` `omai-engine/vision`
 - function `hogFeatures`: HOG descriptors of windows. `src/lib/vision/hog-detector.ts:41` `omai-engine/vision`
-- function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:328` `omai-engine/vision`
+- function `imgToGraph`: The pixel-grid graph of an image weighted by intensity differences. `src/lib/vision/patches.ts:330` `omai-engine/vision`
 - function `inpaint`: Inpaint masked pixels by harmonic diffusion. `src/lib/vision/denoise.ts:583` `omai-engine/vision`
 - function `kmeansQuantise`: Colour quantisation by k-means: every pixel replaced by its cluster's mean colour. `src/lib/vision/segmentation.ts:782` `omai-engine/vision`
 - function `letterbox`: Fit a picture into a shape and pad the rest. `src/lib/vision/letterbox.ts:124` `omai-engine/vision`
@@ -76,7 +76,7 @@ Part of [vision](../vision.md).
 - function `orb`: ORB keypoint descriptors; matchDescriptors in matching.ts. `src/lib/vision/descriptors.ts:233` `omai-engine/vision`
 - function `posterize`: Posterise an image to a few bits per channel. `src/lib/vision/enhance.ts:201` `omai-engine/vision`
 - function `pyramidBlend`: Multiresolution blending. `src/lib/vision/pyramids.ts:213` `omai-engine/vision`
-- function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:139` `omai-engine/vision`
+- function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:140` `omai-engine/vision`
 - function `recoverPose`: Recover the relative pose from an essential matrix. `src/lib/vision/epipolar.ts:232` `omai-engine/vision`
 - function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:469` `omai-engine/vision`
 - function `rgbToGrey`: Grey from RGB. `src/lib/vision/colour.ts:54` `omai-engine/vision`
@@ -114,7 +114,7 @@ Part of [vision](../vision.md).
 - function `withSolarize`: Random solarisation augmentation. `src/lib/vision/augmentations.ts:341` `omai-engine/vision`
 - function `withTrivialAugment`: TrivialAugment: one random image operation at random strength. `src/lib/vision/random-augment.ts:460` `omai-engine/vision`
 
-- estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:273` `omai-engine/vision`
+- estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:274` `omai-engine/vision`
 
 - algorithm `activeContourAlgorithm`: Active contour (snake). `src/lib/vision/snakes.ts:89` `omai-engine/vision`
 - algorithm `adaBoostAlgorithm`: AdaBoost over Haar features (Viola-Jones). `src/lib/vision/haar.ts:283` `omai-engine/vision`

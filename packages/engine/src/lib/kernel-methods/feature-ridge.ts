@@ -10,6 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type Chain, type LearnData, matrixView, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   type FeatureMap,
   type Kernel,
@@ -572,6 +573,16 @@ export function approximateKernelRidge(
   FeatureRidgePredictChannels,
   FeatureRidgeAnswers
 > {
+  checkOptions('kernel-methods/approximate-kernel-ridge', hyper, {
+    features: ['nystroem', 'fourier', 'orthogonal-fourier'],
+    nComponents: 'number',
+    kernel: 'any',
+    alpha: 'number',
+    fitIntercept: 'boolean',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+  })
   const who = 'approximateKernelRidge'
   return observable<
     ApproximateRidgeHyper,

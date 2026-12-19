@@ -18,6 +18,7 @@ import { cases as dynamics } from './observables-dynamics-cases.ts'
 import { cases as ensembles } from './observables-ensembles-cases.ts'
 import { cases as learn } from './observables-learn-cases.ts'
 import { cases as linear } from './observables-linear-cases.ts'
+import { cases as networks } from './observables-networks-cases.ts'
 import { cases as optim } from './observables-optim-cases.ts'
 import { cases as sampling } from './observables-sampling-cases.ts'
 
@@ -44,19 +45,9 @@ const listed: ReadonlyArray<readonly [typeof data, readonly string[]]> = [
     ],
   ],
   [ensembles, ['explainableBoosting']],
-  [
-    learn,
-    [
-      'sequentialFeatureSelector',
-      'evaluateCandidatesAlgorithm',
-      'sweep',
-      'domainAdaptationAlgorithm',
-      'dpSgdAlgorithm',
-      'modelInversionAlgorithm',
-      'gradientLeakageAlgorithm',
-    ],
-  ],
+  [learn, ['sequentialFeatureSelector', 'evaluateCandidatesAlgorithm', 'sweep']],
   [linear, ['bayesianOnlineAlgorithm']],
+  [networks, ['domainAdaptationAlgorithm', 'dpSgdAlgorithm', 'modelInversionAlgorithm', 'gradientLeakageAlgorithm']],
   [optim, ['bracketAlgorithm', 'backtrackingAlgorithm', 'hagerZhangAlgorithm']],
   [
     sampling,

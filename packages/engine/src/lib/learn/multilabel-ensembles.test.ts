@@ -46,8 +46,8 @@ describe('ensembleOfChains', () => {
   ]
 
   it('averages the label probabilities of one classifier chain per order', () => {
-    const f = ensembleOfChains(base(), { orders }).fit(data)
-    const chains = orders.map((order) => classifierChain(base(), { order }).fit(data))
+    const f = ensembleOfChains({ estimator: base(), orders }).fit(data)
+    const chains = orders.map((order) => classifierChain({ estimator: base(), order }).fit(data))
     const mean = queries.map((_, r) =>
       [0, 1, 2].map((l) => chains.reduce((s, c) => s + (probabilities(c, queries)[r]?.[l] ?? 0), 0) / 3),
     )
@@ -67,7 +67,7 @@ describe('ensembleOfChains', () => {
   })
 
   it('predicts the labels whose mean probability reaches the threshold', () => {
-    const f = ensembleOfChains(base(), { orders }).fit(data)
+    const f = ensembleOfChains({ estimator: base(), orders }).fit(data)
     const proba = toArray(f.predictProba(queries)) as number[][]
     const predicted = toArray(f.predict(queries)) as number[][]
     proba.forEach((row, r) => {
@@ -75,8 +75,8 @@ describe('ensembleOfChains', () => {
         expect(predicted[r]?.[l]).toBe(v >= 0.5 ? 1 : 0)
       })
     })
-    const strict = ensembleOfChains(base(), { orders, threshold: 1 }).fit(data)
-    const loose = ensembleOfChains(base(), { orders, threshold: 0 }).fit(data)
+    const strict = ensembleOfChains({ estimator: base(), orders, threshold: 1 }).fit(data)
+    const loose = ensembleOfChains({ estimator: base(), orders, threshold: 0 }).fit(data)
     const count = (t: number[][]): number => t.flat().reduce((a, b) => a + b, 0)
     expect(count(toArray(loose.predict(queries)) as number[][])).toBe(12)
     expect(count(toArray(strict.predict(queries)) as number[][])).toBeLessThanOrEqual(count(predicted))
@@ -88,15 +88,15 @@ describe('ensembleOfChains', () => {
   })
 
   it('draws random orders from the key: permutations, reproducible, different for another key', () => {
-    const f = ensembleOfChains(base(), { nChains: 6, key: key(1) }).fit(data)
-    const again = ensembleOfChains(base(), { nChains: 6, key: key(1) }).fit(data)
-    const other = ensembleOfChains(base(), { nChains: 6, key: key(2) }).fit(data)
+    const f = ensembleOfChains({ estimator: base(), nChains: 6, key: key(1) }).fit(data)
+    const again = ensembleOfChains({ estimator: base(), nChains: 6, key: key(1) }).fit(data)
+    const other = ensembleOfChains({ estimator: base(), nChains: 6, key: key(2) }).fit(data)
     expect(f.params.plan.orders.length).toBe(6)
     for (const order of f.params.plan.orders) expect([...order].sort()).toEqual([0, 1, 2])
     expect(again.params.plan.orders).toEqual(f.params.plan.orders)
     expect(other.params.plan.orders).not.toEqual(f.params.plan.orders)
     // Without a key of its own the ensemble takes the key of the fit.
-    const byRun = ensembleOfChains(base(), { nChains: 4 })
+    const byRun = ensembleOfChains({ estimator: base(), nChains: 4 })
     expect(byRun.fit(data, { key: key(7) }).params.plan.orders).toEqual(
       byRun.fit(data, { key: key(7) }).params.plan.orders,
     )
@@ -105,31 +105,31 @@ describe('ensembleOfChains', () => {
   it('takes every order of the labels from the library permutations', () => {
     const all = permutations([0, 1, 2])
     expect(all.length).toBe(6)
-    const f = ensembleOfChains(base(), { orders: all }).fit(data)
+    const f = ensembleOfChains({ estimator: base(), orders: all }).fit(data)
     expect(f.nProblems).toBe(6)
     const p = toArray(f.predictProba(queries)) as number[][]
     for (const v of p.flat()) expect(v >= 0 && v <= 1).toBe(true)
   })
 
   it('counts a base without probabilities by its votes', () => {
-    const votes = ensembleOfChains(perceptron(), { orders }).fit(data)
+    const votes = ensembleOfChains({ estimator: perceptron(), orders }).fit(data)
     const p = toArray(votes.predictProba(queries)) as number[][]
     for (const v of p.flat()) expect([0, 1 / 3, 2 / 3, 1].some((c) => Math.abs(c - v) < 1e-12)).toBe(true)
   })
 
   it('grows one chain per step in a session', () => {
-    const est = ensembleOfChains(base(), { orders })
+    const est = ensembleOfChains({ estimator: base(), orders })
     const s = est.session(data, { steps: 3, mode: 'eager' })
     expect(s.fittedAt(0).nProblems).toBe(1)
     expect(s.fittedAt(2).nProblems).toBe(3)
   })
 
   it('refuses an order that is not a permutation, no chains, a bad threshold and no labels', () => {
-    expect(() => ensembleOfChains(base(), { orders: [[0, 1]] }).fit(data)).toThrow(/not a permutation/)
-    expect(() => ensembleOfChains(base(), { orders: [[0, 0, 1]] }).fit(data)).toThrow(/not a permutation/)
-    expect(() => ensembleOfChains(base(), { nChains: 0 }).fit(data)).toThrow(/nChains/)
-    expect(() => ensembleOfChains(base(), { threshold: 2 }).fit(data)).toThrow(/threshold/)
-    expect(() => ensembleOfChains(base()).fit({ x: data.x })).toThrow(/label matrix/)
+    expect(() => ensembleOfChains({ estimator: base(), orders: [[0, 1]] }).fit(data)).toThrow(/not a permutation/)
+    expect(() => ensembleOfChains({ estimator: base(), orders: [[0, 0, 1]] }).fit(data)).toThrow(/not a permutation/)
+    expect(() => ensembleOfChains({ estimator: base(), nChains: 0 }).fit(data)).toThrow(/nChains/)
+    expect(() => ensembleOfChains({ estimator: base(), threshold: 2 }).fit(data)).toThrow(/threshold/)
+    expect(() => ensembleOfChains({ estimator: base() }).fit({ x: data.x })).toThrow(/label matrix/)
   })
 })
 
@@ -174,11 +174,11 @@ describe('rakel', () => {
   ]
 
   it('is a label powerset on each subset, a label scoring the share of its subsets that predict it', () => {
-    const f = rakel(base(), { sets }).fit(data)
+    const f = rakel({ estimator: base(), sets }).fit(data)
     const predictions = sets.map(
       (set) =>
         toArray(
-          labelPowerset(base())
+          labelPowerset({ estimator: base() })
             .fit({ x: data.x, y: data.y.map((row) => set.map((l) => row[l] ?? 0)) })
             .predict(queries),
         ) as number[][],
@@ -201,25 +201,25 @@ describe('rakel', () => {
   })
 
   it('is the label powerset when the one subset is every label', () => {
-    const f = rakel(base(), { sets: [[0, 1, 2]] }).fit(data)
-    const whole = labelPowerset(base()).fit(data)
+    const f = rakel({ estimator: base(), sets: [[0, 1, 2]] }).fit(data)
+    const whole = labelPowerset({ estimator: base() }).fit(data)
     expect(toArray(f.predict(queries))).toEqual(toArray(whole.predict(queries)))
     expect(toArray(f.predictProba(queries))).toEqual(toArray(whole.predict(queries)))
   })
 
   it('draws its subsets from the key, twice the labels of them by default, all labels covered', () => {
-    const f = rakel(base(), { key: key(5) }).fit(data)
+    const f = rakel({ estimator: base(), key: key(5) }).fit(data)
     expect(f.params.plan.sets.length).toBe(6)
     for (const set of f.params.plan.sets) expect(set.length).toBe(3)
-    const again = rakel(base(), { key: key(5) }).fit(data)
+    const again = rakel({ estimator: base(), key: key(5) }).fit(data)
     expect(again.params.plan.sets).toEqual(f.params.plan.sets)
-    const small = rakel(base(), { k: 2, nSets: 3, key: key(5) }).fit(data)
+    const small = rakel({ estimator: base(), k: 2, nSets: 3, key: key(5) }).fit(data)
     expect(small.params.plan.sets.map((s) => s.length)).toEqual([2, 2, 2])
     expect(new Set(small.params.plan.sets.flat()).size).toBe(3)
   })
 
   it('never predicts a label that is in no subset, and scores the subset accuracy', () => {
-    const f = rakel(base(), { sets: [[0, 1]] }).fit(data)
+    const f = rakel({ estimator: base(), sets: [[0, 1]] }).fit(data)
     const p = toArray(f.predictProba(queries)) as number[][]
     for (const row of p) expect(row[2]).toBe(0)
     expect(toArray(f.coverage)).toEqual([1, 1, 0])
@@ -229,16 +229,16 @@ describe('rakel', () => {
   })
 
   it('grows one subset per step in a session', () => {
-    const s = rakel(base(), { sets }).session(data, { steps: 3, mode: 'eager' })
+    const s = rakel({ estimator: base(), sets }).session(data, { steps: 3, mode: 'eager' })
     expect(s.fittedAt(0).nProblems).toBe(1)
     expect(toArray(s.fittedAt(1).coverage)).toEqual([1, 2, 1])
     expect(s.fittedAt(2).nProblems).toBe(3)
   })
 
   it('refuses sets with a label outside the range or repeated, too few subsets and a bad threshold', () => {
-    expect(() => rakel(base(), { sets: [[0, 3]] }).fit(data)).toThrow(/distinct labels/)
-    expect(() => rakel(base(), { sets: [[1, 1]] }).fit(data)).toThrow(/distinct labels/)
-    expect(() => rakel(base(), { k: 1, nSets: 2 }).fit(data)).toThrow(/cannot cover/)
-    expect(() => rakel(base(), { threshold: -1 }).fit(data)).toThrow(/threshold/)
+    expect(() => rakel({ estimator: base(), sets: [[0, 3]] }).fit(data)).toThrow(/distinct labels/)
+    expect(() => rakel({ estimator: base(), sets: [[1, 1]] }).fit(data)).toThrow(/distinct labels/)
+    expect(() => rakel({ estimator: base(), k: 1, nSets: 2 }).fit(data)).toThrow(/cannot cover/)
+    expect(() => rakel({ estimator: base(), threshold: -1 }).fit(data)).toThrow(/threshold/)
   })
 })

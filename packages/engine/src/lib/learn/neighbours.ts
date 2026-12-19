@@ -24,6 +24,8 @@ import {
   type PredictChain,
   type RegressorAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf, classifierFromScores, labelsFromScores, probaFromScores, r2Of } from '../estimator/scored.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import { inv } from '../numerics/linalg/index.ts'
 import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
@@ -39,16 +41,7 @@ import {
   stepChannel,
   valueTypes,
 } from '../trace/index.ts'
-import {
-  accuracyOf,
-  classifierFromScores,
-  labelsFromScores,
-  prefixOf,
-  probaFromScores,
-  type RowsState,
-  r2Of,
-  rowsAlgorithm,
-} from './_classify.ts'
+import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
 import { CENTROID_PREDICT, type CentroidPredictChannels, ROWS_FIT, type RowsFitChannels } from './channels.ts'
 
 /** How a neighbour's vote or value is weighted. */
@@ -507,6 +500,17 @@ const int32s = <S extends number[]>(values: readonly number[], shape: S): Tensor
 const float64s = <S extends number[]>(values: readonly number[], shape: S): Tensor<'float64'> =>
   fromStorage(Float64Array.from(values), shape, 'float64')
 
+/**
+ * The rows a k-neighbour fit holds, once it has read `n` of them: more neighbours than rows is an error once every row
+ * is read (scikit-learn's "Expected n_neighbors <= n_samples_fit"); while a session is still reading rows, a query uses
+ * all it has.
+ */
+function kFitted(n: number, data: LearnData, h: KNeighboursHyper, who: string): number {
+  if (n >= rowsOf(data.x) && h.nNeighbors > n)
+    throw new OmaiError('value', `${who}: nNeighbors = ${h.nNeighbors} is more than the ${n} rows fitted`)
+  return n
+}
+
 /** The `k` nearest: every query has the same number of hits, `k` or the whole memory when it is smaller. */
 function kSearch(x: number[][], h: KNeighboursHyper, who: string): Search<Neighbours> {
   const index = memoryIndex(x, h, who)
@@ -798,6 +802,34 @@ export type RadiusNeighboursRegressorEstimator = NeighbourEstimator<
  * ```
  */
 export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KNeighboursClassifierEstimator {
+  checkOptions('k-neighbours-classifier', hyper, {
+    nNeighbors: 'number',
+    weights: ['uniform', 'distance'],
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'kNeighboursClassifier'
   return observable(
     {
@@ -809,7 +841,7 @@ export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KN
       algorithm: (data, h): Algorithm<RowsState, never> =>
         rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      params: (s, data) => classifierParams(data, s.n, who),
+      params: (s, data, h) => classifierParams(data, kFitted(s.n, data, h, who), who),
       chain: (p, h) => classifierChain(p, h, kSearch(p.x, h, who), who),
       verbs: (p, _h, chain) => classifierVerbs(p, chain),
     },
@@ -834,6 +866,34 @@ export function kNeighboursClassifier(hyper: Partial<KNeighboursHyper> = {}): KN
  * ```
  */
 export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNeighboursRegressorEstimator {
+  checkOptions('k-neighbours-regressor', hyper, {
+    nNeighbors: 'number',
+    weights: ['uniform', 'distance'],
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'kNeighboursRegressor'
   return observable(
     {
@@ -845,7 +905,7 @@ export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNe
       algorithm: (data, h): Algorithm<RowsState, never> =>
         rowsAlgorithm('k-neighbours', rowsOf(data.x), { k: h.nNeighbors }),
       maxSteps: (_h, data) => rowsOf(data.x),
-      params: (s, data) => regressorParams(data, s.n, who),
+      params: (s, data, h) => regressorParams(data, kFitted(s.n, data, h, who), who),
       chain: (p, h) => regressorChain(p, h, kSearch(p.x, h, who)),
       verbs: (p, _h, chain) => regressorVerbs(p, chain),
     },
@@ -874,6 +934,35 @@ export function kNeighboursRegressor(hyper: Partial<KNeighboursHyper> = {}): KNe
 export function radiusNeighboursClassifier(
   hyper: Partial<RadiusNeighboursHyper> = {},
 ): RadiusNeighboursClassifierEstimator {
+  checkOptions('radius-neighbours-classifier', hyper, {
+    radius: 'number',
+    weights: ['uniform', 'distance'],
+    outlierLabel: 'any',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'radiusNeighboursClassifier'
   return observable(
     {
@@ -911,6 +1000,35 @@ export function radiusNeighboursClassifier(
 export function radiusNeighboursRegressor(
   hyper: Partial<RadiusNeighboursHyper> = {},
 ): RadiusNeighboursRegressorEstimator {
+  checkOptions('radius-neighbours-regressor', hyper, {
+    radius: 'number',
+    weights: ['uniform', 'distance'],
+    outlierLabel: 'any',
+    metric: [
+      'euclidean',
+      'squaredEuclidean',
+      'manhattan',
+      'chebyshev',
+      'minkowski',
+      'seuclidean',
+      'cosine',
+      'correlation',
+      'mahalanobis',
+      'hamming',
+      'jaccard',
+      'canberra',
+      'braycurtis',
+      'haversine',
+      'l1',
+      'l2',
+      'cityblock',
+      'sqeuclidean',
+      'linf',
+    ],
+    metricOptions: 'any',
+    algorithm: ['auto', 'brute', 'kd-tree', 'ball-tree'],
+    leafSize: 'number',
+  })
   const who = 'radiusNeighboursRegressor'
   return observable(
     {
@@ -1126,6 +1244,11 @@ export type NearestCentroidEstimator = ObservableEstimator<
  * ```
  */
 export function nearestCentroid(hyper: Partial<NearestCentroidHyper> = {}): NearestCentroidEstimator {
+  checkOptions('nearest-centroid', hyper, {
+    metric: ['euclidean', 'manhattan'],
+    shrinkThreshold: 'number',
+    priors: 'any',
+  })
   const defaults: NearestCentroidHyper = { metric: 'euclidean', priors: 'uniform', shrinkThreshold: 0 }
   return observable<
     NearestCentroidHyper,

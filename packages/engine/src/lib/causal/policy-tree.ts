@@ -22,6 +22,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView } from '../estimator/validation.ts'
 import type { Key } from '../random/index.ts'
 import { ranksOf } from '../stats/index.ts'
@@ -755,6 +756,13 @@ function policyEstimator(inner: Direct<NoChannels, NoChannels>): PolicyEstimator
  * ```
  */
 export function causalPolicyTree(hyper: Partial<PolicyHyper> = {}): PolicyEstimator {
+  checkOptions('causal-policy-tree', hyper, {
+    depth: 'number',
+    minLeaf: 'number',
+    splits: 'number',
+    folds: 'number',
+    clip: 'number',
+  })
   const defaults = { ...DEFAULTS, ...hyper }
   const inner = steppedEstimator<
     PolicyHyper,

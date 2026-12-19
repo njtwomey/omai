@@ -15,6 +15,7 @@ import {
   observableEstimator,
 } from '../estimator/bases/observable-direct.ts'
 import { requireTargets } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -150,6 +151,7 @@ function inverseRoot(values: Value, vectors: Value): Value {
  * ```
  */
 export function relevantComponentAnalysis(hyper: Partial<RcaHyper> = {}): RcaEstimator {
+  checkOptions('relevant-component-analysis', hyper, { nComponents: 'number', epsilon: 'number' })
   const chosen = {
     epsilon: hyper.epsilon ?? 0,
     ...(hyper.nComponents === undefined ? {} : { nComponents: hyper.nComponents }),

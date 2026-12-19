@@ -17,6 +17,7 @@ import {
   type TransformerAnswers,
 } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { dgemm, eigh } from '../numerics/linalg/index.ts'
 import {
@@ -211,7 +212,7 @@ export interface NcaHyper {
   readonly nComponents?: number
   readonly init: MetricInit
   /** The iteration cap. */
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Stop when the gradient's largest entry falls to this; also the tolerance of the default L-BFGS solver. */
   readonly gradTol: number
   /**
@@ -342,7 +343,7 @@ export function ncaProblem(
  * map, `[nComponents, nFeatures]`).
  *
  * @param data - Features and class labels.
- * @param hyper - `nComponents`, `init`, `maxIter`, `gradTol`, `solver`.
+ * @param hyper - `nComponents`, `init`, `maxIterations`, `gradTol`, `solver`.
  * @param key - Draws the `random` start.
  * @returns The algorithm.
  * @example
@@ -351,7 +352,7 @@ export function ncaProblem(
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0, 5], [0.2, 1], [0.1, -3], [3, 4], [3.1, 0], [2.9, -4]]
- * const alg = ncaAlgorithm({ x, y: [0, 0, 0, 1, 1, 1] }, { init: 'identity', maxIter: 20, gradTol: 1e-6, nComponents: 1 }, key(0))
+ * const alg = ncaAlgorithm({ x, y: [0, 0, 0, 1, 1, 1] }, { init: 'identity', maxIterations: 20, gradTol: 1e-6, nComponents: 1 }, key(0))
  * runAlgorithm(alg, { maxSteps: 30 }).state.value < -4 // => true
  * ```
  */
@@ -361,7 +362,7 @@ export function ncaAlgorithm(data: LearnData, hyper: NcaHyper, key: Key): Algori
   const solver = hyper.solver ?? smoothSolverConfig({ kind: 'lbfgs', gradTol: hyper.gradTol })
   return slotAlgorithm<NcaState>({
     name: 'nca',
-    config: { nComponents: shape[0] ?? 0, maxIter: hyper.maxIter, gradTol: hyper.gradTol, solver } as Json,
+    config: { nComponents: shape[0] ?? 0, maxIterations: hyper.maxIterations, gradTol: hyper.gradTol, solver } as Json,
     channels: ncaChannels,
     problem,
     solver,
@@ -375,7 +376,7 @@ export function ncaAlgorithm(data: LearnData, hyper: NcaHyper, key: Key): Algori
   })
 }
 
-const NCA_DEFAULTS: NcaHyper = { init: 'auto', maxIter: 50, gradTol: 1e-5 }
+const NCA_DEFAULTS: NcaHyper = { init: 'auto', maxIterations: 50, gradTol: 1e-5 }
 
 /** The hyperparameters with the default solver (L-BFGS at `gradTol`) filled in where none is given. */
 const ncaHyper = (hyper: Partial<NcaHyper>): NcaHyper => {
@@ -404,7 +405,7 @@ export type NcaEstimator = ObservableEstimator<
  * principal components, the identity or a random map. `transform` embeds points in the learnt metric (to hand to a
  * k-nearest-neighbour classifier, or to draw the neighbourhoods sharpening step by step).
  *
- * @param hyper - `nComponents`, `init`, `maxIter`, `gradTol`.
+ * @param hyper - `nComponents`, `init`, `maxIterations`, `gradTol`.
  * @returns The estimator.
  * @reference J. Goldberger, S. Roweis, G. Hinton and R. Salakhutdinov, Neighbourhood components analysis, NIPS (2004).
  * @index estimator Metric learning by neighbourhood components analysis.
@@ -417,6 +418,13 @@ export type NcaEstimator = ObservableEstimator<
  * ```
  */
 export function neighbourhoodComponentsAnalysis(hyper: Partial<NcaHyper> = {}): NcaEstimator {
+  checkOptions('nca', hyper, {
+    nComponents: 'number',
+    init: 'any',
+    maxIterations: 'number',
+    gradTol: 'number',
+    solver: 'any',
+  })
   return observable<
     NcaHyper,
     NcaState,
@@ -442,7 +450,7 @@ export function neighbourhoodComponentsAnalysis(hyper: Partial<NcaHyper> = {}): 
             : {}),
         }),
       algorithm: (data, h, key) => ncaAlgorithm(data, h, key),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const dp = h.nComponents ?? matrixView(data.x, 'nca').d
         const d = matrixView(data.x, 'nca').d
@@ -462,7 +470,7 @@ export interface LmnnHyper {
   readonly mu: number
   readonly nComponents?: number
   readonly init: Exclude<MetricInit, 'auto'> | 'auto'
-  readonly maxIter: number
+  readonly maxIterations: number
   /** The initial step of the default solver. */
   readonly learningRate: number
   /** Stop when the loss changes by less than this, relatively, in a step (the default solver). */
@@ -673,7 +681,7 @@ const lmnnDefaultSolver = (learningRate: number, tol: number): SpaceValue => ({ 
  * the metrics `objective` (the loss), `impostors`, `gradNorm` and `step`, and the tensor `transform`.
  *
  * @param data - Features and class labels.
- * @param hyper - `nNeighbors`, `mu`, `nComponents`, `init`, `maxIter`, `learningRate`, `tol`, `solver`.
+ * @param hyper - `nNeighbors`, `mu`, `nComponents`, `init`, `maxIterations`, `learningRate`, `tol`, `solver`.
  * @param key - Draws a `random` start.
  * @returns The algorithm.
  * @reference K. Weinberger and L. Saul, Distance metric learning for large margin nearest neighbor classification,
@@ -684,7 +692,7 @@ const lmnnDefaultSolver = (learningRate: number, tol: number): SpaceValue => ({ 
  * import { key } from 'omai-engine/random'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0, 5], [0.2, 1], [0.1, -3], [3, 4], [3.1, 0], [2.9, -4]]
- * const alg = lmnnAlgorithm({ x, y: [0, 0, 0, 1, 1, 1] }, { nNeighbors: 1, mu: 0.5, init: 'identity', maxIter: 50, learningRate: 1e-3, tol: 1e-9 }, key(0))
+ * const alg = lmnnAlgorithm({ x, y: [0, 0, 0, 1, 1, 1] }, { nNeighbors: 1, mu: 0.5, init: 'identity', maxIterations: 50, learningRate: 1e-3, tol: 1e-9 }, key(0))
  * const end = runAlgorithm(alg, { maxSteps: 60 }).state
  * end.value < alg.init(key(0)).value // => true
  * ```
@@ -727,7 +735,7 @@ const LMNN_DEFAULTS: LmnnHyper = {
   nNeighbors: 3,
   mu: 0.5,
   init: 'identity',
-  maxIter: 200,
+  maxIterations: 200,
   learningRate: 1e-3,
   tol: 1e-7,
 }
@@ -758,7 +766,7 @@ export type LmnnEstimator = ObservableEstimator<
  * and pushes impostors beyond a margin, so that k-nearest-neighbour classification in the learnt metric improves.
  * Fitted by {@link lmnnAlgorithm}, one gradient step per iteration.
  *
- * @param hyper - `nNeighbors`, `mu`, `nComponents`, `init`, `maxIter`, `learningRate`, `tol`.
+ * @param hyper - `nNeighbors`, `mu`, `nComponents`, `init`, `maxIterations`, `learningRate`, `tol`.
  * @returns The estimator.
  * @index estimator Metric learning for k-nearest neighbours (LMNN).
  * @example
@@ -770,6 +778,16 @@ export type LmnnEstimator = ObservableEstimator<
  * ```
  */
 export function largeMarginNearestNeighbour(hyper: Partial<LmnnHyper> = {}): LmnnEstimator {
+  checkOptions('lmnn', hyper, {
+    nNeighbors: 'number',
+    mu: 'number',
+    nComponents: 'number',
+    init: 'any',
+    maxIterations: 'number',
+    learningRate: 'number',
+    tol: 'number',
+    solver: 'any',
+  })
   return observable<
     LmnnHyper,
     LmnnState,
@@ -797,7 +815,7 @@ export function largeMarginNearestNeighbour(hyper: Partial<LmnnHyper> = {}): Lmn
           solver: lmnnSolvers.space,
         }),
       algorithm: (data, h, key) => lmnnAlgorithm(data, h, key),
-      maxSteps: (h) => h.maxIter,
+      maxSteps: (h) => h.maxIterations,
       params: (s, data, h) => {
         const d = matrixView(data.x, 'lmnn').d
         const dp = h.nComponents ?? d

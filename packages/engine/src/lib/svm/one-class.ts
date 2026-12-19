@@ -409,6 +409,16 @@ export const oneClassSvm: EstimatorFactory<
   noveltyEstimator<OneClassHyper>('svm/one-class', false, { ...base, nu: 0.5 } as OneClassHyper, (h) => ({
     nu: real(0.01, 1, { default: Math.min(Math.max(h.nu, 0.01), 1), label: 'nu' }),
   })),
+  {
+    nu: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+    tol: 'number',
+    selection: ['second-order', 'first-order'],
+    maxIter: 'number',
+  },
 )
 
 /**
@@ -450,4 +460,16 @@ export const svdd: EstimatorFactory<
       C: real(0.01, 1, { log: true, default: Math.min(Math.max(h.C, 0.01), 1), label: 'C' }),
     }),
   ),
+  {
+    C: 'number',
+    loss: ['slack', 'squaredSlack'],
+    solver: 'any',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+    tol: 'number',
+    selection: ['second-order', 'first-order'],
+    maxIter: 'number',
+  },
 )

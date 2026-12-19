@@ -618,6 +618,20 @@ export const gpClassifier: EstimatorFactory<
       })
     },
   }),
+  {
+    kernel: 'any',
+    method: ['laplace', 'ep'],
+    likelihood: ['logit', 'probit'],
+    optimise: 'boolean',
+    restarts: 'number',
+    bounds: 'any',
+    gradTol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+    maxInner: 'number',
+    tol: 'number',
+    predictive: ['approximate', 'quadrature'],
+  },
 )
 
 function latentGrid(h: GpClassifierHyper, p: Prepared, s: GpcState, resolution: number): PosteriorGrid {

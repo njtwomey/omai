@@ -262,6 +262,7 @@ export const probabilisticPca: EstimatorFactory<
     chain: latentChain,
     verbs: (p, _h, chain) => latentVerbs(p, chain),
   }),
+  { nComponents: 'number' },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -440,4 +441,10 @@ export const factorAnalysis: EstimatorFactory<
     chain: latentChain,
     verbs: (p, _h, chain) => latentVerbs(p, chain),
   }),
+  {
+    nComponents: 'number',
+    tol: 'number',
+    maxIter: 'number',
+    rotation: ['none', 'varimax', 'quartimax', 'promax', 'oblimin', 'geomin'],
+  },
 )

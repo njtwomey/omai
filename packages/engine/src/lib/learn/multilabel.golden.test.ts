@@ -6,7 +6,7 @@ import type { ChainMethod } from './multioutput.ts'
 learnGolden('multilabel wrappers against scikit-learn', 'learn/multilabel', {
   relevance: (inputs) => {
     const [x, y, q] = inputs as [Tensor, Tensor, Tensor]
-    const f = binaryRelevance(logisticRegression()).fit({ x, y })
+    const f = binaryRelevance({ estimator: logisticRegression() }).fit({ x, y })
     return {
       predict: f.predict(q),
       proba: (f.predictProba as NonNullable<typeof f.predictProba>)(q),
@@ -16,7 +16,11 @@ learnGolden('multilabel wrappers against scikit-learn', 'learn/multilabel', {
   chain: (inputs, p) => {
     const [x, y, q] = inputs as [Tensor, Tensor, Tensor]
     const order = Array.from(toFlat(p['order'] as Tensor))
-    const f = classifierChain(logisticRegression(), { order, chainMethod: str(p, 'method') as ChainMethod }).fit({
+    const f = classifierChain({
+      estimator: logisticRegression(),
+      order,
+      chainMethod: str(p, 'method') as ChainMethod,
+    }).fit({
       x,
       y,
     })
@@ -24,7 +28,7 @@ learnGolden('multilabel wrappers against scikit-learn', 'learn/multilabel', {
   },
   powerset: (inputs) => {
     const [x, y, q] = inputs as [Tensor, Tensor, Tensor]
-    const f = labelPowerset(gaussianNB()).fit({ x, y })
+    const f = labelPowerset({ estimator: gaussianNB() }).fit({ x, y })
     return { predict: f.predict(q), proba: f.predictProba(q), combinations: f.predictCombinations(q) }
   },
 })

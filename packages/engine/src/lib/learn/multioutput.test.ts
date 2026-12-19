@@ -30,19 +30,19 @@ describe('multi-output regression', () => {
 
   it('fits one regressor per target, or a chain, and scores by the mean R squared', () => {
     const base = kNeighboursRegressor({ nNeighbors: 1 })
-    const independent = multiOutputRegressor(base).fit({ x: [[0], [1], [2], [3], [4], [5]], y })
+    const independent = multiOutputRegressor({ estimator: base }).fit({ x: [[0], [1], [2], [3], [4], [5]], y })
     expect(toArray(independent.predict([[2.2]]))).toEqual([[2, 3]])
     expect(independent.score({ x: [[0], [1], [2], [3], [4], [5]], y })).toBe(1)
-    const chain = regressorChain(base, { order: [1, 0] }).fit({ x: [[0], [1], [2], [3], [4], [5]], y })
+    const chain = regressorChain({ estimator: base, order: [1, 0] }).fit({ x: [[0], [1], [2], [3], [4], [5]], y })
     expect(chain.params.plan.order).toEqual([1, 0])
     expect(toArray(chain.predict([[2.2]]))).toEqual([[2, 3]])
-    expect(() => regressorChain(base, { order: [0, 0] }).fit({ x, y })).toThrow(/permutation/)
+    expect(() => regressorChain({ estimator: base, order: [0, 0] }).fit({ x, y })).toThrow(/permutation/)
   })
 
   it('draws a random order from the key, reproducibly', () => {
     const base = kNeighboursRegressor({ nNeighbors: 1 })
-    const a = regressorChain(base, { order: 'random' }).fit({ x, y }, { key: key(3) }).params.plan.order
-    const b = regressorChain(base, { order: 'random' }).fit({ x, y }, { key: key(3) }).params.plan.order
+    const a = regressorChain({ estimator: base, order: 'random' }).fit({ x, y }, { key: key(3) }).params.plan.order
+    const b = regressorChain({ estimator: base, order: 'random' }).fit({ x, y }, { key: key(3) }).params.plan.order
     expect(a).toEqual(b)
     expect([...a].sort()).toEqual([0, 1])
   })
@@ -50,7 +50,7 @@ describe('multi-output regression', () => {
 
 describe('multilabel', () => {
   it('relevance predicts each label, a constant label as the constant, and gives the marginals', () => {
-    const f = binaryRelevance(kNeighboursClassifier({ nNeighbors: 1 })).fit({ x, y: labels })
+    const f = binaryRelevance({ estimator: kNeighboursClassifier({ nNeighbors: 1 }) }).fit({ x, y: labels })
     expect(toArray(f.predict([[1.5], [11.5]]))).toEqual([
       [1, 0, 1],
       [0, 1, 1],
@@ -61,7 +61,7 @@ describe('multilabel', () => {
   })
 
   it('solves one label per step in a session, with the chain fitted in its order', () => {
-    const est = classifierChain(kNeighboursClassifier({ nNeighbors: 1 }), { order: [1, 0, 2] })
+    const est = classifierChain({ estimator: kNeighboursClassifier({ nNeighbors: 1 }), order: [1, 0, 2] })
     const s = est.session({ x, y: labels }, { key: key(0), logs: 'all' })
     s.advance()
     expect(metricSeries(s.run(), 'solver/problems').values).toEqual([1, 2, 3])
@@ -74,7 +74,7 @@ describe('multilabel', () => {
   })
 
   it('the label powerset predicts a combination seen in training and marginalises its probabilities', () => {
-    const f = labelPowerset(naiveBayes()).fit({ x, y: labels })
+    const f = labelPowerset({ estimator: naiveBayes() }).fit({ x, y: labels })
     expect(toArray(f.predict([[1], [11]]))).toEqual([
       [1, 0, 1],
       [0, 1, 1],
@@ -82,7 +82,7 @@ describe('multilabel', () => {
     const marginal = toFlat(f.predictProba([[1]]))
     expect(marginal[2]).toBeCloseTo(1, 12)
     expect(toFlat(f.predictCombinations([[1]])).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
-    const s = labelPowerset(naiveBayes()).session({ x, y: labels }, { key: key(0), logs: 'all' })
+    const s = labelPowerset({ estimator: naiveBayes() }).session({ x, y: labels }, { key: key(0), logs: 'all' })
     s.advance()
     expect(s.t).toBe(0)
     expect(toArray(s.fittedAt(0).predict([[11]]))).toEqual([[0, 1, 1]])
@@ -99,7 +99,7 @@ describe('multi-output classification', () => {
       [1, 4],
       [1, 5],
     ]
-    const f = multiOutputClassifier(kNeighboursClassifier({ nNeighbors: 1 })).fit({ x, y })
+    const f = multiOutputClassifier({ estimator: kNeighboursClassifier({ nNeighbors: 1 }) }).fit({ x, y })
     expect(toArray(f.predict([[1], [11.9]]))).toEqual([
       [0, 3],
       [1, 5],

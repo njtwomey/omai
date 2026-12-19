@@ -8,12 +8,12 @@ Support vector machines over the duals of `optim/smo.ts`: classification (C and 
 
 - estimator `invCal`: Learning from label proportions by inverse calibration. `src/lib/svm/inv-cal.ts:203` `omai-engine/svm`
 - estimator `linearSvc`: Linear support vector classifier by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:416` `omai-engine/svm`
-- estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:593` `omai-engine/svm`
-- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:765` `omai-engine/svm`
-- estimator `nuSvr`: nu-support vector regression. `src/lib/svm/regressor.ts:334` `omai-engine/svm`
+- estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:604` `omai-engine/svm`
+- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:783` `omai-engine/svm`
+- estimator `nuSvr`: nu-support vector regression. `src/lib/svm/regressor.ts:349` `omai-engine/svm`
 - estimator `oneClassSvm`: One-class SVM for novelty detection. `src/lib/svm/one-class.ts:397` `omai-engine/svm`
 - estimator `svc`: Support vector classifier by SMO over any kernel. `src/lib/svm/classifier.ts:572` `omai-engine/svm`
-- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:431` `omai-engine/svm`
+- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:441` `omai-engine/svm`
 - estimator `svr`: Support vector regression. `src/lib/svm/regressor.ts:196` `omai-engine/svm`
 
 - table `linearSvcSolvers`: Solvers for the linear SVC. `src/lib/svm/_linear.ts:250` `omai-engine/svm`

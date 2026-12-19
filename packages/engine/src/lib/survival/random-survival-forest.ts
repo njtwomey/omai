@@ -25,6 +25,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { asTensor, bincount, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -708,6 +709,14 @@ function forestEstimator(inner: Direct<NoChannels, NoChannels>): SurvivalForestE
  * ```
  */
 export function randomSurvivalForest(hyper: Partial<SurvivalForestHyper> = {}): SurvivalForestEstimator {
+  checkOptions('random-survival-forest', hyper, {
+    trees: 'number',
+    mtry: 'number',
+    minLeaf: 'number',
+    nsplit: 'number',
+    maxDepth: 'number',
+    splitRule: ['logrank', 'logrank-score'],
+  })
   const defaults = survivalForestDefaults(hyper)
   const inner = steppedEstimator<
     SurvivalForestHyper,

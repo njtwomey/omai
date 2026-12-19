@@ -26,6 +26,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { foldIn, type Key, keys, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -371,6 +372,7 @@ export type FittedMinCovDet = IterativeFitted<MinCovDetParams, CovarianceVerbs>
 export function minCovDet(
   hyper: MinCovDetHyper = {},
 ): CovarianceModel<MinCovDetHyper, FastMcdState, MinCovDetParams, CovarianceVerbs, McdFitChannels> {
+  checkOptions('min-cov-det', hyper, { supportFraction: 'number', nTrials: 'number' })
   return observable<
     MinCovDetHyper,
     FastMcdState,
@@ -520,6 +522,13 @@ export function ellipticEnvelope(
   McdFitChannels,
   MahalanobisPredictChannels
 > {
+  checkOptions('elliptic-envelope', hyper, {
+    contamination: 'number',
+    method: ['empirical', 'shrunk', 'ledoit-wolf', 'oas', 'mcd'],
+    shrinkage: 'number',
+    supportFraction: 'number',
+    nTrials: 'number',
+  })
   return observable<
     EllipticEnvelopeHyper,
     FastMcdState,

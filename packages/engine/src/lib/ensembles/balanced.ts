@@ -7,6 +7,7 @@
  * samples; a row a member's balanced sample left out counts as out of bag for it.
  */
 
+import { checkOptions } from '../estimator/options.ts'
 import { decisionTreeClassifier } from '../trees/decision-tree.ts'
 import {
   type AdaBoostClassifierEstimator,
@@ -39,6 +40,14 @@ import { type ForestClassifierEstimator, type ForestHyper, forestEstimator } fro
  * ```
  */
 export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingClassifierEstimator {
+  checkOptions('balanced-bagging-classifier', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    maxSamples: 'number',
+    maxFeatures: 'number',
+    bootstrap: 'boolean',
+    balance: 'any',
+  })
   return baggingEstimator('balanced-bagging-classifier', true, {
     estimator: hyper.estimator ?? decisionTreeClassifier({ record: 0 }),
     nEstimators: hyper.nEstimators ?? 10,
@@ -70,6 +79,34 @@ export function balancedBaggingClassifier(hyper: Partial<BaggingHyper> = {}): Ba
  * ```
  */
 export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {}): ForestClassifierEstimator {
+  checkOptions('balanced-random-forest-classifier', hyper, {
+    nEstimators: 'number',
+    criterion: [
+      'gini',
+      'entropy',
+      'log_loss',
+      'squared_error',
+      'friedman_mse',
+      'absolute_error',
+      'poisson',
+      'gain_ratio',
+    ],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    bootstrap: 'boolean',
+    maxSamples: 'number',
+    splitter: ['random', 'best'],
+    categorical: 'any',
+    balance: 'any',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return forestEstimator('balanced-random-forest-classifier', true, {
     nEstimators: 100,
     criterion: 'gini',
@@ -107,6 +144,14 @@ export function balancedRandomForestClassifier(hyper: Partial<ForestHyper> = {})
  * ```
  */
 export function easyEnsembleClassifier(hyper: Partial<BaggingHyper> = {}): BaggingClassifierEstimator {
+  checkOptions('easy-ensemble-classifier', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    maxSamples: 'number',
+    maxFeatures: 'number',
+    bootstrap: 'boolean',
+    balance: 'any',
+  })
   return baggingEstimator('easy-ensemble-classifier', true, {
     estimator: hyper.estimator ?? adaBoostClassifier(),
     nEstimators: hyper.nEstimators ?? 10,
@@ -139,6 +184,14 @@ export function easyEnsembleClassifier(hyper: Partial<BaggingHyper> = {}): Baggi
  * ```
  */
 export function rusBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostClassifierEstimator {
+  checkOptions('rus-boost-classifier', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    learningRate: 'number',
+    algorithm: ['SAMME', 'SAMME.R'],
+    loss: ['linear', 'square', 'exponential'],
+    balance: 'any',
+  })
   return adaBoostEstimator('rus-boost-classifier', true, {
     estimator: hyper.estimator ?? decisionTreeClassifier({ maxDepth: 1, record: 0 }),
     nEstimators: hyper.nEstimators ?? 50,

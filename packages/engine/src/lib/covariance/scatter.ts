@@ -10,6 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { chi2 } from '../dists/index.ts'
 import { type SteppedEstimator, steppedEstimator } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { quantile } from '../stats/index.ts'
 import {
   abs,
@@ -558,6 +559,12 @@ function scatterEstimator<H extends object>(
 export function tylerScatterEstimator(
   hyper: Omit<TylerOptions, keyof TraceTarget> = {},
 ): ScatterEstimator<Omit<TylerOptions, keyof TraceTarget>> {
+  checkOptions('tyler-scatter', hyper, {
+    tol: 'number',
+    maxIter: 'number',
+    normalise: ['chi2-median', 'trace', 'determinant'],
+    location: 'any',
+  })
   return scatterEstimator('tyler-scatter', hyper, (x, h, trace) => tylerPrepare(x, { ...h, ...trace }))
 }
 
@@ -579,5 +586,6 @@ export function tylerScatterEstimator(
 export function mEstimatorScatterEstimator(
   hyper: Omit<MEstimatorOptions, keyof TraceTarget>,
 ): ScatterEstimator<Omit<MEstimatorOptions, keyof TraceTarget>> {
+  checkOptions('m-estimator-scatter', hyper, { tol: 'number', maxIter: 'number', location: 'any', weight: 'any' })
   return scatterEstimator('m-estimator-scatter', hyper, (x, h, trace) => mEstimatorPrepare(x, { ...h, ...trace }))
 }

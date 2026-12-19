@@ -18,6 +18,8 @@ import {
   requireTargets,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import { encodeLabels, fractionOption, matrixView, rowsOf, takeData, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -40,7 +42,6 @@ import {
   type TraceTarget,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { scoreMemories } from './conformal-options.ts'
 import { scoresFromJson, scoresToJson } from './model-selection/_state.ts'
 import { type CvOption, checkCv, splitInputOf } from './model-selection/cross-validation.ts'
@@ -425,7 +426,7 @@ export function crossConformalRegressor(
 ): ConformalRegressor {
   const { algorithm, models, folds, alpha, n, key } = crossConformalRun(estimator, data, options)
   const method = options.method ?? 'plus'
-  const end = runAlgorithm(algorithm, { ...runOptionsFor(options, 'crossConformalRegressor'), maxSteps: folds }).state
+  const end = runAlgorithm(algorithm, { ...fitRunOptions(options, 'crossConformalRegressor'), maxSteps: folds }).state
   const foldOf = Int32Array.from(end.foldOf)
   const residuals = Float64Array.from(end.residuals)
   const q = conformalQuantile(residuals, alpha)

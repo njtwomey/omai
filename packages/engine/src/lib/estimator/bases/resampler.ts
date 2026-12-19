@@ -265,3 +265,60 @@ export function defineResampler(spec: DefinedResamplerSpec): ObservableResampler
     fitResample: (data, options) => spec.fitResample(data, options),
   })
 }
+
+/** A resampler made from options: it carries the options (`hyper`) and `with`, which makes it again from changed ones. */
+export type ConfigurableResampler<R extends Resampler, H extends object> = R & {
+  readonly hyper: H
+  /** The same resampler made from these options over the current ones; the channels chosen stay chosen. */
+  with(patch: Partial<H>): ConfigurableResampler<R, H>
+}
+
+/**
+ * Make a resampler from its options and keep them: the result has `hyper` and `with` as every estimator has, and
+ * `withObservables` keeps both.
+ *
+ * @param make - Builds the resampler from a full set of options.
+ * @param hyper - The options.
+ * @returns The resampler, with `hyper` and `with`.
+ * @index function Give a resampler factory hyper and with.
+ * @example
+ * ```ts
+ * import { configurableResampler, defineResampler, NOTHING_TO_OBSERVE } from 'omai-engine/estimator'
+ * import { tensor, toFlat } from 'omai-engine/tensor'
+ * const firstRows = (h: { readonly n: number }) =>
+ *   defineResampler({
+ *     name: 'first-rows',
+ *     channels: NOTHING_TO_OBSERVE,
+ *     fitResample: (data) => ({ x: tensor(data.x), y: tensor(data.y ?? []), indices: Int32Array.of(0) }),
+ *   })
+ * const r = configurableResampler(firstRows, { n: 1 })
+ * r.with({ n: 2 }).hyper // => { n: 2 }
+ * ```
+ */
+export function configurableResampler<R extends Resampler, H extends object>(
+  make: (hyper: H) => R,
+  hyper: H,
+): ConfigurableResampler<R, H> {
+  return keepOptions(make, hyper, make(hyper), undefined)
+}
+
+// The resampler with its options attached; `choices` are the channels switched on, carried over by `with`.
+function keepOptions<R extends Resampler, H extends object>(
+  make: (hyper: H) => R,
+  hyper: H,
+  made: Resampler,
+  choices: { readonly fit?: 'all' | object } | undefined,
+): ConfigurableResampler<R, H> {
+  const out = {
+    ...made,
+    hyper,
+    with: (patch: Partial<H>) => {
+      const next = { ...hyper, ...patch }
+      const fresh = make(next)
+      return keepOptions(make, next, choices === undefined ? fresh : fresh.withObservables(choices), choices)
+    },
+    withObservables: (next: { readonly fit?: 'all' | object }) =>
+      keepOptions(make, hyper, make(hyper).withObservables(next), next),
+  }
+  return out as unknown as ConfigurableResampler<R, H>
+}

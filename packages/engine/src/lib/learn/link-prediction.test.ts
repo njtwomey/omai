@@ -44,6 +44,6 @@ describe('neighbourhoodLinkPredictor', () => {
     expect(toFlat(again.predict(test.x))).toEqual(toFlat(fitted.predict(test.x)))
     expect(() => fitted.predict([[0, 34]])).toThrow(/outside/)
     expect(() => fitted.predict([0, 1])).toThrow(/pairs/)
-    expect(() => neighbourhoodLinkPredictor({ kind: 'nothing' as 'jaccard' })).toThrow(/unknown score/)
+    expect(() => neighbourhoodLinkPredictor({ kind: 'nothing' as 'jaccard' })).toThrow(/option 'kind' takes one of/)
   })
 })

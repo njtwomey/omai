@@ -407,6 +407,12 @@ export const bisectingKMeans: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    nClusters: 'number',
+    bisectingStrategy: ['biggest_inertia', 'largest_cluster'],
+    maxIter: 'number',
+    nInit: 'number',
+  },
 )
 
 /** Elkan's k-means on the iterative base: Lloyd's fixed point, with the distance savings on the tape. */
@@ -459,6 +465,7 @@ export const elkanKMeans: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { nClusters: 'number', init: ['k-means++', 'random'], maxIter: 'number', tol: 'number' },
 )
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -744,4 +751,12 @@ export const kernelKMeans: EstimatorFactory<
     chain: kernelChain,
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  {
+    nClusters: 'number',
+    kernel: ['cosine', 'additive_chi2', 'chi2', 'linear', 'poly', 'polynomial', 'rbf', 'laplacian', 'sigmoid'],
+    gamma: 'number',
+    maxIter: 'number',
+    init: ['k-means++', 'spectral'],
+    nInit: 'number',
+  },
 )

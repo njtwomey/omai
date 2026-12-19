@@ -19,10 +19,10 @@ Import `omai-engine/<domain>`. A few names to start from; the domain's index fil
   `information` (`jensenShannonDivergence`), `stochastic` (processes and SDEs).
 - **Supervised learning:** `linear` (`linearModel`), `trees` (`decisionTreeClassifier`), `ensembles`, `svm` (`svc`),
   `kernel-methods` (`kernelRidge`), `kernels` (`rbfKernel`), `gp`, `gam`, `survival`, `learn` (pipelines,
-  cross-validation, searches, calibration).
+  cross-validation, searches, calibration), `recommenders` (`easeRecommender`).
 - **Unsupervised learning:** `cluster` (`kMeans`, `dbscan`), `decomposition` (`pca`), `manifold` (`tsne`), `mixture`,
   `covariance`, `anomaly`, `patterns`.
-- **Neural networks:** `nn` (modules), `losses` (`infoNce`), `optim` (`adam`, `lbfgs`), `embedding`, `fields`.
+- **Neural networks:** `nn` (modules), `networks` (`mlpClassifier`, `autoencoder`), `losses` (`infoNce`), `optim` (`adam`, `lbfgs`), `embedding`, `fields`.
 - **Bayesian inference:** `probprog` (`sample`, `observe`, `plate`, `mcmc`, `svi`, `laplaceApproximation`),
   `sampling` (kernels for Monte Carlo), `message-passing` (expectation and variational message passing), `pgm`.
 - **Decisions:** `rl` and `environments` (contracts and tasks), `agents` (learners), `games`, `search`, `tune`.

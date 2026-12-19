@@ -118,7 +118,7 @@ function orderOf(n: number, options: HartOptions): number[] {
  * later row is added when the nearest-neighbour vote of the store gets its label wrong; a row already stored is passed
  * over. When the scan reaches the end of the order a pass is complete: a pass that added nothing ends the run
  * (`'converged'`, and then every row outside the store is classified correctly by the store when `nNeighbors` is 1),
- * and the pass limit ends it as `'stopped'`. The run logs the store size, the row examined, whether it was added and the pass.
+ * and the pass limit ends it as `'completed'`, with that reason. The run logs the store size, the row examined, whether it was added and the pass.
  *
  * @param data - Features and class labels.
  * @param options - `nNeighbors`, `maxPasses`, `order` or `key`.
@@ -175,7 +175,13 @@ export function hartCondensingAlgorithm(
       if (start === n) return { store, steps, pass: s.pass + 1, position: 0, addedInPass: 0, ended: 'consistent' }
       return { store, steps, pass: s.pass + 1, position: start, addedInPass: 0, ended: null }
     },
-    done: (s) => (s.ended === 'consistent' ? 'converged' : s.ended === 'capped' ? 'stopped' : undefined),
+    done: (s) => (s.ended === 'consistent' ? 'converged' : s.ended === 'capped' ? 'completed' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? `a pass added no row: the store classifies the rest (pass ${s.pass})`
+        : status === 'completed'
+          ? `the pass limit (${maxPasses}) is reached`
+          : undefined,
     observe: (s): ObservationOf<HartCondensingChannels> => {
       const last = s.steps.at(-1)
       return {

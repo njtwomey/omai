@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Estimator, Fitted, LearnData } from '../estimator/estimator.ts'
+import { mlpClassifier, mlpRegressor } from '../networks/mlp.ts'
 import { key } from '../random/index.ts'
 import { recorder, runAlgorithm } from '../trace/index.ts'
-import { mlpClassifier, mlpRegressor } from './mlp.ts'
 import { oneVsRest } from './multiclass.ts'
 import { classifierChain } from './multilabel.ts'
 import { rakel } from './multilabel-ensembles.ts'
@@ -24,31 +24,35 @@ const multi = y.map((v, i) => [v, i % 3 === 0 ? 1 : 0, i % 5 === 0 ? 1 : 0])
 const network = mlpClassifier({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 })
 
 const endOf = (estimator: { fit: Estimator['fit'] }, data: LearnData): unknown => {
-  const fitted = estimator.fit(data, { key: key(0) }) as Fitted & { run: { events: readonly { type: string }[] } }
-  return fitted.run.events.find((e) => e.type === 'end')
+  const fitted = estimator.fit(data, { key: key(0) }) as Fitted & {
+    run: { events: readonly { type: string; runId: string }[] }
+  }
+  // The end of the wrapper's own run: its members' runs nest under it, each with an end of its own.
+  const root = fitted.run.events.find((e) => e.type === 'run')?.runId
+  return fitted.run.events.find((e) => e.type === 'end' && e.runId === root)
 }
 
 describe('a base estimator whose fit breaks down', () => {
   const wrappers: Readonly<Record<string, [{ fit: Estimator['fit'] }, LearnData]>> = {
-    selfTraining: [selfTraining(network), { x, y: partial }],
-    coTraining: [coTraining(network), { x, y: partial }],
-    triTraining: [triTraining(network), { x, y: partial }],
-    s3vm: [s3vm(network), { x, y: partial }],
-    coTeaching: [coTeaching(network), { x, y }],
-    elkanNoto: [elkanNoto(network), { x, y }],
+    selfTraining: [selfTraining({ estimator: network }), { x, y: partial }],
+    coTraining: [coTraining({ estimator: network }), { x, y: partial }],
+    triTraining: [triTraining({ estimator: network }), { x, y: partial }],
+    s3vm: [s3vm({ estimator: network }), { x, y: partial }],
+    coTeaching: [coTeaching({ estimator: network }), { x, y }],
+    elkanNoto: [elkanNoto({ estimator: network }), { x, y }],
     multipleInstanceSvm: [
-      multipleInstanceSvm(network),
+      multipleInstanceSvm({ estimator: network }),
       bagData(
         x,
         y.map((_, i) => Math.floor(i / 4)),
         { y: y.map((_, i) => Math.floor(i / 4) % 2) },
       ),
     ],
-    oneVsRest: [oneVsRest(network), { x, y }],
-    classifierChain: [classifierChain(network), { x, y: multi }],
-    rakel: [rakel(network), { x, y: multi }],
+    oneVsRest: [oneVsRest({ estimator: network }), { x, y }],
+    classifierChain: [classifierChain({ estimator: network }), { x, y: multi }],
+    rakel: [rakel({ estimator: network }), { x, y: multi }],
     multiOutputRegressor: [
-      multiOutputRegressor(mlpRegressor({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 })),
+      multiOutputRegressor({ estimator: mlpRegressor({ hidden: [4], optimiser: 'sgd', learningRate: 1, epochs: 5 }) }),
       { x, y: multi },
     ],
   }

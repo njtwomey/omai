@@ -8,6 +8,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type LearnData, observableEstimator, type RegressorAnswers, takeColumns } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { toFlat, zeros } from '../tensor/index.ts'
 import { affineChain } from './_chains.ts'
@@ -133,6 +134,13 @@ const ADAPTIVE_DEFAULTS: AdaptiveLassoHyper = { nu: 1, initial: 'ols', ridgeAlph
 export function adaptiveLasso(
   hyper: Partial<AdaptiveLassoHyper> = {},
 ): DirectLinearEstimator<AdaptiveLassoHyper, AdaptiveLassoParams, AffineVerbs> {
+  checkOptions('adaptive-lasso', hyper, {
+    nu: 'number',
+    initial: 'any',
+    ridgeAlpha: 'number',
+    alpha: 'number',
+    fitIntercept: 'boolean',
+  })
   return observableEstimator<
     AdaptiveLassoHyper,
     AdaptiveLassoParams,
@@ -274,6 +282,7 @@ export type RelaxedLassoParams = {
 export function relaxedLasso(
   hyper: Partial<RelaxedLassoHyper> = {},
 ): DirectLinearEstimator<RelaxedLassoHyper, RelaxedLassoParams, AffineVerbs> {
+  checkOptions('relaxed-lasso', hyper, { alpha: 'number', phi: 'number', fitIntercept: 'boolean' })
   return observableEstimator<
     RelaxedLassoHyper,
     RelaxedLassoParams,

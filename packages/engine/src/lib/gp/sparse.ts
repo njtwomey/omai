@@ -601,6 +601,21 @@ export const sparseGp: EstimatorFactory<
       })
     },
   }),
+  {
+    kernel: 'any',
+    approximation: ['sor', 'dtc', 'fitc', 'vfe'],
+    inducing: 'any',
+    noise: 'number',
+    optimise: 'boolean',
+    optimiseInducing: 'boolean',
+    jitter: 'number',
+    normalizeY: 'boolean',
+    restarts: 'number',
+    bounds: 'any',
+    gradTol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  },
 )
 
 function gridOf(h: SparseGpHyper, p: Prepared, s: SparseState, resolution: number): PosteriorGrid {

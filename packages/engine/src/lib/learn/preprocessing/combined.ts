@@ -7,6 +7,8 @@
 
 import { OmaiError } from '../../base/index.ts'
 import {
+  type ConfigurableResampler,
+  configurableResampler,
   type ObservableResampler,
   observableResampler,
   type Resampled,
@@ -96,7 +98,14 @@ export interface SmoteEnnOptions extends SmoteCombinedOptions {
  * toFlat(r.y).length <= 12 // => true
  * ```
  */
-export function smoteEnn(options: SmoteEnnOptions = {}): ObservableResampler<ResamplerChainChannels> {
+export function smoteEnn(
+  options: SmoteEnnOptions = {},
+): ConfigurableResampler<ObservableResampler<ResamplerChainChannels>, SmoteEnnOptions> {
+  return configurableResampler(smoteEnnWith, options)
+}
+
+// The resampler for one set of options.
+function smoteEnnWith(options: SmoteEnnOptions): ObservableResampler<ResamplerChainChannels> {
   return chainResamplers('smote-enn', [
     options.smote ?? smote({ samplingStrategy: options.samplingStrategy ?? 'auto' }),
     options.enn ?? editedNearestNeighbours({ samplingStrategy: 'all' }),
@@ -127,7 +136,14 @@ export interface SmoteTomekOptions extends SmoteCombinedOptions {
  * toFlat(r.y).length <= 12 // => true
  * ```
  */
-export function smoteTomek(options: SmoteTomekOptions = {}): ObservableResampler<ResamplerChainChannels> {
+export function smoteTomek(
+  options: SmoteTomekOptions = {},
+): ConfigurableResampler<ObservableResampler<ResamplerChainChannels>, SmoteTomekOptions> {
+  return configurableResampler(smoteTomekWith, options)
+}
+
+// The resampler for one set of options.
+function smoteTomekWith(options: SmoteTomekOptions): ObservableResampler<ResamplerChainChannels> {
   return chainResamplers('smote-tomek', [
     options.smote ?? smote({ samplingStrategy: options.samplingStrategy ?? 'auto' }),
     options.tomek ?? tomekLinks({ samplingStrategy: 'all' }),

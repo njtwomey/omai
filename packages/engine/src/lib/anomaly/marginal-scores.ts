@@ -19,6 +19,7 @@ import {
   type OutlierAnswers,
   observableEstimator,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { type BinRule, histogram, histogramBinEdges, skewness } from '../stats/index.ts'
 import {
@@ -196,6 +197,7 @@ function hbosChain(p: HbosParams): Chain<OutlierAnswers, HbosPredictChannels> {
  * ```
  */
 export function hbos(hyper: Partial<HbosHyper> = {}): HbosModel {
+  checkOptions('hbos', hyper, { bins: 'any', dynamic: 'boolean', floor: 'number', contamination: 'number' })
   const full: HbosHyper = {
     bins: hyper.bins ?? 'sqrt',
     dynamic: hyper.dynamic ?? false,
@@ -382,6 +384,7 @@ function ecodChain(p: EcodParams): Chain<OutlierAnswers, EcodPredictChannels, Ec
  * ```
  */
 export function ecod(hyper: Partial<EcodHyper> = {}): EcodModel {
+  checkOptions('ecod', hyper, { contamination: 'number' })
   const full: EcodHyper = { contamination: hyper.contamination ?? 0.1 }
   return observableEstimator<
     EcodHyper,

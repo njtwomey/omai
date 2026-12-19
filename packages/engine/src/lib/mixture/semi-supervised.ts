@@ -14,8 +14,8 @@ import {
   observable,
 } from '../estimator/bases/observable.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { type MatrixView, matrixView, targetVector } from '../estimator/validation.ts'
-import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
 import { choice, dict, real } from '../space/index.ts'
 import {
   argmax,
@@ -295,4 +295,11 @@ export const semiSupervisedMixture: EstimatorFactory<SemiSupervisedMixtureEstima
       transduction: p.transduction,
     }),
   }),
+  {
+    covarianceType: ['full', 'tied', 'diag', 'spherical'],
+    regCovar: 'number',
+    unlabelledWeight: 'number',
+    tol: 'number',
+    maxIter: 'number',
+  },
 )

@@ -18,6 +18,7 @@ import {
   type RegressorAnswers,
 } from '../estimator/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, sampleWeightsOf, takeRows, targetVector } from '../estimator/validation.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -613,6 +614,15 @@ const ngboostDefaults = (o: NgboostOptions): NgboostHyper => ({
  * ```
  */
 export function ngboost(options: NgboostOptions = {}): NgboostEstimator {
+  checkOptions('ngboost', options, {
+    learningRate: 'number',
+    nEstimators: 'number',
+    score: ['logScore', 'crps'],
+    dist: ['poisson', 'normal', 'laplace', 'lognormal'],
+    natural: 'boolean',
+    minibatchFrac: 'number',
+    base: 'any',
+  })
   const defaults = ngboostDefaults(options)
   familyOf(defaults, 'ngboost')
   return observable<

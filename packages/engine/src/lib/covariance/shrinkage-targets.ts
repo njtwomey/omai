@@ -10,6 +10,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { curveSet, type Exposition } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'
@@ -670,6 +671,12 @@ export function targetShrinkageEstimator(
   CovarianceVerbs,
   ShrinkageFitChannels
 > {
+  checkOptions('target-shrinkage', hyper, {
+    target: ['identity', 'diagonal', 'constant-correlation', 'single-factor'],
+    intensity: 'number',
+    rule: ['oas', 'fixed', 'analytic', 'rblw'],
+    assumeCentered: 'boolean',
+  })
   return observable<
     Required<TargetShrinkageHyper>,
     TargetShrinkageState,

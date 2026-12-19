@@ -254,10 +254,10 @@ export function positionBasedFromState(s: PositionBasedState): PositionBasedMode
 export function positionBasedModel(
   sessions: readonly ClickSession[],
   nItems: number,
-  options: { readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly tol?: number; readonly maxIterations?: number } = {},
 ): { readonly model: PositionBasedModel; readonly iterations: number } {
   const r = runAlgorithm(positionBasedAlgorithm(sessions, nItems, options), {
-    maxSteps: options.maxIter ?? 200,
+    maxSteps: options.maxIterations ?? 200,
     seed: 0,
   })
   return { model: positionBasedFromState(r.state), iterations: r.steps }
@@ -574,15 +574,15 @@ export function dbnAlgorithm(
  * @example
  * ```ts
  * import { dbnModel } from 'omai-engine/learn'
- * dbnModel([{ items: [0, 1], clicks: [1, 0] }, { items: [1, 0], clicks: [0, 0] }], 2, { maxIter: 5 }).model.attractiveness.length // => 2
+ * dbnModel([{ items: [0, 1], clicks: [1, 0] }, { items: [1, 0], clicks: [0, 0] }], 2, { maxIterations: 5 }).model.attractiveness.length // => 2
  * ```
  */
 export function dbnModel(
   sessions: readonly ClickSession[],
   nItems: number,
-  options: { readonly tol?: number; readonly maxIter?: number; readonly prior?: number } = {},
+  options: { readonly tol?: number; readonly maxIterations?: number; readonly prior?: number } = {},
 ): { readonly model: DbnModel; readonly iterations: number } {
-  const r = runAlgorithm(dbnAlgorithm(sessions, nItems, options), { maxSteps: options.maxIter ?? 200, seed: 0 })
+  const r = runAlgorithm(dbnAlgorithm(sessions, nItems, options), { maxSteps: options.maxIterations ?? 200, seed: 0 })
   const { attractiveness, satisfaction, continuation, logLikelihood } = r.state
   return { model: { attractiveness, satisfaction, continuation, logLikelihood }, iterations: r.steps }
 }

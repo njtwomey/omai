@@ -18,6 +18,7 @@ import {
   matrixView,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   type CrossValidationCurve,
   crossValidationCurve,
@@ -792,6 +793,19 @@ export function graphicalLassoSelectionEstimator(
   CovarianceVerbs,
   PenaltySelectionFitChannels
 > {
+  checkOptions('graphical-lasso-selection', hyper, {
+    method: ['cv', 'ebic', 'stars'],
+    alphas: 'any',
+    nRefinements: 'number',
+    folds: 'number',
+    shuffle: 'boolean',
+    gamma: 'number',
+    nSubsamples: 'number',
+    beta: 'number',
+    tol: 'number',
+    enetTol: 'number',
+    maxIter: 'number',
+  })
   return observable<
     GraphicalLassoSelectionHyper,
     PenaltySelectionState,

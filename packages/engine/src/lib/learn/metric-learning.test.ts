@@ -52,7 +52,7 @@ describe('neighbourhood components analysis', () => {
     const { x, y } = data()
     const train = { x: x.slice(0, 28), y: y.slice(0, 28) }
     const test = { x: x.slice(28), y: y.slice(28) }
-    const nca = neighbourhoodComponentsAnalysis({ nComponents: 1, init: 'identity', maxIter: 100 })
+    const nca = neighbourhoodComponentsAnalysis({ nComponents: 1, init: 'identity', maxIterations: 100 })
     const fitted = nca.fit(train)
     const knn = (map: (v: number[][]) => number[][]): number =>
       kNeighboursClassifier({ nNeighbors: 3 })
@@ -66,7 +66,7 @@ describe('neighbourhood components analysis', () => {
 
   it('logs the objective rising, and the map at each step of a session', () => {
     const { x, y } = data()
-    const nca = neighbourhoodComponentsAnalysis({ nComponents: 2, init: 'pca', maxIter: 30 })
+    const nca = neighbourhoodComponentsAnalysis({ nComponents: 2, init: 'pca', maxIterations: 30 })
     const s = nca.session({ x, y }, { key: key(0), logs: 'all' })
     s.advance({ steps: 6 })
     const objective = metricSeries(s.run(), 'solver/objective').values
@@ -79,7 +79,7 @@ describe('neighbourhood components analysis', () => {
 
   it('starts from a given map, and refuses one of the wrong shape', () => {
     const { x, y } = data()
-    const f = neighbourhoodComponentsAnalysis({ init: [[1, 0, 0]], nComponents: 1, maxIter: 1 }).fit({ x, y })
+    const f = neighbourhoodComponentsAnalysis({ init: [[1, 0, 0]], nComponents: 1, maxIterations: 1 }).fit({ x, y })
     expect(f.params.components).toHaveLength(1)
     expect(() => neighbourhoodComponentsAnalysis({ init: [[1, 0]], nComponents: 1 }).fit({ x, y })).toThrow(
       /initial map/,
@@ -90,7 +90,7 @@ describe('neighbourhood components analysis', () => {
 describe('large margin nearest neighbour', () => {
   it('lowers its loss and its impostors, step by step', () => {
     const { x, y } = data()
-    const est = largeMarginNearestNeighbour({ nNeighbors: 2, maxIter: 80, learningRate: 1e-4 })
+    const est = largeMarginNearestNeighbour({ nNeighbors: 2, maxIterations: 80, learningRate: 1e-4 })
     const s = est.session({ x, y }, { key: key(0), logs: 'all' })
     s.advance()
     const loss = metricSeries(s.run(), 'solver/objective').values
@@ -105,7 +105,7 @@ describe('large margin nearest neighbour', () => {
 describe('the solver slot of metric learning', () => {
   it('NCA with the default solver reproduces the L-BFGS fit it had before the slot', () => {
     const { x, y } = data()
-    const f = neighbourhoodComponentsAnalysis({ nComponents: 2, init: 'pca', maxIter: 30 }).fit({ x, y })
+    const f = neighbourhoodComponentsAnalysis({ nComponents: 2, init: 'pca', maxIterations: 30 }).fit({ x, y })
     // The values of the direct L-BFGS fit, before the solver became a slot.
     expect(f.params.objective).toBeCloseTo(37.99999990618548, 5)
     expect(f.params.components[0]?.[0]).toBeCloseTo(-4.3901388701, 5)
@@ -114,7 +114,7 @@ describe('the solver slot of metric learning', () => {
 
   it('NCA reaches about the same objective with BFGS and with conjugate gradient', () => {
     const { x, y } = data()
-    const hyper = { nComponents: 1, init: 'identity' as const, maxIter: 200, gradTol: 1e-7 }
+    const hyper = { nComponents: 1, init: 'identity' as const, maxIterations: 200, gradTol: 1e-7 }
     const reference = neighbourhoodComponentsAnalysis(hyper).fit({ x, y }).params.objective
     for (const solver of [
       { kind: 'bfgs', gradTol: 1e-7 },
@@ -130,7 +130,7 @@ describe('the solver slot of metric learning', () => {
 
   it('LMNN with the default solver reproduces the adaptive descent it had before the slot', () => {
     const { x, y } = data()
-    const f = largeMarginNearestNeighbour({ nNeighbors: 2, maxIter: 80, learningRate: 1e-4 }).fit({ x, y })
+    const f = largeMarginNearestNeighbour({ nNeighbors: 2, maxIterations: 80, learningRate: 1e-4 }).fit({ x, y })
     // The values of the hand-rolled descent, before the solver became a slot.
     expect(f.params.objective).toBeCloseTo(2.110746465429699, 6)
     expect(f.params.components[0]?.[0]).toBeCloseTo(1.1433612424, 6)
@@ -139,8 +139,8 @@ describe('the solver slot of metric learning', () => {
 
   it('LMNN lowers its loss from the start with L-BFGS and with the stochastic gradient mode', () => {
     const { x, y } = data()
-    const hyper = { nNeighbors: 2, maxIter: 60, learningRate: 1e-4 }
-    const start = largeMarginNearestNeighbour({ ...hyper, maxIter: 0 }).fit({ x, y }).params.objective
+    const hyper = { nNeighbors: 2, maxIterations: 60, learningRate: 1e-4 }
+    const start = largeMarginNearestNeighbour({ ...hyper, maxIterations: 0 }).fit({ x, y }).params.objective
     const adaptive = largeMarginNearestNeighbour(hyper).fit({ x, y }).params.objective
     for (const solver of [
       { kind: 'lbfgs', gradTol: 1e-7 },

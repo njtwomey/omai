@@ -8,6 +8,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { bocpdAlgorithm, type ConjugateModel } from '../dynamics/filtering/index.ts'
 import type { LearnData } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { key as makeKey } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { quantile, variance } from '../stats/index.ts'
@@ -187,6 +188,7 @@ export type MatrixProfileDetector = FittedDetector<
  * ```
  */
 export function matrixProfileDetector(hyper: Partial<MatrixProfileDetectorHyper> = {}): MatrixProfileDetector {
+  checkOptions('matrix-profile-detector', hyper, { window: 'number', contamination: 'number', normalize: 'boolean' })
   const full: MatrixProfileDetectorHyper = { window: 16, contamination: 0.05, normalize: true, ...hyper }
   const scoresOf = (model: MatrixProfileModel, y: Value): { windows: Value; points: number[] } => {
     const n = y.shape[0] as number
@@ -400,6 +402,12 @@ export type ChangePointDetector = FittedDetector<
  * ```
  */
 export function changePointDetector(hyper: Partial<ChangePointDetectorHyper> = {}): ChangePointDetector {
+  checkOptions('change-point-detector', hyper, {
+    shift: ['mean', 'mean-and-variance'],
+    hazard: 'number',
+    delay: 'number',
+    limit: 'number',
+  })
   const full: ChangePointDetectorHyper = { shift: 'mean', hazard: 0.01, delay: 10, limit: 0.5, ...hyper }
   if (!(full.hazard > 0 && full.hazard < 1))
     throw new OmaiError('value', `changePointDetector: hazard must be in (0, 1), got ${full.hazard}`)

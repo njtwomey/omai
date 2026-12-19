@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, matrixView, observable, type RegressorAnswers, targetVector } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { arange, toFlat, zeros } from '../tensor/index.ts'
@@ -367,6 +368,23 @@ const SGD_DEFAULTS: SgdHyper = {
 export function sgdRegressor(
   hyper: Partial<SgdHyper> = {},
 ): LinearEstimator<SgdHyper, SgdState, SgdParams, AffineVerbs, SgdFitChannels> {
+  checkOptions('sgd-regressor', hyper, {
+    loss: ['huber', 'epsilon', 'squared'],
+    penalty: ['l1', 'l2', 'none', 'elasticnet'],
+    alpha: 'number',
+    l1Ratio: 'number',
+    learningRate: ['constant', 'invscaling', 'optimal'],
+    eta0: 'number',
+    powerT: 'number',
+    epsilon: 'number',
+    epochs: 'number',
+    tol: 'number',
+    nIterNoChange: 'number',
+    fitIntercept: 'boolean',
+    shuffle: 'boolean',
+    average: 'boolean',
+    l1: ['cumulative', 'subgradient'],
+  })
   return observable<
     SgdHyper,
     SgdState,

@@ -14,6 +14,7 @@ import {
   observableEstimator,
 } from '../estimator/bases/observable-direct.ts'
 import type { FittedFacts, LearnData, Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, matrixView } from '../estimator/validation.ts'
 import { type PrototypeMetric, prototypeDistances } from '../losses/index.ts'
 import { choice, dict, real } from '../space/index.ts'
@@ -98,6 +99,7 @@ export type PrototypeClassifierEstimator = ObservableDirectEstimator<
  * ```
  */
 export function prototypeClassifier(hyper: Partial<PrototypeClassifierHyper> = {}): PrototypeClassifierEstimator {
+  checkOptions('prototype-classifier', hyper, { metric: ['cosine', 'sqeuclidean'], scale: 'number' })
   const full: PrototypeClassifierHyper = { metric: hyper.metric ?? 'sqeuclidean', scale: hyper.scale ?? 1 }
   return observableEstimator<
     PrototypeClassifierHyper,

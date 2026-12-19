@@ -14,6 +14,7 @@ import {
   observableEstimator,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { geometry, linalg } from '../numerics/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
@@ -70,6 +71,12 @@ export function randomProjection(
   RandomProjectionVerbs,
   ContributionPredictChannels
 > {
+  checkOptions('decomposition/random-projection', hyper, {
+    nComponents: 'any',
+    eps: 'number',
+    kind: ['gaussian', 'sparse'],
+    density: 'number',
+  })
   return observableEstimator<
     RandomProjectionHyper,
     RandomProjectionParams,

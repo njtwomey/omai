@@ -13,6 +13,7 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
 } from '../../estimator/bases/observable-direct.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { columnOf, encodeLabels, fromView, matrixView, targetVector } from '../../estimator/validation.ts'
 import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
@@ -184,6 +185,13 @@ export interface EncoderVerbs {
 export function oneHotEncoder(
   hyper: Partial<OneHotHyper> = {},
 ): EncoderEstimator<OneHotHyper, OneHotParams, CategoryCodePredictChannels> {
+  checkOptions('one-hot-encoder', hyper, {
+    drop: ['none', 'first', 'if_binary'],
+    handleUnknown: ['error', 'ignore', 'infrequent_if_exist'],
+    categories: 'any',
+    minFrequency: 'number',
+    maxCategories: 'number',
+  })
   const chosen = {
     drop: hyper.drop ?? 'none',
     handleUnknown: hyper.handleUnknown ?? 'error',
@@ -337,6 +345,14 @@ export type OrdinalParams = { readonly features: FeatureCategories[] }
 export function ordinalEncoder(
   hyper: Partial<OrdinalHyper> = {},
 ): EncoderEstimator<OrdinalHyper, OrdinalParams, CategoryCodePredictChannels> {
+  checkOptions('ordinal-encoder', hyper, {
+    handleUnknown: ['error', 'use_encoded_value'],
+    unknownValue: 'number',
+    encodedMissingValue: 'number',
+    categories: 'any',
+    minFrequency: 'number',
+    maxCategories: 'number',
+  })
   const chosen = {
     handleUnknown: hyper.handleUnknown ?? 'error',
     unknownValue: hyper.unknownValue ?? Number.NaN,
@@ -441,7 +457,10 @@ export interface LabelVerbs {
  * toArray(e.inverseTransform([0])) // => [5]
  * ```
  */
-export function labelEncoder(): DefinedEstimator<Record<string, never>, LabelParams, LabelVerbs> {
+export function labelEncoder(
+  options: Readonly<Record<string, never>> = {},
+): DefinedEstimator<Record<string, never>, LabelParams, LabelVerbs> {
+  checkOptions('label-encoder', options, {})
   return defineEstimator(
     {
       name: 'label-encoder',
@@ -511,6 +530,7 @@ export interface LabelBinarizerHyper {
 export function labelBinarizer(
   hyper: Partial<LabelBinarizerHyper> = {},
 ): EncoderEstimator<LabelBinarizerHyper, LabelParams, LabelCodePredictChannels, LabelVerbs> {
+  checkOptions('label-binarizer', hyper, { negLabel: 'number', posLabel: 'number' })
   const h = { negLabel: hyper.negLabel ?? 0, posLabel: hyper.posLabel ?? 1 } as LabelBinarizerHyper &
     Readonly<Record<string, unknown>>
   if (!(h.negLabel < h.posLabel)) throw new OmaiError('value', 'labelBinarizer: negLabel must be below posLabel')
@@ -752,6 +772,14 @@ export function targetEncoder(
   CategoryCodePredictChannels,
   EncoderVerbs & { readonly classes: readonly number[] }
 > {
+  checkOptions('target-encoder', hyper, {
+    smooth: 'any',
+    targetType: ['auto', 'continuous', 'binary', 'multiclass'],
+    cv: 'any',
+    nSplits: 'number',
+    scheme: ['out-of-fold', 'greedy', 'ordered'],
+    permutations: 'number',
+  })
   const chosen = {
     smooth: hyper.smooth ?? 'auto',
     targetType: hyper.targetType ?? 'auto',

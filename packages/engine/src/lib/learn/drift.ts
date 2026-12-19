@@ -9,6 +9,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { CallOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { fractionOption, integerOption, targetVector } from '../estimator/validation.ts'
 import { permutation } from '../random/index.ts'
 import { ks2samp } from '../stats/tests/two-sample.ts'
@@ -26,7 +27,6 @@ import {
   stepChannels,
   valueTypes,
 } from '../trace/index.ts'
-import { runOptionsFor } from './_shared.ts'
 
 /** State of a stream drift detector at a single step. */
 export type DriftStatus = 'normal' | 'warning' | 'drift'
@@ -264,7 +264,7 @@ export function ddmAlgorithm(errors: TensorLike, options: DdmOptions = {}): Algo
 export function ddm(errors: TensorLike, options: DdmOptions = {}): DriftResult {
   const vec = targetVector(errors, 'ddm')
   const alg = ddmAlgorithm(vec, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'ddm'), maxSteps: vec.length })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'ddm'), maxSteps: vec.length })
   return {
     statuses: state.statuses,
     statistics: state.statistics,
@@ -444,7 +444,7 @@ export function eddmAlgorithm(errors: TensorLike, options: EddmOptions = {}): Al
 export function eddm(errors: TensorLike, options: EddmOptions = {}): DriftResult {
   const vec = targetVector(errors, 'eddm')
   const alg = eddmAlgorithm(vec, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'eddm'), maxSteps: vec.length })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'eddm'), maxSteps: vec.length })
   return {
     statuses: state.statuses,
     statistics: state.statistics,
@@ -687,7 +687,7 @@ export function adwinAlgorithm(
 export function adwin(stream: TensorLike, options: AdwinOptions = {}): DriftResult {
   const vec = targetVector(stream, 'adwin')
   const alg = adwinAlgorithm(vec, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'adwin'), maxSteps: vec.length })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'adwin'), maxSteps: vec.length })
   return {
     statuses: state.statuses,
     statistics: state.statistics,
@@ -857,7 +857,7 @@ export function kswinAlgorithm(
 export function kswin(stream: TensorLike, options: KswinOptions = {}): DriftResult {
   const vec = targetVector(stream, 'kswin')
   const alg = kswinAlgorithm(vec, options)
-  const { state } = runAlgorithm(alg, { ...runOptionsFor(options, 'kswin'), maxSteps: vec.length })
+  const { state } = runAlgorithm(alg, { ...fitRunOptions(options, 'kswin'), maxSteps: vec.length })
   return {
     statuses: state.statuses,
     statistics: state.statistics,

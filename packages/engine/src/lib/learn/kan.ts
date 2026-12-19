@@ -58,6 +58,7 @@ import {
   REGRESSOR_TRAINER_FIT,
   type RegressorTrainerFitChannels,
 } from '../nn/trainer/observable-trainer.ts'
+import { trainerClasses } from '../nn/trainer/rows.ts'
 import type { TrainerFitted, TrainerParams, TrainerPath } from '../nn/trainer/trainer.ts'
 import { asTensor, item, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import { type ChannelTable, type Contract, type DerivedSource, derived } from '../trace/index.ts'
@@ -304,7 +305,7 @@ function kanTrainer<A, F>(kind: 'regressor' | 'classifier'): KanEstimator<A, F> 
   })
   const curves = kind === 'classifier' ? CLASSIFIER_TRAINER_FIT : REGRESSOR_TRAINER_FIT
   const outputsOf = (data: LearnData): number => {
-    if (kind === 'classifier') return Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
+    if (kind === 'classifier') return (trainerClasses(kind, data, 'kan-classifier') ?? [0, 1]).length
     const y = data.y === undefined ? undefined : asTensor(data.y)
     return y === undefined || y.shape.length < 2 ? 1 : (y.shape[1] ?? 1)
   }
@@ -428,7 +429,30 @@ function kanTrainer<A, F>(kind: 'regressor' | 'classifier'): KanEstimator<A, F> 
  * fit.network.widths // => [1, 1]
  * ```
  */
-export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kanTrainer('regressor'))
+export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kanTrainer('regressor'), {
+  hidden: 'any',
+  widths: 'any',
+  grid: 'number',
+  degree: 'number',
+  basis: 'any',
+  base: 'any',
+  knots: 'any',
+  bias: 'boolean',
+  lambdaL1: 'number',
+  lambdaEntropy: 'number',
+  lambdaCoef: 'number',
+  regRows: 'number',
+  optimiser: 'any',
+  learningRate: 'number',
+  schedule: 'any',
+  epochs: 'number',
+  steps: 'number',
+  batchSize: 'number',
+  clipNorm: 'number',
+  validationFraction: 'number',
+  curvePoints: 'number',
+  sparsityThreshold: 'number',
+})
 
 /**
  * A Kolmogorov-Arnold classifier: a logit per class, trained by cross-entropy.
@@ -441,4 +465,27 @@ export const kanRegressor: EstimatorFactory<KanEstimator> = estimatorFactory(kan
  * kanClassifier().name // => 'kan-classifier'
  * ```
  */
-export const kanClassifier: EstimatorFactory<KanClassifierEstimator> = estimatorFactory(kanTrainer('classifier'))
+export const kanClassifier: EstimatorFactory<KanClassifierEstimator> = estimatorFactory(kanTrainer('classifier'), {
+  hidden: 'any',
+  widths: 'any',
+  grid: 'number',
+  degree: 'number',
+  basis: 'any',
+  base: 'any',
+  knots: 'any',
+  bias: 'boolean',
+  lambdaL1: 'number',
+  lambdaEntropy: 'number',
+  lambdaCoef: 'number',
+  regRows: 'number',
+  optimiser: 'any',
+  learningRate: 'number',
+  schedule: 'any',
+  epochs: 'number',
+  steps: 'number',
+  batchSize: 'number',
+  clipNorm: 'number',
+  validationFraction: 'number',
+  curvePoints: 'number',
+  sparsityThreshold: 'number',
+})

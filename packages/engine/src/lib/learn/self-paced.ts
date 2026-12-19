@@ -15,6 +15,8 @@ import {
   type LearnData,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { BROKEN_BASE, brokenFit } from '../estimator/members.ts'
+import { accuracyOf, r2Of } from '../estimator/scored.ts'
 import { fromView, matrixView, targetVector } from '../estimator/validation.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -67,8 +69,6 @@ import {
   valueTypes,
   withRole,
 } from '../trace/index.ts'
-import { accuracyOf, r2Of } from './_classify.ts'
-import { BROKEN_BASE, brokenFit } from './_staged.ts'
 
 /** How a row's weight falls with its loss below the threshold. */
 export type SelfPacedWeighting = 'hard' | 'linear' | 'log'
@@ -102,7 +102,7 @@ export function selfPacedWeights(losses: TensorLike, lambda: number, weighting: 
 
 /** The hyperparameters of {@link selfPacedLearning}. */
 export interface SelfPacedHyper {
-  readonly base: Estimator
+  readonly estimator: Estimator
   /** The first threshold (`null`: the `startFraction` quantile of the losses under a fit on all rows). */
   readonly lambda0: number | null
   readonly startFraction: number
@@ -201,7 +201,7 @@ function weighted(data: LearnData, weights: Tensor): LearnData {
  * import { toFlat } from 'omai-engine/tensor'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const x = [[0], [0.2], [0.4], [5], [5.2], [5.4], [5.1]]
- * const hyper = { base: gaussianNaiveBayes(), lambda0: 1, startFraction: 0.5, growth: 2, rounds: 2, weighting: 'hard', loss: null } as const
+ * const hyper = { estimator: gaussianNaiveBayes(), lambda0: 1, startFraction: 0.5, growth: 2, rounds: 2, weighting: 'hard', loss: null } as const
  * const end = runAlgorithm(selfPacedAlgorithm({ x, y: [0, 0, 0, 1, 1, 1, 0] }, hyper), { maxSteps: 2 })
  * toFlat(end.state.weights) // => [1, 1, 1, 1, 1, 1, 0]
  * ```
@@ -210,7 +210,7 @@ export function selfPacedAlgorithm(
   data: LearnData,
   hyper: SelfPacedHyper,
 ): Algorithm<SelfPacedState, keyof SelfPacedChannels> {
-  const { base, growth, rounds, weighting, startFraction } = hyper
+  const { estimator: base, growth, rounds, weighting, startFraction } = hyper
   if (!(growth > 0)) throw new OmaiError('value', `selfPacedLearning: growth must be positive, got ${growth}`)
   if (hyper.lambda0 !== null && !(hyper.lambda0 > 0))
     throw new OmaiError('value', `selfPacedLearning: lambda0 must be positive, got ${hyper.lambda0}`)
@@ -326,7 +326,7 @@ const DEFAULTS = {
   rounds: 8,
   weighting: 'hard',
   loss: null,
-} as const satisfies Omit<SelfPacedHyper, 'base'>
+} as const satisfies Omit<SelfPacedHyper, 'estimator'>
 
 /** `selfPacedLearning` with typed observables: nothing is recorded unless switched on. */
 export type SelfPacedEstimator = ObservableEstimator<
@@ -354,15 +354,19 @@ export type SelfPacedEstimator = ObservableEstimator<
  * ```ts
  * import { gaussianNaiveBayes, selfPacedLearning } from 'omai-engine/learn'
  * const x = [[0], [0.2], [0.4], [5], [5.2], [5.4], [5.1]]
- * const f = selfPacedLearning(gaussianNaiveBayes(), { lambda0: 1, rounds: 3 }).fit({ x, y: [0, 0, 0, 1, 1, 1, 0] })
+ * const f = selfPacedLearning({ estimator: gaussianNaiveBayes(), lambda0: 1, rounds: 3 }).fit({ x, y: [0, 0, 0, 1, 1, 1, 0] })
  * f.sampleWeights // => [1, 1, 1, 1, 1, 1, 0]
  * ```
  */
-export function selfPacedLearning<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<SelfPacedHyper, 'base'>> = {},
-): Holding<SelfPacedEstimator, E, 'base'> {
-  const h: SelfPacedHyper = { base, ...DEFAULTS, ...hyper }
+export function selfPacedLearning<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<SelfPacedHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  SelfPacedEstimator,
+  E,
+  'estimator'
+> {
+  const h: SelfPacedHyper = { estimator: base, ...DEFAULTS, ...hyper }
   return holding(
     observable<
       SelfPacedHyper,
@@ -393,7 +397,7 @@ export function selfPacedLearning<E extends Estimator>(
         },
         channels: { fit: SELF_PACED_FIT, predict: SELF_PACED_PREDICT },
         chain: (p, c) => {
-          const f = c.base.revive(p.model)
+          const f = c.estimator.revive(p.model)
           const predict = requireVerb(f, 'predict', 'selfPacedLearning')
           return (x, step) => {
             const proba = f.predictProba === undefined ? undefined : step('proba', () => f.predictProba?.(x) as Tensor)
@@ -422,7 +426,7 @@ export function selfPacedLearning<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }

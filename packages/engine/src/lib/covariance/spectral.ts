@@ -11,6 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { marchenkoPastur, marchenkoPasturEdges } from '../dists/index.ts'
 import { ExplainedEstimatorClass, type Fitted, type LearnData, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { curveSet, type Exposition, type ValueGrids, valueGrids } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
@@ -533,6 +534,15 @@ export function spectralCleaningEstimator(
   SpectralCleaningVerbs,
   SpectralCleaningFitChannels
 > {
+  checkOptions('spectral-cleaning', hyper, {
+    method: ['denoise', 'detone', 'denoise-detone'],
+    noise: ['constant', 'target', 'zero'],
+    target: 'number',
+    variance: 'number',
+    margin: 'number',
+    components: 'number',
+    assumeCentered: 'boolean',
+  })
   return observable<
     SpectralCleaningHyper,
     SpectralCleaningState,

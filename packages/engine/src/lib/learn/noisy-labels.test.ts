@@ -111,7 +111,12 @@ describe('co-teaching', () => {
 
   it('picks mostly clean rows, and the pair classifies the clean data well', () => {
     const d = noisy(91, 600, 0.3)
-    const f = coTeaching(logisticRegression({ C: 1 }), { forgetRate: 0.3, rampRounds: 4, maxRounds: 10 }).fit({
+    const f = coTeaching({
+      estimator: logisticRegression({ C: 1 }),
+      forgetRate: 0.3,
+      rampRounds: 4,
+      maxRounds: 10,
+    }).fit({
       x: d.x,
       y: d.y,
     })
@@ -128,7 +133,7 @@ describe('co-teaching', () => {
     runAlgorithm(
       coTeachingAlgorithm(
         { x: d.x, y: d.y },
-        { base: logisticRegression({ C: 1 }), forgetRate: 0.2, rampRounds: 4, maxRounds: 6 },
+        { estimator: logisticRegression({ C: 1 }), forgetRate: 0.2, rampRounds: 4, maxRounds: 6 },
       ),
       {
         maxSteps: 10,
@@ -145,7 +150,7 @@ describe('co-teaching', () => {
 
   it('round-trips its parameters', () => {
     const d = noisy(95, 200, 0.2)
-    const est = coTeaching(logisticRegression({ C: 1 }), { maxRounds: 4 })
+    const est = coTeaching({ estimator: logisticRegression({ C: 1 }), maxRounds: 4 })
     const f = est.fit({ x: d.x, y: d.y })
     const again = est.revive(JSON.parse(JSON.stringify(f.params)))
     expect(toFlat(again.predict(d.x))).toEqual(toFlat(f.predict(d.x)))

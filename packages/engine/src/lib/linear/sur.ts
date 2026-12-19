@@ -8,6 +8,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { type LearnData, matrixView, observable, type RegressorAnswers, requireTargets } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { slogdet } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
@@ -294,6 +295,7 @@ const DEFAULTS: SurHyper = { equations: 'all', fitIntercept: true, maxIter: 1, t
 export function sur(
   hyper: Partial<SurHyper> = {},
 ): LinearEstimator<SurHyper, SurState, SurParams, SurVerbs, SurFitChannels, OutputsPredictChannels> {
+  checkOptions('sur', hyper, { equations: 'any', fitIntercept: 'boolean', maxIter: 'number', tol: 'number' })
   const paramsOf = (s: SurState, data: LearnData, h: SurHyper): SurParams => {
     const sys = systemOf(data, h)
     const sigma = s.iteration === 0 ? residualCovariance(sys, s.beta) : Float64Array.from(s.sigma.flat())

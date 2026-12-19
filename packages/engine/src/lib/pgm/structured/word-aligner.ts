@@ -23,6 +23,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../../estimator/index.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { choice, dict, int } from '../../space/index.ts'
 import { arange, asTensor, type Tensor, type TensorLike, tensor, zeros } from '../../tensor/index.ts'
 import {
@@ -381,6 +382,7 @@ function estimatorOf<FC, C>(base: Base, hyper: WordAlignerHyper): WordAlignerEst
  * ```
  */
 export function wordAligner(hyper: Partial<WordAlignerHyper> = {}): WordAlignerEstimator {
+  checkOptions('pgm/wordAligner', hyper, { model: ['ibm1', 'ibm2'], iterations: 'number', warmup: 'number' })
   const full = { ...defaults, ...hyper }
   return estimatorOf(baseOf(full), full)
 }

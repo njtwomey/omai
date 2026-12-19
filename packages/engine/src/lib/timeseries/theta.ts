@@ -14,6 +14,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type SolverStepChannels, smoothSolverConfig, smoothSolvers, solverStepChannels } from '../optim/index.ts'
 import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import { add, arange, asTensor, full, mod, mul, sqrt, type Tensor, take } from '../tensor/index.ts'
@@ -293,6 +294,13 @@ function thetaAhead(p: ThetaForecasterParams, horizon: number, options: Forecast
  * ```
  */
 export function thetaForecaster(hyper: Partial<ThetaForecasterHyper> = {}): ThetaForecaster {
+  checkOptions('timeseries/theta-forecaster', hyper, {
+    period: 'number',
+    deseasonalise: ['test', 'always', 'never'],
+    theta: 'number',
+    solver: 'any',
+    maxIterations: 'number',
+  })
   const defaults: ThetaForecasterHyper = {
     period: 1,
     deseasonalise: 'test',

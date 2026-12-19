@@ -14,6 +14,7 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import {
   columnOf,
   fromView,
@@ -23,7 +24,6 @@ import {
   takeColumns,
   takeRows,
 } from '../estimator/validation.ts'
-import { runOptionsFor } from '../learn/_shared.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
 import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -229,7 +229,7 @@ export function permutationImportance(
 ): PermutationImportanceResult {
   const { algorithm, features, baseline } = permutationImportanceRun(fitted, data, options)
   const { state } = runAlgorithm(algorithm, {
-    ...runOptionsFor(options, 'permutationImportance'),
+    ...fitRunOptions(options, 'permutationImportance'),
     maxSteps: features,
   })
   return {

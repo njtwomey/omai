@@ -9,6 +9,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { Chain, FitReport } from '../estimator/bases/observable.ts'
 import type { FitOptions, LearnData, Verbs } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type SteppedEstimator, type SteppedLoop, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
 import { key as makeKey } from '../random/index.ts'
 import {
@@ -250,6 +251,17 @@ function solve(
  * ```
  */
 export function nceEstimator(hyper: NceHyper): NceEstimator {
+  checkOptions('noise-contrastive', hyper, {
+    seed: 'number',
+    noise: 'any',
+    solver: 'any',
+    nu: 'number',
+    maxIterations: 'number',
+    logModel: 'any',
+    theta0: 'any',
+    normaliser: ['none', 'free'],
+    c0: 'number',
+  })
   return steppedEstimator<NceHyper, NceParams, NceVerbs, NceAnswers, NceFitChannels, NcePredictChannels, NceState>(
     {
       name: 'noise-contrastive',
@@ -305,6 +317,15 @@ const densityChain =
  * ```
  */
 export function rankingNceEstimator(hyper: RankingNceHyper): RankingNceEstimator {
+  checkOptions('ranking-noise-contrastive', hyper, {
+    seed: 'number',
+    noise: 'any',
+    solver: 'any',
+    k: 'number',
+    maxIterations: 'number',
+    logModel: 'any',
+    theta0: 'any',
+  })
   return steppedEstimator<
     RankingNceHyper,
     NceParams,

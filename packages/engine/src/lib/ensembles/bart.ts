@@ -732,4 +732,16 @@ export const bart: EstimatorFactory<
       variableCounts: stack(p.draws.map((d) => splitCounts(d.trees, p.nFeatures))) as Tensor,
     }),
   }),
+  {
+    trees: 'number',
+    k: 'number',
+    nu: 'number',
+    q: 'number',
+    alpha: 'number',
+    beta: 'number',
+    burn: 'number',
+    draws: 'number',
+    sigma: 'number',
+    seed: 'number',
+  },
 )

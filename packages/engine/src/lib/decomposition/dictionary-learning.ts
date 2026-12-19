@@ -423,6 +423,25 @@ export const dictionaryLearning: EstimatorFactory<
     chain: (p, h) => dictionaryChain(p.components, h),
     verbs: (p, h, chain) => dictionaryVerbs(p.components, h, chain),
   }),
+  {
+    nComponents: 'number',
+    alpha: 'number',
+    maxIter: 'number',
+    tol: 'number',
+    fitAlgorithm: ['threshold', 'omp', 'lars', 'lassoLars', 'lassoCd'],
+    fitNonzeroCoefs: 'number',
+    fitMaxIter: 'number',
+    dictUpdate: ['cd', 'mod', 'ksvd'],
+    init: ['random', 'samples', 'svd', 'custom'],
+    dictInit: 'any',
+    transformAlgorithm: ['threshold', 'omp', 'lars', 'lassoLars', 'lassoCd'],
+    transformNonzeroCoefs: 'number',
+    transformAlpha: 'number',
+    transformMaxIter: 'number',
+    splitSign: 'boolean',
+    positiveCode: 'boolean',
+    positiveDict: 'boolean',
+  },
 )
 
 /** The result of {@link dictLearning}. */

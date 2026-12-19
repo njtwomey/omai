@@ -31,6 +31,7 @@ import {
   type Verbs,
   type WrittenChoices,
 } from '../../estimator/index.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import type { SpaceValue } from '../../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import {
@@ -376,6 +377,16 @@ function fit(h: GraphCrfHyper, data: LearnData, options: FitOptions): GraphCrfPa
  * ```
  */
 export function graphCrfEstimator(hyper: Partial<GraphCrfHyper> = {}): GraphCrfEstimator {
+  checkOptions('pgm/graph-crf', hyper, {
+    structure: 'any',
+    oracle: 'any',
+    solver: 'any',
+    c1: 'number',
+    c2: 'number',
+    tol: 'number',
+    maxIterations: 'number',
+    labels: 'any',
+  })
   const h: GraphCrfHyper = { ...defaults, ...hyper }
   return estimatorOf(baseOf(h), h)
 }

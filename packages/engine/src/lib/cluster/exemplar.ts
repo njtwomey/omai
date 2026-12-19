@@ -334,6 +334,7 @@ export const affinityPropagation: EstimatorFactory<
       ),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { damping: 'number', preference: 'number', maxIter: 'number', convergenceIter: 'number' },
 )
 
 /**

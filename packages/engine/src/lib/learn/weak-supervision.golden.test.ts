@@ -7,7 +7,7 @@ learnGolden('weak supervision against numpy references written from the papers',
   dawid_skene: ([votes], p) => {
     const f = dawidSkene({
       mode: str(p, 'mode') as 'full' | 'one-coin',
-      maxIter: num(p, 'iterations'),
+      maxIterations: num(p, 'iterations'),
       tol: 0,
     }).fit({ x: votes as Tensor })
     return {

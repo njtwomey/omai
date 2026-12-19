@@ -271,4 +271,5 @@ export const copKMeans: EstimatorFactory<
     chain: (p) => centreChain(p.centres),
     verbs: (_p, _h, chain) => predictVerbs(chain),
   }),
+  { nClusters: 'number', maxIter: 'number', strict: 'boolean', mustLink: 'any', cannotLink: 'any' },
 )

@@ -17,6 +17,7 @@ import {
   observableEstimator,
   type Verbs,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   K_CLASSIFIER_CHANNELS,
   type Neighbours,
@@ -222,6 +223,12 @@ export type DtwNeighboursClassifier = ObservableDirectEstimator<
  * ```
  */
 export function dtwNeighboursClassifier(hyper: Partial<DtwNeighboursHyper> = {}): DtwNeighboursClassifier {
+  checkOptions('timeseries/dtw-neighbours', hyper, {
+    nNeighbors: 'number',
+    window: 'number',
+    weights: ['uniform', 'distance'],
+    prune: 'boolean',
+  })
   const who = 'dtwNeighboursClassifier'
   const defaults: DtwNeighboursHyper = { nNeighbors: 1, weights: 'uniform', prune: true }
   const optionsOf = (h: DtwNeighboursHyper): DtwSearchOptions => ({

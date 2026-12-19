@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { kanClassifier } from '../../learn/kan.ts'
-import { mlpClassifier, mlpRegressor } from '../../learn/mlp.ts'
-import { sequenceModelTrainer } from '../../learn/sequence-model.ts'
+import { mlpClassifier, mlpRegressor } from '../../networks/mlp.ts'
+import { sequenceModelTrainer } from '../../networks/sequence-model.ts'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
 import { Log, tensorSeries } from '../../trace/index.ts'

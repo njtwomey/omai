@@ -15,6 +15,7 @@ import {
   type ObservableEstimator,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import {
   analyticObjective,
   familySolvers,
@@ -701,6 +702,17 @@ export type MarkovSwitchingForecaster = ObservableEstimator<
 export function markovSwitchingForecaster(
   hyper: Partial<MarkovSwitchingForecasterHyper> = {},
 ): MarkovSwitchingForecaster {
+  checkOptions('timeseries/markov-switching-forecaster', hyper, {
+    solver: 'any',
+    maxIterations: 'number',
+    tol: 'number',
+    regimes: 'number',
+    order: 'number',
+    form: ['mean', 'intercept'],
+    switchingMean: 'boolean',
+    switchingCoefficients: 'boolean',
+    switchingVariance: 'boolean',
+  })
   const defaults: MarkovSwitchingForecasterHyper = {
     regimes: 2,
     order: 0,

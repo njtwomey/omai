@@ -16,6 +16,7 @@ import {
   sampleWeightsOf,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -558,6 +559,17 @@ const GROUP_LASSO_DEFAULTS: GroupLassoHyper = {
 export function groupLasso(
   hyper: Partial<GroupLassoHyper> = {},
 ): LinearEstimator<GroupLassoHyper, GroupLassoState, GroupLassoParams, GroupLassoVerbs, GroupLassoFitChannels> {
+  checkOptions('group-lasso', hyper, {
+    groups: 'any',
+    groupWeights: 'any',
+    scaleByGroupSize: 'boolean',
+    alpha: 'number',
+    ridge: 'number',
+    fitIntercept: 'boolean',
+    solver: ['bcd', 'fista'],
+    tol: 'number',
+    maxIter: 'number',
+  })
   const optionsOf = (h: GroupLassoHyper): GroupLassoOptions => ({
     ...(h.groups === undefined ? {} : { groups: h.groups }),
     ...(h.groupWeights === undefined ? {} : { groupWeights: h.groupWeights }),
@@ -999,6 +1011,13 @@ export function multiTaskLasso(
   GroupLassoFitChannels,
   OutputsPredictChannels
 > {
+  checkOptions('multi-task-lasso', hyper, {
+    alpha: 'number',
+    l1Ratio: 'number',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+  })
   return observable<
     MultiTaskLassoHyper,
     MultiTaskState,

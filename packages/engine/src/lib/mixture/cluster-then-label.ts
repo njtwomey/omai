@@ -12,8 +12,8 @@ import { OmaiError } from '../base/index.ts'
 import { type ClassifierAnswers, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { type MatrixView, matrixView } from '../estimator/validation.ts'
-import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
@@ -501,4 +501,14 @@ export const clusterThenLabelClassifier: EstimatorFactory<ClusterThenLabelEstima
       clusterClass: p.clusterClass,
     }),
   }),
+  {
+    nComponents: 'number',
+    covarianceType: ['full', 'tied', 'diag', 'spherical'],
+    tol: 'number',
+    regCovar: 'number',
+    maxIter: 'number',
+    minMass: 'number',
+    nInit: 'number',
+    init: 'any',
+  },
 )

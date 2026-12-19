@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { inductionHeads } from '../datasets/index.ts'
-import { sequenceModelOf, sequenceModelTrainer } from '../learn/sequence-model.ts'
+import { sequenceModelOf, sequenceModelTrainer } from '../networks/sequence-model.ts'
 import { blocks } from '../nn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { reshape, sliceAxis, toFlat, type Value } from '../tensor/index.ts'

@@ -130,7 +130,7 @@ describe('AdaBoost classifier', () => {
 
 describe('bagging', () => {
   it('a classifier on labels 2, 5, 9 predicts only those labels, with probabilities that add to one, and beats the majority', () => {
-    const f = baggingClassifier({ nEstimators: 5, maxDepth: 3 } as never).fit(
+    const f = baggingClassifier({ nEstimators: 5, estimator: decisionTreeClassifier({ maxDepth: 3, record: 0 }) }).fit(
       { x: train.x, y: train.label },
       { key: k },
     )

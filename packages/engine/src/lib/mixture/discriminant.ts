@@ -14,8 +14,8 @@ import {
   observable,
 } from '../estimator/bases/observable.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf } from '../estimator/validation.ts'
-import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../learn/_classify.ts'
 import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
@@ -412,4 +412,13 @@ export const mixtureDiscriminant: EstimatorFactory<MixtureDiscriminantEstimator>
       }
     },
   }),
+  {
+    subclasses: 'number',
+    covariance: ['pooled', 'class', 'subclass'],
+    regCovar: 'number',
+    tol: 'number',
+    maxIter: 'number',
+    nInit: 'number',
+    init: 'any',
+  },
 )

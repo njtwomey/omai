@@ -12,6 +12,7 @@
  */
 
 import { maxOf, OmaiError, quantileOf } from '../base/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromView, type MatrixView } from '../estimator/validation.ts'
 import { any, arange, div, isnan, mul, toFlat } from '../tensor/index.ts'
 import {
@@ -603,6 +604,30 @@ const histDefaults = (
 export function histGradientBoostingRegressor(
   hyper: Partial<GradientBoostingHyper & { readonly loss: RegressionLoss }> = {},
 ): GradientBoostingEstimator {
+  checkOptions('hist-gradient-boosting-regressor', hyper, {
+    nEstimators: 'number',
+    learningRate: 'number',
+    maxDepth: 'number',
+    minSamplesLeaf: 'number',
+    minSamplesSplit: 'number',
+    minImpurityDecrease: 'number',
+    subsample: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    loss: ['squared_error', 'absolute_error', 'poisson', 'huber', 'quantile'],
+    sigma: 'number',
+    alpha: 'number',
+    leaves: ['mean', 'friedman', 'newton'],
+    l2: 'number',
+    validationFraction: 'number',
+    nIterNoChange: 'number',
+    tol: 'number',
+    maxBins: 'number',
+    minHessian: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+    categorical: 'any',
+  })
   return boostingEstimator(
     'hist-gradient-boosting-regressor',
     false,
@@ -635,6 +660,42 @@ export function histGradientBoostingRegressor(
 export function histGradientBoostingClassifier(
   hyper: Partial<GradientBoostingHyper> = {},
 ): GradientBoostingClassifierEstimator {
+  checkOptions('hist-gradient-boosting-classifier', hyper, {
+    nEstimators: 'number',
+    learningRate: 'number',
+    maxDepth: 'number',
+    minSamplesLeaf: 'number',
+    minSamplesSplit: 'number',
+    minImpurityDecrease: 'number',
+    subsample: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    loss: [
+      'exponential',
+      'log_loss',
+      'squared_error',
+      'absolute_error',
+      'poisson',
+      'huber',
+      'quantile',
+      'cox',
+      'aft_normal',
+      'aft_logistic',
+      'aft_extreme',
+    ],
+    sigma: 'number',
+    alpha: 'number',
+    leaves: ['mean', 'friedman', 'newton'],
+    l2: 'number',
+    validationFraction: 'number',
+    nIterNoChange: 'number',
+    tol: 'number',
+    maxBins: 'number',
+    minHessian: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+    categorical: 'any',
+  })
   return boostingEstimator(
     'hist-gradient-boosting-classifier',
     true,

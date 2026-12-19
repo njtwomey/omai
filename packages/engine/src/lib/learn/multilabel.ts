@@ -9,6 +9,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type Estimator, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, takeData } from '../estimator/validation.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { matrix, type StagedState, stagedAlgorithm } from './_staged.ts'
@@ -35,11 +36,13 @@ import {
  * import { binaryRelevance, kNeighboursClassifier } from 'omai-engine/learn'
  * import { toArray } from 'omai-engine/tensor'
  * const x = [[0], [1], [10], [11]]
- * const f = binaryRelevance(kNeighboursClassifier({ nNeighbors: 1 })).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
+ * const f = binaryRelevance({ estimator: kNeighboursClassifier({ nNeighbors: 1 }) }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * ```
  */
-export function binaryRelevance<E extends Estimator>(estimator: E): Holding<OutputsEstimator, E> {
+export function binaryRelevance<E extends Estimator>(options: { readonly estimator: E }): Holding<OutputsEstimator, E> {
+  checkOptions('binary-relevance', options, { estimator: 'any' })
+  const { estimator } = options
   return independentOutputs('binary-relevance', estimator, 'classification')
 }
 
@@ -60,14 +63,22 @@ export function binaryRelevance<E extends Estimator>(estimator: E): Holding<Outp
  * import { classifierChain, kNeighboursClassifier } from 'omai-engine/learn'
  * import { toArray } from 'omai-engine/tensor'
  * const x = [[0], [1], [10], [11]]
- * const f = classifierChain(kNeighboursClassifier({ nNeighbors: 1 }), { order: [1, 0] }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
+ * const f = classifierChain({ estimator: kNeighboursClassifier({ nNeighbors: 1 }), order: [1, 0] }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * ```
  */
-export function classifierChain<E extends Estimator>(
-  estimator: E,
-  options: { readonly order?: OutputsHyper['order']; readonly chainMethod?: ChainMethod } = {},
-): Holding<OutputsEstimator, E> {
+export function classifierChain<E extends Estimator>({
+  estimator,
+  ...options
+}: { readonly order?: OutputsHyper['order']; readonly chainMethod?: ChainMethod } & { readonly estimator: E }): Holding<
+  OutputsEstimator,
+  E
+> {
+  checkOptions(
+    'classifier-chain',
+    { ...options, estimator },
+    { order: 'any', chainMethod: ['predict', 'predict_proba', 'decision_function'], estimator: 'any' },
+  )
   return outputChain('classifier-chain', estimator, 'classification', options)
 }
 
@@ -225,17 +236,25 @@ function prunedRows(
  * import { labelPowerset, kNeighboursClassifier } from 'omai-engine/learn'
  * import { toArray } from 'omai-engine/tensor'
  * const x = [[0], [1], [10], [11]]
- * const f = labelPowerset(kNeighboursClassifier({ nNeighbors: 1 })).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
+ * const f = labelPowerset({ estimator: kNeighboursClassifier({ nNeighbors: 1 }) }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
  * toArray(f.predict([[0.4], [11.6]])) // => [[1, 0], [1, 1]]
- * const rare = labelPowerset(kNeighboursClassifier({ nNeighbors: 1 }), { minCount: 2 }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
+ * const rare = labelPowerset({ estimator: kNeighboursClassifier({ nNeighbors: 1 }), minCount: 2 }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
  * rare.params.plan.combinations // => [[1, 0]]
  * rare.params.plan.prunedRows // => 2
  * ```
  */
-export function labelPowerset<E extends Estimator>(
-  estimator: E,
-  options: { readonly minCount?: number; readonly reintroduce?: number } = {},
-): Holding<LabelPowersetEstimator, E> {
+export function labelPowerset<E extends Estimator>({
+  estimator,
+  ...options
+}: { readonly minCount?: number; readonly reintroduce?: number } & { readonly estimator: E }): Holding<
+  LabelPowersetEstimator,
+  E
+> {
+  checkOptions(
+    'label-powerset',
+    { ...options, estimator },
+    { minCount: 'number', reintroduce: 'number', estimator: 'any' },
+  )
   const hyper: LabelPowersetHyper = {
     estimator,
     minCount: options.minCount ?? 1,

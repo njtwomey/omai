@@ -6,8 +6,8 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import type { CallOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { columnOf, type MatrixView, matrixView, takeColumns, targetVector } from '../estimator/validation.ts'
-import { runOptionsFor } from '../learn/_shared.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, permutation, randint } from '../random/index.ts'
 import { asTensor, fromStorage, matmul, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -690,7 +690,7 @@ export function anchors(
   options: AnchorOptions = {},
 ): Anchor {
   const { algorithm, finish, maxSteps } = anchorsRun(predict, x, training, options)
-  return finish(runAlgorithm(algorithm, { ...runOptionsFor(options, 'anchors'), maxSteps }).state)
+  return finish(runAlgorithm(algorithm, { ...fitRunOptions(options, 'anchors'), maxSteps }).state)
 }
 
 /** Options of {@link surrogateTree}. */

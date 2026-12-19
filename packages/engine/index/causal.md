@@ -28,7 +28,7 @@ Causal inference from data: estimators of average treatment effects (regression 
 - function `matching`: Matching estimator of a treatment effect. `src/lib/causal/matching.ts:174` `omai-engine/causal`
 - function `omittedVariableBias`: Omitted-variable bias for a regression effect. `src/lib/causal/sensitivity.ts:353` `omai-engine/causal`
 - function `placeboInSpace`: The placebo-in-space test of a synthetic control. `src/lib/causal/designs.ts:707` `omai-engine/causal`
-- function `policyTree`: Exact shallow tree saying which action each unit should get. `src/lib/causal/policy-tree.ts:531` `omai-engine/causal`
+- function `policyTree`: Exact shallow tree saying which action each unit should get. `src/lib/causal/policy-tree.ts:532` `omai-engine/causal`
 - function `propensityScores`: The fitted propensity scores of every unit. `src/lib/causal/nuisance.ts:284` `omai-engine/causal`
 - function `rLearner`: The R-learner. `src/lib/causal/heterogeneous.ts:227` `omai-engine/causal`
 - function `refute`: Refute an estimator. `src/lib/causal/sensitivity.ts:532` `omai-engine/causal`
@@ -46,10 +46,10 @@ Causal inference from data: estimators of average treatment effects (regression 
 - function `validateEffects`: Check effect estimates on held-out data: calibration, groups, targeting, rule. `src/lib/causal/validation.ts:415` `omai-engine/causal`
 - function `xLearner`: The X-learner. `src/lib/causal/heterogeneous.ts:179` `omai-engine/causal`
 
-- estimator `causalPolicyTree`: Learn from a study whom to treat, as a shallow tree. `src/lib/causal/policy-tree.ts:757` `omai-engine/causal`
+- estimator `causalPolicyTree`: Learn from a study whom to treat, as a shallow tree. `src/lib/causal/policy-tree.ts:758` `omai-engine/causal`
 
 - algorithm `causalForestAlgorithm`: Grow a causal forest, one tree per step. `src/lib/causal/causal-forest.ts:163` `omai-engine/causal`
 - algorithm `doubleMachineLearningAlgorithm`: Double machine learning as an algorithm with one cross-fitting fold per step. `src/lib/causal/estimation.ts:864` `omai-engine/causal`
 - algorithm `entropyBalancingAlgorithm`: Entropy-balancing weights for causal effects. `src/lib/causal/balancing.ts:143` `omai-engine/causal`
 - algorithm `placeboInSpaceAlgorithm`: Placebo-in-space test for synthetic control. `src/lib/causal/designs.ts:649` `omai-engine/causal`
-- algorithm `policyTreeAlgorithm`: Exact policy-tree search, one root covariate per step. `src/lib/causal/policy-tree.ts:447` `omai-engine/causal`
+- algorithm `policyTreeAlgorithm`: Exact policy-tree search, one root covariate per step. `src/lib/causal/policy-tree.ts:448` `omai-engine/causal`

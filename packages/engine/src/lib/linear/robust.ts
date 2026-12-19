@@ -9,6 +9,7 @@
 
 import { OmaiError, penaltyOf } from '../base/index.ts'
 import { type LearnData, observable, observableEstimator, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { ddot, pinv } from '../numerics/linalg/index.ts'
 import { linprog } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
@@ -281,6 +282,13 @@ const THEIL_SEN_DEFAULTS: TheilSenHyper = { fitIntercept: true, maxSubpopulation
 export function theilSen(
   hyper: Partial<TheilSenHyper> = {},
 ): LinearEstimator<TheilSenHyper, TheilSenState, TheilSenParams, RobustVerbs, TheilSenFitChannels> {
+  checkOptions('theil-sen', hyper, {
+    fitIntercept: 'boolean',
+    nSubsamples: 'number',
+    maxSubpopulation: 'number',
+    tol: 'number',
+    maxIter: 'number',
+  })
   return observable<
     TheilSenHyper,
     TheilSenState,
@@ -524,6 +532,13 @@ const HUBER_DEFAULTS: HuberHyper = { epsilon: 1.35, alpha: 1e-4, fitIntercept: t
 export function huber(
   hyper: Partial<HuberHyper> = {},
 ): LinearEstimator<HuberHyper, HuberState, HuberParams, RobustVerbs, HuberFitChannels> {
+  checkOptions('huber', hyper, {
+    epsilon: 'number',
+    alpha: 'number',
+    fitIntercept: 'boolean',
+    tol: 'number',
+    maxIter: 'number',
+  })
   return observable<
     HuberHyper,
     HuberState,
@@ -691,6 +706,7 @@ export type QuantileParams = QuantileFit
 export function quantileRegressor(
   hyper: Partial<QuantileHyper> = {},
 ): DirectLinearEstimator<QuantileHyper, QuantileParams, RobustVerbs> {
+  checkOptions('quantile-regressor', hyper, { quantile: 'number', alpha: 'number', fitIntercept: 'boolean' })
   return observableEstimator<
     QuantileHyper,
     QuantileParams,

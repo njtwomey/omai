@@ -11,6 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { type Chain, type ClassifierAnswers, encodeLabels, type LearnData, observable } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { ResolvedKernel } from '../kernels/index.ts'
 import { kernelSpace } from '../kernels/index.ts'
 import type { LabelAnswers } from '../linear/index.ts'
@@ -283,6 +284,16 @@ export function kernelLogisticRegression(
   ExpansionPredictChannels,
   ClassifierAnswers
 > {
+  checkOptions('kernel-methods/kernel-logistic-regression', hyper, {
+    lambda: 'number',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   const who = 'kernelLogisticRegression'
   return observable<
     KernelLogisticHyper,
@@ -466,6 +477,16 @@ export function importVectorMachine(
   ExpansionPredictChannels,
   ClassifierAnswers
 > {
+  checkOptions('kernel-methods/import-vector-machine', hyper, {
+    lambda: 'number',
+    nImport: 'number',
+    candidates: 'number',
+    tol: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   const who = 'importVectorMachine'
   return observable<
     ImportVectorHyper,
@@ -848,6 +869,16 @@ export function lssvm(
   OutputsPredictChannels,
   LabelAnswers
 > {
+  checkOptions('kernel-methods/lssvm', hyper, {
+    regularisation: 'number',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return leastSquaresEstimator<LeastSquaresSvmHyper>(
     'kernel-methods/lssvm',
     'lssvm',
@@ -899,6 +930,16 @@ export function kernelRidgeClassifier(
   OutputsPredictChannels,
   LabelAnswers
 > {
+  checkOptions('kernel-methods/kernel-ridge-classifier', hyper, {
+    alpha: 'number',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  })
   return leastSquaresEstimator<KernelRidgeClassifierHyper>(
     'kernel-methods/kernel-ridge-classifier',
     'kernelRidgeClassifier',

@@ -214,7 +214,7 @@ describe('Dawid-Skene', () => {
         )
         const rec = recorder()
         runAlgorithm(
-          dawidSkeneAlgorithm(d.votes, { mode, classes: null, smoothing: 0, maxIter: 30, tol: 0, mSteps: 3 }),
+          dawidSkeneAlgorithm(d.votes, { mode, classes: null, smoothing: 0, maxIterations: 30, tol: 0, mSteps: 3 }),
           {
             maxSteps: 30,
             tracer: rec,
@@ -280,7 +280,7 @@ describe('the agreement label model', () => {
     const votes = d.votes.map((v) => [...v, v[0] ?? ABSTAIN])
     const rec = recorder()
     runAlgorithm(
-      labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIter: 100, tol: 1e-14 }),
+      labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIterations: 100, tol: 1e-14 }),
       {
         maxSteps: 100,
         tracer: rec,
@@ -481,7 +481,7 @@ describe('positive-unlabelled risks', () => {
     const x = pos.map((p, i) => [(p ? 3 : -3) + (g[i] ?? 0)])
     // Each positive is labelled with probability c = 0.3.
     const y = pos.map((p, i) => (p && (u[n + i] ?? 0) < 0.3 ? 1 : 0))
-    const f = elkanNoto(logisticRegression({ C: 10 }), { holdout: 0.3 }).fit({ x, y })
+    const f = elkanNoto({ estimator: logisticRegression({ C: 10 }), holdout: 0.3 }).fit({ x, y })
     expect(Math.abs(f.labelFrequency - 0.3)).toBeLessThan(0.06)
     expect(Math.abs(f.prior - 0.4)).toBeLessThan(0.08)
     expect(accuracyOfLabels(Array.from(toFlat(f.predict(x))), pos.map(Number))).toBeGreaterThan(0.85)
@@ -494,7 +494,7 @@ describe('positive-unlabelled risks', () => {
     const pos = Array.from({ length: n }, (_, i) => (u[i] ?? 0) < 0.4)
     const x = pos.map((p, i) => [(p ? 3 : -3) + (g[i] ?? 0)])
     const y = pos.map((p, i) => (p && (u[n + i] ?? 0) < 0.4 ? 1 : 0))
-    const est = elkanNoto(logisticRegression({ C: 10 }), { holdout: 0.3 })
+    const est = elkanNoto({ estimator: logisticRegression({ C: 10 }), holdout: 0.3 })
     // The session used to throw at step 0 (the model to revive was null) when a kind probe was subscribed.
     const s = est.session({ x, y }, { mode: 'eager', logs: { 'model/predictions': Log() }, key: key(0) })
     s.advance()
@@ -592,7 +592,7 @@ describe('multiple-instance learning', () => {
     it(`finds the positive instances of positive bags (${mode} mode), with a naive Bayes and with a linear SVM`, () => {
       const d = plantedMil(81, 40)
       for (const base of [gaussianNaiveBayes(), svc({ kernel: 'linear', C: 10 })]) {
-        const f = multipleInstanceSvm(base, { mode }).fit(bagData(d.x, d.bag, { y: d.bagLabel }))
+        const f = multipleInstanceSvm({ estimator: base, mode }).fit(bagData(d.x, d.bag, { y: d.bagLabel }))
         const got = Array.from(toFlat(f.predict(d.x)))
         const inPositive = d.bag.map((b) => d.bagLabel[d.bag.indexOf(b)] === 1)
         const hit = got.filter((g, i) => inPositive[i] === true && g === d.instance[i]).length
@@ -606,8 +606,12 @@ describe('multiple-instance learning', () => {
 
   it('rejects a bag whose instances carry different bag labels, and data without bag ids', () => {
     expect(() =>
-      multipleInstanceSvm(gaussianNaiveBayes()).fit(bagData([[0], [1], [2], [3]], [0, 0, 1, 1], { y: [0, 1, 1, 1] })),
+      multipleInstanceSvm({ estimator: gaussianNaiveBayes() }).fit(
+        bagData([[0], [1], [2], [3]], [0, 0, 1, 1], { y: [0, 1, 1, 1] }),
+      ),
     ).toThrow(/bag 0/)
-    expect(() => multipleInstanceSvm(gaussianNaiveBayes()).fit({ x: [[0], [1]], y: [0, 1] })).toThrow(/bag ids/)
+    expect(() => multipleInstanceSvm({ estimator: gaussianNaiveBayes() }).fit({ x: [[0], [1]], y: [0, 1] })).toThrow(
+      /bag ids/,
+    )
   })
 })

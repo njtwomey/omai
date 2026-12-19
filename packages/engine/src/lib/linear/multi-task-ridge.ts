@@ -20,6 +20,7 @@ import {
   type RegressorAnswers,
   targetVector,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { r2Score } from '../metrics/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import {
@@ -401,6 +402,14 @@ export function multiTaskRidge(
   NoChannels,
   TensorLike
 > {
+  checkOptions('multi-task-ridge', hyper, {
+    lambdaTask: 'number',
+    lambdaShared: 'number',
+    fitIntercept: 'boolean',
+    solver: 'any',
+    tol: 'number',
+    maxIter: 'number',
+  })
   const who = 'multiTaskRidge'
   return observable<
     MultiTaskRidgeHyper,

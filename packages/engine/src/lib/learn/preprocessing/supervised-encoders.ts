@@ -10,6 +10,7 @@ import { OmaiError, quantileOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NO_CHANNELS, type NoChannels, type TransformerAnswers } from '../../estimator/bases/observable.ts'
 import { observableEstimator } from '../../estimator/bases/observable-direct.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { encodeLabels, fromView, matrixView, targetVector } from '../../estimator/validation.ts'
 import { dict, real, type Space } from '../../space/index.ts'
 import {
@@ -285,6 +286,12 @@ function groupQuantiles(
 export function weightOfEvidenceEncoder(
   hyper: Partial<WeightOfEvidenceHyper> = {},
 ): EncoderEstimator<WeightOfEvidenceHyper, WeightOfEvidenceParams, CategoryCodePredictChannels> {
+  checkOptions('weight-of-evidence-encoder', hyper, {
+    smooth: 'number',
+    scheme: ['out-of-fold', 'greedy'],
+    nSplits: 'number',
+    cv: 'any',
+  })
   const chosen: WeightOfEvidenceHyper = {
     smooth: hyper.smooth ?? 1,
     scheme: hyper.scheme ?? 'out-of-fold',
@@ -376,6 +383,7 @@ export function weightOfEvidenceEncoder(
 export function leaveOneOutEncoder(
   hyper: Partial<LeaveOneOutHyper> = {},
 ): EncoderEstimator<LeaveOneOutHyper, CategoryStatisticParams, CategoryCodePredictChannels> {
+  checkOptions('leave-one-out-encoder', hyper, { smooth: 'number' })
   const label = 'leaveOneOutEncoder'
   return statisticEncoder<LeaveOneOutHyper, CategoryStatisticParams>(
     'leave-one-out-encoder',
@@ -431,6 +439,13 @@ export function leaveOneOutEncoder(
 export function quantileEncoder(
   hyper: Partial<QuantileEncoderHyper> = {},
 ): EncoderEstimator<QuantileEncoderHyper, CategoryStatisticParams, CategoryCodePredictChannels> {
+  checkOptions('quantile-encoder', hyper, {
+    quantile: 'number',
+    smooth: 'number',
+    scheme: ['out-of-fold', 'greedy'],
+    nSplits: 'number',
+    cv: 'any',
+  })
   const chosen: QuantileEncoderHyper = {
     quantile: hyper.quantile ?? 0.5,
     smooth: hyper.smooth ?? 1,

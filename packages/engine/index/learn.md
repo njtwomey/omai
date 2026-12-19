@@ -2,9 +2,9 @@
 
 # learn
 
-The toolkit around models, scikit-learn style: the estimator protocol, preprocessing (scalers, encoders, imputers), composition (pipelines, column transformers), model selection (cross-validation, searches), calibration, conformal prediction, active learning and privacy. Explanation lives in `explain`, fairness in `fairness`.
+The toolkit around models, scikit-learn style, on the estimator protocol of `estimator`: preprocessing (scalers, encoders, imputers, resamplers) and model selection (cross-validation, searches, criteria) as namespaces; composition (pipelines, column transformers, target transforms); the meta-estimators that turn one learner into another (one-vs-rest and one-vs-one, output codes, multilabel and multioutput wrappers, feature selectors); calibration, conformal prediction and decision thresholds; semi-supervised, weakly supervised and noisy-label learning; active learning; the small classical models the toolkit is checked with (nearest neighbours, discriminants, naive Bayes, dummies, prototypes, metric learning); and measures around them (density ratios, shift and drift, privacy accounting, representation similarity, learning theory). The networks trained as estimators are in `networks` and the recommenders in `recommenders`; `kan.ts` stays here until the pages that import `kanRegressor` from this entry point move to `networks`, and it is the one file of `learn` that loads `nn`. Explanation lives in `explain`, fairness in `fairness`.
 
-244 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+176 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## learn
@@ -17,40 +17,22 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `feature-selection-wrappers.ts`: RFE, sequential selection and stability selection around any estimator. Names: `rfe`, `rfecv`, `sequentialFeatureSelector`, `stabilitySelection`
 - `sweep.ts`: Sweep and race: run an inner method over a grid of knobs. Names: `sweep`
 - `active-learning.ts`: `activeLearning`, `classMargin`
-- `autoencoder.ts`: `autoencoder`
-- `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`
-- `bayes-by-backprop.ts`: `bayesByBackpropClassifier`, `bayesByBackpropRegressor`
 - `calibration.ts`: `calibratedClassifierCV`
 - `click-models.ts`: `dbnAlgorithm`, `positionBasedAlgorithm`
 - `compose.ts`: `columnTransformer`, `featureUnion`, `makePipeline`, `pipeline`, `transformedTargetRegressor`
-- `conditional-vae.ts`: `conditionalVariationalAutoencoder`
-- `continual.ts`: `fisherDiagonal`, `forgetting`, `continualClassifier`, `continualAlgorithm`
-- `contrastive-dual-encoder.ts`: `contrastiveDualEncoder`, `contrastiveDualEncoderAlgorithm`
 - `coresets.ts`: `bayesianCoresetAlgorithm`, `herdingAlgorithm`, `kCenterGreedyAlgorithm`
 - `coupling.ts`: `hastieTibshiraniCoupling`, `pairwiseCoupling`
 - `density-ratio.ts`: `kliepSolvers`, `ulsifSolvers`
 - `discriminant.ts`: `discriminantAnalysis`, `kernelFisherDiscriminant`
-- `domain-adaptation.ts`: `adaptDomains`, `dannSchedule`, `domainAdaptationAlgorithm`
-- `dp-sgd.ts`: `dpSgdAlgorithm`
-- `dual-encoder.ts`: `dualEncoder`, `dualLosses`
 - `dummy.ts`: `dummyClassifier`, `dummyRegressor`
 - `feature-alignment.ts`: `coralTransform`
 - `feature-selection.ts`: `selectByPValue`, `selectFromModel`, `selectKBest`, `selectPercentile`, `varianceThreshold`
-- `federated.ts`: `splitClients`, `federatedClassifier`, `federatedAveragingAlgorithm`
-- `few-shot-network.ts`: `fewShotNetwork`, `fewShotMethods`
-- `graph-autoencoder.ts`: `graphAutoencoder`, `variationalGraphAutoencoder`
-- `graph-classification.ts`: `graphClassifier`, `graphRegressor`, `graphLayers`, `graphPoolings`
-- `image-classifier.ts`: `imageNetworkOf`, `imageClassifier`
 - `isotonic-2d.ts`: `isotonicRegression2d`
-- `kan-progressive.ts`: `progressiveKan`
 - `kan.ts`: `kanClassifier`, `kanRegressor`
 - `knockoffs.ts`: `knockoffScaleAlgorithm`
-- `laplace.ts`: `lastLayerLaplaceEstimator`
 - `link-prediction.ts`: `neighbourhoodLinkPredictor`
-- `metric-encoder.ts`: `retrievalRecall`, `metricEncoder`, `metricLosses`
 - `metric-learning.ts`: `largeMarginNearestNeighbour`, `neighbourhoodComponentsAnalysis`, `lmnnSolvers`
 - `ml-knn.ts`: `mlKnn`
-- `mlp.ts`: `mlpClassifier`, `mlpRegressor`
 - `mrmr.ts`: `mrmrAlgorithm`
 - `multiclass.ts`: `nestedDichotomies`, `oneVsOne`, `oneVsRest`, `outputCode`
 - `multilabel-ensembles.ts`: `labelsets`, `ensembleOfChains`, `rakel`
@@ -58,28 +40,15 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `multioutput.ts`: `independentOutputs`, `multiOutputClassifier`, `multiOutputRegressor`, `regressorChain`
 - `naive-bayes.ts`: `aode`, `naiveBayes`, `treeAugmentedNaiveBayes`
 - `neighbours.ts`: `kNeighboursClassifier`, `kNeighboursRegressor`, `nearestCentroid`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor`
-- `neural-ode.ts`: `neuralOdeClassifier`
-- `node-classification.ts`: `gcnClassifier`
 - `noise-contrastive.ts`: `nceEstimator`, `rankingNceEstimator`
 - `noisy-labels.ts`: `coTeaching`
 - `pava.ts`: `pavaAlgorithm`
-- `physics-informed-network.ts`: `physicsInformedNetwork`, `physicsInformedAlgorithm`
-- `physics-informed.ts`: `dampedOscillation`, `physicsInformedOscillator`
-- `privacy-attacks.ts`: `gradientLeakageAlgorithm`, `modelInversionAlgorithm`
 - `prototype-classifier.ts`: `scoreEpisode`, `prototypeClassifier`
-- `recommender-factors.ts`: `svdppRecommender`
-- `recommender-graph.ts`: `lightGcnPropagate`, `lightGcnRecommender`, `lightGcnAlgorithm`
-- `recommender-linear.ts`: `easeRecommender`, `slimRecommender`, `slimAlgorithm`
-- `recommender.ts`: `evaluateRecommenders`, `leaveLastOut`, `implicitAlsRecommender`, `itemKnnRecommender`, `popularityRecommender`, `userKnnRecommender`
 - `relevant-components.ts`: `relevantComponentAnalysis`
 - `relief.ts`: `reliefAlgorithm`
 - `representation.ts`: `anisotropy`
-- `reservoir.ts`: `echoStateNetwork`
 - `self-paced.ts`: `selfPacedWeights`, `selfPacedLearning`, `selfPacedAlgorithm`
-- `self-supervised.ts`: `byol`, `simclr`
-- `semi-supervised-network.ts`: `semiSupervisedClassifier`, `semiSupervisedMethods`
 - `semi-supervised.ts`: `entropyMinimisationPath`, `harmonicLabels`, `spreadLabels`, `coTraining`, `entropyMinimisation`, `labelPropagation`, `labelSpreading`, `laplacianRlsClassifier`, `laplacianRlsRegressor`, `s3vm`, `selfTraining`, `triTraining`
-- `sequence-model.ts`: `sequenceModelOf`, `sequenceModelTrainer`
 - `shift.ts`: `emPriorAdjustmentAlgorithm`
 - `similarity.ts`: `canonicalCorrelations`, `canonicalDirections`, `procrustesSimilarity`, `pwcca`, `svcca`
 - `stability-selection.ts`: `lassoStabilityAlgorithm`
@@ -87,8 +56,6 @@ Files in `src/lib/learn/`; import from `omai-engine/learn`. One line per name: [
 - `svfm.ts`: `svfm`, `svfmAlgorithm`
 - `theory.ts`: `biasVarianceAlgorithm`, `degreesOfFreedomAlgorithm`, `rademacherAlgorithm`
 - `uncertainty.ts`: `deepEnsembleAlgorithm`, `mcDropoutAlgorithm`
-- `vae.ts`: `variationalAutoencoder`, `vectorQuantisedAutoencoder`
-- `views.ts`: `viewMakers`
 - `weak-supervision.ts`: `meanOperator`, `dawidSkene`, `elkanNoto`, `labelModel`, `labelProportionClassifier`, `meanMapClassifier`, `multipleInstanceSvm`, `puClassifier`
 - `zero-shot.ts`: `calibratedStacking`, `generalisedZeroShot`, `attributeClassifier`
 

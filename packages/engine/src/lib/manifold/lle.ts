@@ -11,6 +11,7 @@ import {
   observableEstimator,
   type TransformerAnswers,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { linalg } from '../numerics/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
@@ -79,6 +80,7 @@ export interface LleHyper {
  * ```
  */
 export function locallyLinearEmbedding(hyper: Partial<LleHyper> = {}): EmbeddingModel<LleHyper> {
+  checkOptions('manifold/lle', hyper, { nNeighbors: 'number', nComponents: 'number', reg: 'number' })
   const full: LleHyper = { nNeighbors: 5, nComponents: 2, reg: 1e-3, ...hyper }
   return observableEstimator<
     LleHyper,

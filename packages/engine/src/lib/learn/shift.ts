@@ -6,6 +6,7 @@
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import type { CallOptions } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
 import { encodeLabels, integerOption, matrixView, targetVector } from '../estimator/validation.ts'
 import { dgemm, dgemv, pinv, solve } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -21,7 +22,6 @@ import {
   type TensorSteps,
   withRole,
 } from '../trace/index.ts'
-import { runOptionsFor } from './_shared.ts'
 
 /**
  * Recalibrate source posterior probabilities `p_S(y | x)` to target class priors `pi_T` under label shift
@@ -429,7 +429,7 @@ export function emPriorAdjustment(
   const sourcePriors = resolveSourcePriors(sourceProbaOrPriors, k)
   const maxSteps = integerOption(options.maxIterations ?? 100, 'maxIterations', 'emPriorAdjustment', 1)
   const alg = emPriorAdjustmentAlgorithm(sourcePriors, targetProba, options)
-  const res = runAlgorithm(alg, { ...runOptionsFor(options, 'emPriorAdjustment'), maxSteps })
+  const res = runAlgorithm(alg, { ...fitRunOptions(options, 'emPriorAdjustment'), maxSteps })
   const targetPriors = Array.from(res.state.priors)
   const weights = targetPriors.map((pt, c) => pt / (sourcePriors[c] ?? 1))
   return {

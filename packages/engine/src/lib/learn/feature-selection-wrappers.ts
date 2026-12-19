@@ -25,6 +25,9 @@ import {
   type LearnData,
   type Verbs,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type SteppedEstimator, steppedEstimator, timedSteps } from '../estimator/stepped.ts'
 import { fromView, matrixView, takeColumns, takeData } from '../estimator/validation.ts'
 import { foldIn, type Key, subsample } from '../random/index.ts'
@@ -56,7 +59,6 @@ import {
   tensor,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import {
   RFE_FIT,
   RFECV_FIT,
@@ -378,7 +380,7 @@ function eliminate(
   who: string,
 ): RfeState {
   const d = matrixView(data.x, who, { allowNaN: true }).d
-  return runAlgorithm(rfeAlgorithm(estimator, data, settings, who), { ...runOptionsFor(options, who), maxSteps: d + 1 })
+  return runAlgorithm(rfeAlgorithm(estimator, data, settings, who), { ...fitRunOptions(options, who), maxSteps: d + 1 })
     .state
 }
 
@@ -426,6 +428,12 @@ export function rfe<E extends Estimator>(
   >,
   E
 > {
+  checkOptions('rfe', options, {
+    estimator: 'any',
+    nFeaturesToSelect: 'number',
+    step: 'number',
+    schedule: 'any',
+  })
   return holding(
     observable<
       RfeOptions,
@@ -713,6 +721,15 @@ export function rfecv<E extends Estimator>(
   >,
   E
 > {
+  checkOptions('rfecv', options, {
+    estimator: 'any',
+    step: 'number',
+    minFeaturesToSelect: 'number',
+    cv: 'any',
+    scoring: 'any',
+    groups: 'any',
+    schedule: 'any',
+  })
   return holding(
     observable<
       RfecvOptions,
@@ -822,6 +839,14 @@ export function sequentialFeatureSelector<E extends Estimator>(
   >,
   E
 > {
+  checkOptions('sequential-feature-selector', options, {
+    estimator: 'any',
+    nFeaturesToSelect: 'any',
+    tol: 'number',
+    direction: ['forward', 'backward'],
+    cv: 'any',
+    scoring: 'any',
+  })
   const plain: SequentialOptions = options
   const chosen = plain as SequentialOptions & Readonly<Record<string, unknown>>
   return holding(
@@ -854,7 +879,7 @@ export function sequentialFeatureSelector<E extends Estimator>(
               },
               report.span,
             ),
-            { ...runOptionsFor(fitOptions, 'sequentialFeatureSelector'), maxSteps: loop.iterations },
+            { ...fitRunOptions(fitOptions, 'sequentialFeatureSelector'), maxSteps: loop.iterations },
           )
           return loop.params(state)
         },
@@ -973,7 +998,7 @@ function sequentialLoop(
 /** Options of {@link stabilitySelection}. */
 export interface StabilityOptions {
   /** A selector (its fitted `support` is read) or an estimator (features with importance above `eps` count as selected). */
-  readonly selector: Estimator
+  readonly estimator: Estimator
   /** Subsamples (default 100), each of half the rows without replacement. */
   readonly nSubsamples?: number
   /** Keep features selected in at least this fraction of the subsamples (default 0.6). */
@@ -990,7 +1015,7 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  * half-size subsamples and keep the features selected in at least `threshold` of them, which controls the expected
  * number of false selections. A traced algorithm with one step per subsample.
  *
- * @param options - selector, nSubsamples, threshold and eps.
+ * @param options - estimator (the selector), nSubsamples, threshold and eps.
  * @returns The estimator.
  * @index estimator Feature selection stable across subsamples.
  * @example
@@ -998,11 +1023,11 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  * import { selectKBest, fRegression, stabilitySelection } from 'omai-engine/learn'
  * const x = Array.from({ length: 40 }, (_, i) => [i, Math.sin(7 * i), (i * 13) % 7])
  * const y = x.map(([a]) => a)
- * stabilitySelection({ selector: selectKBest({ scoreFunc: fRegression, k: 1 }), nSubsamples: 20 }).fit({ x, y }).support // => [true, false, false]
+ * stabilitySelection({ estimator: selectKBest({ scoreFunc: fRegression, k: 1 }), nSubsamples: 20 }).fit({ x, y }).support // => [true, false, false]
  * ```
  */
 export function stabilitySelection<E extends Estimator>(
-  options: StabilityOptions & { readonly selector: E },
+  options: StabilityOptions & { readonly estimator: E },
 ): Holding<
   SteppedEstimator<
     StabilityOptions & Readonly<Record<string, unknown>>,
@@ -1013,8 +1038,14 @@ export function stabilitySelection<E extends Estimator>(
     NoChannels
   >,
   E,
-  'selector'
+  'estimator'
 > {
+  checkOptions('stability-selection', options, {
+    estimator: 'any',
+    nSubsamples: 'number',
+    threshold: 'number',
+    eps: 'number',
+  })
   const plain: StabilityOptions = options
   const given = plain as StabilityOptions & Readonly<Record<string, unknown>>
   return holding(
@@ -1048,7 +1079,7 @@ export function stabilitySelection<E extends Estimator>(
               },
               report.span,
             ),
-            { ...runOptionsFor(fitOptions, 'stabilitySelection'), maxSteps: loop.subsamples },
+            { ...fitRunOptions(fitOptions, 'stabilitySelection'), maxSteps: loop.subsamples },
           )
           return loop.params(state)
         },
@@ -1085,8 +1116,8 @@ export function stabilitySelection<E extends Estimator>(
       },
       given,
     ),
-    'selector',
-    options.selector,
+    'estimator',
+    options.estimator,
   )
 }
 
@@ -1121,12 +1152,12 @@ function stabilityLoop(
   const key = resolveKey(fitOptions, 'stabilitySelection')
   const algorithm: Algorithm<StabilityState> = {
     name: 'stability-selection',
-    config: { selector: h.selector.name, nSubsamples: b },
+    config: { selector: h.estimator.name, nSubsamples: b },
     init: () => ({ done: 0, counts: toFlat(zeros([m.d])), rows: null, selected: [] }),
     step: (s, ctx) => {
       const drawn = subsample(foldIn(ctx.key, 1), m.n, half)
       const rows = toFlat(drawn)
-      const fitted = h.selector.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
+      const fitted = h.estimator.fit(takeData(data, rows), innerFitOptions(fitOptions, foldIn(ctx.key, 0), ctx.run))
       const support = (fitted as Partial<SelectorVerbs>).support
       const chosen = support ?? importancesOf(fitted, 'stabilitySelection').map((v) => Math.abs(v) > (h.eps ?? 1e-10))
       return {

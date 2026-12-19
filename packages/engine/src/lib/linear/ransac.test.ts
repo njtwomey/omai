@@ -37,7 +37,7 @@ describe('ransacRegressor', () => {
     const slope = x.map(([v]) => [v as number])
     const targets = slope.map(([v], i) => (outliers.includes(i) ? -40 : 3 * (v as number)))
     const f = ransacRegressor({
-      base: linearModel({ family: 'gaussian', fitIntercept: false }) as never,
+      estimator: linearModel({ family: 'gaussian', fitIntercept: false }) as never,
       minSamples: 1,
       residualThreshold: 0.1,
     }).fit({ x: slope, y: targets }, { key: key(2) })

@@ -18,6 +18,7 @@ import {
   targetVector,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
@@ -683,6 +684,17 @@ function mixedChain(
 export function mixedModel(
   hyper: Partial<MixedHyper> = {},
 ): LinearEstimator<MixedHyper, MixedState, MixedParams, MixedVerbs, MixedFitChannels, MixedPredictChannels> {
+  checkOptions('mixed-model', hyper, {
+    groupColumn: 'number',
+    reml: 'boolean',
+    fitIntercept: 'boolean',
+    randomIntercept: 'boolean',
+    randomSlopes: 'any',
+    covariance: ['diagonal', 'unstructured'],
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+  })
   const namesOf = (data: LearnData, h: MixedHyper): string[] => {
     const x = matrixView(data.x, 'mixedModel')
     return Array.from({ length: x.d - 1 }, (_, j) => `x${j}`).map((n, j) => (j >= h.groupColumn ? `x${j + 1}` : n))

@@ -486,6 +486,17 @@ export const linearSvc: EstimatorFactory<
     chain: svcChain,
     verbs: (p, _h, chain) => svcVerbs(p, chain),
   }),
+  {
+    C: 'number',
+    loss: ['hinge', 'squaredHinge'],
+    penalty: ['l1', 'l2'],
+    tol: 'number',
+    maxIter: 'number',
+    fitIntercept: 'boolean',
+    interceptScaling: 'number',
+    classWeight: 'any',
+    solver: 'any',
+  },
 )
 
 // --- the regressor ------------------------------------------------------------------------------------------------
@@ -678,4 +689,14 @@ export const linearSvr: EstimatorFactory<
       }
     },
   }),
+  {
+    C: 'number',
+    epsilon: 'number',
+    loss: ['epsilonInsensitive', 'squaredEpsilonInsensitive'],
+    tol: 'number',
+    maxIter: 'number',
+    fitIntercept: 'boolean',
+    interceptScaling: 'number',
+    solver: 'any',
+  },
 )

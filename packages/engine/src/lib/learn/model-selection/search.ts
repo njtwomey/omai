@@ -6,7 +6,10 @@
 
 import { type Json, meanOf, OmaiError, varianceOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
+import { candidateOf, withCandidate } from '../../estimator/candidate.ts'
 import type { CallOptions, Estimator, Fitted, Hyper, LearnData } from '../../estimator/estimator.ts'
+import { fitRunOptions } from '../../estimator/explained.ts'
+import { innerFitOptions } from '../../estimator/members.ts'
 import { takeData } from '../../estimator/validation.ts'
 import { crossValidationCurve, type Explained, type Exposition, searchTrials } from '../../exposition/index.ts'
 import { foldIn, permutation } from '../../random/index.ts'
@@ -31,9 +34,7 @@ import {
   valueTypes,
   withContract,
 } from '../../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from '../_shared.ts'
 import { type Scoring, scorersOf } from '../scoring.ts'
-import { candidateOf, withCandidate } from './_candidate.ts'
 import { scoreRecordFromJson, scoreRecordToJson, scoresFromJson, scoresToJson } from './_state.ts'
 import { type CvOption, checkCv, crossValidate, splitInputOf } from './cross-validation.ts'
 import { type Fold, type Splitter, splitIndices } from './splitters.ts'
@@ -354,7 +355,7 @@ export function evaluateCandidates<F extends Fitted = Fitted>(
   options: SearchOptions = {},
 ): SearchResult<F> {
   const { algorithm, folds, scorerNames, refitBy, key } = evaluateRun(estimator, candidates, data, options)
-  const { state: end } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'search'), maxSteps: candidates.length })
+  const { state: end } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'search'), maxSteps: candidates.length })
   const state = end.rows
   const by = (
     pick: (r: CandidateScores) => Readonly<Record<string, readonly number[]>> | undefined,
@@ -730,7 +731,7 @@ export function nestedCrossValidation(
 ): NestedResult {
   const { algorithm, folds } = nestedRun(estimator, grid, data, options)
   const { state } = runAlgorithm(algorithm, {
-    ...runOptionsFor(options, 'nestedCrossValidation'),
+    ...fitRunOptions(options, 'nestedCrossValidation'),
     maxSteps: folds.length,
   })
   const asFold = (f: FoldRows): Fold => ({ train: Int32Array.from(f.train), test: Int32Array.from(f.test) })

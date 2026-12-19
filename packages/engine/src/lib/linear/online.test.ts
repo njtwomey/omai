@@ -69,7 +69,7 @@ describe('the perceptron family', () => {
       y: [0, 0, 1, 1, 2, 2],
     }
     expect(() => perceptron().fit(three)).toThrow(/oneVsRest/)
-    const f = oneVsRest(perceptron()).fit(three)
+    const f = oneVsRest({ estimator: perceptron() }).fit(three)
     expect(
       toFlat(
         f.predict([

@@ -223,4 +223,5 @@ export const truncatedSvd: EstimatorFactory<
       }
     },
   }),
+  { nComponents: 'number', solver: ['randomized', 'full'], nIter: 'number', nOversamples: 'number' },
 )

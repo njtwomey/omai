@@ -14,6 +14,7 @@ import {
   type TransformerAnswers,
   type Verbs,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { bool, dict, int } from '../space/index.ts'
 import {
@@ -290,6 +291,7 @@ export type Rocket = ObservableDirectEstimator<
  * ```
  */
 export function rocket(hyper: Partial<RocketHyper> = {}): Rocket {
+  checkOptions('timeseries/rocket', hyper, { nKernels: 'number', normalise: 'boolean' })
   const who = 'rocket'
   const defaults: RocketHyper = { nKernels: 500, normalise: true }
   return observableEstimator<

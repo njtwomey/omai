@@ -12,7 +12,13 @@ import { minOf, OmaiError, quantileOf } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { NOTHING_TO_OBSERVE } from '../../estimator/bases/defined.ts'
 import type { NoChannels } from '../../estimator/bases/observable.ts'
-import { defineResampler, type ObservableResampler, observableResampler } from '../../estimator/bases/resampler.ts'
+import {
+  type ConfigurableResampler,
+  configurableResampler,
+  defineResampler,
+  type ObservableResampler,
+  observableResampler,
+} from '../../estimator/bases/resampler.ts'
 import type { Estimator } from '../../estimator/estimator.ts'
 import { type MatrixView, takeRows } from '../../estimator/validation.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
@@ -135,7 +141,14 @@ export interface EdgeEditingOptions extends CleaningOptions {
  * Array.from(r.indices) // => [0, 1, 2, 4, 6, 7]
  * ```
  */
-export function editedNearestNeighbours(options: EdgeEditingOptions = {}): ObservableResampler<NoChannels> {
+export function editedNearestNeighbours(
+  options: EdgeEditingOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, EdgeEditingOptions> {
+  return configurableResampler(editedNearestNeighboursWith, options)
+}
+
+// The resampler for one set of options.
+function editedNearestNeighboursWith(options: EdgeEditingOptions): ObservableResampler<NoChannels> {
   return defineResampler({
     name: 'edited-nearest-neighbours',
     channels: NOTHING_TO_OBSERVE,
@@ -160,15 +173,15 @@ function loopStops(c: Classes, rows: readonly number[], minority: number, allowM
 /** Options of {@link repeatedEditedNearestNeighbours}. */
 export interface RepeatedEditingOptions extends EdgeEditingOptions {
   /** The most passes (default 100). */
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
  * Repeated edited nearest neighbours (Tomek 1976; imblearn RepeatedEditedNearestNeighbours): editing passes until no
  * sample is removed, a class other than the minority falls below the minority's original size, a class vanishes, or
- * `maxIter` passes are done.
+ * `maxIterations` passes are done.
  *
- * @param options - nNeighbors (3), kindSel, maxIter (100) and the sampling strategy.
+ * @param options - nNeighbors (3), kindSel, maxIterations (100) and the sampling strategy.
  * @returns The resampler.
  * @concept class-imbalance
  * @example
@@ -181,6 +194,13 @@ export interface RepeatedEditingOptions extends EdgeEditingOptions {
  */
 export function repeatedEditedNearestNeighbours(
   options: RepeatedEditingOptions = {},
+): ConfigurableResampler<ObservableResampler<EditingPassChannels>, RepeatedEditingOptions> {
+  return configurableResampler(repeatedEditedNearestNeighboursWith, options)
+}
+
+// The resampler for one set of options.
+function repeatedEditedNearestNeighboursWith(
+  options: RepeatedEditingOptions,
 ): ObservableResampler<EditingPassChannels> {
   return observableResampler<EditingPassChannels>({
     name: 'repeated-edited-nearest-neighbours',
@@ -190,7 +210,7 @@ export function repeatedEditedNearestNeighbours(
       const counts = c.members.map((m) => m.length)
       const minority = minorityOf(counts)
       let rows = Array.from({ length: c.m.n }, (_, i) => i)
-      for (let pass = 0; pass < (options.maxIter ?? 100); pass++) {
+      for (let pass = 0; pass < (options.maxIterations ?? 100); pass++) {
         const now = countsAmong(c, rows)
         const clean = cleanedLabels(now, c.classes, options.samplingStrategy ?? 'auto')
         const next = editPass(c, rows, clean, options.nNeighbors ?? 3, options.kindSel ?? 'all')
@@ -226,7 +246,14 @@ export interface AllKnnOptions extends EdgeEditingOptions {
  * Array.from(r.indices).length <= 7 // => true
  * ```
  */
-export function allKnn(options: AllKnnOptions = {}): ObservableResampler<EditingPassChannels> {
+export function allKnn(
+  options: AllKnnOptions = {},
+): ConfigurableResampler<ObservableResampler<EditingPassChannels>, AllKnnOptions> {
+  return configurableResampler(allKnnWith, options)
+}
+
+// The resampler for one set of options.
+function allKnnWith(options: AllKnnOptions): ObservableResampler<EditingPassChannels> {
   return observableResampler<EditingPassChannels>({
     name: 'all-knn',
     channels: EDITING_PASS_FIT,
@@ -293,7 +320,14 @@ function seedPositions(
  * Array.from(r.indices).length < 7 // => true
  * ```
  */
-export function condensedNearestNeighbour(options: CondensingOptions = {}): ObservableResampler<NoChannels> {
+export function condensedNearestNeighbour(
+  options: CondensingOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, CondensingOptions> {
+  return configurableResampler(condensedNearestNeighbourWith, options)
+}
+
+// The resampler for one set of options.
+function condensedNearestNeighbourWith(options: CondensingOptions): ObservableResampler<NoChannels> {
   const k = options.nNeighbors ?? 1
   return defineResampler({
     name: 'condensed-nearest-neighbour',
@@ -353,7 +387,14 @@ export function condensedNearestNeighbour(options: CondensingOptions = {}): Obse
  * Array.from(r.indices).length < 7 // => true
  * ```
  */
-export function oneSidedSelection(options: CondensingOptions = {}): ObservableResampler<CondensingChannels> {
+export function oneSidedSelection(
+  options: CondensingOptions = {},
+): ConfigurableResampler<ObservableResampler<CondensingChannels>, CondensingOptions> {
+  return configurableResampler(oneSidedSelectionWith, options)
+}
+
+// The resampler for one set of options.
+function oneSidedSelectionWith(options: CondensingOptions): ObservableResampler<CondensingChannels> {
   const k = options.nNeighbors ?? 1
   return observableResampler<CondensingChannels>({
     name: 'one-sided-selection',
@@ -421,6 +462,13 @@ export interface NeighbourhoodCleaningOptions extends CleaningOptions {
  */
 export function neighbourhoodCleaningRule(
   options: NeighbourhoodCleaningOptions = {},
+): ConfigurableResampler<ObservableResampler<NeighbourhoodCleaningChannels>, NeighbourhoodCleaningOptions> {
+  return configurableResampler(neighbourhoodCleaningRuleWith, options)
+}
+
+// The resampler for one set of options.
+function neighbourhoodCleaningRuleWith(
+  options: NeighbourhoodCleaningOptions,
 ): ObservableResampler<NeighbourhoodCleaningChannels> {
   const k = options.nNeighbors ?? 3
   return observableResampler<NeighbourhoodCleaningChannels>({
@@ -492,6 +540,13 @@ export interface InstanceHardnessOptions {
  */
 export function instanceHardnessThreshold(
   options: InstanceHardnessOptions = {},
+): ConfigurableResampler<ObservableResampler<InstanceHardnessChannels>, InstanceHardnessOptions> {
+  return configurableResampler(instanceHardnessThresholdWith, options)
+}
+
+// The resampler for one set of options.
+function instanceHardnessThresholdWith(
+  options: InstanceHardnessOptions,
 ): ObservableResampler<InstanceHardnessChannels> {
   return observableResampler<InstanceHardnessChannels>({
     name: 'instance-hardness-threshold',
@@ -554,7 +609,14 @@ export interface ClusterCentroidsOptions {
  * r.y.shape // => [2]
  * ```
  */
-export function clusterCentroids(options: ClusterCentroidsOptions = {}): ObservableResampler<NoChannels> {
+export function clusterCentroids(
+  options: ClusterCentroidsOptions = {},
+): ConfigurableResampler<ObservableResampler<NoChannels>, ClusterCentroidsOptions> {
+  return configurableResampler(clusterCentroidsWith, options)
+}
+
+// The resampler for one set of options.
+function clusterCentroidsWith(options: ClusterCentroidsOptions): ObservableResampler<NoChannels> {
   return defineResampler({
     name: 'cluster-centroids',
     channels: NOTHING_TO_OBSERVE,

@@ -14,6 +14,7 @@ import {
   matrixView,
   observable,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { type AnomalyScores, anomalyScores } from '../exposition/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
@@ -314,6 +315,11 @@ export function covarianceEstimator(
   CovarianceVerbs,
   ShrinkageFitChannels
 > {
+  checkOptions('covariance', hyper, {
+    method: ['empirical', 'shrunk', 'ledoit-wolf', 'oas'],
+    shrinkage: 'number',
+    assumeCentered: 'boolean',
+  })
   const defaults: Required<CovarianceHyper> = {
     method: hyper.method ?? 'empirical',
     shrinkage: hyper.shrinkage ?? 0.1,

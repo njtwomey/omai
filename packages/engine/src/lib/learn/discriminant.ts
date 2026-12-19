@@ -11,6 +11,8 @@
 import { OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import type { LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
+import { classifierFromScores, type ScoreClassifierVerbs, scoredAnswers } from '../estimator/scored.ts'
 import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from '../estimator/validation.ts'
 import {
   type Kernel,
@@ -22,10 +24,12 @@ import { dgemm, dgemv, eigh } from '../numerics/linalg/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { ledoitWolf } from '../stats/index.ts'
 import {
+  abs,
   add,
   div,
   eye,
   fromStorage,
+  matmul,
   mul,
   primalOf,
   reshape,
@@ -40,14 +44,7 @@ import {
   toFlat,
   transpose,
 } from '../tensor/index.ts'
-import {
-  classifierFromScores,
-  prefixOf,
-  type RowsState,
-  rowsAlgorithm,
-  type ScoreClassifierVerbs,
-  scoredAnswers,
-} from './_classify.ts'
+import { prefixOf, type RowsState, rowsAlgorithm } from './_classify.ts'
 import {
   DISCRIMINANT_PREDICT,
   type DiscriminantPredictChannels,
@@ -132,6 +129,12 @@ export interface DiscriminantAnswers {
 export interface DiscriminantVerbs extends ScoreClassifierVerbs {
   /** Project onto the discriminant axes after centring on the overall mean. */
   readonly transform: (x: TensorLike) => Tensor
+  /**
+   * Under a pooled covariance (a linear discriminant), the size of each feature's coefficients: the sum over classes of
+   * `|coef_c - mean coef|` with the class coefficients centred by the priors (scikit-learn's `coef_`, relative to the
+   * overall mean), which is `|coef_1 - coef_0|` for two classes. Absent when each class has its own covariance.
+   */
+  readonly featureImportances?: number[]
 }
 
 interface Whitener {
@@ -440,7 +443,17 @@ function onAxes(p: DiscriminantParams, m: MatrixView): Tensor {
 function discriminantVerbs(p: DiscriminantParams): DiscriminantVerbs {
   const d = p.xbar.length
   const base = classifierFromScores(p.classes, d, (m) => discriminantScores(p, m), 'discriminantAnalysis')
-  return { ...base, transform: (x) => onAxes(p, matrixView(x, 'discriminantAnalysis', { nFeatures: d })) }
+  const transform = (x: TensorLike): Tensor => onAxes(p, matrixView(x, 'discriminantAnalysis', { nFeatures: d }))
+  if (p.coef.length === 0) return { ...base, transform }
+  return { ...base, transform, featureImportances: coefficientImportances(p.coef, p.priors) }
+}
+
+/** The sum over classes of the absolute class coefficients centred by the priors (see {@link DiscriminantVerbs}). */
+function coefficientImportances(coef: readonly (readonly number[])[], priors: readonly number[]): number[] {
+  const c = tensor(coef.map((row) => [...row]))
+  const w = div(tensor([...priors]), sum(tensor([...priors])))
+  const centred = sub(c, matmul(reshape(w, [1, priors.length]), c))
+  return toFlat(sum(abs(centred), 0) as Tensor)
 }
 
 /** A query of a fitted discriminant: the class scores, what they are made of, and the answers read from them. */
@@ -542,6 +555,18 @@ export type DiscriminantEstimator = ObservableEstimator<
  * ```
  */
 export function discriminantAnalysis(hyper: Partial<DiscriminantHyper> = {}): DiscriminantEstimator {
+  checkOptions('discriminant-analysis', hyper, {
+    covariance: ['pooled', 'class'],
+    shrinkage: 'any',
+    regParam: 'number',
+    mix: 'number',
+    mixWeighting: ['convex', 'scatter'],
+    shrinkageTarget: ['identity', 'diagonal'],
+    unbiased: 'boolean',
+    priors: 'any',
+    nComponents: 'number',
+    rankTolerance: 'number',
+  })
   return observable<
     DiscriminantHyper,
     RowsState,
@@ -852,6 +877,12 @@ export type KernelFisherEstimator = ObservableEstimator<
  * ```
  */
 export function kernelFisherDiscriminant(hyper: Partial<KernelFisherHyper> = {}): KernelFisherEstimator {
+  checkOptions('kernel-fisher-discriminant', hyper, {
+    kernel: 'any',
+    kernelOptions: 'any',
+    regularisation: 'number',
+    nComponents: 'number',
+  })
   // The queries and the verbs of one set of parameters read the same training rows.
   const readings = new WeakMap<KernelFisherParams, ReturnType<typeof kernelFisherReading>>()
   const reading = (p: KernelFisherParams, h: KernelFisherHyper): ReturnType<typeof kernelFisherReading> => {

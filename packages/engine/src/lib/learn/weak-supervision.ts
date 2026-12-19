@@ -24,14 +24,18 @@ import {
   type LearnData,
   requireTargets,
 } from '../estimator/estimator.ts'
+import { BROKEN_BASE, brokenFit, fittedEnd, innerFitOptions, type MemberEnd, membersEnd } from '../estimator/members.ts'
+import { checkOptions } from '../estimator/options.ts'
+import { accuracyOf } from '../estimator/scored.ts'
 import { fromView, matrixView, takeData } from '../estimator/validation.ts'
 import { cdist } from '../numerics/geometry/index.ts'
 import { lstsq, matrixRank, solve } from '../numerics/linalg/index.ts'
 import { logSigmoid } from '../numerics/special/index.ts'
-import { type LbfgsState, lbfgsAlgorithm } from '../optim/index.ts'
+import { type SolverReached, smoothSolvers } from '../optim/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { choice, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
+  abs,
   add,
   arange,
   asTensor,
@@ -78,10 +82,11 @@ import {
   type ObservationOf,
   stateFromJson,
   stateToJson,
+  toleranceStop,
 } from '../trace/index.ts'
-import { accuracyOf } from './_classify.ts'
 import { argmaxIndex, augmented, softmaxLinearChain } from './_linear-softmax.ts'
-import { BROKEN_BASE, brokenFit, confidence } from './_staged.ts'
+import { DEFAULT_SMOOTH_SOLVER, smoothFit } from './_shared.ts'
+import { confidence } from './_staged.ts'
 import {
   type BaseScorePredictChannels,
   DAWID_SKENE_FIT,
@@ -336,7 +341,7 @@ export interface DawidSkeneHyper {
   readonly classes: readonly number[] | null
   /** A Dirichlet pseudo-count added to every confusion entry (and to the one-coin counts): a MAP estimate. */
   readonly smoothing: number
-  readonly maxIter: number
+  readonly maxIterations: number
   /** Stop when the log-likelihood gains less than this (relative). */
   readonly tol: number
   /** GLAD: the gradient steps of the M-step per EM iteration. */
@@ -493,7 +498,7 @@ function maximisation(
  * import { dawidSkeneAlgorithm } from 'omai-engine/learn'
  * import { runAlgorithm } from 'omai-engine/trace'
  * const votes = [[0, 0, 1], [1, 1, 1], [0, 0, 0], [1, 0, 1], [1, 1, 0], [0, 0, 0]]
- * const alg = dawidSkeneAlgorithm(votes, { mode: 'one-coin', classes: null, smoothing: 0, maxIter: 50, tol: 1e-10, mSteps: 5 })
+ * const alg = dawidSkeneAlgorithm(votes, { mode: 'one-coin', classes: null, smoothing: 0, maxIterations: 50, tol: 1e-10, mSteps: 5 })
  * runAlgorithm(alg, { maxSteps: 50 }).state.logLikelihood < 0 // => true
  * ```
  */
@@ -628,11 +633,11 @@ export function dawidSkeneAlgorithm(
     done: (s) =>
       Number.isFinite(s.change) && Math.abs(s.change) < hyper.tol * (Math.abs(s.logLikelihood) + 1)
         ? 'converged'
-        : s.iter >= hyper.maxIter
+        : s.iter >= hyper.maxIterations
           ? 'completed'
           : undefined,
     reason: (_s, _t, status) =>
-      status === 'completed' ? `maximum number of iterations (${hyper.maxIter}) reached` : undefined,
+      status === 'completed' ? `maximum number of iterations (${hyper.maxIterations}) reached` : undefined,
     observe: (s): ObservationOf<DawidSkeneChannels> => ({
       metrics: { logLikelihood: s.logLikelihood, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
@@ -751,7 +756,7 @@ const DS_DEFAULTS: DawidSkeneHyper = {
   mode: 'full',
   classes: null,
   smoothing: 0,
-  maxIter: 200,
+  maxIterations: 200,
   tol: 1e-10,
   mSteps: 5,
 }
@@ -774,7 +779,7 @@ export type DawidSkeneEstimator = ObservableEstimator<
  * value has the `confusions`, `priors`, the training `posterior` and `labels`, and `predict`/`predictProba` label new
  * rows of votes with the learned model. The log-likelihood never decreases from step to step.
  *
- * @param hyper - `mode`, `classes`, `smoothing`, `maxIter`, `tol`, `mSteps`.
+ * @param hyper - `mode`, `classes`, `smoothing`, `maxIterations`, `tol`, `mSteps`.
  * @returns The estimator.
  * @index estimator Dawid-Skene aggregation of noisy annotator votes.
  * @example
@@ -788,6 +793,14 @@ export type DawidSkeneEstimator = ObservableEstimator<
  * ```
  */
 export function dawidSkene(hyper: Partial<DawidSkeneHyper> = {}): DawidSkeneEstimator {
+  checkOptions('dawid-skene', hyper, {
+    mode: ['full', 'one-coin', 'glad'],
+    classes: 'any',
+    smoothing: 'number',
+    maxIterations: 'number',
+    tol: 'number',
+    mSteps: 'number',
+  })
   const h = { ...DS_DEFAULTS, ...hyper }
   return observable<
     DawidSkeneHyper,
@@ -817,7 +830,7 @@ export function dawidSkene(hyper: Partial<DawidSkeneHyper> = {}): DawidSkeneEsti
           smoothing: real(0, 5, { default: c.smoothing, label: 'smoothing' }),
         }),
       algorithm: (data, c) => dawidSkeneAlgorithm(data.x, c),
-      maxSteps: (c) => c.maxIter + 1,
+      maxSteps: (c) => c.maxIterations + 1,
       params: (s, data, c) => {
         const vt = readVotes(data.x, 'dawidSkene', c.classes ?? undefined)
         const k = vt.classes.length
@@ -852,18 +865,32 @@ export interface LabelModelHyper {
   readonly ignore: readonly (readonly [number, number])[]
   /** The class balance (default estimated from the posterior). */
   readonly classBalance: readonly number[] | null
-  readonly maxIter: number
+  readonly maxIterations: number
   readonly tol: number
 }
 
-/** The state of {@link labelModelAlgorithm}: the centred accuracy of every source and the fit of the moments. */
+/**
+ * The state of {@link labelModelAlgorithm}: the centred accuracy of every source and the fit of the moments, then the
+ * class balance.
+ */
 export type LabelModelState = {
   /** `(K a - 1) / (K - 1)` for each source's accuracy `a`: the quantity whose products the pairwise agreements give. */
   readonly c: number[]
   /** The weighted squared error between the observed agreement moments and `c_i c_j`. */
   readonly objective: number
   readonly change: number
+  /** Steps of the accuracy phase. */
   readonly iter: number
+  /** `accuracies` while the centred accuracies are fitted, then `priors` while the class balance is estimated. */
+  readonly phase: 'accuracies' | 'priors'
+  /** Whether the accuracies met the tolerance (false when their budget ran out). */
+  readonly settled: boolean
+  /** The class balance: the one given, or the EM estimate under the accuracies. */
+  readonly priors: number[]
+  /** The largest change of a class prior in the last EM step (infinite before the first). */
+  readonly priorChange: number
+  /** Steps of the class-balance phase. */
+  readonly priorIter: number
 }
 
 /** The fitted parameters of {@link labelModel}. */
@@ -915,7 +942,10 @@ function agreementMoments(
  * accuracy, so the accuracies follow from the agreements alone, with no true labels (the triplet method of Fu et al.
  * 2020, refined by the matrix-completion objective of Ratner et al. 2019). Step 0 is the median of the triplet estimates
  * `c_i^2 = m_ij m_ik / m_jk`; each step is an exact coordinate minimisation of `sum n_ij (m_ij - c_i c_j)^2`. Logs
- * `objective`, which never increases.
+ * `objective`, which never increases. Once the accuracies move by less than `tol` (or `maxIterations` steps have run),
+ * and unless `classBalance` is given, the class balance is estimated by EM under those accuracies (the mean posterior
+ * of each class), until no prior moves by `tol`, again within `maxIterations` steps; `priorChange` logs it. The run
+ * is `converged` when both phases met the tolerance.
  *
  * @param votes - Votes `[items, sources]`, `-1` for an abstention.
  * @param hyper - The classes, pairs to ignore, the class balance and the stopping rule.
@@ -924,7 +954,7 @@ function agreementMoments(
  * ```ts
  * import { labelModelAlgorithm } from 'omai-engine/learn'
  * const votes = [[0, 0, 0], [1, 1, 1], [0, 0, 1], [1, 1, 0], [0, 0, 0], [1, 1, 1]]
- * labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIter: 50, tol: 1e-12 }).name // => 'label-model'
+ * labelModelAlgorithm(votes, { classes: null, ignore: [], classBalance: null, maxIterations: 50, tol: 1e-12 }).name // => 'label-model'
  * ```
  */
 export function labelModelAlgorithm(
@@ -971,15 +1001,36 @@ export function labelModelAlgorithm(
     estimates.sort((x, y) => x - y)
     return clampC(estimates[Math.floor(estimates.length / 2)] ?? 0.5)
   }
+  const k = vt.classes.length
+  const given = hyper.classBalance
+  /** One EM step of the class balance under the accuracies of centred accuracies `c`. */
+  const priorStep = (s: LabelModelState): LabelModelState => {
+    const accuracies = s.c.map((ci) => (1 + (k - 1) * ci) / k)
+    const post = reshape(asTensor(accuracyPosterior(vt, accuracies, s.priors)), [vt.n, k])
+    const priors = toFlat(mean(post, 0) as Tensor)
+    const priorChange = maxOf(toFlat(abs(sub(priors, s.priors)) as Tensor))
+    return { ...s, priors, priorChange, priorIter: s.priorIter + 1 }
+  }
   return {
     name: 'label-model',
-    config: { sources: m, classes: vt.classes.length },
+    config: { sources: m, classes: k },
     schema: channelSchema(labelModelChannels),
     init: () => {
       const c = Array.from({ length: m }, (_, a) => triplet(a))
-      return { c, objective: objectiveOf(c), change: Number.POSITIVE_INFINITY, iter: 0 }
+      return {
+        c,
+        objective: objectiveOf(c),
+        change: Number.POSITIVE_INFINITY,
+        iter: 0,
+        phase: 'accuracies',
+        settled: false,
+        priors: given === null ? toFlat(full([k], 1 / k)) : [...given],
+        priorChange: Number.POSITIVE_INFINITY,
+        priorIter: 0,
+      }
     },
     step: (s) => {
+      if (s.phase === 'priors') return priorStep(s)
       const c = [...s.c]
       let change = 0
       for (let a = 0; a < m; a++) {
@@ -995,16 +1046,48 @@ export function labelModelAlgorithm(
         change = Math.max(change, Math.abs(next - (c[a] ?? 0)))
         c[a] = next
       }
-      return { c, objective: objectiveOf(c), change, iter: s.iter + 1 }
+      const iter = s.iter + 1
+      const settled = change < hyper.tol
+      // The accuracy phase ends when they settle or their budget runs out; the class balance is estimated next.
+      const phase = settled || iter >= hyper.maxIterations ? 'priors' : 'accuracies'
+      return { ...s, c, objective: objectiveOf(c), change, iter, phase, settled }
     },
-    done: (s) => (s.change < hyper.tol ? 'converged' : s.iter >= hyper.maxIter ? 'completed' : undefined),
+    done: (s) => {
+      if (s.phase !== 'priors') return undefined
+      const end = s.settled ? 'converged' : 'completed'
+      if (given !== null) return end
+      if (s.priorChange < hyper.tol) return end
+      return s.priorIter >= hyper.maxIterations ? 'completed' : undefined
+    },
+    reason: (s, _t, status) => {
+      if (status === 'converged')
+        return given === null
+          ? toleranceStop('accuracies and class balance settled', s.priorChange, hyper.tol)
+          : toleranceStop('accuracies settled', s.change, hyper.tol)
+      if (status !== 'completed') return undefined
+      if (!s.settled) return `the accuracies did not settle within maxIterations (${hyper.maxIterations})`
+      return `the class balance did not settle within maxIterations (${hyper.maxIterations})`
+    },
     observe: (s): ObservationOf<LabelModelChannels> => ({
-      metrics: { objective: s.objective, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
+      metrics: {
+        objective: s.objective,
+        ...(s.priorIter === 0 && Number.isFinite(s.change) ? { change: s.change } : {}),
+        ...(Number.isFinite(s.priorChange) ? { priorChange: s.priorChange } : {}),
+      },
     }),
-    serialise: (s) => stateToJson({ ...s, change: Number.isFinite(s.change) ? s.change : 1e300 }),
+    serialise: (s) =>
+      stateToJson({
+        ...s,
+        change: Number.isFinite(s.change) ? s.change : 1e300,
+        priorChange: Number.isFinite(s.priorChange) ? s.priorChange : 1e300,
+      }),
     deserialise: (j) => {
       const s = stateFromJson(j) as LabelModelState
-      return { ...s, change: s.change >= 1e300 ? Number.POSITIVE_INFINITY : s.change }
+      return {
+        ...s,
+        change: s.change >= 1e300 ? Number.POSITIVE_INFINITY : s.change,
+        priorChange: s.priorChange >= 1e300 ? Number.POSITIVE_INFINITY : s.priorChange,
+      }
     },
   }
 }
@@ -1032,7 +1115,7 @@ export interface LabelModelVerbs {
   readonly posterior: readonly (readonly number[])[]
 }
 
-const LM_DEFAULTS: LabelModelHyper = { classes: null, ignore: [], classBalance: null, maxIter: 200, tol: 1e-10 }
+const LM_DEFAULTS: LabelModelHyper = { classes: null, ignore: [], classBalance: null, maxIterations: 200, tol: 1e-10 }
 
 /** A query of the label model: each source adds the log probability of its vote under its one accuracy. */
 function labelModelChain(p: LabelModelParams): Chain<ClassifierAnswers, VotePredictChannels> {
@@ -1070,7 +1153,7 @@ export type LabelModelEstimator = ObservableEstimator<
  * label of every item from the accuracies and the class balance. The fitted value's `residuals` are the excess agreement
  * of each pair beyond what the other sources predict for it: the dependency structure to look at.
  *
- * @param hyper - `classes`, `ignore` (known correlated pairs), `classBalance`, `maxIter`, `tol`.
+ * @param hyper - `classes`, `ignore` (known correlated pairs), `classBalance`, `maxIterations`, `tol`.
  * @returns The estimator.
  * @index estimator Data-programming label model over labelling-function votes.
  * @example
@@ -1083,6 +1166,13 @@ export type LabelModelEstimator = ObservableEstimator<
  * ```
  */
 export function labelModel(hyper: Partial<LabelModelHyper> = {}): LabelModelEstimator {
+  checkOptions('label-model', hyper, {
+    classes: 'any',
+    ignore: 'any',
+    classBalance: 'any',
+    maxIterations: 'number',
+    tol: 'number',
+  })
   const h = { ...LM_DEFAULTS, ...hyper }
   return observable<
     LabelModelHyper,
@@ -1101,22 +1191,13 @@ export function labelModel(hyper: Partial<LabelModelHyper> = {}): LabelModelEsti
       kind: 'other',
       defaults: h,
       algorithm: (data, c) => labelModelAlgorithm(data.x, c),
-      maxSteps: (c) => c.maxIter + 1,
+      // Two phases, each within maxIterations steps: the accuracies, then the class balance.
+      maxSteps: (c) => 2 * c.maxIterations + 1,
       params: (s, data, c) => {
         const vt = readVotes(data.x, 'labelModel', c.classes ?? undefined)
         const k = vt.classes.length
         const accuracies = s.c.map((ci) => (1 + (k - 1) * ci) / k)
-        let priors: number[] = c.classBalance === null ? new Array<number>(k).fill(1 / k) : [...c.classBalance]
-        if (c.classBalance === null) {
-          for (let it = 0; it < 25; it++) {
-            const post = accuracyPosterior(vt, accuracies, priors)
-            priors = priors.map((_, a) => {
-              let sum = 0
-              for (let i = 0; i < vt.n; i++) sum += post[i * k + a] ?? 0
-              return sum / vt.n
-            })
-          }
-        }
+        const priors = s.priors
         const { moment, count } = agreementMoments(vt, [])
         // The excess agreement of a pair over what the other sources predict for it: each centred accuracy by the median
         // of triplet estimates that leave the pair's other member out, so a source that copies another cannot explain
@@ -1514,7 +1595,10 @@ export interface PuClassifierHyper {
   readonly nonNegative: boolean
   /** The L2 penalty on the weights. */
   readonly l2: number
-  readonly maxIter: number
+  /** The budget of solver iterations. */
+  readonly maxIterations: number
+  /** How the risk is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
 }
 
 /** The fitted parameters of {@link puClassifier}: a linear score. */
@@ -1569,7 +1653,7 @@ function puChain(p: PuClassifierParams): Chain<Pick<ClassifierAnswers, 'predicte
 /** `puClassifier` with typed observables: nothing is recorded unless switched on. */
 export type PuClassifierEstimator = ObservableEstimator<
   PuClassifierHyper,
-  LbfgsState,
+  SolverReached,
   PuClassifierParams,
   PuClassifierVerbs,
   never,
@@ -1597,8 +1681,28 @@ export type PuClassifierEstimator = ObservableEstimator<
  * ```
  */
 export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifierEstimator {
-  const h: PuClassifierHyper = { prior: 0.5, loss: 'logistic', nonNegative: true, l2: 1e-3, maxIter: 200, ...hyper }
-  const build = (data: LearnData, c: PuClassifierHyper): { alg: Algorithm<LbfgsState>; aug: Tensor; d: number } => {
+  checkOptions('pu-classifier', hyper, {
+    prior: 'number',
+    loss: ['logistic', 'sigmoid', 'squared'],
+    nonNegative: 'boolean',
+    l2: 'number',
+    maxIterations: 'number',
+    solver: 'any',
+  })
+  const h: PuClassifierHyper = {
+    prior: 0.5,
+    loss: 'logistic',
+    nonNegative: true,
+    l2: 1e-3,
+    maxIterations: 200,
+    solver: DEFAULT_SMOOTH_SOLVER,
+    ...hyper,
+  }
+  const build = (
+    data: LearnData,
+    c: PuClassifierHyper,
+    key: Key,
+  ): { alg: Algorithm<SolverReached>; aug: Tensor; d: number } => {
     const { aug, d } = augmented(data.x, 'puClassifier')
     const y = requireTargets(data, 'puClassifier')
     const objective = (theta: TensorLike): Value => {
@@ -1607,11 +1711,11 @@ export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifi
       const penalty = mul(sum(mul(w, w)), c.l2 / 2)
       return add(r.risk, penalty)
     }
-    return { alg: lbfgsAlgorithm(objective, new Float64Array(d + 1), { maxIterations: c.maxIter }), aug, d }
+    return { alg: smoothFit({ objective, x0: zeros([d + 1]) }, c.solver, key), aug, d }
   }
   return observable<
     PuClassifierHyper,
-    LbfgsState,
+    SolverReached,
     PuClassifierParams,
     PuClassifierVerbs,
     never,
@@ -1630,11 +1734,12 @@ export function puClassifier(hyper: Partial<PuClassifierHyper> = {}): PuClassifi
           prior: real(0.01, 0.99, { default: c.prior, label: 'class prior' }),
           loss: choice(['logistic', 'sigmoid', 'squared'] as const, { default: c.loss, label: 'surrogate loss' }),
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
+          solver: smoothSolvers.space,
         }),
-      algorithm: (data, c) => build(data, c).alg,
-      maxSteps: (c) => c.maxIter + 2,
+      algorithm: (data, c, key) => build(data, c, key).alg,
+      maxSteps: (c) => c.maxIterations,
       params: (s, data, c) => {
-        const { aug, d } = build(data, c)
+        const { aug, d } = augmented(data.x, 'puClassifier')
         const scores = matmul(aug, fromStorage(Float64Array.from(s.x), [d + 1], 'float64'))
         const r = puRisk(scores, requireTargets(data, 'puClassifier'), c.prior, {
           loss: c.loss,
@@ -1678,6 +1783,8 @@ export type ElkanNotoState = {
   readonly model: Json
   readonly labelFrequency: number
   readonly prior: number
+  /** How the fit of the base ended (`null` before it, or when its fit has no tape). */
+  readonly end: MemberEnd | null
 }
 
 /** What a fitted Elkan-Noto classifier offers. */
@@ -1737,7 +1844,7 @@ function elkanNotoChain(p: ElkanNotoParams, base: Estimator): Chain<ClassifierAn
 
 /** `elkanNoto` with typed observables: nothing is recorded unless switched on. */
 export type ElkanNotoEstimator = ObservableEstimator<
-  { readonly base: Estimator; readonly holdout: number },
+  { readonly estimator: Estimator; readonly holdout: number },
   ElkanNotoState,
   ElkanNotoParams,
   ElkanNotoVerbs,
@@ -1761,15 +1868,16 @@ export type ElkanNotoEstimator = ObservableEstimator<
  * import { elkanNoto, gaussianNaiveBayes } from 'omai-engine/learn'
  * const x = [[2], [2.5], [3], [3.2], [2.8], [-2], [-2.5], [-3], [2.2], [-2.2]]
  * const y = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]
- * const f = elkanNoto(gaussianNaiveBayes(), { holdout: 0.25 }).fit({ x, y })
+ * const f = elkanNoto({ estimator: gaussianNaiveBayes(), holdout: 0.25 }).fit({ x, y })
  * f.prior > 0 && f.prior < 1 // => true
  * ```
  */
-export function elkanNoto<E extends Estimator>(
-  base: E,
-  hyper: { readonly holdout?: number } = {},
-): Holding<ElkanNotoEstimator, E, 'base'> {
-  const h = { base, holdout: hyper.holdout ?? 0.2 }
+export function elkanNoto<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: { readonly holdout?: number } & { readonly estimator: E }): Holding<ElkanNotoEstimator, E, 'estimator'> {
+  checkOptions('elkan-noto', { ...hyper, estimator: base }, { holdout: 'number', estimator: 'any' })
+  const h = { estimator: base, holdout: hyper.holdout ?? 0.2 }
   type H = typeof h
   return holding(
     observable<
@@ -1784,7 +1892,7 @@ export function elkanNoto<E extends Estimator>(
     >(
       {
         channels: { fit: ELKAN_NOTO_FIT, predict: ELKAN_NOTO_PREDICT },
-        chain: (p, c) => elkanNotoChain(p, c.base),
+        chain: (p, c) => elkanNotoChain(p, c.estimator),
         name: 'elkan-noto',
         kind: 'classifier',
         defaults: h,
@@ -1793,7 +1901,7 @@ export function elkanNoto<E extends Estimator>(
           const n = y.length
           return {
             name: 'elkan-noto',
-            config: { base: c.base.name, holdout: c.holdout },
+            config: { base: c.estimator.name, holdout: c.holdout },
             schema: channels({
               metrics: {
                 labelFrequency: { description: 'c: the mean score of the held-out labelled positives' },
@@ -1817,6 +1925,7 @@ export function elkanNoto<E extends Estimator>(
                 model: null,
                 labelFrequency: 0,
                 prior: 0,
+                end: null,
               }
             },
             step: (s, ctx) => {
@@ -1827,13 +1936,11 @@ export function elkanNoto<E extends Estimator>(
                   [s.train.length],
                   'float64',
                 )
-                return {
-                  ...s,
-                  stage: 1,
-                  model: c.base.fit({ ...sub, y: labels }, { key: ctx.key, explain: false }).params,
-                }
+                // The base's run nests under this one, and its end is the end of this fit (the rest is closed form).
+                const fitted = c.estimator.fit({ ...sub, y: labels }, innerFitOptions({}, ctx.key, ctx.run))
+                return { ...s, stage: 1, model: fitted.params, end: fittedEnd(fitted) ?? null }
               }
-              const f = c.base.revive(s.model)
+              const f = c.estimator.revive(s.model)
               const pr = Float64Array.from(
                 toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(takeData(data, s.held).x)),
               )
@@ -1845,9 +1952,14 @@ export function elkanNoto<E extends Estimator>(
             },
             done: (s) => {
               if (s.stage !== 2) return undefined
-              return brokenFit(c.base, s.model, data.x) ? 'diverged' : 'converged'
+              if (brokenFit(c.estimator, s.model, data.x)) return 'diverged'
+              return membersEnd([s.end ?? undefined], 'base')?.status ?? 'completed'
             },
-            reason: (_s, _t, status) => (status === 'diverged' ? BROKEN_BASE : undefined),
+            reason: (s, _t, status) =>
+              status === 'diverged'
+                ? BROKEN_BASE
+                : (membersEnd([s.end ?? undefined], 'base')?.reason ??
+                  'the base is fitted and its label frequency estimated'),
             observe: (s) => ({ metrics: { labelFrequency: s.labelFrequency, prior: s.prior } }),
           }
         },
@@ -1873,7 +1985,7 @@ export function elkanNoto<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }
@@ -1924,7 +2036,10 @@ const bagsOf = (data: LearnData, who: string): readonly number[] => {
 export interface LabelProportionHyper {
   /** The L2 penalty on the weights. */
   readonly l2: number
-  readonly maxIter: number
+  /** The budget of solver iterations. */
+  readonly maxIterations: number
+  /** How the proportion loss is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
 }
 
 /** The fitted parameters of {@link labelProportionClassifier}: a softmax-linear model. */
@@ -1949,7 +2064,7 @@ export interface LabelProportionVerbs {
 /** `labelProportionClassifier` with typed observables: nothing is recorded unless switched on. */
 export type LabelProportionEstimator = ObservableEstimator<
   LabelProportionHyper,
-  LbfgsState,
+  SolverReached,
   LabelProportionParams,
   LabelProportionVerbs,
   never,
@@ -1964,7 +2079,7 @@ export type LabelProportionEstimator = ObservableEstimator<
  * distribution averaged over each bag matches the bag's proportions, `sum_b n_b KL(pi_b || mean_{i in b} p(.|x_i))`, by
  * L-BFGS. The smaller the bags, the more it knows about individual rows. Data is {@link bagData} with `proportions`.
  *
- * @param hyper - `l2` and `maxIter`.
+ * @param hyper - `l2` and `maxIterations`.
  * @returns The estimator.
  * @index estimator Learning from label proportions of bags.
  * @example
@@ -1977,7 +2092,8 @@ export type LabelProportionEstimator = ObservableEstimator<
  * ```
  */
 export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> = {}): LabelProportionEstimator {
-  const h: LabelProportionHyper = { l2: 1e-3, maxIter: 300, ...hyper }
+  checkOptions('label-proportions', hyper, { l2: 'number', maxIterations: 'number', solver: 'any' })
+  const h: LabelProportionHyper = { l2: 1e-3, maxIterations: 300, solver: DEFAULT_SMOOTH_SOLVER, ...hyper }
   const read = (
     data: LearnData,
   ): { aug: Tensor; d: number; k: number; membership: Tensor; target: Tensor; sizes: number[]; n: number } => {
@@ -2021,7 +2137,7 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
   }
   return observable<
     LabelProportionHyper,
-    LbfgsState,
+    SolverReached,
     LabelProportionParams,
     LabelProportionVerbs,
     never,
@@ -2035,13 +2151,14 @@ export function labelProportionClassifier(hyper: Partial<LabelProportionHyper> =
       name: 'label-proportions',
       kind: 'classifier',
       defaults: h,
-      hyperSpace: (c) => dict({ l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }) }),
-      algorithm: (data, c) => {
+      hyperSpace: (c) =>
+        dict({ l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }), solver: smoothSolvers.space }),
+      algorithm: (data, c, key) => {
         const r = read(data)
         const objective = (theta: TensorLike): Value => lossOf(r, reshape(theta, [r.d + 1, r.k]), c.l2)
-        return lbfgsAlgorithm(objective, new Float64Array((r.d + 1) * r.k), { maxIterations: c.maxIter })
+        return smoothFit({ objective, x0: zeros([(r.d + 1) * r.k]) }, c.solver, key)
       },
-      maxSteps: (c) => c.maxIter + 2,
+      maxSteps: (c) => c.maxIterations,
       params: (s, data) => {
         const r = read(data)
         const w = reshape(asTensor(s.x), [r.d + 1, r.k])
@@ -2164,7 +2281,10 @@ export function meanOperator(
 export interface MeanMapHyper {
   /** The L2 penalty on the weights. */
   readonly l2: number
-  readonly maxIter: number
+  /** The budget of solver iterations. */
+  readonly maxIterations: number
+  /** How the loss is minimised: a configuration of `smoothSolvers` (default L-BFGS). */
+  readonly solver: SpaceValue
   /** The smoothing of the Laplacian mean map, 0 for the plain mean map. */
   readonly gamma: number
   readonly graph: 'feature' | 'proportion'
@@ -2186,7 +2306,7 @@ export type MeanMapParams = {
 /** `meanMapClassifier` with typed observables: nothing is recorded unless switched on. */
 export type MeanMapEstimator = ObservableEstimator<
   MeanMapHyper,
-  LbfgsState,
+  SolverReached,
   MeanMapParams,
   LabelProportionVerbs,
   never,
@@ -2205,7 +2325,7 @@ export type MeanMapEstimator = ObservableEstimator<
  * `solver/classMeans` and `solver/operator` are recorded once, before the first step; the loss, the gradient norm and the
  * weights at every step.
  *
- * @param hyper - `l2`, `maxIter`, `gamma` and `graph`.
+ * @param hyper - `l2`, `maxIterations`, `gamma` and `graph`.
  * @returns The estimator.
  * @index estimator Mean map: learning from label proportions through the mean operator.
  * @example
@@ -2218,7 +2338,21 @@ export type MeanMapEstimator = ObservableEstimator<
  * ```
  */
 export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEstimator {
-  const h: MeanMapHyper = { l2: 1e-3, maxIter: 300, gamma: 0, graph: 'feature', ...hyper }
+  checkOptions('mean-map', hyper, {
+    l2: 'number',
+    maxIterations: 'number',
+    gamma: 'number',
+    graph: ['feature', 'proportion'],
+    solver: 'any',
+  })
+  const h: MeanMapHyper = {
+    l2: 1e-3,
+    maxIterations: 300,
+    gamma: 0,
+    graph: 'feature',
+    solver: DEFAULT_SMOOTH_SOLVER,
+    ...hyper,
+  }
   const read = (data: LearnData, c: MeanMapHyper) => {
     const { aug, d } = augmented(data.x, 'meanMap')
     const bags = bagsOf(data, 'meanMap')
@@ -2236,7 +2370,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
   }
   return observable<
     MeanMapHyper,
-    LbfgsState,
+    SolverReached,
     MeanMapParams,
     LabelProportionVerbs,
     never,
@@ -2254,15 +2388,13 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
         dict({
           l2: real(1e-6, 10, { log: true, default: c.l2, label: 'L2 penalty' }),
           gamma: real(0, Math.max(10, c.gamma), { default: c.gamma, label: 'smoothing over bags' }),
+          solver: smoothSolvers.space,
         }),
-      algorithm: (data, c) => {
+      algorithm: (data, c, key) => {
         const r = read(data, c)
         const shape = [r.d + 1, r.k]
-        const base = lbfgsAlgorithm(
-          (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2),
-          zeros([(r.d + 1) * r.k]),
-          { maxIterations: c.maxIter },
-        )
+        const objective = (theta: TensorLike): Value => lossOf(r, reshape(theta, shape), c.l2)
+        const base = smoothFit({ objective, x0: zeros([(r.d + 1) * r.k]) }, c.solver, key)
         const once = {
           classMeans: { role: 'state' as const, value: asTensor(r.map.classMeans), shape: [r.k, r.d + 1] },
           operator: { role: 'state' as const, value: r.operator, shape },
@@ -2293,7 +2425,7 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
           },
         }
       },
-      maxSteps: (c) => c.maxIter + 2,
+      maxSteps: (c) => c.maxIterations,
       params: (s, data, c) => {
         const r = read(data, c)
         const w = fromStorage(Float64Array.from(s.x), [r.d + 1, r.k], 'float64')
@@ -2318,10 +2450,10 @@ export function meanMapClassifier(hyper: Partial<MeanMapHyper> = {}): MeanMapEst
 /** The hyperparameters of {@link multipleInstanceSvm}. */
 export interface MultipleInstanceHyper {
   /** The base binary classifier with a decision function (e.g. an SVM of `omai-engine/svm`). */
-  readonly base: Estimator
+  readonly estimator: Estimator
   /** `instance` (mi-SVM): every instance of a positive bag starts positive and is relabelled by the margin; `bag` (MI-SVM): one representative per positive bag, the most positive instance. */
   readonly mode: 'instance' | 'bag'
-  readonly maxIter: number
+  readonly maxIterations: number
 }
 
 /** The state of {@link multipleInstanceAlgorithm}: the instances currently treated as positive and the model fitted for them. */
@@ -2364,7 +2496,7 @@ export interface MultipleInstanceVerbs {
  * ```ts
  * import { bagData, gaussianNaiveBayes, multipleInstanceAlgorithm } from 'omai-engine/learn'
  * const data = bagData([[0], [0.1], [3], [0.2]], [0, 0, 1, 1], { y: [0, 0, 1, 1] })
- * multipleInstanceAlgorithm(data, { base: gaussianNaiveBayes(), mode: 'instance', maxIter: 10 }).name // => 'multiple-instance-instance'
+ * multipleInstanceAlgorithm(data, { estimator: gaussianNaiveBayes(), mode: 'instance', maxIterations: 10 }).name // => 'multiple-instance-instance'
  * ```
  */
 export function multipleInstanceAlgorithm(
@@ -2393,7 +2525,7 @@ export function multipleInstanceAlgorithm(
   const fitOn = (selected: readonly number[], key: Key): Json => {
     const rows = trainingRows(selected)
     const labels = rows.map((i) => (y[i] === 1 && selected[i] === 1 ? 1 : 0))
-    return hyper.base.fit(
+    return hyper.estimator.fit(
       { ...takeData(data, rows), y: fromStorage(Float64Array.from(labels), [rows.length], 'float64') },
       { key, explain: false },
     ).params
@@ -2401,7 +2533,7 @@ export function multipleInstanceAlgorithm(
   const x = fromStorageView(m)
   return {
     name: `multiple-instance-${hyper.mode}`,
-    config: { base: hyper.base.name, mode: hyper.mode, instances: m.n, bags: members.size },
+    config: { base: hyper.estimator.name, mode: hyper.mode, instances: m.n, bags: members.size },
     schema: channelSchema(multipleInstanceChannels),
     init: (key) => {
       const selected = new Array<number>(m.n).fill(0)
@@ -2422,7 +2554,7 @@ export function multipleInstanceAlgorithm(
       return { selected, model: fitOn(selected, foldIn(key, 0)), changes: 0, iter: 0 }
     },
     step: (s, ctx) => {
-      const f = confidence(hyper.base.revive(s.model), x)
+      const f = confidence(hyper.estimator.revive(s.model), x)
       const selected = [...s.selected]
       let changes = 0
       for (const [, rows] of positiveBags) {
@@ -2444,19 +2576,21 @@ export function multipleInstanceAlgorithm(
       }
     },
     done: (s) =>
-      brokenFit(hyper.base, s.model, x)
+      brokenFit(hyper.estimator, s.model, x)
         ? 'diverged'
         : s.iter > 0 && s.changes === 0
           ? 'converged'
-          : s.iter >= hyper.maxIter
+          : s.iter >= hyper.maxIterations
             ? 'completed'
             : undefined,
     reason: (_s, _t, status) =>
       status === 'diverged'
         ? BROKEN_BASE
-        : status === 'completed'
-          ? `maximum number of iterations (${hyper.maxIter}) reached`
-          : undefined,
+        : status === 'converged'
+          ? 'an iteration changed no selected instance'
+          : status === 'completed'
+            ? `maximum number of iterations (${hyper.maxIterations}) reached`
+            : undefined,
     observe: (s): ObservationOf<MultipleInstanceChannels> => ({
       metrics: { changes: s.changes, positives: s.selected.reduce((a, b) => a + b, 0) },
     }),
@@ -2506,7 +2640,7 @@ export type MultipleInstanceEstimator = ObservableEstimator<
  * their most positive instance.
  *
  * @param base - The binary base classifier.
- * @param hyper - `mode` (default `instance`) and `maxIter`.
+ * @param hyper - `mode` (default `instance`) and `maxIterations`.
  * @returns The estimator; fit it on {@link bagData} with the bag labels as `y`.
  * @index estimator Multiple-instance learning over bags.
  * @example
@@ -2514,15 +2648,24 @@ export type MultipleInstanceEstimator = ObservableEstimator<
  * import { bagData, gaussianNaiveBayes, multipleInstanceSvm } from 'omai-engine/learn'
  * const x = [[-2], [-2.2], [-1.8], [2], [-1.9], [-2.1], [2.2], [-2]]
  * const data = bagData(x, [0, 0, 1, 1, 2, 2, 3, 3], { y: [0, 0, 1, 1, 0, 0, 1, 1] })
- * const f = multipleInstanceSvm(gaussianNaiveBayes()).fit(data)
+ * const f = multipleInstanceSvm({ estimator: gaussianNaiveBayes() }).fit(data)
  * f.classes // => [0, 1]
  * ```
  */
-export function multipleInstanceSvm<E extends Estimator>(
-  base: E,
-  hyper: Partial<Omit<MultipleInstanceHyper, 'base'>> = {},
-): Holding<MultipleInstanceEstimator, E, 'base'> {
-  const h: MultipleInstanceHyper = { base, mode: 'instance', maxIter: 30, ...hyper }
+export function multipleInstanceSvm<E extends Estimator>({
+  estimator: base,
+  ...hyper
+}: Partial<Omit<MultipleInstanceHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  MultipleInstanceEstimator,
+  E,
+  'estimator'
+> {
+  checkOptions(
+    'multiple-instance-svm',
+    { ...hyper, estimator: base },
+    { maxIterations: 'number', mode: ['instance', 'bag'], estimator: 'any' },
+  )
+  const h: MultipleInstanceHyper = { estimator: base, mode: 'instance', maxIterations: 30, ...hyper }
   return holding(
     observable<
       MultipleInstanceHyper,
@@ -2536,17 +2679,17 @@ export function multipleInstanceSvm<E extends Estimator>(
     >(
       {
         channels: { fit: MULTIPLE_INSTANCE_FIT, predict: MULTIPLE_INSTANCE_PREDICT },
-        chain: (p, c) => instanceChain(c.base.revive(p.model)),
+        chain: (p, c) => instanceChain(c.estimator.revive(p.model)),
         name: 'multiple-instance-svm',
         kind: 'classifier',
         defaults: h,
         hyperSpace: (c) =>
           dict({
             mode: choice(['instance', 'bag'] as const, { default: c.mode, label: 'mode' }),
-            maxIter: int(1, 100, { default: c.maxIter, label: 'rounds' }),
+            maxIterations: int(1, 100, { default: c.maxIterations, label: 'rounds' }),
           }),
         algorithm: (data, c) => multipleInstanceAlgorithm(data, c),
-        maxSteps: (c) => c.maxIter + 2,
+        maxSteps: (c) => c.maxIterations + 2,
         params: (s, data) => ({ ...s, d: matrixView(data.x, 'multipleInstanceSvm').d }),
         verbs: (p, _c, chain) => {
           const decide = (x: TensorLike): Tensor => chain(x).channels['query/score']().values
@@ -2578,7 +2721,7 @@ export function multipleInstanceSvm<E extends Estimator>(
       },
       h,
     ),
-    'base',
+    'estimator',
     base,
   )
 }

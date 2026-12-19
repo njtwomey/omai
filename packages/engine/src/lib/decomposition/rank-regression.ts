@@ -18,6 +18,7 @@ import {
   targetVector,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { dict, int, real } from '../space/index.ts'
 import { asTensor, fromStorage, mul, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { contributionsOf, matrixTensor, rowsTensor } from './_chains.ts'
@@ -135,6 +136,7 @@ function pcrChain(p: PcrParams): Chain<ScoreRegressorAnswers, StandardisedRegres
 export function pcr(
   hyper: Partial<PcrHyper> = {},
 ): DirectTransformer<PcrHyper, PcrParams, PcrVerbs, StandardisedRegressorPredictChannels, ScoreRegressorAnswers> {
+  checkOptions('pcr', hyper, { nComponents: 'number', fitIntercept: 'boolean', scale: 'boolean' })
   return observableEstimator<
     PcrHyper,
     PcrParams,
@@ -341,6 +343,12 @@ function rrrChain(p: RrrParams): Chain<ScoreRegressorAnswers, ReducedRankPredict
 export function reducedRankRegression(
   hyper: Partial<RrrHyper> = {},
 ): DirectTransformer<RrrHyper, RrrParams, RrrVerbs, ReducedRankPredictChannels, ScoreRegressorAnswers> {
+  checkOptions('reduced-rank-regression', hyper, {
+    rank: 'number',
+    weighting: ['identity', 'covariance'],
+    alpha: 'number',
+    fitIntercept: 'boolean',
+  })
   return observableEstimator<
     RrrHyper,
     RrrParams,

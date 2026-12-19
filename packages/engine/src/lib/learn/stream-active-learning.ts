@@ -14,6 +14,8 @@ import {
   type LearnData,
   requireVerb,
 } from '../estimator/estimator.ts'
+import { fitRunOptions } from '../estimator/explained.ts'
+import { innerFitOptions } from '../estimator/members.ts'
 import { fromView, type MatrixView, matrixView, takeRows, targetVector } from '../estimator/validation.ts'
 import { foldIn } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -32,7 +34,6 @@ import {
   stepChannels,
   withContract,
 } from '../trace/index.ts'
-import { innerFitOptions, runOptionsFor } from './_shared.ts'
 import { appendRows } from './active-learning.ts'
 import { streamUncertainties } from './active-learning-options.ts'
 import { type Scoring, scorersOf } from './scoring.ts'
@@ -237,6 +238,6 @@ export function streamActiveLearning(
   options: StreamOptions,
 ): { readonly fitted: Fitted; readonly queried: readonly number[] } {
   const { algorithm, modelOf, rows } = streamRun(estimator, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'streamActiveLearning'), maxSteps: rows })
+  const { state } = runAlgorithm(algorithm, { ...fitRunOptions(options, 'streamActiveLearning'), maxSteps: rows })
   return { fitted: modelOf(state), queried: state.queried }
 }

@@ -10,6 +10,7 @@
  * (`gradientBoostingSurvival`).
  */
 
+import { checkOptions } from '../estimator/options.ts'
 import { type FittedTree, leafCount } from '../trees/tree.ts'
 import {
   boostingEstimator,
@@ -104,6 +105,30 @@ const boostingDefaults = (
 export function gradientBoostingRegressor(
   hyper: Partial<GradientBoostingHyper & { readonly loss: RegressionLoss }> = {},
 ): GradientBoostingEstimator {
+  checkOptions('gradient-boosting-regressor', hyper, {
+    nEstimators: 'number',
+    learningRate: 'number',
+    maxDepth: 'number',
+    minSamplesLeaf: 'number',
+    minSamplesSplit: 'number',
+    minImpurityDecrease: 'number',
+    subsample: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    loss: ['squared_error', 'absolute_error', 'poisson', 'huber', 'quantile'],
+    sigma: 'number',
+    alpha: 'number',
+    leaves: ['mean', 'friedman', 'newton'],
+    l2: 'number',
+    validationFraction: 'number',
+    nIterNoChange: 'number',
+    tol: 'number',
+    maxBins: 'number',
+    minHessian: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+    categorical: 'any',
+  })
   return boostingEstimator('gradient-boosting-regressor', false, boostingDefaults(hyper, 'squared_error'))
 }
 
@@ -128,6 +153,30 @@ export function gradientBoostingRegressor(
 export function gradientBoostingClassifier(
   hyper: Partial<GradientBoostingHyper & { readonly loss: ClassificationLoss }> = {},
 ): GradientBoostingClassifierEstimator {
+  checkOptions('gradient-boosting-classifier', hyper, {
+    nEstimators: 'number',
+    learningRate: 'number',
+    maxDepth: 'number',
+    minSamplesLeaf: 'number',
+    minSamplesSplit: 'number',
+    minImpurityDecrease: 'number',
+    subsample: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    loss: ['exponential', 'log_loss'],
+    sigma: 'number',
+    alpha: 'number',
+    leaves: ['mean', 'friedman', 'newton'],
+    l2: 'number',
+    validationFraction: 'number',
+    nIterNoChange: 'number',
+    tol: 'number',
+    maxBins: 'number',
+    minHessian: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+    categorical: 'any',
+  })
   return boostingEstimator(
     'gradient-boosting-classifier',
     true,
@@ -164,6 +213,30 @@ export function gradientBoostingClassifier(
 export function gradientBoostingSurvival(
   hyper: Partial<GradientBoostingHyper & { readonly loss: SurvivalLoss }> = {},
 ): GradientBoostingEstimator {
+  checkOptions('gradient-boosting-survival', hyper, {
+    nEstimators: 'number',
+    learningRate: 'number',
+    maxDepth: 'number',
+    minSamplesLeaf: 'number',
+    minSamplesSplit: 'number',
+    minImpurityDecrease: 'number',
+    subsample: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    loss: ['cox', 'aft_normal', 'aft_logistic', 'aft_extreme'],
+    sigma: 'number',
+    alpha: 'number',
+    leaves: ['mean', 'friedman', 'newton'],
+    l2: 'number',
+    validationFraction: 'number',
+    nIterNoChange: 'number',
+    tol: 'number',
+    maxBins: 'number',
+    minHessian: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+    categorical: 'any',
+  })
   return boostingEstimator('gradient-boosting-survival', false, boostingDefaults(hyper, 'cox'), undefined, true)
 }
 

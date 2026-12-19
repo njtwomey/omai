@@ -7,7 +7,7 @@ const graph = (p: Readonly<Record<string, unknown>>): Parameters<typeof labelPro
   kernel: str(p, 'kernel') as 'rbf' | 'knn',
   ...(p['gamma'] === undefined ? {} : { gamma: num(p, 'gamma') }),
   ...(p['n_neighbors'] === undefined ? {} : { nNeighbors: num(p, 'n_neighbors') }),
-  maxIter: num(p, 'maxIter'),
+  maxIterations: num(p, 'maxIter'),
   tol: num(p, 'tol'),
 })
 
@@ -32,9 +32,10 @@ learnGolden('semi-supervised learning against sklearn.semi_supervised', 'learn/s
   },
   selftraining: ([x, y, q], p) => {
     const crit = str(p, 'criterion') as 'threshold' | 'k_best'
-    const f = selfTraining(str(p, 'base') === 'logistic' ? logisticRegression({ C: 1 }) : gaussianNaiveBayes(), {
+    const f = selfTraining({
+      estimator: str(p, 'base') === 'logistic' ? logisticRegression({ C: 1 }) : gaussianNaiveBayes(),
       criterion: crit,
-      maxIter: num(p, 'maxIter'),
+      maxIterations: num(p, 'maxIter'),
       ...(p['threshold'] === undefined ? {} : { threshold: num(p, 'threshold') }),
       ...(p['kBest'] === undefined ? {} : { kBest: num(p, 'kBest') }),
     }).fit({ x: x as Tensor, y: y as Tensor })

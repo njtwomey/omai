@@ -13,8 +13,8 @@ import { gridSearchCV } from '../../learn/model-selection/search.ts'
 import { oneVsRest } from '../../learn/multiclass.ts'
 import { standardScaler } from '../../learn/preprocessing/index.ts'
 import { smote } from '../../learn/preprocessing/resampling.ts'
-import { echoStateNetwork } from '../../learn/reservoir.ts'
 import { deepEnsemble } from '../../learn/uncertainty.ts'
+import { echoStateNetwork } from '../../networks/reservoir.ts'
 import type { Reservoir } from '../../nn/index.ts'
 import type { Tensor } from '../../tensor/index.ts'
 import { decisionTreeClassifier, type SplitSearchNode } from '../../trees/index.ts'
@@ -63,7 +63,7 @@ describe('a model given to a wrapper', () => {
     // @ts-expect-error nor a search
     gridSearchCV(bare, {}, data)
     // @ts-expect-error nor a meta-estimator
-    oneVsRest(bare)
+    oneVsRest({ estimator: bare })
   })
 
   it('keeps its channels, with their types, on every model the wrapper fitted', () => {

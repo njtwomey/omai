@@ -9,6 +9,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Chain, type ObservableEstimator, observable } from '../estimator/bases/observable.ts'
 import { type Estimator, type Holding, holding, type LearnData } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import {
@@ -176,18 +177,33 @@ function checkOrder(order: readonly number[], labels: number): void {
  * const x = [[0], [1], [10], [11]]
  * const y = [[1, 0], [1, 0], [0, 1], [1, 1]]
  * const base = kNeighboursClassifier({ nNeighbors: 1 })
- * const f = ensembleOfChains(base, { orders: [[0, 1], [1, 0]] }).fit({ x, y })
+ * const f = ensembleOfChains({ estimator: base, orders: [[0, 1], [1, 0]] }).fit({ x, y })
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0], [1, 1]]
  * f.nProblems // => 2
  * ```
  */
-export function ensembleOfChains<E extends Estimator>(
-  estimator: E,
-  options: Partial<Omit<EnsembleOfChainsHyper, 'estimator'>> = {},
-): Holding<EnsembleOfChainsEstimator, E> {
+export function ensembleOfChains<E extends Estimator>({
+  estimator,
+  ...options
+}: Partial<Omit<EnsembleOfChainsHyper, 'estimator'>> & { readonly estimator: E }): Holding<
+  EnsembleOfChainsEstimator,
+  E
+> {
+  checkOptions(
+    'ensemble-of-chains',
+    { ...options, estimator },
+    {
+      key: 'any',
+      threshold: 'number',
+      orders: 'any',
+      nChains: 'number',
+      chainMethod: ['predict', 'predict_proba', 'decision_function'],
+      estimator: 'any',
+    },
+  )
   const hyper: EnsembleOfChainsHyper = { ...ENSEMBLE_DEFAULTS, ...options, estimator }
   const chainOf = (h: EnsembleOfChainsHyper, order: readonly number[]): Estimator =>
-    classifierChain(h.estimator, { order, chainMethod: h.chainMethod })
+    classifierChain({ estimator: h.estimator, order, chainMethod: h.chainMethod })
   // The queries and the verbs of one set of parameters read the same revived chains.
   const readings = new WeakMap<EnsembleOfChainsParams, ReturnType<typeof readingOf>>()
   const readingOf = (p: EnsembleOfChainsParams, h: EnsembleOfChainsHyper) => {
@@ -404,21 +420,26 @@ export function labelsets(labels: number, k: number, nSets: number, key: Key): n
  * import { toArray } from 'omai-engine/tensor'
  * const x = [[0], [1], [10], [11]]
  * const y = [[1, 0, 1], [1, 0, 1], [0, 1, 1], [0, 1, 0]]
- * const f = rakel(kNeighboursClassifier({ nNeighbors: 1 }), { sets: [[0, 1], [1, 2], [0, 2]] }).fit({ x, y })
+ * const f = rakel({ estimator: kNeighboursClassifier({ nNeighbors: 1 }), sets: [[0, 1], [1, 2], [0, 2]] }).fit({ x, y })
  * toArray(f.predict([[0.4], [10.6]])) // => [[1, 0, 1], [0, 1, 0]]
  * toArray(f.coverage) // => [2, 2, 2]
  * ```
  */
-export function rakel<E extends Estimator>(
-  estimator: E,
-  options: Partial<Omit<RakelHyper, 'estimator'>> = {},
-): Holding<RakelEstimator, E> {
+export function rakel<E extends Estimator>({
+  estimator,
+  ...options
+}: Partial<Omit<RakelHyper, 'estimator'>> & { readonly estimator: E }): Holding<RakelEstimator, E> {
+  checkOptions(
+    'rakel',
+    { ...options, estimator },
+    { key: 'any', threshold: 'number', k: 'number', nSets: 'number', sets: 'any', estimator: 'any' },
+  )
   const hyper: RakelHyper = { k: 3, threshold: 0.5, ...options, estimator }
   // The queries and the verbs of one set of parameters read the same revived models.
   const readings = new WeakMap<RakelParams, ReturnType<typeof readingOf>>()
   const readingOf = (p: RakelParams, h: RakelHyper) => {
     const L = p.nLabels
-    const models = p.models.map((m) => labelPowerset(h.estimator).revive(m))
+    const models = p.models.map((m) => labelPowerset({ estimator: h.estimator }).revive(m))
     // A subset as an indicator matrix [|s|, L]: its predictions times it put the columns back at their labels.
     const spread = models.map((_, i) => tensorOf(oneHot(p.plan.sets[i] ?? [], L)))
     const coverage = primalOf(sum(stack(spread.map((s) => sum(s, 0))), 0))
@@ -486,7 +507,7 @@ export function rakel<E extends Estimator>(
             }),
             total: (plan) => plan.sets.length,
             stage: (plan, index) => ({ ...data, y: primalOf(take(y, plan.sets[index] ?? [], 1)) }),
-            estimator: () => labelPowerset(h.estimator),
+            estimator: () => labelPowerset({ estimator: h.estimator }),
           })
         },
         maxSteps: (h, data) => h.sets?.length ?? h.nSets ?? 2 * labelsOf(data, 'rakel').labels,

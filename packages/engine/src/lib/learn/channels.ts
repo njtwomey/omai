@@ -11,6 +11,7 @@ import {
   type ChannelTable,
   type CountSteps,
   onceChannel,
+  onlyWhen,
   type PrefixedChannels,
   prefixChannels,
   type RealSteps,
@@ -260,6 +261,8 @@ export const dawidSkeneChannels: ChannelTable<DawidSkeneChannels> = {
 export interface LabelModelChannels {
   readonly objective: RealSteps
   readonly change: RealSteps
+  /** The largest change of a class prior in a step of the class-balance EM (once the accuracies have settled). */
+  readonly priorChange: RealSteps
 }
 
 /**
@@ -268,12 +271,16 @@ export interface LabelModelChannels {
  * @example
  * ```ts
  * import { labelModelChannels } from 'omai-engine/learn'
- * Object.keys(labelModelChannels) // => ['objective', 'change']
+ * Object.keys(labelModelChannels) // => ['objective', 'change', 'priorChange']
  * ```
  */
 export const labelModelChannels: ChannelTable<LabelModelChannels> = {
   objective: stepChannels.real('weighted squared error of the pairwise agreement moments', 'lower', 'objective'),
   change: stepChannels.real('largest change of a source’s centred accuracy this step', undefined, 'change'),
+  priorChange: onlyWhen(
+    'the class balance is estimated',
+    stepChannels.real('largest change of a class prior in this step of the class-balance EM', undefined, 'change'),
+  ),
 }
 
 /** What `multipleInstanceAlgorithm` writes. */

@@ -1,8 +1,8 @@
 /** A live session's model at a step says why it answers: `observed` up to that step, `query`, and it can be stopped. */
 
 import { describe, expect, it } from 'vitest'
-import { mlpClassifier } from '../../learn/mlp.ts'
 import { multinomial } from '../../linear/index.ts'
+import { mlpClassifier } from '../../networks/mlp.ts'
 import { key, normal } from '../../random/index.ts'
 import { toArray, toFlat } from '../../tensor/index.ts'
 import type { Config, Run, Session } from '../../trace/index.ts'

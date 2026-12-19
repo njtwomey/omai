@@ -27,6 +27,7 @@ import {
   withDefaultScore,
 } from '../estimator/estimator.ts'
 import { classNamesOf, decisionSurfaceOf, featureNamesOf } from '../estimator/explained.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { encodeLabels, fromView, matrixView, takeColumns, takeData, targetVector } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/resampling.ts'
@@ -426,6 +427,14 @@ function baggingDefaults(hyper: Partial<BaggingHyper>, estimator: Estimator): Ba
 export function baggingClassifier<E extends Estimator = Estimator>(
   hyper: Partial<BaggingHyper> & { readonly estimator?: E } = {},
 ): Holding<BaggingClassifierEstimator, E> {
+  checkOptions('bagging-classifier', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    maxSamples: 'number',
+    maxFeatures: 'number',
+    bootstrap: 'boolean',
+    balance: 'any',
+  })
   return holding(
     baggingEstimator(
       'bagging-classifier',
@@ -457,6 +466,14 @@ export function baggingClassifier<E extends Estimator = Estimator>(
 export function baggingRegressor<E extends Estimator = Estimator>(
   hyper: Partial<BaggingHyper> & { readonly estimator?: E } = {},
 ): Holding<BaggingEstimator, E> {
+  checkOptions('bagging-regressor', hyper, {
+    estimator: 'any',
+    nEstimators: 'number',
+    maxSamples: 'number',
+    maxFeatures: 'number',
+    bootstrap: 'boolean',
+    balance: 'any',
+  })
   return holding(
     baggingEstimator('bagging-regressor', false, baggingDefaults(hyper, decisionTreeRegressor({ record: 0 }))),
     'estimator',

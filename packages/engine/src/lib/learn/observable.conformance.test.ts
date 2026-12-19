@@ -13,10 +13,12 @@ import { multivariateNormal } from '../dists/multivariate/normal.ts'
 import { poissonProblem } from '../dynamics/pde/index.ts'
 import type { LearnData } from '../estimator/index.ts'
 import { adjacencyMatrix, barbellGraph } from '../graph/index.ts'
+import * as Networks from '../networks/index.ts'
 import { mlp } from '../nn/module/containers.ts'
 import { reservoir } from '../nn/reservoir.ts'
 import { gaussianLikelihood } from '../nn/variational/elbo.ts'
 import { key, normal } from '../random/index.ts'
+import * as Recommenders from '../recommenders/index.ts'
 import { mul, square, sum, type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { policies, recorder, runTree, type Stepped, startRun } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../trees/index.ts'
@@ -162,7 +164,7 @@ const ROWS: readonly ChannelRow[] = [
   row(
     'echoStateNetwork',
     () =>
-      learn.echoStateNetwork({
+      Networks.echoStateNetwork({
         reservoir: reservoir({ units: 8, spectralRadius: 0.9, inputSize: 2 }, key(5)),
         washout: 3,
       }),
@@ -171,7 +173,7 @@ const ROWS: readonly ChannelRow[] = [
   row(
     'lastLayerLaplaceEstimator',
     () =>
-      learn.lastLayerLaplaceEstimator({
+      Networks.lastLayerLaplaceEstimator({
         network,
         params: network.params,
         likelihood: gaussianLikelihood({ noise: 0.1 }),
@@ -213,7 +215,7 @@ const ROWS: readonly ChannelRow[] = [
   row('makePipeline', () => learn.makePipeline(standardScaler(), leastSquares()), wideValues, { queries: wideQueries }),
   row(
     'transformedTargetRegressor',
-    () => learn.transformedTargetRegressor({ regressor: leastSquares(), transformer: standardScaler() }),
+    () => learn.transformedTargetRegressor({ estimator: leastSquares(), transformer: standardScaler() }),
     values,
   ),
   row('calibratedClassifierCV', () => learn.calibratedClassifierCV({ estimator: tree, cv: 3 }), classes),
@@ -223,19 +225,19 @@ const ROWS: readonly ChannelRow[] = [
   row('tunedThresholdClassifierCV', () => tunedThresholdClassifierCV({ estimator: tree, cv: 3 }), wideClasses, {
     queries: wideQueries,
   }),
-  row('oneVsRest', () => learn.oneVsRest(tree), classes),
-  row('oneVsOne', () => learn.oneVsOne(tree), classes),
-  row('outputCode', () => learn.outputCode(tree), classes),
-  row('nestedDichotomies', () => learn.nestedDichotomies(tree), classes),
-  row('binaryRelevance', () => learn.binaryRelevance(tree), labelled),
-  row('classifierChain', () => learn.classifierChain(tree), labelled),
-  row('labelPowerset', () => learn.labelPowerset(tree), labelled, { atOnce: true }),
-  row('ensembleOfChains', () => learn.ensembleOfChains(tree, { nChains: 3 }), labelled),
-  row('rakel', () => learn.rakel(tree, { k: 2, nSets: 2 }), labelled),
+  row('oneVsRest', () => learn.oneVsRest({ estimator: tree }), classes),
+  row('oneVsOne', () => learn.oneVsOne({ estimator: tree }), classes),
+  row('outputCode', () => learn.outputCode({ estimator: tree }), classes),
+  row('nestedDichotomies', () => learn.nestedDichotomies({ estimator: tree }), classes),
+  row('binaryRelevance', () => learn.binaryRelevance({ estimator: tree }), labelled),
+  row('classifierChain', () => learn.classifierChain({ estimator: tree }), labelled),
+  row('labelPowerset', () => learn.labelPowerset({ estimator: tree }), labelled, { atOnce: true }),
+  row('ensembleOfChains', () => learn.ensembleOfChains({ estimator: tree, nChains: 3 }), labelled),
+  row('rakel', () => learn.rakel({ estimator: tree, k: 2, nSets: 2 }), labelled),
   row('independentOutputs', () => learn.independentOutputs('outputs', tree, 'classification'), labelled),
-  row('multiOutputClassifier', () => learn.multiOutputClassifier(tree), labelled),
-  row('multiOutputRegressor', () => learn.multiOutputRegressor(regressor), targets),
-  row('regressorChain', () => learn.regressorChain(regressor), targets),
+  row('multiOutputClassifier', () => learn.multiOutputClassifier({ estimator: tree }), labelled),
+  row('multiOutputRegressor', () => learn.multiOutputRegressor({ estimator: regressor }), targets),
+  row('regressorChain', () => learn.regressorChain({ estimator: regressor }), targets),
   row('mlKnn', () => learn.mlKnn({ k: 3 }), labelled),
   row('discriminantAnalysis', () => learn.discriminantAnalysis(), classes, {
     sums: [scoreSum((p) => p['intercept'] as number[])],
@@ -253,29 +255,29 @@ const ROWS: readonly ChannelRow[] = [
   row('prototypeClassifier', () => learn.prototypeClassifier(), classes),
   row('attributeClassifier', () => learn.attributeClassifier({ attributes: ATTRIBUTES, estimator: tree }), classes),
   row('relevantComponentAnalysis', () => learn.relevantComponentAnalysis(), classes, { sums: [MAP_SUM] }),
-  row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIter: 4 }), classes, {
+  row('largeMarginNearestNeighbour', () => learn.largeMarginNearestNeighbour({ maxIterations: 4 }), classes, {
     sums: [MAP_SUM],
   }),
-  row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIter: 4 }), classes, {
+  row('neighbourhoodComponentsAnalysis', () => learn.neighbourhoodComponentsAnalysis({ maxIterations: 4 }), classes, {
     sums: [MAP_SUM],
   }),
   // The networks. A fit of one records its training curves with nothing switched on.
-  row('mlpClassifier', () => learn.mlpClassifier({ hidden: [4], epochs: 2, batchSize: 10 }), classes, {
+  row('mlpClassifier', () => Networks.mlpClassifier({ hidden: [4], epochs: 2, batchSize: 10 }), classes, {
     defaults: ['train/loss'],
   }),
-  row('mlpRegressor', () => learn.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
+  row('mlpRegressor', () => Networks.mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
   }),
   // The trainer base answers `transformed` too, where the model has `transform`; the code is also a channel, held to the
   // same verb.
-  row('autoencoder', () => learn.autoencoder({ code: 1, hidden: [3], epochs: 2, batchSize: 10 }), values, {
+  row('autoencoder', () => Networks.autoencoder({ code: 1, hidden: [3], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
     answers: { predicted: 'predict', transformed: 'transform' },
     same: { transform: 'query/code' },
   }),
   row(
     'variationalAutoencoder',
-    () => learn.variationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    () => Networks.variationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
     values,
     {
       defaults: ['train/loss'],
@@ -283,41 +285,47 @@ const ROWS: readonly ChannelRow[] = [
       same: { transform: 'query/mean' },
     },
   ),
-  row('simclr', () => learn.simclr({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
+  row('simclr', () => Networks.simclr({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
     answers: { predicted: 'predict', transformed: 'transform' },
     same: { transform: 'query/code', project: 'query/projection' },
   }),
-  row('byol', () => learn.byol({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
+  row('byol', () => Networks.byol({ code: 3, hidden: [4], projection: 2, epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
     answers: { predicted: 'predict', transformed: 'transform' },
     same: { transform: 'query/code', project: 'query/projection' },
   }),
-  row('metricEncoder', () => learn.metricEncoder({ code: 3, hidden: [4], steps: 3, perClass: 4 }), classes, {
-    queries: classes.x as number[][],
-    answers: { predicted: 'predict' },
-    same: { transform: 'query/code' },
-  }),
-  row('fewShotNetwork', () => learn.fewShotNetwork({ code: 3, hidden: [4], steps: 3, shots: 1, queries: 1 }), classes, {
+  row('metricEncoder', () => Networks.metricEncoder({ code: 3, hidden: [4], steps: 3, perClass: 4 }), classes, {
     queries: classes.x as number[][],
     answers: { predicted: 'predict' },
     same: { transform: 'query/code' },
   }),
   row(
+    'fewShotNetwork',
+    () => Networks.fewShotNetwork({ code: 3, hidden: [4], steps: 3, shots: 1, queries: 1 }),
+    classes,
+    {
+      queries: classes.x as number[][],
+      answers: { predicted: 'predict' },
+      same: { transform: 'query/code' },
+    },
+  ),
+  row(
     'dualEncoder',
-    () => learn.dualEncoder({ code: 3, steps: 3, batchSize: 10 }),
+    () => Networks.dualEncoder({ code: 3, steps: 3, batchSize: 10 }),
     { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
     { answers: { predicted: 'predict' }, same: { transform: 'query/code' } },
   ),
   row(
     'contrastiveDualEncoder',
-    () => learn.contrastiveDualEncoder({ dim: 3, steps: 3, batchSize: 10 }),
+    () => Networks.contrastiveDualEncoder({ dim: 3, steps: 3, batchSize: 10 }),
     { x, y: x.map((r) => [r[1] as number, r[0] as number]) },
     { same: { transform: 'query/embedding' } },
   ),
   row(
     'vectorQuantisedAutoencoder',
-    () => learn.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    () =>
+      Networks.vectorQuantisedAutoencoder({ codes: 4, slots: 2, codeWidth: 2, hidden: [3], epochs: 2, batchSize: 10 }),
     values,
     {
       defaults: ['train/loss'],
@@ -327,7 +335,7 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row(
     'conditionalVariationalAutoencoder',
-    () => learn.conditionalVariationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
+    () => Networks.conditionalVariationalAutoencoder({ latent: 2, hidden: [3], epochs: 2, batchSize: 10 }),
     classes,
     {
       // A query of this model is a row followed by its condition: the class of each, as a one-hot row.
@@ -339,7 +347,7 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row(
     'continualClassifier',
-    () => learn.continualClassifier({ tasks: 2, hidden: [3], steps: 3, batchSize: 8 }),
+    () => Networks.continualClassifier({ tasks: 2, hidden: [3], steps: 3, batchSize: 8 }),
     classes,
     {
       answers: { predicted: 'predict', proba: 'predictProba' },
@@ -347,49 +355,49 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row(
     'semiSupervisedClassifier',
-    () => learn.semiSupervisedClassifier({ hidden: [3], steps: 3, batchSize: 4 }),
+    () => Networks.semiSupervisedClassifier({ hidden: [3], steps: 3, batchSize: 4 }),
     { x: classes.x, y: (classes.y as number[]).map((c, i) => (i % 2 === 0 ? c : -1)) },
     { queries: classes.x as number[][], answers: { predicted: 'predict', proba: 'predictProba' } },
   ),
   row(
     'gcnClassifier',
-    () => learn.gcnClassifier({ hidden: 3, steps: 3 }),
+    () => Networks.gcnClassifier({ hidden: 3, steps: 3 }),
     { x: joined, y: [0, -1, -1, -1, -1, -1, -1, 1] },
     { queries: joined, answers: { predicted: 'predict', proba: 'predictProba' } },
   ),
   row(
     'physicsInformedOscillator',
-    () => learn.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
+    () => Networks.physicsInformedOscillator({ hidden: [3], steps: 3, polish: 2, collocation: 8 }),
     { x: [[0], [0.5], [1]], y: [1, 0, -0.5] },
     { queries: [[0.3], [1.1], [2.5]], defaults: ['train/loss'], answers: { predicted: 'predict' } },
   ),
   row(
     'physicsInformedNetwork',
-    () => learn.physicsInformedNetwork({ problem: poisson, hidden: [4], points: 16, steps: 3 }),
+    () => Networks.physicsInformedNetwork({ problem: poisson, hidden: [4], points: 16, steps: 3 }),
     poisson.conditions(),
     { queries: [[0.25], [0.5], [0.8]], answers: { predicted: 'predict' } },
   ),
   row(
     'graphClassifier',
-    () => learn.graphClassifier({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
+    () => Networks.graphClassifier({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
     { x: smallGraphs, y: [0, 1, 0, 1, 0, 1] },
     { queries: queryGraphs, answers: { predicted: 'predict', proba: 'predictProba' } },
   ),
   row(
     'graphRegressor',
-    () => learn.graphRegressor({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
+    () => Networks.graphRegressor({ hidden: 3, layers: 2, epochs: 2, batchSize: 3 }),
     { x: smallGraphs, y: [1, 2, 3, 4, 5, 6] },
     { queries: queryGraphs, answers: { predicted: 'predict' } },
   ),
   row(
     'graphAutoencoder',
-    () => learn.graphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
+    () => Networks.graphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
     { x: joined },
     { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
   ),
   row(
     'variationalGraphAutoencoder',
-    () => learn.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
+    () => Networks.variationalGraphAutoencoder({ hidden: 3, latent: 2, steps: 3, validationFraction: 0.25 }),
     { x: joined },
     { queries: somePairs, answers: { predicted: 'predict', decision: 'decisionFunction' } },
   ),
@@ -406,7 +414,7 @@ const ROWS: readonly ChannelRow[] = [
   ),
   row(
     'federatedClassifier',
-    () => learn.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
+    () => Networks.federatedClassifier({ clients: 3, split: 'uniform', rounds: 2, localSteps: 2 }),
     classes,
     {
       answers: { predicted: 'predict', proba: 'predictProba' },
@@ -418,74 +426,78 @@ const ROWS: readonly ChannelRow[] = [
   row('kanRegressor', () => learn.kanRegressor({ hidden: [2], epochs: 2, batchSize: 10 }), values, {
     defaults: ['train/loss'],
   }),
-  row('progressiveKan', () => learn.progressiveKan({ hidden: [2], grids: [3, 4], stepsPerStage: 4 }), values, {
+  row('progressiveKan', () => Networks.progressiveKan({ hidden: [2], grids: [3, 4], stepsPerStage: 4 }), values, {
     defaults: ['solver/loss', 'solver/parameters', 'solver/activeEdges', 'solver/grid'],
   }),
   row(
     'bayesByBackpropClassifier',
-    () => learn.bayesByBackpropClassifier({ hidden: [3], epochs: 2, batchSize: 10 }),
+    () => Networks.bayesByBackpropClassifier({ hidden: [3], epochs: 2, batchSize: 10 }),
     classes,
     { defaults: ['train/loss'] },
   ),
   row(
     'bayesByBackpropRegressor',
-    () => learn.bayesByBackpropRegressor({ hidden: [3], epochs: 2, batchSize: 10 }),
+    () => Networks.bayesByBackpropRegressor({ hidden: [3], epochs: 2, batchSize: 10 }),
     values,
     { defaults: ['train/loss'] },
   ),
-  row('imageClassifier', () => learn.imageClassifier({ epochs: 1, batchSize: 8 }), pictures, {
+  row('imageClassifier', () => Networks.imageClassifier({ epochs: 1, batchSize: 8 }), pictures, {
     queries: pictureQueries,
     defaults: ['train/loss'],
   }),
-  row('neuralOdeClassifier', () => learn.neuralOdeClassifier({ epochs: 1, batchSize: 10, frames: 2 }), twoClasses, {
+  row('neuralOdeClassifier', () => Networks.neuralOdeClassifier({ epochs: 1, batchSize: 10, frames: 2 }), twoClasses, {
     defaults: ['train/loss'],
   }),
   row('svfm', () => learn.svfm({ components: 2, steps: 3, hidden: 6, grid: 4 }), oneFeature, {
     queries: oneFeatureQueries,
   }),
-  row('sequenceModelTrainer', () => learn.sequenceModelTrainer({ steps: 3, batchSize: 4, dim: 8 }), tokens, {
+  row('sequenceModelTrainer', () => Networks.sequenceModelTrainer({ steps: 3, batchSize: 4, dim: 8 }), tokens, {
     queries: tokenQueries,
     defaults: ['train/loss'],
   }),
-  row('coTeaching', () => learn.coTeaching(learn.gaussianNaiveBayes(), { maxRounds: 3 }), classes),
+  row('coTeaching', () => learn.coTeaching({ estimator: learn.gaussianNaiveBayes(), maxRounds: 3 }), classes),
   // The semi-supervised estimators.
-  row('selfTraining', () => learn.selfTraining(learn.gaussianNaiveBayes()), partly),
-  row('coTraining', () => learn.coTraining(learn.gaussianNaiveBayes(), { growth: 2 }), partly),
-  row('triTraining', () => learn.triTraining(learn.gaussianNaiveBayes()), partly),
-  row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIter: 20 }), partly),
-  row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIter: 5 }), partly),
+  row('selfTraining', () => learn.selfTraining({ estimator: learn.gaussianNaiveBayes() }), partly),
+  row('coTraining', () => learn.coTraining({ estimator: learn.gaussianNaiveBayes(), growth: 2 }), partly),
+  row('triTraining', () => learn.triTraining({ estimator: learn.gaussianNaiveBayes() }), partly),
+  row('labelPropagation', () => learn.labelPropagation({ gamma: 0.5, maxIterations: 20 }), partly),
+  row('labelSpreading', () => learn.labelSpreading({ kernel: 'knn', nNeighbors: 5, maxIterations: 5 }), partly),
   row('laplacianRlsClassifier', () => learn.laplacianRlsClassifier({ nNeighbors: 3 }), partly),
   row('laplacianRlsRegressor', () => learn.laplacianRlsRegressor({ nNeighbors: 3 }), partlyValued),
-  row('s3vm', () => learn.s3vm(logisticRegression({ C: 1 }), { maxSteps: 6 }), partlyTwo),
-  row('entropyMinimisation', () => learn.entropyMinimisation({ maxIter: 5 }), partlyTwo, {
+  row('s3vm', () => learn.s3vm({ estimator: logisticRegression({ C: 1 }), maxIterations: 6 }), partlyTwo),
+  row('entropyMinimisation', () => learn.entropyMinimisation({ maxIterations: 5 }), partlyTwo, {
     // The last row of the weights is the bias of each class.
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
-  row('selfPacedLearning', () => learn.selfPacedLearning(learn.gaussianNaiveBayes(), { rounds: 2 }), classes),
+  row(
+    'selfPacedLearning',
+    () => learn.selfPacedLearning({ estimator: learn.gaussianNaiveBayes(), rounds: 2 }),
+    classes,
+  ),
   // The estimators of weak labels.
   row('dawidSkene', () => learn.dawidSkene(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
   row('labelModel', () => learn.labelModel(), votes, { queries: voteQueries, sums: [scoreSum(logPriors)] }),
-  row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIter: 20 }), positives, {
+  row('puClassifier', () => learn.puClassifier({ prior: 0.4, maxIterations: 20 }), positives, {
     sums: [scoreSum((p) => p['bias'] as number)],
   }),
-  row('elkanNoto', () => learn.elkanNoto(learn.gaussianNaiveBayes()), positives),
-  row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIter: 20 }), proportioned, {
+  row('elkanNoto', () => learn.elkanNoto({ estimator: learn.gaussianNaiveBayes() }), positives),
+  row('labelProportionClassifier', () => learn.labelProportionClassifier({ maxIterations: 20 }), proportioned, {
     // The last row of the weights is the bias of each class.
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
-  row('multipleInstanceSvm', () => learn.multipleInstanceSvm(learn.gaussianNaiveBayes()), instances),
-  row('meanMapClassifier', () => learn.meanMapClassifier({ maxIter: 20 }), proportioned, {
+  row('multipleInstanceSvm', () => learn.multipleInstanceSvm({ estimator: learn.gaussianNaiveBayes() }), instances),
+  row('meanMapClassifier', () => learn.meanMapClassifier({ maxIterations: 20 }), proportioned, {
     sums: [scoreSum((p) => (p['weights'] as number[]).slice((p['d'] as number) * 2))],
   }),
   // A recommender answers about a user of its fit, so nothing lies behind a query of rows.
-  row('popularityRecommender', () => learn.popularityRecommender(), taken),
-  row('itemKnnRecommender', () => learn.itemKnnRecommender({ neighbours: 2 }), taken),
-  row('implicitAlsRecommender', () => learn.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken),
-  row('userKnnRecommender', () => learn.userKnnRecommender({ neighbours: 2 }), taken),
-  row('easeRecommender', () => learn.easeRecommender({ lambda: 1 }), taken),
-  row('slimRecommender', () => learn.slimRecommender({ l1: 0.1, l2: 1, maxSweeps: 6 }), taken),
-  row('svdppRecommender', () => learn.svdppRecommender({ rank: 2, epochs: 4 }), taken),
-  row('lightGcnRecommender', () => learn.lightGcnRecommender({ rank: 4, epochs: 6 }), taken),
+  row('popularityRecommender', () => Recommenders.popularityRecommender(), taken),
+  row('itemKnnRecommender', () => Recommenders.itemKnnRecommender({ neighbours: 2 }), taken),
+  row('implicitAlsRecommender', () => Recommenders.implicitAlsRecommender({ rank: 2, sweeps: 2 }), taken),
+  row('userKnnRecommender', () => Recommenders.userKnnRecommender({ neighbours: 2 }), taken),
+  row('easeRecommender', () => Recommenders.easeRecommender({ lambda: 1 }), taken),
+  row('slimRecommender', () => Recommenders.slimRecommender({ l1: 0.1, l2: 1, maxSweeps: 6 }), taken),
+  row('svdppRecommender', () => Recommenders.svdppRecommender({ rank: 2, epochs: 4 }), taken),
+  row('lightGcnRecommender', () => Recommenders.lightGcnRecommender({ rank: 4, epochs: 6 }), taken),
   // A selector's query only keeps columns, so it has an answer and no channel behind it.
   row(
     'sequentialFeatureSelector',
@@ -496,7 +508,10 @@ const ROWS: readonly ChannelRow[] = [
   row(
     'stabilitySelection',
     () =>
-      learn.stabilitySelection({ selector: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }), nSubsamples: 6 }),
+      learn.stabilitySelection({
+        estimator: learn.selectKBest({ scoreFunc: learn.fRegression, k: 1 }),
+        nSubsamples: 6,
+      }),
     wideValues,
     { queries: wideQueries, answers: {} },
   ),
@@ -526,9 +541,13 @@ it('has a row for every indexed estimator, or lists it as silent', () => {
   const index = JSON.parse(readFileSync(new URL('../../../index/index.json', import.meta.url), 'utf8')) as {
     readonly entries: readonly { readonly kind: string; readonly name: string; readonly folder: string }[]
   }
-  // The estimators of the root of learn and of model selection.
+  // The estimators of the root of learn and of model selection, and of the networks and recommenders that moved out of
+  // learn (code review P2-D5), whose rows stay in this table.
   const indexed = index.entries
-    .filter((e) => e.kind === 'estimator' && ['learn', 'learn/model-selection'].includes(e.folder))
+    .filter(
+      (e) =>
+        e.kind === 'estimator' && ['learn', 'learn/model-selection', 'networks', 'recommenders'].includes(e.folder),
+    )
     .map((e) => e.name)
   expect(indexed.sort()).toEqual([...ROWS.map((r) => r.name), ...Object.keys(SILENT)].sort())
 })

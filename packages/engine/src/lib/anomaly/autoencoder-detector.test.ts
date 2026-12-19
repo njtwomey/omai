@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { variationalAutoencoder, vectorQuantisedAutoencoder } from '../learn/index.ts'
 import { rocAucScore } from '../metrics/index.ts'
+import { variationalAutoencoder, vectorQuantisedAutoencoder } from '../networks/index.ts'
 import { key, normal } from '../random/index.ts'
 import { add, matmul, mean, mul, square, sub, type Tensor, toArray, toFlat } from '../tensor/index.ts'
 import { autoencoderDetector, reconstructionDetector } from './autoencoder-detector.ts'

@@ -108,7 +108,7 @@ export interface BradleyTerryOptions {
   readonly counts?: TensorLike
   /** The largest change of a probability that ends the iteration (default 1e-12). */
   readonly tol?: number
-  readonly maxIter?: number
+  readonly maxIterations?: number
 }
 
 /**
@@ -136,7 +136,7 @@ export function hastieTibshiraniCoupling(r: TensorLike, options: BradleyTerryOpt
   const counts = options.counts === undefined ? undefined : (toArray(asTensor(options.counts)) as number[][])
   const count = (i: number, j: number): number => (counts === undefined ? 1 : (counts[i]?.[j] ?? 0))
   let p = toArray(full([k], 1 / k)) as number[]
-  for (let iter = 0; iter < (options.maxIter ?? 10_000); iter++) {
+  for (let iter = 0; iter < (options.maxIterations ?? 10_000); iter++) {
     const next = [...p]
     for (let i = 0; i < k; i++) {
       let observed = 0

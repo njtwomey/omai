@@ -12,7 +12,7 @@ const y = x.map(([a = 0, b = 0]) => 3 * a - 2 * b)
 
 describe('feature selection', () => {
   it('stability selection keeps the features a sparse selector picks consistently', () => {
-    const f = stabilitySelection({ selector: selectKBest({ scoreFunc: fRegression, k: 2 }), nSubsamples: 30 }).fit(
+    const f = stabilitySelection({ estimator: selectKBest({ scoreFunc: fRegression, k: 2 }), nSubsamples: 30 }).fit(
       { x, y },
       { key: key(5) },
     )

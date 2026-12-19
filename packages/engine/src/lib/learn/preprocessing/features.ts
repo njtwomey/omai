@@ -12,6 +12,7 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
 } from '../../estimator/bases/observable-direct.ts'
+import { checkOptions } from '../../estimator/options.ts'
 import { columnOf, fromView, type MatrixView, matrixView } from '../../estimator/validation.ts'
 import { bspline } from '../../numerics/interpolate/index.ts'
 import { kmeansCodebook } from '../../numerics/spatial/index.ts'
@@ -96,6 +97,7 @@ export const MAX_POLYNOMIAL_FEATURES = 100000
 export function polynomialFeatures(
   hyper: Partial<PolynomialHyper> = {},
 ): DefinedEstimator<PolynomialHyper, PolynomialParams, FeatureVerbs> {
+  checkOptions('polynomial-features', hyper, { degree: 'any', interactionOnly: 'boolean', includeBias: 'boolean' })
   return defineEstimator(
     {
       name: 'polynomial-features',
@@ -178,6 +180,7 @@ export function interactionFeatures(
   { readonly pairs: number[][]; readonly d: number },
   FeatureVerbs
 > {
+  checkOptions('interaction-features', hyper, { pairs: 'any' })
   return defineEstimator(
     {
       name: 'interaction-features',
@@ -254,6 +257,13 @@ export type SplineParams = { readonly knots: number[][]; readonly nSplines: numb
 export function splineFeatures(
   hyper: Partial<SplineHyper> = {},
 ): FeatureEstimator<SplineHyper, SplineParams, SplinePredictChannels> {
+  checkOptions('spline-features', hyper, {
+    nKnots: 'number',
+    degree: 'number',
+    knots: ['quantile', 'uniform'],
+    extrapolation: ['linear', 'constant', 'error', 'continue', 'periodic'],
+    includeBias: 'boolean',
+  })
   const chosen = {
     nKnots: hyper.nKnots ?? 5,
     degree: hyper.degree ?? 3,
@@ -487,6 +497,14 @@ export function kBinsDiscretizer(
   NoChannels,
   BinPredictChannels
 > {
+  checkOptions('k-bins-discretizer', hyper, {
+    nBins: 'any',
+    encode: ['ordinal', 'onehot'],
+    strategy: ['kmeans', 'quantile', 'uniform'],
+    quantileMethod: ['linear', 'inverted_cdf', 'averaged_inverted_cdf'],
+    range: 'any',
+    clip: 'boolean',
+  })
   const chosen = {
     nBins: hyper.nBins ?? 5,
     encode: hyper.encode ?? 'ordinal',
@@ -551,6 +569,7 @@ export function kBinsDiscretizer(
               init,
               tol: 0,
               maxIterations: 300,
+              empty: 'relocate',
             })
             const centres = toFlat(cb.centroids).sort((a, b) => a - b)
             e = [lo, ...centres.slice(1).map((c, i) => (c + (centres[i] ?? 0)) * 0.5), hi]
@@ -659,6 +678,7 @@ export function kBinsDiscretizer(
 export function binarizer(
   hyper: { readonly threshold?: number } = {},
 ): DefinedEstimator<{ readonly threshold: number }, { readonly d: number }, FeatureVerbs> {
+  checkOptions('binarizer', hyper, { threshold: 'number' })
   return defineEstimator(
     {
       name: 'binarizer',
@@ -738,6 +758,12 @@ export function functionTransformer(
   { readonly d: number },
   FeatureVerbs & { readonly inverseTransform: (x: TensorLike) => Tensor }
 > {
+  checkOptions('function-transformer', hyper, {
+    func: 'any',
+    inverseFunc: 'any',
+    checkInverse: 'boolean',
+    featureNamesOut: 'any',
+  })
   const apply = (f: ((x: Tensor) => TensorLike) | undefined, x: TensorLike, who: string): Tensor => {
     const t = fromView(matrixView(x, who, { allowNaN: true, allowInfinite: true }))
     return f === undefined ? t : fromView(matrixView(f(t), who, { allowNaN: true, allowInfinite: true }))

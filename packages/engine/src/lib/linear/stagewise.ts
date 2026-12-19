@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   abs,
@@ -284,6 +285,7 @@ const STAGEWISE_DEFAULTS: StagewiseHyper = { epsilon: 0.01, maxSteps: 10_000, fi
 export function forwardStagewise(
   hyper: Partial<StagewiseHyper> = {},
 ): LinearEstimator<StagewiseHyper, StagewiseState, StagewiseParams, AffineVerbs, StagewiseFitChannels> {
+  checkOptions('forwardStagewise', hyper, { epsilon: 'number', maxSteps: 'number', fitIntercept: 'boolean' })
   return observable<
     StagewiseHyper,
     StagewiseState,

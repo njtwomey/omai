@@ -17,6 +17,7 @@ import {
   type TransformerAnswers,
   timedSteps,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromAdjacency } from '../graph/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, take, toArray, toFlat } from '../tensor/index.ts'
 import {
@@ -135,6 +136,19 @@ const reading =
 export function node2vec(
   hyper: Node2vecHyper = {},
 ): NodeEmbeddingEstimator<Node2vecHyper, Node2vecParams, Node2vecFitChannels> {
+  checkOptions('embedding/node2vec', hyper, {
+    directed: 'boolean',
+    seed: 'number',
+    epochs: 'number',
+    window: 'number',
+    q: 'number',
+    weighted: 'boolean',
+    dimension: 'number',
+    negatives: 'number',
+    p: 'number',
+    walksPerNode: 'number',
+    length: 'number',
+  })
   return steppedEstimator<
     Node2vecHyper,
     Node2vecParams,
@@ -257,6 +271,19 @@ const HYPERBOLIC_FIT: ChannelTable<HyperbolicFitChannels> = {
 export function hyperbolicEmbedding(
   hyper: HyperbolicEmbeddingHyper,
 ): NodeEmbeddingEstimator<HyperbolicEmbeddingHyper, HyperbolicEmbeddingParams, HyperbolicFitChannels> {
+  checkOptions('embedding/hyperbolic', hyper, {
+    nodes: 'number',
+    seed: 'number',
+    epochs: 'number',
+    batchSize: 'number',
+    rate: 'number',
+    geometry: ['euclidean', 'poincare', 'lorentz'],
+    dimension: 'number',
+    negatives: 'number',
+    burnIn: 'number',
+    burnInFactor: 'number',
+    curvature: 'number',
+  })
   return steppedEstimator<
     HyperbolicEmbeddingHyper,
     HyperbolicEmbeddingParams,

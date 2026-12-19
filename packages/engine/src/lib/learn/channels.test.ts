@@ -2,6 +2,12 @@ import { algorithmRow, describeAlgorithmChannels } from '../../testing/algorithm
 import { heatProblem } from '../dynamics/pde/index.ts'
 import { defineEstimator, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
 import * as Lin from '../linear/index.ts'
+import { contrastiveDualEncoderChannels } from '../networks/contrastive-dual-encoder.ts'
+import { domainAdaptationChannels } from '../networks/domain-adaptation.ts'
+import { dpSgdChannels } from '../networks/dp-sgd.ts'
+import * as Networks from '../networks/index.ts'
+import { physicsInformedChannels } from '../networks/physics-informed-network.ts'
+import { gradientLeakageChannels, modelInversionChannels } from '../networks/privacy-attacks.ts'
 import { Linear } from '../nn/index.ts'
 import { sgd } from '../optim/index.ts'
 import { key, normal } from '../random/index.ts'
@@ -45,11 +51,8 @@ import {
 } from './channels.ts'
 import { dbnChannels, positionBasedChannels } from './click-models.ts'
 import { adaptiveConformalChannels, crossConformalChannels } from './conformal.ts'
-import { contrastiveDualEncoderChannels } from './contrastive-dual-encoder.ts'
 import { bayesianCoresetChannels, herdingChannels, kCenterGreedyChannels } from './coresets.ts'
 import { kliepChannels } from './density-ratio.ts'
-import { domainAdaptationChannels } from './domain-adaptation.ts'
-import { dpSgdChannels } from './dp-sgd.ts'
 import { ddmChannels } from './drift.ts'
 import { rfeChannels, rfecvChannels } from './feature-selection-wrappers.ts'
 import * as Learn from './index.ts'
@@ -68,10 +71,8 @@ import { evaluateCandidatesChannels, nestedCrossValidationChannels } from './mod
 import { mrmrChannels } from './mrmr.ts'
 import { gaussianNaiveBayes } from './naive-bayes.ts'
 import { pavaChannels } from './pava.ts'
-import { physicsInformedChannels } from './physics-informed-network.ts'
 import { hartCondensingChannels } from './preprocessing/hart-condensing.ts'
 import * as Preprocessing from './preprocessing/index.ts'
-import { gradientLeakageChannels, modelInversionChannels } from './privacy-attacks.ts'
 import { reliefChannels } from './relief.ts'
 import { selfPacedChannels } from './self-paced.ts'
 import { s3vmChannels } from './semi-supervised.ts'
@@ -182,7 +183,7 @@ const exLaplacian = {
   graphGamma: 1,
   normalised: false,
 } as const
-const exGraph = { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIter: 30, tol: 1e-3 } as const
+const exGraph = { kernel: 'rbf', gamma: 0.5, nNeighbors: 7, alpha: 0.2, maxIterations: 30, tol: 1e-3 } as const
 const N = 24
 const i = arange(N)
 const c0 = sin(i)
@@ -227,7 +228,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () => {
       const problem = heatProblem()
-      return Learn.physicsInformedAlgorithm(problem, problem.conditions(), {
+      return Networks.physicsInformedAlgorithm(problem, problem.conditions(), {
         hidden: [4],
         points: 8,
         steps: 6,
@@ -243,7 +244,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(
     () =>
-      Learn.contrastiveDualEncoderAlgorithm(
+      Networks.contrastiveDualEncoderAlgorithm(
         {
           a: [
             [0, 0],
@@ -295,7 +296,7 @@ describeAlgorithmChannels([
   algorithmRow(() => Learn.kliepAlgorithm([[0], [1], [2]], [[1], [2], [3]], { sigma: 1 }), kliepChannels, 20),
   algorithmRow(
     () =>
-      Learn.domainAdaptationAlgorithm({
+      Networks.domainAdaptationAlgorithm({
         extractor: new Linear(3, 4, { key: key(1) }),
         head: new Linear(4, 2, { key: key(2) }),
         source: {
@@ -323,7 +324,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(
     () =>
-      Learn.dpSgdAlgorithm(
+      Networks.dpSgdAlgorithm(
         new Linear(1, 1, { key: key(1) }),
         { x: [[1], [2], [3], [4]], y: [[1], [2], [3], [4]] },
         {
@@ -358,7 +359,7 @@ describeAlgorithmChannels([
   ),
   algorithmRow(() => Learn.knockoffScaleAlgorithm(covariance), knockoffScaleChannels, 30),
   algorithmRow(
-    () => Learn.ncaAlgorithm(exBlobs, { init: 'identity', maxIter: 20, gradTol: 1e-6, nComponents: 1 }, key(0)),
+    () => Learn.ncaAlgorithm(exBlobs, { init: 'identity', maxIterations: 20, gradTol: 1e-6, nComponents: 1 }, key(0)),
     ncaChannels,
     20,
   ),
@@ -366,7 +367,7 @@ describeAlgorithmChannels([
     () =>
       Learn.lmnnAlgorithm(
         exBlobs,
-        { nNeighbors: 1, mu: 0.5, init: 'identity', maxIter: 10, learningRate: 1e-3, tol: 1e-9 },
+        { nNeighbors: 1, mu: 0.5, init: 'identity', maxIterations: 10, learningRate: 1e-3, tol: 1e-9 },
         key(0),
       ),
     lmnnChannels,
@@ -387,7 +388,7 @@ describeAlgorithmChannels([
     () =>
       Learn.coTeachingAlgorithm(
         { x: [[0], [1], [5], [6]], y: [0, 0, 1, 1] },
-        { base: gaussianNaiveBayes(), forgetRate: 0.25, rampRounds: 2, maxRounds: 4 },
+        { estimator: gaussianNaiveBayes(), forgetRate: 0.25, rampRounds: 2, maxRounds: 4 },
       ),
     coTeachingChannels,
     6,
@@ -395,7 +396,7 @@ describeAlgorithmChannels([
   algorithmRow(() => Learn.pavaAlgorithm(noisyRamp), pavaChannels, 40),
   algorithmRow(
     () =>
-      Learn.modelInversionAlgorithm(
+      Networks.modelInversionAlgorithm(
         (x) =>
           matmul(
             x,
@@ -414,7 +415,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () => {
       const layer = new Linear(2, 2, { key: key(3) })
-      return Learn.gradientLeakageAlgorithm((p, x) => layer.apply(p, x), layer.params, layer.params, 0, [2], {
+      return Networks.gradientLeakageAlgorithm((p, x) => layer.apply(p, x), layer.params, layer.params, 0, [2], {
         steps: 6,
       })
     },
@@ -427,7 +428,7 @@ describeAlgorithmChannels([
       Learn.selfPacedAlgorithm(
         { x: [[0], [0.2], [0.4], [5], [5.2], [5.4], [5.1]], y: [0, 0, 0, 1, 1, 1, 0] },
         {
-          base: gaussianNaiveBayes(),
+          estimator: gaussianNaiveBayes(),
           lambda0: 1,
           startFraction: 0.5,
           growth: 2,
@@ -443,7 +444,7 @@ describeAlgorithmChannels([
     () =>
       Learn.selfTrainingAlgorithm(
         { x: [[0], [0.2], [0.4], [5], [5.2], [5.4]], y: [0, -1, -1, 1, -1, -1] },
-        { base: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIter: 10 },
+        { estimator: gaussianNaiveBayes(), criterion: 'threshold', threshold: 0.75, kBest: 10, maxIterations: 10 },
       ),
     selfTrainingChannels,
     10,
@@ -451,7 +452,7 @@ describeAlgorithmChannels([
   algorithmRow(
     () =>
       Learn.coTrainingAlgorithm(exSemi, {
-        base: gaussianNaiveBayes(),
+        estimator: gaussianNaiveBayes(),
         viewA: null,
         viewB: null,
         growth: 2,
@@ -466,7 +467,7 @@ describeAlgorithmChannels([
     () =>
       Learn.triTrainingAlgorithm(
         { x: [[0], [1], [2], [5], [6], [7]], y: [0, 0, -1, 1, 1, -1] },
-        { base: gaussianNaiveBayes(), maxRounds: 3 },
+        { estimator: gaussianNaiveBayes(), maxRounds: 3 },
       ),
     triTrainingChannels,
     10,
@@ -491,11 +492,11 @@ describeAlgorithmChannels([
       Learn.s3vmAlgorithm(
         { x: [[0], [1], [5], [6]], y: [0, -1, -1, 1] },
         {
-          base: svc({ kernel: 'linear' }),
+          estimator: svc({ kernel: 'linear' }),
           unlabelledWeight: 1,
           startWeight: 0.1,
           positiveFraction: null,
-          maxSteps: 50,
+          maxIterations: 50,
         },
       ),
     s3vmChannels,
@@ -555,7 +556,7 @@ describeAlgorithmChannels([
         mode: 'one-coin',
         classes: null,
         smoothing: 0,
-        maxIter: 50,
+        maxIterations: 50,
         tol: 1e-10,
         mSteps: 5,
       }),
@@ -564,16 +565,22 @@ describeAlgorithmChannels([
   ),
   algorithmRow(
     () =>
-      Learn.labelModelAlgorithm(exVotes, { classes: null, ignore: [], classBalance: null, maxIter: 50, tol: 1e-12 }),
+      Learn.labelModelAlgorithm(exVotes, {
+        classes: null,
+        ignore: [],
+        classBalance: null,
+        maxIterations: 50,
+        tol: 1e-12,
+      }),
     labelModelChannels,
     50,
   ),
   algorithmRow(
     () =>
       Learn.multipleInstanceAlgorithm(Learn.bagData([[0], [0.1], [3], [0.2]], [0, 0, 1, 1], { y: [0, 0, 1, 1] }), {
-        base: gaussianNaiveBayes(),
+        estimator: gaussianNaiveBayes(),
         mode: 'instance',
-        maxIter: 10,
+        maxIterations: 10,
       }),
     multipleInstanceChannels,
     10,

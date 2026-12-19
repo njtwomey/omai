@@ -653,7 +653,9 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `message-passing` | message passing on factor graphs of exponential families: EP and VMP as settings of one engine (sum-product rules for four operators), 69 factor operators, variations (power, alpha, numerical, stochastic, regions, expectation consistent, AMP), anytime runs                                                                                                                                                                                                                        |
 | `probprog`        | probabilistic programs and model specs, model analysis and structure reports, inference engines and the planner, a method per engine, validation and benchmark models, posteriors                                                                                                                                                                                                                                                                                                       |
 | `estimator`       | the estimator protocol: estimator and fitted interfaces, fit options, input checks, explained fits, the bases                                                                                                                                                                                                                                                                                                                                                                           |
-| `learn`           | preprocessing, composition, model selection, calibration, conformal, active learning, privacy, the models                                                                                                                                                                                                                                                                                                                                                                               |
+| `learn`           | the toolkit around models: preprocessing, composition, model selection, calibration, conformal, active learning, wrappers, small classical models                                                                                                                                                                                                                                                                                                                                       |
+| `networks`        | neural networks as estimators: MLPs, autoencoders, encoders, graph networks, neural ODEs, PINNs, training regimes                                                                                                                                                                                                                                                                                                                                                                       |
+| `recommenders`    | recommenders from logs of who took what: popularity, neighbours, ALS, EASE, SLIM, SVD++, LightGCN                                                                                                                                                                                                                                                                                                                                                                                       |
 | `nn`              | neural networks: functional layers, modules, blocks, description, training, decoding                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `tune`            | studies, objectives, samplers, pruners, multi-fidelity schedules                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `datasets`        | dataset generators with exact truths, vendored real datasets, themed dataset collections                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -4891,6 +4893,12 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
 - `stepped.ts`: sessions for one-call fits that iterate: `steppedEstimator` gives a fit that runs as one call a `method` and
   a `session` on the observable base (`SteppedLoop`, `Stepping`, `SteppedEstimator`), so its state can be read, sought,
   probed and forked at every iteration, and `timedSteps` records the time of each step.
+- `scored.ts`: a classifier's verbs from its class scores (`classifierFromScores`, `scoredAnswers`, `labelsFromScores`,
+  `probaFromScores`) and the default scores (`accuracyOf`, `r2Of`), for every domain that builds a classifier from scores.
+- `members.ts`: what a composite does with the fits under it: `innerFitOptions` (a member fit nested under the parent
+  run), `fittedEnd` and `membersEnd` (the worst member status), and `brokenFit` with `BROKEN_BASE` (a base that diverges,
+  for the wrappers' tests of that status).
+- `candidate.ts`: `candidateOf` and `withCandidate`, a search candidate as a flat record of options and back.
 - `_estimator.ts` (private): `bareEstimator`, the builder of the protocol with no channels that the bases wrap.
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
   with typed, opt-in channels (`observable(particular)`: `channels` listed by name, `FitKey` and `PredictKey`,
@@ -4964,7 +4972,8 @@ FooPath>` type (the recipe is in `IterativeParticular`'s TSDoc). Migrated: `svm/
 ### 4.33 `learn/`: the toolkit around models (scikit-learn's non-model modules)
 
 - The estimator protocol and the observable, direct, defined and iterative bases are `estimator/` (4.32b), the
-  trainer base is `nn/trainer/` (4.34) and the agent base `agents/agent-base.ts` (4.60).
+  trainer base is `nn/trainer/` (4.34) and the agent base `agents/agent-base.ts` (4.60). The networks trained as
+  estimators are `networks/` (4.33b) and the recommenders `recommenders/` (4.33c).
 - `sweep.ts`: the sweep and repeated-fit base. `sweep(spec)` is an `Algorithm` with one trial per step
   (a configuration at a repeat) that runs an inner `Method` as an eager `session` over a `grid` or `sample` of some of
   its knobs (`knobsOf` picks them), or over explicit configurations, under paired keys (repeat `r` is the same key in
@@ -5072,123 +5081,21 @@ modAL for active learning, diffprivlib and opacus for privacy
   rank (Roy and Vetterli, RankMe) and centred kernel alignment (`cka`, linear and RBF; invariant to rotations), and `anisotropy`
   (the mean cosine between random pairs, in closed form).
 - `similarity.ts`: representation similarity beyond CKA: `canonicalCorrelations`, `meanCca`, `svcca`, `pwcca` and `procrustesSimilarity`.
-- `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
-  (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
-  (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
-- `image-classifier.ts`: `imageClassifier`, a network asked for by name (`imageNetworks` of `nn/blocks`: LeNet, VGG,
-  ResNet, vision transformer, gMLP) on the trainer base, over rows of pixels (`image` gives the shape unless the rows
-  are square one-channel images); derived paths `layers/norm`, `layers/zeros` and `layers/grad-norm` (per layer, on
-  the first 32 rows), predict channel `query/layers` (what every layer gave for the queries, by name), and
-  `imageNetworkOf`, the fitted network with its weights, to cut for attribution.
-- `mlp.ts`: `mlpClassifier` and `mlpRegressor`, scikit-learn's `MLPClassifier` and `MLPRegressor` on the trainer base,
-  sharing `MlpHyper` and `MLP_DEFAULTS`: hidden widths, activation (`relu`, `tanh`, `logistic`, `identity`), the
-  `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a schedule) or `lbfgs` (an L-BFGS phase
-  of `nn`'s trainer over all the rows), scikit-learn's L2 penalty `alpha |W|^2 / (2 n)` on the weights, `max_iter` as
-  epochs or iterations, batch size `min(200, n)`; cross-entropy over a logit per class, or half the mean squared error
-  over one linear output per target; the verbs of the kind, session and tape of the base. Without hidden layers the
-  classifier is multinomial logistic regression (tested against `linear/multinomial`) and the regressor ridge
-  regression (tested against the closed form).
-- `autoencoder.ts`: `autoencoder`, an encoder and a mirrored decoder (`mlp`, linear code and output) on the trainer
-  base, trained on the mean squared error of rebuilding each row; `hidden: []` is the linear autoencoder, held to PCA's
-  reconstruction error; `noise` (Gaussian) and `masking` make it a denoising autoencoder; `transform` and
-  `inverseTransform`; derived paths `ae/error` and `ae/code` on up to 256 rows, channels `query/code` and `query/error`.
-- `federated.ts`: `federatedClassifier` over clients simulated in the tab (`splitClients`: uniform, label shards or
-  Dirichlet), each round a few local steps and a size-weighted average (`mergeModels`); `mu > 0` is FedProx. The
-  algorithm is `federatedAveragingAlgorithm`; `fed/drift` and `fed/localAccuracy` show client drift.
-- `continual.ts`: `continualClassifier` learns a sequence of tasks made from one dataset (features permuted, or a
-  few new classes at a time) with plain training, rehearsal or elastic weight consolidation (`fisherDiagonal`);
-  `forgetting` and the `cl/` channels measure what the earlier tasks lose.
-- `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
-  `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
-  `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
-  `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
-  describe are in `_trainer-paths.ts`.
-- `graph-classification.ts`: `graphClassifier` and `graphRegressor`, message passing over the disjoint union of a batch
-  of graphs, a pooling over each graph and a two-layer head, with the slots `graphLayers` (GIN, GCN, GraphSAGE, GATv2)
-  and `graphPoolings` (sum, mean, max, attention, top-k and DiffPool) and the node inputs (features, constant, degree,
-  random-walk return probabilities).
-- `graph-autoencoder.ts`: `graphAutoencoder` and `variationalGraphAutoencoder` (Kipf and Welling 2016): a GCN encoder of
-  one graph and an inner-product decoder, for link prediction and node vectors.
-- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix (node features may
-  follow it) with a few nodes labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer)
-  shows over-smoothing, and `labelPropagation` with a precomputed graph is the baseline.
 - `link-prediction.ts`: `neighbourhoodLinkPredictor`, the neighbourhood scores of `graph/link-prediction.ts` as an
   estimator of pairs, with the terms each common neighbour adds (`linkScoreTerms`).
-- `self-supervised.ts`: encoders learnt without labels on the trainer base: `simclr` (two views, NT-Xent) and `byol`
-  (predictor, stopped gradient, a moving-average target in the buffers; `momentum: 0` is SimSiam), with `transform`,
-  `project` and `views`. Collapse is watched through `ssl/spread`, `ssl/effectiveRank`, `ssl/alignment`,
-  `ssl/uniformity`, `ssl/knnAccuracy` and `byol/targetGap`.
-- `semi-supervised-network.ts`: `semiSupervisedClassifier`, a network over rows whose targets are partly `-1`, on the
-  iterative base: cross-entropy on the labelled rows plus a ramped term on the unlabelled ones from the table
-  `semiSupervisedMethods` (supervised baseline, pseudo-labels, entropy minimisation, Pi-model, mean teacher, VAT,
-  FixMatch). Channels `semi/...` (losses, weight, share used, confidence, teacher agreement, class shares,
-  probabilities of unlabelled rows) show confirmation bias.
-- `metric-encoder.ts`: `metricEncoder`, a network that learns a metric from labelled rows, with the table
-  `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
-  `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
-  the margin, recall, distances within and between classes, spread, codes, class vectors).
-- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
-  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
-  pairs and non-pairs, codes).
-- `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
-  examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
-  `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
-  means or attention).
-- `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
-  column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
-- `conditional-vae.ts`: `conditionalVariationalAutoencoder`, a variational autoencoder whose encoder and decoder are both
-  told a condition (class labels, one-hot, or a matrix of values); `sample(n, { condition })` draws rows that follow it,
-  `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
-  takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
-  `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
-- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
-  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
-  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
-- `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
-  `popularityRecommender`, `itemKnnRecommender` and `userKnnRecommender` (cosine neighbours, `columnNeighbours`) and
-  `implicitAlsRecommender` (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with
-  `leaveLastOut` and `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last
-  item; with no times the last row decides, so shuffle rows that are sorted by item). `_recommender.ts` holds what the
-  recommender files share (the log of who took what, the `recommend` and `scoresFor` verbs, the taken matrix).
-- `recommender-linear.ts`: `easeRecommender` (EASE, the ridge item to item weights in closed form) and
-  `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
-  descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
-- `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
-  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
-- `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
-  through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
-  `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the
   base's `penalty`; derived paths `kan/curves` (every edge on a grid with its magnitude), `kan/edge/<l>/<i>/<j>`,
   `kan/grids`, `kan/penalty`, `kan/l1`, `kan/entropy`, `kan/coef`, `kan/sparsity`, `kan/scales`; the fitted value adds
   `edgeCurve`, `curves`, `grids`, `edgeScales`, `sparsity`, `prune`, `symbolic` and `formula`.
-- `bayes-by-backprop.ts`: `bayesByBackpropRegressor` and `bayesByBackpropClassifier`, Bayesian neural networks
-  (`nn/variational`) on the trainer base: hidden widths, activation, the forward estimator (`bayesEstimators`), prior scale,
-  initial posterior scale, a known or learned noise, the KL weight and its warm-up, the optimiser and schedule as slots;
-  the objective is the negative ELBO per row (`meanNll` plus `klPenalty` through the base's `penalty`); derived paths
-  `bnn/kl`, `bnn/nll`, `bnn/elbo`, `bnn/klWeight`, `bnn/posteriorScale`, `bnn/noise`, `bnn/predictive` (the predictive on a
-  grid, one input); the fitted value adds `predictive` (Monte Carlo, with the epistemic and aleatoric variances), `kl`,
-  `posterior` and, for the classifier, `predictProba` as the average over weight draws.
-- `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`, the fitter of the kind `bayes-by-backprop` of the variational suite: it
-  fits `bayesByBackpropRegressor` to a target that carries the data of a small regression network and gives the output at the test
-  inputs as normal marginals (written against the shape of a target, since `probprog` imports `learn`).
-- `kan-progressive.ts`: `progressiveKan`, the paper's loop (train with the sparsification penalties, prune, refine the grid
-  by refitting every edge, train again, down a list of grid sizes) as a staged `Algorithm` on the iterative base; the state
-  (a `KanSpec`, the training state, the phase) serialises, a step is a minibatch or one structural change, the first
-  stage also moves the grid to the data (pykan's `update_grid_from_samples`); paths `kan/curves`, `kan/grids`, `kan/sparsity`,
-  `kan/stage` and the events `kan/prune`, `kan/refine`, `kan/grid-update`; `progressivePlan` gives the phases of a
-  hyperparameter set and `with({ plan })` replaces them. `kanVerbs` (in `kan.ts`) are the KAN verbs of any network and state.
 - `dummy.ts`: the baselines that ignore the features: `dummyClassifier` (`prior`, `most_frequent`, `stratified` and
   `uniform` from a key kept in the fitted parameters, `constant`; weighted frequencies) and `dummyRegressor` (`mean`,
   `median`, `quantile`, `constant`; weighted) with `weightedQuantile`. oracle: `learn/dummy` (sklearn.dummy, the
   deterministic strategies).
-- `reservoir.ts`, `laplace.ts`, `noise-contrastive.ts`: estimators of one call with typed observables over routines of
-  `nn` and `stats`: `echoStateNetwork` (`esnFit` with the states and weights of the fit and the states of a query),
-  `lastLayerLaplaceEstimator` (the curvature, covariance and marginal likelihood; the features and the variance from the
-  weights of a query; rebuilt from stored numbers by `lastLayerPosterior`), `nceEstimator` and `rankingNceEstimator` (the
-  objective and gradient at every solver step; the model's and the noise's log densities of a query).
+- `noise-contrastive.ts`: estimators of one call with typed observables over routines of `stats`: `nceEstimator` and
+  `rankingNceEstimator` (the objective and gradient at every solver step; the model's and the noise's log densities of a
+  query).
 - `compose.ts`: `pipeline`, `featureUnion`, `columnTransformer`, `transformedTargetRegressor`, step inspection
   (intermediate outputs recorded by policy), caching of fitted steps.
 - `model-selection/splitters.ts`: the splitter contract; holdout and train/validation/test splits; k-fold,
@@ -5298,8 +5205,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   neighbour (`lmnnAlgorithm`, gradient descent with the adaptive step logging `objective`, `impostors`, `step` and
   `transform`; `largeMarginNearestNeighbour`). Transformers on the iterative base. oracle: `learn/metric_learning`
   against `sklearn.neighbors.NeighborhoodComponentsAnalysis` (objective, gradient and fits scored by its own loss).
-- `_classify.ts` (private): the verbs of a classifier from class scores, the default scores, `rowsAlgorithm` (the rows of
-  the training set revealed one per step, which closed-form and memory-based learners use as their algorithm).
+- `_classify.ts` (private): `rowsAlgorithm` (the rows of the training set revealed one per step, which closed-form and
+  memory-based learners use as their algorithm) and `prefixOf`. The verbs of a classifier from class scores are
+  `estimator/scored.ts`.
 - `conformal.ts`: split conformal regression, conformalised quantile regression, conformal classification (LAC, APS,
   RAPS with tuning), Mondrian conformal, jackknife+ and CV+, conformal for time series (adaptive conformal inference),
   and weighted conformal regression under covariate shift (`weightedConformalQuantile`, `weightedConformalRegressor`, which
@@ -5309,18 +5217,6 @@ modAL for active learning, diffprivlib and opacus for privacy
   refit), query-strategy contract (uncertainty, margin, entropy, random, ranked batch, expected error reduction, query
   by committee, expected model change, BALD and BatchBALD, density-weighted uncertainty, k-centre core sets through
   `coresets.ts`, BADGE), budget handling. `activeLearningAlgorithm` is the stepped form.
-- `neural-ode.ts`: `neuralOdeClassifier` on the trainer base: a neural ODE, an augmented one or a ResNet (untied residual
-  blocks), the solver and its gradient (through the steps or by the adjoint) as options, and the path of every row through
-  the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
-- `physics-informed-network.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
-  soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
-  weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
-- `contrastive-dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
-  `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
-  temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
-  space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
-- `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
-  between sets of weights.
 - `svfm.ts`: stochastic vector field mixtures (the paper's units are not built, the vector-field ones are): `svfmAlgorithm`
   (Adam on minibatches through the RK4 steps; mixture density loss with the transport and variance regularisers; pick and
   stick or forward filtering over learnt emissions and transitions, the component states moment-matched) and the `svfm`
@@ -5343,26 +5239,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   score `ulsifLoo`.
 - `feature-alignment.ts`: `coralTransform`, the closed-form correlation alignment of source rows to a target (whiten with the
   source covariance, re-colour with the target's; optional mean matching), with a function aligning more source rows.
-- `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,
-  `adaptDomains`): source-only, importance weighting (the weights of `classifierDensityRatio` unless given), Deep CORAL, MMD
-  and DANN (through `gradientReversal`, with `dannSchedule` for the reversal factor), minibatched alignment terms, and the
-  class weights of partial domain adaptation (PADA). Logs `adapt/loss`, `adapt/sourceLoss`, `adapt/alignment`, `adapt/lambda`.
-  It sits in `learn`, which already depends on `nn` for its networks; the planned `transfer/` folder below is not made.
 - `privacy.ts`: Laplace, Gaussian (classic and analytic) and exponential mechanisms, randomised response, composition,
   RDP accounting for the subsampled Gaussian.
-- `dp-sgd.ts`: differentially private training: `perExampleGradients` (`vmap` of `valueAndGrad`), `clipPerExample`
-  (flat clipping to a norm bound, the clipped share), `privateGradient` and `dpGradientTransformation` (the Gaussian
-  noise stage, a `GradientTransformation` for the sum of clipped gradients), `dpSgdStep` (a step over `TrainState`),
-  `dpSgdAlgorithm` (Poisson batches, the Renyi account on the tape: `budget/epsilon`, `budget/rdp`, with
-  `training/clippedShare` and `training/noiseNorm`), `dpEpsilon` and `noiseMultiplierFor` (the accountant and its
-  inverse over `privacy.ts`). The accountant is checked against opacus on Abadi et al.'s, TensorFlow Privacy's and
-  Opacus's MNIST settings (`oracle/cases/learn/privacy.py`).
-- `privacy-attacks.ts`: attacks on a trained model, models as logits functions: membership inference by
-  `lossThresholdAttack`, `shadowModelAttack` (shadows calibrate the loss threshold) and `likelihoodRatioAttack` (LiRA,
-  online, per-record Gaussians of `confidenceLogit`), scored by `membershipReport` (AUC, best accuracy, advantage, TPR
-  at low FPR); `attributeInference` (Bayes over candidate values of a hidden feature); `modelInversionAlgorithm`
-  (gradient ascent on a class, stepped); gradient leakage by `analyticGradientLeak` (exact for a first linear layer) and
-  `gradientLeakageAlgorithm` (deep leakage from gradients, stepped); `extractionAttack`.
 - `semi-supervised.ts`: rows with target `-1` (NaN for regression) are unlabelled. `selfTraining`, `coTraining` (two
   feature views, shared labelled set, product of the views) and `triTraining` (Zhou and Li's error and size conditions)
   over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
@@ -5389,6 +5267,156 @@ modAL for active learning, diffprivlib and opacus for privacy
   are recovered.
 - `noisy-labels.ts`: `forwardCorrectedLoss` and `backwardCorrectedLoss` (Patrini et al.), `smallLossSelection` and
   `coTeaching` (two models exchanging their small-loss rows over any probabilistic base).
+
+### 4.33b `networks/`: neural networks as estimators
+
+The networks trained as estimators, moved out of `learn` in December 2026 (decision P2-D5 of the second review pass,
+`docs/code-review/findings/periodic-2026-12-pass2.md`) so that `learn` is the toolkit and its entry point does not load
+`nn` for them. They are built on the trainer base of `nn/trainer/` (4.34) and use the toolkit of `learn` (channels,
+neighbours, density ratios, privacy accounting, representation measures); nothing in `learn` imports them. `kan.ts`
+(the KAN regressor and classifier) stays in `learn` until the pages that import `kanRegressor` from `omai-engine/learn`
+move to this entry point; `kan-progressive.ts` here builds on it.
+
+- `reservoir.ts`, `laplace.ts`: estimators of one call with typed observables over routines of `nn`: `echoStateNetwork`
+  (`esnFit` with the states and weights of the fit and the states of a query) and `lastLayerLaplaceEstimator` (the
+  curvature, covariance and marginal likelihood; the features and the variance from the weights of a query; rebuilt from
+  stored numbers by `lastLayerPosterior`).
+- `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
+  (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
+  (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
+- `image-classifier.ts`: `imageClassifier`, a network asked for by name (`imageNetworks` of `nn/blocks`: LeNet, VGG,
+  ResNet, vision transformer, gMLP) on the trainer base, over rows of pixels (`image` gives the shape unless the rows
+  are square one-channel images); derived paths `layers/norm`, `layers/zeros` and `layers/grad-norm` (per layer, on
+  the first 32 rows), predict channel `query/layers` (what every layer gave for the queries, by name), and
+  `imageNetworkOf`, the fitted network with its weights, to cut for attribution.
+- `mlp.ts`: `mlpClassifier` and `mlpRegressor`, scikit-learn's `MLPClassifier` and `MLPRegressor` on the trainer base,
+  sharing `MlpHyper` and `MLP_DEFAULTS`: hidden widths, activation (`relu`, `tanh`, `logistic`, `identity`), the
+  `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a schedule) or `lbfgs` (an L-BFGS phase
+  of `nn`'s trainer over all the rows), scikit-learn's L2 penalty `alpha |W|^2 / (2 n)` on the weights, `max_iter` as
+  epochs or iterations, batch size `min(200, n)`; cross-entropy over a logit per class, or half the mean squared error
+  over one linear output per target; the verbs of the kind, session and tape of the base. Without hidden layers the
+  classifier is multinomial logistic regression (tested against `linear/multinomial`) and the regressor ridge
+  regression (tested against the closed form).
+- `autoencoder.ts`: `autoencoder`, an encoder and a mirrored decoder (`mlp`, linear code and output) on the trainer
+  base, trained on the mean squared error of rebuilding each row; `hidden: []` is the linear autoencoder, held to PCA's
+  reconstruction error; `noise` (Gaussian) and `masking` make it a denoising autoencoder; `transform` and
+  `inverseTransform`; derived paths `ae/error` and `ae/code` on up to 256 rows, channels `query/code` and `query/error`.
+- `federated.ts`: `federatedClassifier` over clients simulated in the tab (`splitClients`: uniform, label shards or
+  Dirichlet), each round a few local steps and a size-weighted average (`mergeModels`); `mu > 0` is FedProx. The
+  algorithm is `federatedAveragingAlgorithm`; `fed/drift` and `fed/localAccuracy` show client drift.
+- `continual.ts`: `continualClassifier` learns a sequence of tasks made from one dataset (features permuted, or a
+  few new classes at a time) with plain training, rehearsal or elastic weight consolidation (`fisherDiagonal`);
+  `forgetting` and the `cl/` channels measure what the earlier tasks lose.
+- `vae.ts`: `variationalAutoencoder` (Gaussian encoder, `beta`-weighted negative ELBO) and
+  `vectorQuantisedAutoencoder` (a codebook among the parameters, straight-through quantiser) on the trainer base;
+  `anomalyScore` is the error of rebuilding a row. Collapse is watched through `vae/klPerUnit`, `vae/activeUnits`,
+  `vq/usage` and `vq/perplexity`. What they share with `autoencoder.ts` is in `_autoencoding.ts`; the trainer paths they and `physics-informed.ts`
+  describe are in `_trainer-paths.ts`.
+- `graph-classification.ts`: `graphClassifier` and `graphRegressor`, message passing over the disjoint union of a batch
+  of graphs, a pooling over each graph and a two-layer head, with the slots `graphLayers` (GIN, GCN, GraphSAGE, GATv2)
+  and `graphPoolings` (sum, mean, max, attention, top-k and DiffPool) and the node inputs (features, constant, degree,
+  random-walk return probabilities).
+- `graph-autoencoder.ts`: `graphAutoencoder` and `variationalGraphAutoencoder` (Kipf and Welling 2016): a GCN encoder of
+  one graph and an inner-product decoder, for link prediction and node vectors.
+- `node-classification.ts`: `gcnClassifier`, a graph convolutional network over an adjacency matrix (node features may
+  follow it) with a few nodes labelled (`-1` unlabelled); `gnn/distance` (how far apart the nodes stay, layer by layer)
+  shows over-smoothing, and `labelPropagation` with a precomputed graph is the baseline.
+- `self-supervised.ts`: encoders learnt without labels on the trainer base: `simclr` (two views, NT-Xent) and `byol`
+  (predictor, stopped gradient, a moving-average target in the buffers; `momentum: 0` is SimSiam), with `transform`,
+  `project` and `views`. Collapse is watched through `ssl/spread`, `ssl/effectiveRank`, `ssl/alignment`,
+  `ssl/uniformity`, `ssl/knnAccuracy` and `byol/targetGap`.
+- `semi-supervised-network.ts`: `semiSupervisedClassifier`, a network over rows whose targets are partly `-1`, on the
+  iterative base: cross-entropy on the labelled rows plus a ramped term on the unlabelled ones from the table
+  `semiSupervisedMethods` (supervised baseline, pseudo-labels, entropy minimisation, Pi-model, mean teacher, VAT,
+  FixMatch). Channels `semi/...` (losses, weight, share used, confidence, teacher agreement, class shares,
+  probabilities of unlabelled rows) show confirmation bias.
+- `metric-encoder.ts`: `metricEncoder`, a network that learns a metric from labelled rows, with the table
+  `metricLosses` (triplets mined semi-hard, batch-hard or all; supervised contrastive; ProxyNCA; Proxy-Anchor), and
+  `retrievalRecall`. Judged on classes held out of training. Channels `metric/...` (loss, share of triplets that break
+  the margin, recall, distances within and between classes, spread, codes, class vectors).
+- `dual-encoder.ts`: `dualEncoder`, projection heads over the features of two frozen towers, with the table
+  `dualLosses` (CLIP, SigLIP) and a learnt sharpness. Channels `dual/...` (loss, scale, recall both ways, cosines of
+  pairs and non-pairs, codes).
+- `few-shot-network.ts`: `fewShotNetwork`, an embedding trained by episodes to tell new classes apart from a few
+  examples, with the table `fewShotMethods` (prototypical and matching networks) and the verbs `classify` and
+  `evaluate`. Channels `fewshot/...` (loss and accuracy of each episode, its classes, codes, probabilities, class
+  means or attention).
+- `views.ts`: `viewMakers`, the table of what two views of a row are: `tabular` (entries swapped for values the same
+  column takes elsewhere, after SCARF) and `image` (small rotations, shifts and shears, noise and brightness).
+- `conditional-vae.ts`: `conditionalVariationalAutoencoder`, a variational autoencoder whose encoder and decoder are both
+  told a condition (class labels, one-hot, or a matrix of values); `sample(n, { condition })` draws rows that follow it,
+  `sampleAccuracy(classify)` says how often a classifier of the real rows agrees, `withCondition` makes the rows a `query`
+  takes. Channels `cvae/classAccuracy` (a nearest-class-mean classifier of the real rows on decoded prior draws, per class),
+  `cvae/conditionEffect` (does the decoder use the condition), `cvae/latent`, `cvae/klPerUnit` and the loss parts.
+- `physics-informed.ts`: `physicsInformedOscillator`, a network of time fitted to measured rows, the initial
+  conditions and the residual of the damped oscillator's equation (`losses/physics.ts`), Adam then L-BFGS;
+  `dampedOscillation` is the exact solution and the `pinn/` channels follow the residual, the conditions and the error.
+- `bayes-by-backprop.ts`: `bayesByBackpropRegressor` and `bayesByBackpropClassifier`, Bayesian neural networks
+  (`nn/variational`) on the trainer base: hidden widths, activation, the forward estimator (`bayesEstimators`), prior scale,
+  initial posterior scale, a known or learned noise, the KL weight and its warm-up, the optimiser and schedule as slots;
+  the objective is the negative ELBO per row (`meanNll` plus `klPenalty` through the base's `penalty`); derived paths
+  `bnn/kl`, `bnn/nll`, `bnn/elbo`, `bnn/klWeight`, `bnn/posteriorScale`, `bnn/noise`, `bnn/predictive` (the predictive on a
+  grid, one input); the fitted value adds `predictive` (Monte Carlo, with the epistemic and aleatoric variances), `kl`,
+  `posterior` and, for the classifier, `predictProba` as the average over weight draws.
+- `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`, the fitter of the kind `bayes-by-backprop` of the variational suite: it
+  fits `bayesByBackpropRegressor` to a target that carries the data of a small regression network and gives the output at the test
+  inputs as normal marginals (written against the shape of a target, since `probprog` imports `learn`).
+- `kan-progressive.ts`: `progressiveKan`, the paper's loop (train with the sparsification penalties, prune, refine the grid
+  by refitting every edge, train again, down a list of grid sizes) as a staged `Algorithm` on the iterative base; the state
+  (a `KanSpec`, the training state, the phase) serialises, a step is a minibatch or one structural change, the first
+  stage also moves the grid to the data (pykan's `update_grid_from_samples`); paths `kan/curves`, `kan/grids`, `kan/sparsity`,
+  `kan/stage` and the events `kan/prune`, `kan/refine`, `kan/grid-update`; `progressivePlan` gives the phases of a
+  hyperparameter set and `with({ plan })` replaces them. `kanVerbs` (in `kan.ts`) are the KAN verbs of any network and state.
+- `neural-ode.ts`: `neuralOdeClassifier` on the trainer base: a neural ODE, an augmented one or a ResNet (untied residual
+  blocks), the solver and its gradient (through the steps or by the adjoint) as options, and the path of every row through
+  the flow, frame by frame, with the evaluations of the field, in a query and as the `paths` verb.
+- `physics-informed-network.ts`: physics-informed networks as a traced algorithm (`physicsInformedAlgorithm`: Adam then L-BFGS,
+  soft or hard conditions, Fourier features, gradient and tangent-kernel loss weights, residual-adaptive points, causal
+  weights, learned coefficients) and the `physicsInformedNetwork` estimator, on the problems of `dynamics/pde/problems.ts`.
+- `contrastive-dual-encoder.ts`: two-tower contrastive training on paired views (`contrastiveDualEncoderAlgorithm` and the
+  `contrastiveDualEncoder` estimator): CLIP's softmax or SigLIP's sigmoid loss over the in-batch pairs, a fixed or learned
+  temperature, a tower started from given parameters and frozen (locked-image tuning, binding a new view to a trained
+  space), recording the retrieval of each row's partner, the alignment, the gap between the views and the embeddings.
+- `_parameters.ts` (private): `parameterVector`, a parameter tree as one vector, for the penalties and distances taken
+  between sets of weights.
+- `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,
+  `adaptDomains`): source-only, importance weighting (the weights of `classifierDensityRatio` unless given), Deep CORAL, MMD
+  and DANN (through `gradientReversal`, with `dannSchedule` for the reversal factor), minibatched alignment terms, and the
+  class weights of partial domain adaptation (PADA). Logs `adapt/loss`, `adapt/sourceLoss`, `adapt/alignment`, `adapt/lambda`.
+  It sits in `networks`; the planned `transfer/` folder below is not made.
+- `dp-sgd.ts`: differentially private training: `perExampleGradients` (`vmap` of `valueAndGrad`), `clipPerExample`
+  (flat clipping to a norm bound, the clipped share), `privateGradient` and `dpGradientTransformation` (the Gaussian
+  noise stage, a `GradientTransformation` for the sum of clipped gradients), `dpSgdStep` (a step over `TrainState`),
+  `dpSgdAlgorithm` (Poisson batches, the Renyi account on the tape: `budget/epsilon`, `budget/rdp`, with
+  `training/clippedShare` and `training/noiseNorm`), `dpEpsilon` and `noiseMultiplierFor` (the accountant and its
+  inverse over `privacy.ts`). The accountant is checked against opacus on Abadi et al.'s, TensorFlow Privacy's and
+  Opacus's MNIST settings (`oracle/cases/learn/privacy.py`).
+- `privacy-attacks.ts`: attacks on a trained model, models as logits functions: membership inference by
+  `lossThresholdAttack`, `shadowModelAttack` (shadows calibrate the loss threshold) and `likelihoodRatioAttack` (LiRA,
+  online, per-record Gaussians of `confidenceLogit`), scored by `membershipReport` (AUC, best accuracy, advantage, TPR
+  at low FPR); `attributeInference` (Bayes over candidate values of a hidden feature); `modelInversionAlgorithm`
+  (gradient ascent on a class, stepped); gradient leakage by `analyticGradientLeak` (exact for a first linear layer) and
+  `gradientLeakageAlgorithm` (deep leakage from gradients, stepped); `extractionAttack`.
+
+### 4.33c `recommenders/`: recommenders
+
+Recommenders from a log of who took what, moved out of `learn` with the networks (P2-D5). `recommender-graph.ts` is the
+one that loads `nn`.
+
+- `recommender.ts`: recommenders over rows `[user, item]` (`interactionRows`) behind `fit` and `recommend(user, k)`:
+  `popularityRecommender`, `itemKnnRecommender` and `userKnnRecommender` (cosine neighbours, `columnNeighbours`) and
+  `implicitAlsRecommender` (`implicitAlsAlgorithm` on the iterative base, the channels of `factorChannels`), with
+  `leaveLastOut` and `evaluateRecommenders` (recall, NDCG and catalogue coverage at k on each user's held-out last
+  item; with no times the last row decides, so shuffle rows that are sorted by item). `_recommender.ts` holds what the
+  recommender files share (the log of who took what, the `recommend` and `scoresFor` verbs, the taken matrix).
+- `recommender-linear.ts`: `easeRecommender` (EASE, the ridge item to item weights in closed form) and
+  `slimRecommender` on `slimAlgorithm` (SLIM: a non-negative elastic net per item by the library's Gram coordinate
+  descent, one sweep of every unsolved item per step; the weights, objective and non-zeros are channels).
+- `recommender-factors.ts`: `svdppRecommender`, SVD++ with the items taken fitted to 1 and sampled items to 0 (or the
+  ratings, with `useValues`), on `svdppAlgorithm` of `numerics/linalg/completion.ts`; one epoch per step.
+- `recommender-graph.ts`: `lightGcnRecommender` on `lightGcnAlgorithm` (LightGCN: layer-0 vectors only, propagation
+  through the normalised user-item graph with `spmm`, the layer mean, ranked by Bayesian personalised ranking and Adam);
+  `lightGcnPropagate` and `lightGcnLoss` are the differentiable pieces and the channels show every layer.
 
 ### 4.34 `nn/`: neural networks (torch.nn, torch.nn.functional, Flax, Haiku)
 

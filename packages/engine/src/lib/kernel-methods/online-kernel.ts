@@ -592,6 +592,17 @@ export const krls: EstimatorFactory<
         }),
       }) as unknown as Contract<KrlsState, KrlsPath | 'solver/dictionaryAdd'>,
   }),
+  {
+    criterion: ['coherence', 'ald', 'sliding-window'],
+    budget: 'number',
+    aldThreshold: 'number',
+    coherence: 'number',
+    regularisation: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  },
 )
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -816,4 +827,16 @@ export const norma: EstimatorFactory<
     chain: (p, h) => expansionChain('norma', p.centres, p.coef, p.nFeatures, p.kernel, h),
     verbs: (p, _h, chain) => expansionVerbs(chain, p.centres.length, p.nFeatures, Math.sqrt(2 * p.meanLoss)),
   }),
+  {
+    loss: ['squared', 'epsilon-insensitive'],
+    epsilon: 'number',
+    eta: 'number',
+    lambda: 'number',
+    budget: 'number',
+    epochs: 'number',
+    kernel: 'any',
+    gamma: 'any',
+    degree: 'number',
+    coef0: 'number',
+  },
 )

@@ -117,6 +117,20 @@ def cases() -> list[Case]:
             {"strategy": "quantile", "encode": "ordinal", "nBins": 3, "quantileMethod": "linear"},
         )
     )
+    # A k-means bin that no point chooses at the start is moved to the farthest point (review P2-04).
+    xe = np.array([[0.0], [0.0], [0.0], [0.0], [1.0], [2.0], [3.0], [3.0], [10.0]])
+    est = KBinsDiscretizer(n_bins=3, encode="ordinal", strategy="kmeans").fit(xe)
+    t = est.transform(xe)
+    out.append(
+        param_case(
+            "kbins/kmeans-empty",
+            "kbins",
+            [xe, xe],
+            {"transform": t, "inverse": est.inverse_transform(t), "edges": np.concatenate(est.bin_edges_)},
+            {"strategy": "kmeans", "encode": "ordinal", "nBins": 3},
+            rtol=1e-10,
+        )
+    )
     out.append(
         case(
             "binarizer", "binarizer", [x, z], {"transform": Binarizer(threshold=0.3).fit(x).transform(z)}, threshold=0.3

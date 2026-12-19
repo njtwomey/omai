@@ -5,12 +5,12 @@ import { moons } from '../../datasets/index.ts'
 import { baggingClassifier, stackingClassifier, votingClassifier } from '../../ensembles/index.ts'
 import { calibratedClassifierCV } from '../../learn/calibration.ts'
 import { pipeline } from '../../learn/compose.ts'
-import { mlpClassifier } from '../../learn/mlp.ts'
 import { crossValidate } from '../../learn/model-selection/cross-validation.ts'
 import { gridSearchCV } from '../../learn/model-selection/search.ts'
 import { gaussianNaiveBayes } from '../../learn/naive-bayes.ts'
 import { standardScaler } from '../../learn/preprocessing/scalers.ts'
 import { linearModel } from '../../linear/index.ts'
+import { mlpClassifier } from '../../networks/mlp.ts'
 import { key } from '../../random/index.ts'
 import { policies, type RunNode, recorder, runTree, startRun } from '../../trace/index.ts'
 import type { FitOptions, LearnData } from '../estimator.ts'
@@ -98,7 +98,7 @@ describe('a composite under the caller’s run is one tree', () => {
   })
 
   it('a search has each candidate’s folds under it, and each fold’s fit under the fold', () => {
-    const root = treeUnder((options) => gridSearchCV(lr, { l2: [0.1, 1] }, data, { cv: 2, ...options }))
+    const root = treeUnder((options) => gridSearchCV(lr, { alpha: [0.1, 1] }, data, { cv: 2, ...options }))
     const search = root.children.find((c) => c.run.name === 'search') as RunNode
     expect(names(search)).toEqual(['cross-validate', 'cross-validate'])
     for (const cv of search.children) {

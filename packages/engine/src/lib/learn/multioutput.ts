@@ -17,6 +17,7 @@ import {
   holding,
   type LearnData,
 } from '../estimator/estimator.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { fromView, hstackViews, type MatrixView, matrixView } from '../estimator/validation.ts'
 import { type Key, permutation } from '../random/index.ts'
 import { fromStorage, stack, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -457,11 +458,15 @@ export function outputChain<E extends Estimator>(
  * import { multiOutputRegressor } from 'omai-engine/learn'
  * import { kNeighboursRegressor } from 'omai-engine/learn'
  * import { toArray } from 'omai-engine/tensor'
- * const f = multiOutputRegressor(kNeighboursRegressor({ nNeighbors: 1 })).fit({ x: [[0], [1], [2]], y: [[0, 10], [1, 11], [2, 12]] })
+ * const f = multiOutputRegressor({ estimator: kNeighboursRegressor({ nNeighbors: 1 }) }).fit({ x: [[0], [1], [2]], y: [[0, 10], [1, 11], [2, 12]] })
  * toArray(f.predict([[1.1]])) // => [[1, 11]]
  * ```
  */
-export function multiOutputRegressor<E extends Estimator>(estimator: E): Holding<OutputsEstimator, E> {
+export function multiOutputRegressor<E extends Estimator>(options: {
+  readonly estimator: E
+}): Holding<OutputsEstimator, E> {
+  checkOptions('multi-output-regressor', options, { estimator: 'any' })
+  const { estimator } = options
   return independentOutputs('multi-output-regressor', estimator, 'regression')
 }
 
@@ -478,11 +483,15 @@ export function multiOutputRegressor<E extends Estimator>(estimator: E): Holding
  * import { multiOutputClassifier, kNeighboursClassifier } from 'omai-engine/learn'
  * import { toArray } from 'omai-engine/tensor'
  * const x = [[0], [1], [10], [11]]
- * const f = multiOutputClassifier(kNeighboursClassifier({ nNeighbors: 1 })).fit({ x, y: [[0, 5], [0, 5], [1, 7], [1, 7]] })
+ * const f = multiOutputClassifier({ estimator: kNeighboursClassifier({ nNeighbors: 1 }) }).fit({ x, y: [[0, 5], [0, 5], [1, 7], [1, 7]] })
  * toArray(f.predict([[0.4], [10.6]])) // => [[0, 5], [1, 7]]
  * ```
  */
-export function multiOutputClassifier<E extends Estimator>(estimator: E): Holding<OutputsEstimator, E> {
+export function multiOutputClassifier<E extends Estimator>(options: {
+  readonly estimator: E
+}): Holding<OutputsEstimator, E> {
+  checkOptions('multi-output-classifier', options, { estimator: 'any' })
+  const { estimator } = options
   return independentOutputs('multi-output-classifier', estimator, 'classification')
 }
 
@@ -499,16 +508,17 @@ export function multiOutputClassifier<E extends Estimator>(estimator: E): Holdin
  * ```ts
  * import { regressorChain, kNeighboursRegressor } from 'omai-engine/learn'
  * import { toArray } from 'omai-engine/tensor'
- * const f = regressorChain(kNeighboursRegressor({ nNeighbors: 1 }), { order: [1, 0] }).fit({
+ * const f = regressorChain({ estimator: kNeighboursRegressor({ nNeighbors: 1 }), order: [1, 0] }).fit({
  *   x: [[0], [1], [2]],
  *   y: [[0, 10], [1, 11], [2, 12]],
  * })
  * toArray(f.predict([[2.2]])) // => [[2, 12]]
  * ```
  */
-export function regressorChain<E extends Estimator>(
-  estimator: E,
-  options: { readonly order?: OutputsHyper['order'] } = {},
-): Holding<OutputsEstimator, E> {
+export function regressorChain<E extends Estimator>({
+  estimator,
+  ...options
+}: { readonly order?: OutputsHyper['order'] } & { readonly estimator: E }): Holding<OutputsEstimator, E> {
+  checkOptions('regressor-chain', { ...options, estimator }, { order: 'any', estimator: 'any' })
   return outputChain('regressor-chain', estimator, 'regression', options)
 }

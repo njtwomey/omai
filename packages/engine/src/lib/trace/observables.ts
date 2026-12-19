@@ -155,9 +155,11 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
     },
   },
   R4: {
-    summary: 'the root run ends with a status of the vocabulary and, unless it converged, a reason',
+    summary:
+      'the root run ends with a status of the vocabulary and, unless it converged, a reason; it ends converged with ' +
+      'no reason only when it declares a stop quantity (a count or a budget ends completed)',
     checklist: 'C5, C6, S10, F1',
-    parts: ['end', 'status', 'reason'],
+    parts: ['end', 'status', 'reason', 'converged'],
     kinds: {
       solver: 'required',
       estimator: 'required',
@@ -952,14 +954,32 @@ function quantityProblems(kind: ObservableKind, schema: TraceSchema): string[] {
   return problems
 }
 
-// R4, and the end checks of R7's budget: the end event, its status and its reason.
-function endProblems(rule: 'R4' | 'R7.budget', end: EndEvent | undefined): string[] {
+// The quantities of a stop test: a run that declares one of them can end converged on its own.
+const STOP_QUANTITIES: readonly MetricQuantity[] = ['stationarity', 'gap', 'residual', 'change']
+
+// R4, and the end checks of R7's budget: the end event, its status and its reason. With the run's declared schema, R4
+// also holds converged to the end-status rule: a run that counts (a metric of the quantity progress) and declares no stop
+// quantity ended on its count, which is completed with a reason, unless its end gives the reason it converged (a
+// composite whose members all converged).
+function endProblems(rule: 'R4' | 'R7.budget', end: EndEvent | undefined, declared?: TraceSchema): string[] {
   const part = (p: string): string => (rule === 'R4' ? `R4.${p}` : rule)
   if (end === undefined) return [`${part('end')}: the root run has no end event on the tape`]
   if (!Object.hasOwn(VOCABULARY, end.status))
     return [`${part('status')}: the end status ${String(end.status)} is not in the vocabulary`]
   if (end.status !== 'converged' && (end.reason === undefined || end.reason.trim() === ''))
     return [`${part('reason')}: the run ended ${end.status} with no reason`]
+  if (
+    rule === 'R4' &&
+    declared !== undefined &&
+    end.status === 'converged' &&
+    (end.reason === undefined || end.reason.trim() === '') &&
+    metricsOfQuantity(declared, 'progress').length > 0 &&
+    !STOP_QUANTITIES.some((q) => metricsOfQuantity(declared, q).length > 0)
+  )
+    return [
+      'R4.converged: the run counts (progress) and ended converged with no reason and no stop quantity (stationarity, ' +
+        'gap, residual or change): a count ends completed with a reason',
+    ]
   return []
 }
 
@@ -1384,7 +1404,7 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
     if (!runs('R3') || plainFit || (declared === undefined && subject.type === 'call')) return []
     return quantityProblems(c.kind, declared ?? channels({}))
   })
-  guard('R4', () => (runs('R4') ? endProblems('R4', t.end) : []))
+  guard('R4', () => (runs('R4') ? endProblems('R4', t.end, plainFit ? undefined : declared) : []))
   guard('R5', () => (runnable && runs('R5') ? unwatchedProblems(subject, c.steps, t) : []))
   guard('R6', () => (t.session !== undefined && runs('R6') ? dearProblems(t.session, 3) : []))
   guard('R7 (a budget of two steps)', () =>

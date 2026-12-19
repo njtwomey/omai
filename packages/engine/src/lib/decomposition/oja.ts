@@ -360,4 +360,17 @@ export const ojaPca: EstimatorFactory<
     chain: (p) => pcaChain(p),
     verbs: (p, _h, chain) => pcaVerbs(p, 'oja', chain),
   }),
+  {
+    nComponents: 'number',
+    rate: 'number',
+    decay: 'number',
+    batchSize: 'number',
+    epochs: 'number',
+    rule: ['subspace', 'sanger'],
+    orthonormalise: ['none', 'qr'],
+    normalise: 'boolean',
+    centre: 'boolean',
+    update: ['batch', 'row'],
+    whiten: 'boolean',
+  },
 )

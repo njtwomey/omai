@@ -28,6 +28,7 @@ import {
   targetVector,
   withDefaultScore,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { ddot, dgemv, dnrm2, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { digamma, expit, lgamma } from '../numerics/special/index.ts'
@@ -856,6 +857,14 @@ function countEstimator(kind: CountModelKind, hyper: Partial<CountModelHyper>): 
  * ```
  */
 export function zeroInflated(hyper: Partial<CountModelHyper> = {}): CountEstimator {
+  checkOptions('zero-inflated', hyper, {
+    family: ['poisson', 'negative-binomial'],
+    inflation: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+    start: 'any',
+  })
   return countEstimator('zero-inflated', hyper)
 }
 
@@ -878,5 +887,13 @@ export function zeroInflated(hyper: Partial<CountModelHyper> = {}): CountEstimat
  * ```
  */
 export function hurdle(hyper: Partial<CountModelHyper> = {}): CountEstimator {
+  checkOptions('hurdle', hyper, {
+    family: ['poisson', 'negative-binomial'],
+    inflation: 'any',
+    tol: 'number',
+    maxIter: 'number',
+    solver: 'any',
+    start: 'any',
+  })
   return countEstimator('hurdle', hyper)
 }

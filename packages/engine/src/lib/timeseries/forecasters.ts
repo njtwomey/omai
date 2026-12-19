@@ -19,6 +19,7 @@ import {
   observableEstimator,
   type Verbs,
 } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import type { BfgsState } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
@@ -155,6 +156,7 @@ function seasonAhead(p: SeasonalNaiveParams, horizon: number, options: ForecastO
  * ```
  */
 export function seasonalNaive(hyper: Partial<SeasonalNaiveHyper> = {}): SeasonalNaive {
+  checkOptions('timeseries/seasonal-naive', hyper, { period: 'number' })
   const defaults: SeasonalNaiveHyper = { period: 1 }
   return observableEstimator<
     SeasonalNaiveHyper,
@@ -280,6 +282,14 @@ const etsSpecOf = (h: EtsForecasterHyper): EtsSpec => ({
  * ```
  */
 export function etsForecaster(hyper: Partial<EtsForecasterHyper> = {}): EtsForecaster {
+  checkOptions('timeseries/ets-forecaster', hyper, {
+    error: ['add', 'mul'],
+    trend: ['none', 'add', 'mul'],
+    damped: 'boolean',
+    seasonal: ['none', 'add', 'mul'],
+    period: 'number',
+    maxIterations: 'number',
+  })
   const defaults: EtsForecasterHyper = {
     error: 'add',
     trend: 'add',
@@ -389,6 +399,14 @@ function arimaSpecOf(h: ArimaForecasterHyper): ArimaSpec {
  * ```
  */
 export function arimaForecaster(hyper: Partial<ArimaForecasterHyper> = {}): ArimaForecaster {
+  checkOptions('timeseries/arima-forecaster', hyper, {
+    order: 'any',
+    seasonalOrder: 'any',
+    period: 'number',
+    trend: ['c', 'n', 't', 'ct'],
+    method: ['mle', 'css'],
+    maxIterations: 'number',
+  })
   const defaults: ArimaForecasterHyper = {
     order: [1, 1, 1],
     seasonalOrder: [0, 0, 0],

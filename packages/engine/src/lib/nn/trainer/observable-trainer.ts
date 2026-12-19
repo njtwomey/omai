@@ -33,7 +33,7 @@ import {
 } from '../../estimator/bases/observed.ts'
 import type { FitOptions, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import { estimatorOptions } from '../../estimator/options.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat, treePaths } from '../../tensor/index.ts'
+import { asTensor, type Tensor, type TensorLike, treePaths } from '../../tensor/index.ts'
 import {
   type ChannelChoices,
   type ChannelTable,
@@ -57,6 +57,7 @@ import { activationLogger, type Callback, gradNormLogger, type NormSteps, update
 import type { TrainState } from '../training/state.ts'
 import { defineTrainer } from './_define-trainer.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
+import { trainerClasses } from './rows.ts'
 import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
 
 /**
@@ -132,7 +133,7 @@ export type SiteMeasure = 'gradNorm' | 'updateNorm' | 'updateRatio' | 'zeros'
  * @index structure Which network sites a fit records, chosen by name pattern.
  * @example
  * ```ts
- * import { mlpClassifier } from 'omai-engine/learn'
+ * import { mlpClassifier } from 'omai-engine/networks'
  * import { type SiteRequest } from 'omai-engine/nn'
  * const sites: SiteRequest = { '*.weight': ['gradNorm', 'updateRatio'], '*.relu': ['zeros'] }
  * const data = { x: [[0, 0], [1, 1], [0, 1], [1, 0]], y: [0, 1, 0, 1] }
@@ -323,12 +324,6 @@ export interface ObservableTrainerEstimator<
   with(changes: Partial<H>): ObservableTrainerEstimator<H, K, B, A, F, Q, FC, C>
 }
 
-/** The class labels of the rows a network was fitted to, as the trainer base takes them. */
-const classesOf = (kind: string, data: LearnData): number[] | undefined =>
-  kind === 'classifier' && data.y !== undefined
-    ? [...new Set(toFlat(asTensor(data.y)))].sort((a, b) => a - b)
-    : undefined
-
 /**
  * An estimator over the observable trainer base.
  *
@@ -414,7 +409,7 @@ function trainerWith<H extends object, K extends string, B, A, F, Q, FC, C>(
     const state = { params: made.params, buffers: made.buffers }
     const own: Verbs = p.verbs?.(model, state, data, hyper) ?? {}
     const channels = p.query(model, state, data, hyper)
-    const classes = classesOf(p.kind, data)
+    const classes = trainerClasses(p.kind, data, p.name)
     return (x, step) => {
       const forward = step(
         'forward',

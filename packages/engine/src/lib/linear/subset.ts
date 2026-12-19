@@ -8,6 +8,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type LearnData, observable, type RegressorAnswers } from '../estimator/index.ts'
+import { checkOptions } from '../estimator/options.ts'
 import * as modelSelection from '../learn/model-selection/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
@@ -346,6 +347,12 @@ export type SubsetParams = {
 export function subsetRegression(
   hyper: Partial<SubsetHyper> = {},
 ): LinearEstimator<SubsetHyper, SubsetState, SubsetParams, AffineVerbs, SubsetFitChannels> {
+  checkOptions('subset-regression', hyper, {
+    method: ['best', 'forward', 'backward', 'stepwise'],
+    criterion: ['aic', 'bic', 'aicc', 'cp', 'adjusted-r2'],
+    maxSize: 'number',
+    fitIntercept: 'boolean',
+  })
   const defaults: SubsetHyper = { method: 'forward', criterion: 'bic', maxSize: null, fitIntercept: true }
   return observable<
     SubsetHyper,

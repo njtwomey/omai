@@ -1,11 +1,11 @@
 // Helpers shared by the learn modules (not exported from the domain).
 import { OmaiError } from '../base/index.ts'
-import type { FitOptions } from '../estimator/estimator.ts'
-import { fitRunOptions } from '../estimator/explained.ts'
 import type { MatrixView } from '../estimator/validation.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
+import { type SmoothProblem, type SolverReached, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import type { RunOptions } from '../trace/index.ts'
+import type { SpaceValue } from '../space/index.ts'
+import type { Algorithm } from '../trace/index.ts'
 
 const EPS = Number.EPSILON
 
@@ -58,27 +58,6 @@ export function mapEntries(m: MatrixView, f: (v: number, j: number) => number): 
   return { n: m.n, d: m.d, data: out }
 }
 
-/** Run options for a traced learn procedure: the caller's parent run, or the resolved tracer and policy. */
-export const runOptionsFor: typeof fitRunOptions = fitRunOptions
-
-/**
- * Fit options for an inner fit: a derived key, nested under `parent` (or the caller's parent), and recording no training
- * steps unless `explain` (a refit of the chosen model keeps the caller's choice).
- */
-export function innerFitOptions(
-  options: FitOptions,
-  key: Key,
-  parent: RunOptions['parent'] = options.parent,
-  explain = false,
-): FitOptions {
-  return {
-    key,
-    ...(explain ? (options.explain === undefined ? {} : { explain: options.explain }) : { explain: false }),
-    ...(options.ctx === undefined ? {} : { ctx: options.ctx }),
-    ...(parent === undefined ? {} : { parent }),
-  }
-}
-
 /** Numbers of a typed array as a plain array (for JSON parameters). */
 export function plain(xs: ArrayLike<number>): number[] {
   return Array.from(xs)
@@ -112,4 +91,12 @@ export function rbfGram(a: MatrixView, b: MatrixView, gamma: number): Float64Arr
   const sq = squaredDistances(a, b)
   for (let i = 0; i < sq.length; i++) sq[i] = Math.exp(-gamma * (sq[i] ?? 0))
   return sq
+}
+
+/** The solver of the models here that minimise a smooth objective, when none is given: L-BFGS at its defaults. */
+export const DEFAULT_SMOOTH_SOLVER: SpaceValue = smoothSolverConfig({ kind: 'lbfgs' })
+
+/** A model's smooth objective minimised by a solver of the slot (`smoothSolvers`, L-BFGS by default), as its algorithm. */
+export function smoothFit(problem: SmoothProblem, solver: SpaceValue | undefined, key: Key): Algorithm<SolverReached> {
+  return smoothSolvers.make(problem, solver ?? DEFAULT_SMOOTH_SOLVER, key) as Algorithm<SolverReached>
 }

@@ -18,6 +18,7 @@ import {
 } from '../estimator/bases/observable.ts'
 import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '../estimator/estimator.ts'
 import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
+import { checkOptions } from '../estimator/options.ts'
 import { matrixView, rowsOf } from '../estimator/validation.ts'
 import type { Exposition } from '../exposition/index.ts'
 import type { Structure } from '../scene/index.ts'
@@ -480,6 +481,26 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
 export function decisionTreeClassifier(
   hyper: Partial<DecisionTreeHyper & { readonly criterion: ClassificationCriterion | 'gain_ratio' }> = {},
 ): TreeClassifierEstimator {
+  checkOptions('decision-tree-classifier', hyper, {
+    ccpAlpha: 'number',
+    categorical: 'any',
+    criterion: ['gini', 'entropy', 'log_loss', 'gain_ratio'],
+    splitter: ['random', 'best'],
+    growth: ['depth', 'best', 'breadth'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    minWeightFractionLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    record: 'any',
+    recordRows: 'boolean',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return treeEstimator('decision-tree-classifier', true, growDefaults(hyper, 'gini'), TREE_CLASSIFIER_FIT)
 }
 
@@ -507,6 +528,26 @@ export function decisionTreeClassifier(
 export function decisionTreeRegressor(
   hyper: Partial<DecisionTreeHyper & { readonly criterion: RegressionCriterion }> = {},
 ): TreeRegressorEstimator {
+  checkOptions('decision-tree-regressor', hyper, {
+    ccpAlpha: 'number',
+    categorical: 'any',
+    criterion: ['squared_error', 'friedman_mse', 'absolute_error', 'poisson'],
+    splitter: ['random', 'best'],
+    growth: ['depth', 'best', 'breadth'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    minWeightFractionLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    record: 'any',
+    recordRows: 'boolean',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return treeEstimator('decision-tree-regressor', false, growDefaults(hyper, 'squared_error'), TREE_REGRESSOR_FIT)
 }
 
@@ -526,6 +567,35 @@ export function decisionTreeRegressor(
  * ```
  */
 export function extraTreeClassifier(hyper: Partial<DecisionTreeHyper> = {}): TreeClassifierEstimator {
+  checkOptions('extra-tree-classifier', hyper, {
+    ccpAlpha: 'number',
+    categorical: 'any',
+    criterion: [
+      'gini',
+      'entropy',
+      'log_loss',
+      'squared_error',
+      'friedman_mse',
+      'absolute_error',
+      'poisson',
+      'gain_ratio',
+    ],
+    splitter: ['random', 'best'],
+    growth: ['depth', 'best', 'breadth'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    minWeightFractionLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    record: 'any',
+    recordRows: 'boolean',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return treeEstimator(
     'extra-tree-classifier',
     true,
@@ -550,6 +620,35 @@ export function extraTreeClassifier(hyper: Partial<DecisionTreeHyper> = {}): Tre
  * ```
  */
 export function extraTreeRegressor(hyper: Partial<DecisionTreeHyper> = {}): TreeRegressorEstimator {
+  checkOptions('extra-tree-regressor', hyper, {
+    ccpAlpha: 'number',
+    categorical: 'any',
+    criterion: [
+      'gini',
+      'entropy',
+      'log_loss',
+      'squared_error',
+      'friedman_mse',
+      'absolute_error',
+      'poisson',
+      'gain_ratio',
+    ],
+    splitter: ['random', 'best'],
+    growth: ['depth', 'best', 'breadth'],
+    maxDepth: 'number',
+    minSamplesSplit: 'number',
+    minSamplesLeaf: 'number',
+    minWeightFractionLeaf: 'number',
+    maxFeatures: 'any',
+    maxLeafNodes: 'number',
+    minImpurityDecrease: 'number',
+    record: 'any',
+    recordRows: 'boolean',
+    missing: ['direction', 'surrogate'],
+    maxSurrogates: 'number',
+    monotonic: 'any',
+    interactions: 'any',
+  })
   return treeEstimator(
     'extra-tree-regressor',
     false,
