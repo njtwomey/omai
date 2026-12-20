@@ -208,9 +208,42 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
 
 ## Open after 0.1.18
 
-- Sequential NPE (`probprog/sbi/sequential.ts`) is unreliable at small budgets: over seeds 1 to 5 with two rounds of
-  1000 simulations the posterior mean is off by up to 0.27 (0.6 sd) and the sd by up to 72%; one seed in five keeps
-  almost the whole prior in its second round. Its tests check structure and loose bounds until the method is made robust.
+- Sequential NPE (`probprog/sbi/sequential.ts`) was unreliable at small budgets: over seeds 1 to 5 with two rounds of
+  1000 simulations the posterior mean was off by up to 0.27 (0.6 sd) and the sd by up to 72%; one seed in five kept
+  almost the whole prior in its second round. Fixed (agent-df1-defects): each round trained a fresh network on that
+  round's pairs alone, so the region did not narrow; TSNPE trains on the pairs of every round (Deistler et al. 2022,
+  algorithm 1; sbi's `append_simulations`). Over ten seeds at four rounds of 500: mean error at most 0.11 (was 0.52),
+  sd ratio 0.82 to 1.06 (was 0.81 to 1.62), last acceptance 0.03 to 0.05. The test is tightened to that.
+
+## Defects fixed on agent-df1-defects (2026-12-20)
+
+- The minimisers' stall ended `stopped`; it now ends `completed` with the reason (`stallStop`), and `stallCompletes`
+  in the solver slot is gone. An ftol stop that leaves the gradient not yet down ends `completed` too.
+- `linearSvc` reported converged on a stalled solver; it now says converged only when the solver did.
+- A solver named by its kind alone (`solver: { kind: 'lbfgs' }`) threw "outside the method's space" in tobit, linearSvc
+  and others: `complete` (space/operations) fills an option's missing knobs with its defaults, and the session's
+  config goes through it, so every slot is covered; coxRegression's own completion is removed.
+- coxRegression's `params.iterations` counted objective evaluations (5 against coxPh's 4 steps): the slot state now
+  counts the solver's steps (`SlotState.steps`), and every slotted model reports those.
+- A BART tape declared `solver/sigma`, `solver/leaves`, `solver/fitted`, `solver/splitShare` and wrote `bart/*`
+  (splitShare declared state, written output): the `bart/` paths now read the sampler's observation and are declared,
+  the `solver/` copies are left out, and the observable base keeps a particular's own `undeclared` list.
+- EP and the other message-passing runs ended `stopped` on a stall; they now end `completed` with the `stalled:` reason.
+  The EP digest of the 14 items with unresolved updates is unchanged to the bit.
+- RRT ends `converged` at its first contact with the goal (paths 13 to 43% long). Its own stop test is the goal test,
+  as for depth-first, breadth-first and greedy search and a roadmap stopped when connected, which all end converged on
+  their first goal; the status stays, and the reason now says the path is the first found, not the shortest. Whether
+  every first-goal search should end `completed` instead is a question for the end-status vocabulary.
+
+Still open:
+- svi-cubo: the runaway rule of pass 5 (a scale below 1e-3 of its start ends `diverged`) is in and holds (normal-mean,
+  1000 steps: initScale 0.1 diverged on five seeds of five, learning rate 0.05 on two of five, the defaults agree on
+  five). What remains is the gap `mass-covering-fits-unstable`: off its defaults the fit itself is unstable (the
+  K-sample bound is biased low and its weights fall on one draw). Options, as the gap's plan says: a start from a cheap
+  fit, a step size that scales with the weights, or a refusal where the weights' effective sample size is too small.
+- Statuses still `stopped` on the system's own end: matching pursuit on a dependent atom (`optim/sparse.ts`), and a
+  grid EP posterior whose walk reaches `maxNodes` (a budget, by the rule `completed`).
+- The timeseries forecasters still complete their solver option themselves (`smoothSolverConfig`), now redundant.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.
