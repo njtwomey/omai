@@ -247,5 +247,5 @@ Still open:
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.
-- The apps fix pass was stopped by the owner: `agent-ap3-pocs` (the four rejected pocs deleted) and `agent-ap4-site`
-  (D5 and D6 done) are left as unmerged branches.
+- The apps fix pass was stopped by the owner. Its removal of the four rejected pocs went into 0.1.19, and the site plan
+  (`docs/design/site-guide-and-examples.md`) replaced the rest; both branches are removed.
