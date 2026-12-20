@@ -613,11 +613,6 @@ export function structuralForecaster(hyper: Partial<StructuralForecasterHyper> =
     solver: smoothSolverConfig({ kind: 'bfgs' }),
     maxIterations: 200,
   }
-  // A solver given in part (`{ kind: 'lbfgs' }`) takes the defaults of its other knobs.
-  const complete = (h: StructuralForecasterHyper): StructuralForecasterHyper => ({
-    ...h,
-    solver: smoothSolverConfig(h.solver),
-  })
   const prepare = (data: LearnData, h: StructuralForecasterHyper) => problemOf(structuralSeries(data), specOf(h))
   return observable<
     StructuralForecasterHyper,
@@ -711,8 +706,7 @@ export function structuralForecaster(hyper: Partial<StructuralForecasterHyper> =
         }
       },
       records: () => [],
-      update: (h, changes) => complete({ ...h, ...changes }),
     },
-    complete({ ...defaults, ...hyper }),
+    { ...defaults, ...hyper },
   )
 }

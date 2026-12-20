@@ -8,7 +8,7 @@ import type { Json } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { contains, type DictSpace, defaults, dict, type SpaceValue } from '../../space/index.ts'
+import { complete, contains, type DictSpace, defaults, dict, type SpaceValue } from '../../space/index.ts'
 import {
   type Algorithm,
   type Config,
@@ -59,10 +59,27 @@ export type BareIterativeEstimator<
 const EMPTY_RUN: Run = { schema: 'omai.run/1', events: [] }
 
 /**
+ * The hyperparameters with each knob of the space given in part completed (a solver named by its kind alone takes the
+ * defaults of its other knobs), as the session completes its configuration; knobs left out stay out.
+ *
+ * @param hyperSpace - The particular's space of knobs, when it has one.
+ * @param hyper - The hyperparameters.
+ * @returns The hyperparameters, completed.
+ */
+export function completedHyper<H extends object>(hyperSpace: ((hyper: H) => DictSpace) | undefined, hyper: H): H {
+  if (hyperSpace === undefined) return hyper
+  const given = hyper as Readonly<Record<string, unknown>>
+  const filled = Object.entries(hyperSpace(hyper).spaces).flatMap(([k, s]) =>
+    given[k] === undefined ? [] : [[k, complete(s, given[k] as SpaceValue)] as const],
+  )
+  return { ...hyper, ...Object.fromEntries(filled) }
+}
+
+/**
  * An estimator over the iterative base, without the observable surface.
  *
  * @param p - The particular.
- * @param hyper - Its hyperparameters (default the particular's defaults).
+ * @param given - Its hyperparameters (default the particular's defaults); a knob given in part is completed.
  * @returns The estimator, with `method` and `session` beside `fit`.
  */
 export function iterative<
@@ -71,9 +88,10 @@ export function iterative<
   P extends Json,
   V extends Verbs & FittedFacts,
   K extends string = string,
->(p: IterativeParticular<H, S, P, V, K>, hyper: H = p.defaults): BareIterativeEstimator<H, S, P, V, K> {
+>(p: IterativeParticular<H, S, P, V, K>, given: H = p.defaults): BareIterativeEstimator<H, S, P, V, K> {
   // Declared options are checked here and kept under the estimator's own name, which `with` reads.
-  if (p.options !== undefined) checkOptions(p.name, hyper, optionTable(p.defaults, p.options))
+  if (p.options !== undefined) checkOptions(p.name, given, optionTable(p.defaults, p.options))
+  const hyper = completedHyper(p.hyperSpace, given)
   const space: DictSpace = p.hyperSpace?.(hyper) ?? dict({})
   const knobs = Object.keys(space.spaces)
   const hyperOf = (c: Config): H => ({ ...hyper, ...c }) as H

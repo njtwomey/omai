@@ -43,4 +43,12 @@ describe('coxRegression solver slot', () => {
     const bfgs = coxRegression().with({ solver: { kind: 'bfgs' } })
     expect(bfgs.fit(data).params.coef.length).toBe(2)
   })
+
+  it('shows the solver completed in its hyperparameters, as the session completes its configuration', () => {
+    expect(coxRegression({ solver: { kind: 'lbfgs' } }).hyper.solver).toMatchObject({ kind: 'lbfgs', memory: 10 })
+    expect(coxRegression().with({ solver: { kind: 'bfgs' } }).hyper.solver).toMatchObject({
+      kind: 'bfgs',
+      damped: false,
+    })
+  })
 })

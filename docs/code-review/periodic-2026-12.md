@@ -273,9 +273,15 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   `completed`, its reason and the posterior's `diagnostics.reason` say the budget was reached (`budgetReached` stays);
   a posterior taken before the plan is done is still `stopped`. The rule's table in `docs/structure.md` moves the
   dependent atom from `stopped` to `completed`. The scoped EP digest of the four grid atoms is unchanged to the bit.
+- The timeseries forecasters (`etsForecaster`, `arimaForecaster`, `thetaForecaster`, `structuralForecaster`,
+  `autoArima`, `autoEts`) no longer complete their solver option themselves. The session's configuration was already
+  completed by `complete` (space/operations); what the local completion still did was show the completed solver in
+  `estimator.hyper`, which a forecaster test reads. That moved to the bases: `observable` and `iterative` complete each
+  knob of the hyperparameter space given in part (`completedHyper`), so `coxRegression({ solver: { kind: 'lbfgs' } })`
+  and every other slotted model now show the completed solver too; knobs left out stay out. The timeseries, estimator
+  base, cox, tobit, solver-slot, ensembles-options and construction tests pass; no fixture or run schema moved.
 
 Still open:
-- The timeseries forecasters still complete their solver option themselves (`smoothSolverConfig`), now redundant.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.
