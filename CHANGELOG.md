@@ -3,6 +3,33 @@
 Versions are released in lockstep for omai-engine, omai-render and omai-meta. Up to 0.1.3 the packages were published as
 mdml-engine, mdml-render and mdml-meta.
 
+## 0.1.19
+
+Composites that keep their members' observables, a typed probe table, the open defects of the December review, and a
+site with a Guide, examples by domain and the gallery as a render reference.
+- Added in omai-engine: composites (cross-validation, the searches, pipelines, ensembles, calibration, conformal) keep
+  the observables their members' estimators ask for with `withObservables`; `members: 'off'` turns them off. Results
+  have `masks`, `fit(i)` and `series(path)` (one tensor, padded with `NaN`, with the lengths beside it); searches add
+  `select` and `fit(candidate, fold)`.
+- Added in omai-engine: `validateOnHeldOut` on cross-validation and the searches hands each fold's held-out rows to a
+  trainer as its validation set, for watching. It is refused together with early stopping on that set.
+- Added in omai-engine: a typed probe table. Probe arguments are spaces with defaults and ranges, results are typed, and
+  `estimator.probes` lists them beside the channels.
+- Changed in omai-engine: `predict` returns a `Tensor`, `score` is present on every classifier and regressor, an
+  estimator's option table is registered under its own name, and `EstimatorOf<{...}>` names an estimator's type.
+- Changed behaviour in omai-engine: a run that stalls ends `completed` with the reason `stalled` instead of
+  `converged` or `stopped` (the minimisers, `linearSvc`, message passing). Partly given options are completed in one
+  place.
+- Fixed in omai-engine: sequential NPE (TSNPE) keeps the simulations of every round, so later rounds no longer lose their
+  spread at small budgets; the channel of `crossValidate` named `neg_mean_squared_error` whatever the scorer;
+  `deepEnsemble` attached its members' runs to the wrong run; the Cox estimator's step count; BART's run header.
+- Examples: grouped by engine domain (`examples/svm/{classification,regression,anomaly}`, `examples/search/maze`, ...),
+  with new examples for cross-validation fold by fold, a model written from scratch, forecast search, few labels, BART's
+  uncertainty, motion planning and late entry.
+- Site: a 45-page Guide from tensors to fields, an Examples section (the still, then live with controls from the
+  model's option table, and the render parts each figure uses), and the gallery regrouped into the eleven parts of
+  omai-render. The proof-of-concept app is out of the test runs, and four of its pages are removed.
+
 ## 0.1.18
 
 Inline maths and layout fixes for the ml-concepts site, what a run says about itself in omai-engine (an observability audit of optim, linear, learn, nn, dynamics, cluster and decomposition), and typed, opt-in observables, with timing, for the neighbour learners, decision trees, linear models, clustering and decompositions.
