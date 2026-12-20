@@ -488,7 +488,10 @@ export function observable<
     {
       ...p,
       logs: recorded as unknown as Subscription<IterativePath<K>>,
-      undeclared: (p.onRequest ?? []).filter((path) => !chosen.names.includes(path as keyof F & string)),
+      undeclared: [
+        ...(p.undeclared ?? []),
+        ...(p.onRequest ?? []).filter((path) => !chosen.names.includes(path as keyof F & string)),
+      ],
       ...(chosen.timing === undefined ? {} : { timing: chosen.timing }),
       contract: (data, h) => {
         const typed = channelSources(p.channels.fit) as unknown as Record<string, { readonly declared?: unknown }>

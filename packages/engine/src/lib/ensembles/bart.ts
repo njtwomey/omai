@@ -62,12 +62,14 @@ import {
 import {
   type Algorithm,
   type ChannelTable,
+  type Contract,
   channels,
-  derived,
   onceChannel,
   type RealSteps,
+  scalar,
   stepChannels,
   type TensorSteps,
+  tensor as tensorSource,
   valueTypes,
 } from '../trace/index.ts'
 
@@ -624,18 +626,29 @@ const FIT: ChannelTable<BartFitChannels> = {
   'bart/splitShare': bartChannels.splitShare,
 }
 
-/** The model's quantities of a sweep, at their `bart/` paths. */
-function bartContract(data: LearnData): Readonly<Record<string, ReturnType<typeof derived<BartState>>>> {
-  const p = prepare(data)
-  const read = (pick: (r: ReturnType<typeof readingsOf>) => number | F, description: string) =>
-    derived<BartState>({ description, compute: (s) => pick(readingsOf(p, s)) })
-  return {
-    'bart/sigma': read((r) => r.sigma, bartChannels.sigma.description),
-    'bart/leaves': read((r) => r.leaves, bartChannels.leaves.description),
-    'bart/fitted': read((r) => r.fitted, bartChannels.fitted.description),
-    'bart/splitShare': read((r) => r.splitShare, bartChannels.splitShare.description),
-  }
+/**
+ * The model's quantities of a sweep, at their `bart/` paths: read from the sampler's own observation (its `sigma`,
+ * `leaves`, `fitted` and `splitShare`), so the run event declares them as they are written.
+ */
+const BART_CONTRACT: Contract<BartState> = {
+  'bart/sigma': scalar({ from: 'sigma', description: bartChannels.sigma.description }),
+  'bart/leaves': scalar({ from: 'leaves', description: bartChannels.leaves.description }),
+  'bart/fitted': tensorSource({
+    from: 'fitted',
+    role: 'state',
+    description: bartChannels.fitted.description,
+    shape: ['n'],
+  }),
+  'bart/splitShare': tensorSource({
+    from: 'splitShare',
+    role: 'state',
+    description: bartChannels.splitShare.description,
+    shape: ['d'],
+  }),
 }
+
+/** The sampler's paths of the model's quantities, which the `bart/` ones replace on the estimator's tape. */
+const MOVED = ['solver/sigma', 'solver/leaves', 'solver/fitted', 'solver/splitShare']
 
 const PREDICT: ChannelTable<BartPredictChannels> = {
   'query/draws': onceChannel('the function of every kept draw at each query', valueTypes.float64(['draws', 'queries'])),
@@ -742,7 +755,8 @@ export const bart: EstimatorFactory<
       return { draws: s.draws.length > 0 ? s.draws : [last], middle: p.middle, range: p.range, nFeatures: p.d }
     },
     channels: { fit: FIT, predict: PREDICT },
-    contract: (data) => bartContract(data),
+    contract: () => BART_CONTRACT,
+    undeclared: MOVED,
     chain: bartChain,
     verbs: (p, _h, chain) => ({
       predict: (x) => chain(x).answers.predicted(),
