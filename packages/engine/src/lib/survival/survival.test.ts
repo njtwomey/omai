@@ -22,7 +22,7 @@ function planted(n: number, seed: number, model: 'weibull' | 'lognormal' = 'weib
   const y = toFlat(data.y)
   const time = Array.from({ length: n }, (_, i) => y[2 * i] ?? 0)
   const event = Array.from({ length: n }, (_, i) => y[2 * i + 1] ?? 0)
-  const beta = (truth.extra as { coefficients: number[] }).coefficients
+  const beta = truth.extra?.coefficients ?? []
   return { time, event, x: data.x, beta }
 }
 

@@ -85,7 +85,8 @@
               },
               "episodes": false,
               "frames": false
-            }
+            },
+            "recordedMessages": ["search/model","search/model"]
           },
           {
             "type": "run",

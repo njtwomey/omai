@@ -139,7 +139,8 @@ export const cases: readonly ObservableCase[] = [
     },
   ),
   // A posterior sampler optimises nothing and runs its sweeps to the count.
-  solverCase('bartAlgorithm', () => E.bartAlgorithm(regression, { trees: 4, burn: 2, draws: 4 }), {
+  // Two chains, so that R-hat and the effective sample size are written.
+  solverCase('bartAlgorithm', () => E.bartAlgorithm(regression, { trees: 4, burn: 2, draws: 4, chains: 2 }), {
     randomSteps: true,
     skip: {
       'R3.objective': 'a sampler of a posterior: nothing is optimised',

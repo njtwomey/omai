@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { generate } from '../data/index.ts'
+import { survivalData } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
+import { take } from '../tensor/index.ts'
 import { coxData, coxPh } from './cox.ts'
 import { coxRegression } from './cox-regression.ts'
 
@@ -50,5 +53,33 @@ describe('coxRegression solver slot', () => {
       kind: 'bfgs',
       damped: false,
     })
+  })
+})
+
+describe('coxRegression on late entry, against the truth of survivalData', () => {
+  // A constant hazard of 0.1 at covariates zero, entries uniform on [0, 8]: the baseline cumulative hazard is 0.1 t.
+  const { data, truth } = generate(survivalData, {
+    knobs: { n: 1500, features: 2, shape: 1, entry: 8, censoring: 0.05 },
+    key: key(1),
+  })
+  const time = take(data.y, 0, 1)
+  const event = take(data.y, 1, 1)
+  const entry = take(data.y, 2, 1)
+  const at = (f: ReturnType<ReturnType<typeof coxRegression>['fit']>, t: number): number => {
+    const b = f.params.baseline[0]
+    return b?.cumulativeHazard[b.time.findLastIndex((s) => s <= t)] ?? Number.NaN
+  }
+
+  it('recovers the coefficients and the baseline hazard when told the entry times, and not without them', () => {
+    const told = coxRegression().fit({ x: data.x, time, event, entry })
+    const naive = coxRegression().fit({ x: data.x, time, event })
+    for (const [j, b] of (truth.extra?.coefficients ?? []).entries()) {
+      expect(Math.abs((told.params.coef[j] ?? 0) - b)).toBeLessThan(0.1)
+    }
+    const h5 = truth.extra?.baselineCumulativeHazard?.(5) ?? Number.NaN
+    expect(h5).toBeCloseTo(0.5, 12)
+    expect(Math.abs(at(told, 5) - h5)).toBeLessThan(0.05)
+    // assumed watched from time 0, the early risk sets are too large and the hazard comes out far too low
+    expect(at(naive, 5)).toBeLessThan(0.6 * h5)
   })
 })

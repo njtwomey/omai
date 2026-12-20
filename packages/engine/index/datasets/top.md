@@ -14,25 +14,25 @@ Part of [datasets](../datasets.md).
 - function `corruptImages`: Corrupt images with Gaussian noise, salt and pepper, speckle or an occluding square. `src/lib/datasets/noisy-digits.ts:66` `omai-engine/datasets`
 - function `countFingerprints`: Morgan-style count fingerprints of molecules from SMILES. `src/lib/datasets/molecules.ts:89` `omai-engine/datasets`
 - function `episodeSampler`: Sampler of few-shot episodes for episodic training. `src/lib/datasets/episodes.ts:147` `omai-engine/datasets`
-- function `fetchDataset`: Make, load or fetch a registry entry's data. `src/lib/datasets/registry.ts:378` `omai-engine/datasets`
+- function `fetchDataset`: Make, load or fetch a registry entry's data. `src/lib/datasets/registry.ts:387` `omai-engine/datasets`
 - function `fewShotEpisode`: A few-shot episode: ways, shots and queries drawn from a labelled dataset. `src/lib/datasets/episodes.ts:62` `omai-engine/datasets`
 - function `fewShotEpisodes`: Several few-shot episodes drawn from one dataset. `src/lib/datasets/episodes.ts:121` `omai-engine/datasets`
 - function `fewShotTasks`: Sampler of few-shot tasks from a task distribution. `src/lib/datasets/task-distributions.ts:109` `omai-engine/datasets`
-- function `findDataset`: Look up a dataset registry entry by name. `src/lib/datasets/registry.ts:322` `omai-engine/datasets`
-- function `generatorEntry`: Make a dataset registry entry from a generator. `src/lib/datasets/registry.ts:124` `omai-engine/datasets`
+- function `findDataset`: Look up a dataset registry entry by name. `src/lib/datasets/registry.ts:328` `omai-engine/datasets`
+- function `generatorEntry`: Make a dataset registry entry from a generator. `src/lib/datasets/registry.ts:127` `omai-engine/datasets`
 - function `learningCurveSurface`: Learning-curve surface over training size and capacity with known best capacity. `src/lib/datasets/objectives.ts:556` `omai-engine/datasets`
-- function `loadDataset`: Make or load a registry entry's data synchronously. `src/lib/datasets/registry.ts:350` `omai-engine/datasets`
+- function `loadDataset`: Make or load a registry entry's data synchronously. `src/lib/datasets/registry.ts:356` `omai-engine/datasets`
 - function `moleculeGraph`: One molecule from SMILES as a graph, with formula, weight and ring count. `src/lib/datasets/molecules.ts:29` `omai-engine/datasets`
 - function `noiseDistribution`: The standardised noise distributions of the quantile curves. `src/lib/datasets/regression-curves.ts:71` `omai-engine/datasets`
 - function `promptGradientDescent`: Gradient descent on each prompt's context, evaluated at its query. `src/lib/datasets/in-context-regression.ts:153` `omai-engine/datasets`
 - function `promptRidge`: Ridge regression on each prompt's context, evaluated at its query. `src/lib/datasets/in-context-regression.ts:127` `omai-engine/datasets`
-- function `registerDatasets`: A dataset registry with more entries. `src/lib/datasets/registry.ts:296` `omai-engine/datasets`
-- function `remoteEntry`: Make a registry entry for a pinned remote dataset. `src/lib/datasets/registry.ts:210` `omai-engine/datasets`
+- function `registerDatasets`: A dataset registry with more entries. `src/lib/datasets/registry.ts:302` `omai-engine/datasets`
+- function `remoteEntry`: Make a registry entry for a pinned remote dataset. `src/lib/datasets/registry.ts:216` `omai-engine/datasets`
 - function `renderShapes`: Render circles, squares and triangles from their parameters, by tensor operations. `src/lib/datasets/shape-images.ts:94` `omai-engine/datasets`
 - function `svmTuningSurface`: Synthetic SVM tuning surface over C and gamma with a known optimum. `src/lib/datasets/objectives.ts:499` `omai-engine/datasets`
 - function `syntheticBeat`: One synthetic heartbeat as a template, R peak at height 1. `src/lib/datasets/ecg.ts:87` `omai-engine/datasets`
-- function `vendoredEntry`: Make a registry entry for a bundled dataset. `src/lib/datasets/registry.ts:173` `omai-engine/datasets`
-- function `whereDatasets`: Registry entries matching kind, modality, size or free text. `src/lib/datasets/registry.ts:272` `omai-engine/datasets`
+- function `vendoredEntry`: Make a registry entry for a bundled dataset. `src/lib/datasets/registry.ts:179` `omai-engine/datasets`
+- function `whereDatasets`: Registry entries matching kind, modality, size or free text. `src/lib/datasets/registry.ts:278` `omai-engine/datasets`
 - function `withGaps`: Remove stretches of a series, keeping the gaps and the complete series as truth. `src/lib/datasets/series-gaps.ts:59` `omai-engine/datasets`
 
 - structure `Density`: A 2-D target with exact log density and sampler, for samplers and flows. `src/lib/datasets/densities.ts:51` `omai-engine/datasets`
@@ -48,13 +48,13 @@ Part of [datasets](../datasets.md).
 - dataset `additiveData`: Additive data with known smooth components and a chosen family. `src/lib/datasets/additive.ts:79` `omai-engine/datasets`
 - dataset `additiveModel`: Additive (GAM) data with known shape functions. `src/lib/datasets/regression-curves.ts:531` `omai-engine/datasets`
 - dataset `adultIncome`: Adult census income table. `src/lib/datasets/tables-uci.ts:259` `omai-engine/datasets`
-- dataset `airPassengers`: Vendored monthly airline passenger series. `src/lib/datasets/timeseries.ts:451` `omai-engine/datasets`
+- dataset `airPassengers`: Vendored monthly airline passenger series. `src/lib/datasets/timeseries.ts:483` `omai-engine/datasets`
 - dataset `anisotropicBlobs`: Anisotropic blobs for clustering. `src/lib/datasets/clustering.ts:160` `omai-engine/datasets`
 - dataset `anscombe`: Anscombe's quartet. `src/lib/datasets/regression-real.ts:96` `omai-engine/datasets`
 - dataset `antiderivativeOperator`: Operator-learning pairs for the antiderivative. `src/lib/datasets/operators.ts:30` `omai-engine/datasets`
 - dataset `arRegimes`: A series switching between autoregressive regimes with known coefficients, levels and scales. `src/lib/datasets/ar-regimes.ts:67` `omai-engine/datasets`
-- dataset `arma`: ARMA(2, 2) process with its coefficients. `src/lib/datasets/timeseries.ts:176` `omai-engine/datasets`
-- dataset `armaProcess`: Simulated Gaussian ARMA process. `src/lib/datasets/timeseries.ts:107` `omai-engine/datasets`
+- dataset `arma`: ARMA(2, 2) process with its coefficients. `src/lib/datasets/timeseries.ts:177` `omai-engine/datasets`
+- dataset `armaProcess`: Simulated Gaussian ARMA process. `src/lib/datasets/timeseries.ts:108` `omai-engine/datasets`
 - dataset `associativeRecall`: Associative recall task. `src/lib/datasets/sequence-tasks.ts:290` `omai-engine/datasets`
 - dataset `autoMpg`: Auto MPG table. `src/lib/datasets/tables-uci.ts:43` `omai-engine/datasets`
 - dataset `bananaDensity`: Haario's banana: a curved, correlated target for MCMC. `src/lib/datasets/densities.ts:313` `omai-engine/datasets`
@@ -77,13 +77,13 @@ Part of [datasets](../datasets.md).
 - dataset `circles`: A large circle containing a smaller one. `src/lib/datasets/classification.ts:610` `omai-engine/datasets`
 - dataset `clickLogs`: Click logs from a known logging policy. `src/lib/datasets/ranking.ts:298` `omai-engine/datasets`
 - dataset `clusterAssumption`: Data for semi-supervised cluster assumptions. `src/lib/datasets/weak-labels.ts:585` `omai-engine/datasets`
-- dataset `coalMiningDisasters`: Coal-mining disaster dates. `src/lib/datasets/timeseries.ts:518` `omai-engine/datasets`
+- dataset `coalMiningDisasters`: Coal-mining disaster dates. `src/lib/datasets/timeseries.ts:550` `omai-engine/datasets`
 - dataset `cocktailParty`: Voices, a melody and percussion heard by microphones, with the mixing as truth. `src/lib/datasets/cocktail-party.ts:142` `omai-engine/datasets`
 - dataset `communityGraphs`: Graphs of two or three communities, equal average degree. `src/lib/datasets/graphs.ts:713` `omai-engine/datasets`
 - dataset `concreteStrength`: Concrete compressive strength data. `src/lib/datasets/regression-uci.ts:65` `omai-engine/datasets`
 - dataset `contextualSbm`: Contextual stochastic block model graph. `src/lib/datasets/graphs.ts:303` `omai-engine/datasets`
 - dataset `copyTask`: Sequence copy task. `src/lib/datasets/sequence-tasks.ts:102` `omai-engine/datasets`
-- dataset `coupledSeries`: Coupled series with known causal direction. `src/lib/datasets/timeseries.ts:804` `omai-engine/datasets`
+- dataset `coupledSeries`: Coupled series with known causal direction. `src/lib/datasets/timeseries.ts:836` `omai-engine/datasets`
 - dataset `crowdLabels`: Crowdsourced labels with known annotator skill. `src/lib/datasets/weak-labels.ts:271` `omai-engine/datasets`
 - dataset `curve`: A noisy regression curve from any function, range and design. `src/lib/datasets/regression-curves.ts:190` `omai-engine/datasets`
 - dataset `cycleSplitGraphs`: One cycle or two half cycles: beyond plain message passing. `src/lib/datasets/graphs.ts:666` `omai-engine/datasets`
@@ -97,7 +97,7 @@ Part of [datasets](../datasets.md).
 - dataset `dopplerCurve`: Donoho-Johnstone Doppler function. `src/lib/datasets/regression-curves.ts:350` `omai-engine/datasets`
 - dataset `driftingTopics`: Corpus whose topics drift over time. `src/lib/datasets/corpus.ts:266` `omai-engine/datasets`
 - dataset `dyckTask`: Balanced-bracket recognition task. `src/lib/datasets/sequence-tasks.ts:158` `omai-engine/datasets`
-- dataset `electrocardiogram`: Electrocardiogram record. `src/lib/datasets/timeseries.ts:626` `omai-engine/datasets`
+- dataset `electrocardiogram`: Electrocardiogram record. `src/lib/datasets/timeseries.ts:658` `omai-engine/datasets`
 - dataset `eloGames`: Pairwise games between players of known skill. `src/lib/datasets/comparisons.ts:59` `omai-engine/datasets`
 - dataset `factorCovarianceData`: Data from a factor model. `src/lib/datasets/known-covariance.ts:62` `omai-engine/datasets`
 - dataset `familyGraph`: A random graph from a chosen family. `src/lib/datasets/graphs.ts:413` `omai-engine/datasets`
@@ -108,7 +108,7 @@ Part of [datasets](../datasets.md).
 - dataset `friedman2`: Friedman's second regression problem. `src/lib/datasets/regression.ts:264` `omai-engine/datasets`
 - dataset `friedman3`: Friedman's third regression problem. `src/lib/datasets/regression.ts:281` `omai-engine/datasets`
 - dataset `funnelDensity`: Neal's funnel in two dimensions, whose neck defeats fixed step sizes. `src/lib/datasets/densities.ts:355` `omai-engine/datasets`
-- dataset `garchReturns`: Returns with GARCH volatility. `src/lib/datasets/timeseries.ts:735` `omai-engine/datasets`
+- dataset `garchReturns`: Returns with GARCH volatility. `src/lib/datasets/timeseries.ts:767` `omai-engine/datasets`
 - dataset `gaussianClasses`: Gaussian classes at given means and covariances, with the exact Bayes error. `src/lib/datasets/classification.ts:1127` `omai-engine/datasets`
 - dataset `gaussianGraph`: Samples from a Gaussian graphical model. `src/lib/datasets/precision-graphs.ts:140` `omai-engine/datasets`
 - dataset `gaussianMixtureDensity`: Eight Gaussians on a circle, or a 5 by 5 grid of them. `src/lib/datasets/densities.ts:167` `omai-engine/datasets`
@@ -162,7 +162,7 @@ Part of [datasets](../datasets.md).
 - dataset `makeLowRankMatrix`: Mostly low-rank matrix. `src/lib/datasets/matrices.ts:61` `omai-engine/datasets`
 - dataset `makeMultilabelClassification`: Random multilabel problem. `src/lib/datasets/make-classification.ts:301` `omai-engine/datasets`
 - dataset `makeRegression`: Linear regression problem, like sklearn make_regression. `src/lib/datasets/regression.ts:307` `omai-engine/datasets`
-- dataset `miscalibratedPredictions`: Predictions with known miscalibration. `src/lib/datasets/predictions.ts:35` `omai-engine/datasets`
+- dataset `miscalibratedPredictions`: Predictions with known miscalibration. `src/lib/datasets/predictions.ts:73` `omai-engine/datasets`
 - dataset `mixedSources`: Linearly mixed independent sources. `src/lib/datasets/latent.ts:35` `omai-engine/datasets`
 - dataset `modularArithmetic`: Modular arithmetic task (grokking). `src/lib/datasets/sequence-tasks.ts:594` `omai-engine/datasets`
 - dataset `moons`: Two interleaving half circles. `src/lib/datasets/classification.ts:519` `omai-engine/datasets`
@@ -176,7 +176,7 @@ Part of [datasets](../datasets.md).
 - dataset `mushroom`: Mushroom table. `src/lib/datasets/tables-uci.ts:236` `omai-engine/datasets`
 - dataset `nestedClusters`: Groups of points on a random tree, with its merge heights and cuts as truth. `src/lib/datasets/nested-clusters.ts:83` `omai-engine/datasets`
 - dataset `networkExperiment`: Network experiment with interference. `src/lib/datasets/experiments.ts:167` `omai-engine/datasets`
-- dataset `nile`: Nile river annual flow. `src/lib/datasets/timeseries.ts:562` `omai-engine/datasets`
+- dataset `nile`: Nile river annual flow. `src/lib/datasets/timeseries.ts:594` `omai-engine/datasets`
 - dataset `noisyDigits`: Stroke digits under Gaussian, salt-and-pepper, speckle or occlusion corruption, the clean images kept. `src/lib/datasets/noisy-digits.ts:113` `omai-engine/datasets`
 - dataset `nonstationaryMixture`: Segment-wise nonstationary sources through an invertible nonlinear mixing. `src/lib/datasets/nonstationary.ts:46` `omai-engine/datasets`
 - dataset `numberSets`: Sets of numbers with a known permutation-invariant target. `src/lib/datasets/sets-and-clouds.ts:80` `omai-engine/datasets`
@@ -194,7 +194,7 @@ Part of [datasets](../datasets.md).
 - dataset `pinwheel`: Pinwheel arms labelled by arm, with the exact posterior. `src/lib/datasets/classification.ts:821` `omai-engine/datasets`
 - dataset `pinwheelDensity`: Pinwheel of swirled elongated Gaussians. `src/lib/datasets/densities.ts:243` `omai-engine/datasets`
 - dataset `plantedRuleList`: Rows labelled by a planted rule list. `src/lib/datasets/rule-lists.ts:35` `omai-engine/datasets`
-- dataset `plantedSeries`: Series with a planted motif and discord. `src/lib/datasets/timeseries.ts:651` `omai-engine/datasets`
+- dataset `plantedSeries`: Series with a planted motif and discord. `src/lib/datasets/timeseries.ts:683` `omai-engine/datasets`
 - dataset `plantedTransactions`: Transactions with planted itemsets. `src/lib/datasets/transactions.ts:27` `omai-engine/datasets`
 - dataset `poissonProcess`: Homogeneous Poisson process events. `src/lib/datasets/events.ts:37` `omai-engine/datasets`
 - dataset `positiveUnlabelled`: Positive-unlabelled data. `src/lib/datasets/weak-labels.ts:380` `omai-engine/datasets`
@@ -210,7 +210,7 @@ Part of [datasets](../datasets.md).
 - dataset `rings`: Concentric rings. `src/lib/datasets/clustering.ts:81` `omai-engine/datasets`
 - dataset `rosenbrock`: Rosenbrock test function. `src/lib/datasets/objectives.ts:113` `omai-engine/datasets`
 - dataset `sCurve`: S-curve manifold. `src/lib/datasets/manifolds.ts:181` `omai-engine/datasets`
-- dataset `seasonalSeries`: Seasonal series with known components. `src/lib/datasets/timeseries.ts:296` `omai-engine/datasets`
+- dataset `seasonalSeries`: Seasonal series with known components. `src/lib/datasets/timeseries.ts:328` `omai-engine/datasets`
 - dataset `seeds`: Wheat seed measurements. `src/lib/datasets/classification-uci.ts:193` `omai-engine/datasets`
 - dataset `severedSphere`: Severed sphere manifold. `src/lib/datasets/manifolds.ts:216` `omai-engine/datasets`
 - dataset `shapeClouds`: Point clouds of shape outlines under random rotation, scale and shift. `src/lib/datasets/sets-and-clouds.ts:201` `omai-engine/datasets`
@@ -221,7 +221,7 @@ Part of [datasets](../datasets.md).
 - dataset `sincCurve`: Noisy sinc function. `src/lib/datasets/regression-curves.ts:320` `omai-engine/datasets`
 - dataset `sineCurve`: Noisy sine regression with known function. `src/lib/datasets/regression-curves.ts:216` `omai-engine/datasets`
 - dataset `sineTasks`: Sine-wave tasks with random amplitude and phase, the few-shot regression benchmark. `src/lib/datasets/task-distributions.ts:64` `omai-engine/datasets`
-- dataset `sinusoids`: Sinusoids in white noise. `src/lib/datasets/timeseries.ts:223` `omai-engine/datasets`
+- dataset `sinusoids`: Sinusoids in white noise. `src/lib/datasets/timeseries.ts:224` `omai-engine/datasets`
 - dataset `smallMolecules`: Small molecules as graphs. `src/lib/datasets/graphs.ts:848` `omai-engine/datasets`
 - dataset `sonar`: Sonar returns data. `src/lib/datasets/classification-uci.ts:144` `omai-engine/datasets`
 - dataset `sortTask`: Sequence sorting task. `src/lib/datasets/sequence-tasks.ts:130` `omai-engine/datasets`
@@ -234,8 +234,8 @@ Part of [datasets](../datasets.md).
 - dataset `spokenDigits`: Stream of spoken-digit audio. `src/lib/datasets/audio.ts:92` `omai-engine/datasets`
 - dataset `stepCurve`: Noisy staircase function. `src/lib/datasets/regression-curves.ts:286` `omai-engine/datasets`
 - dataset `strokeGlyphs`: Digits drawn from jittered pen paths, with the path of each image as truth. `src/lib/datasets/stroke-glyphs.ts:180` `omai-engine/datasets`
-- dataset `sunspots`: Yearly sunspot numbers. `src/lib/datasets/timeseries.ts:480` `omai-engine/datasets`
-- dataset `survivalData`: Survival times with known hazards. `src/lib/datasets/predictions.ts:165` `omai-engine/datasets`
+- dataset `sunspots`: Yearly sunspot numbers. `src/lib/datasets/timeseries.ts:512` `omai-engine/datasets`
+- dataset `survivalData`: Survival times with known hazards, censoring and late entry. `src/lib/datasets/predictions.ts:243` `omai-engine/datasets`
 - dataset `swissRoll`: The Swiss roll in 3-D (sklearn make_swiss_roll), optionally with a hole. `src/lib/datasets/manifolds.ts:123` `omai-engine/datasets`
 - dataset `syntheticControlPanel`: Synthetic-control panel data. `src/lib/datasets/causal.ts:577` `omai-engine/datasets`
 - dataset `syntheticEcg`: An electrocardiogram with R peaks, ectopic beats and drift known. `src/lib/datasets/ecg.ts:113` `omai-engine/datasets`

@@ -19,7 +19,7 @@
       },
       "data": {
         "shape": {
-          "x": [1269,2]
+          "x": [1200,2]
         }
       },
       "channels": {
@@ -68,14 +68,15 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "metric",
       "runId": "cox-regression:k8ff68d6bb602737b",
       "step": 0,
       "name": "solver/logLikelihood",
-      "value": -3160.3663763585123
+      "value": -3286.494118659522
     },
     {
       "type": "tensor",
@@ -91,7 +92,7 @@
       "runId": "cox-regression:k8ff68d6bb602737b",
       "step": 1,
       "name": "solver/logLikelihood",
-      "value": -3006.924685623873
+      "value": -3216.000735826286
     },
     {
       "type": "tensor",
@@ -100,14 +101,14 @@
       "name": "solver/coefficients",
       "role": "param",
       "shape": [2],
-      "values": [0.6959653366386964,-0.4589012716880496]
+      "values": [0.46117913514777803,-0.2765602758358533]
     },
     {
       "type": "metric",
       "runId": "cox-regression:k8ff68d6bb602737b",
       "step": 2,
       "name": "solver/logLikelihood",
-      "value": -3003.6748039727154
+      "value": -3215.6860416121667
     },
     {
       "type": "tensor",
@@ -116,14 +117,14 @@
       "name": "solver/coefficients",
       "role": "param",
       "shape": [2],
-      "values": [0.825319180172392,-0.5230202848026126]
+      "values": [0.49602687146950614,-0.29399670798704863]
     },
     {
       "type": "metric",
       "runId": "cox-regression:k8ff68d6bb602737b",
       "step": 3,
       "name": "solver/logLikelihood",
-      "value": -3003.6726894744083
+      "value": -3215.686035319217
     },
     {
       "type": "tensor",
@@ -132,14 +133,14 @@
       "name": "solver/coefficients",
       "role": "param",
       "shape": [2],
-      "values": [0.8286438465377862,-0.5248973793090354]
+      "values": [0.4961870083227479,-0.2940663585130238]
     },
     {
       "type": "metric",
       "runId": "cox-regression:k8ff68d6bb602737b",
       "step": 4,
       "name": "solver/logLikelihood",
-      "value": -3003.672689473432
+      "value": -3215.686035319217
     },
     {
       "type": "tensor",
@@ -148,7 +149,7 @@
       "name": "solver/coefficients",
       "role": "param",
       "shape": [2],
-      "values": [0.8286460950910449,-0.5248986802265398]
+      "values": [0.49618701156263195,-0.29406635989850766]
     },
     {
       "type": "end",
@@ -156,10 +157,10 @@
       "status": "converged",
       "steps": 4,
       "summary": {
-        "stopValue": 2.3905037021057507e-13,
+        "stopValue": 1.452830911130576e-16,
         "stopTolerance": 1e-10
       },
-      "reason": "gradient norm below tolerance (2.39e-13 against 1e-10)"
+      "reason": "gradient norm below tolerance (1.45e-16 against 1e-10)"
     }
   ]
 }

@@ -70,7 +70,7 @@ describe('time series generators and real series', () => {
   })
   it('seasonal series decompose into their components', () => {
     const { data, truth } = generate(seasonalSeries, { key: key(3), knobs: { n: 120, period: 12 } })
-    const parts = ['trend', 'seasonal', 'remainder'].map((p) => toFlat(truth.latents?.[p] as Tensor))
+    const parts = (['trend', 'seasonal', 'remainder'] as const).map((p) => toFlat(truth.latents?.[p] as Tensor))
     toFlat(data.values).forEach((v, i) => {
       expect(v).toBeCloseTo(
         parts.reduce((s, p) => s + (p[i] ?? 0), 0),

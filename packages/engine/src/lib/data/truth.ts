@@ -54,14 +54,22 @@ export interface CausalEffects {
   readonly potentialOutcomes?: { readonly control: Tensor; readonly treated: Tensor }
 }
 
+/** The open record a truth's `latents` and `extra` hold when a generator does not name their fields. */
+export type TruthRecord = Readonly<Record<string, unknown>>
+
 /**
  * What is known about how a dataset was generated, so methods can be checked against the truth rather than only against
  * held-out data. Every field is optional; generators fill what they know, and {@link completeTruth} derives what can
  * be derived from the rest.
  *
+ * `latents` and `extra` are typed by the generator: `Latents` and `Extra` name their fields (a type literal, not an
+ * interface, so that it stays a record), and `generate` hands the generator's truth type back, so
+ * `generate(seasonalSeries).truth.latents?.trend` is a `Tensor` without a cast. A generator that does not name them
+ * keeps the open record.
+ *
  * @concept dataset-truth
  */
-export interface Truth {
+export interface Truth<Latents extends TruthRecord = TruthRecord, Extra extends TruthRecord = TruthRecord> {
   /** The generating program, so likelihoods and posteriors can be queried by inference. */
   readonly program?: GeneratingProgram
   /** The log density of rows: `log p(x, y)` for supervised data, `log p(x)` without `y`. */
@@ -83,15 +91,15 @@ export interface Truth {
   /** Indices (rows or time steps) where the generating regime changes. */
   readonly changepoints?: readonly number[]
   /** Latent variables: manifold coordinates, topics, skills, clean labels, missingness masks. */
-  readonly latents?: Readonly<Record<string, unknown>>
+  readonly latents?: Latents
   /** Causal effects, for treatment data. */
   readonly effects?: CausalEffects
   /** A true graph or model structure (a causal DAG, a planted community structure). */
   readonly structure?: Structure
   /** The features that influence y (indices into the columns of x). */
   readonly relevantFeatures?: readonly number[]
-  /** Free-form further facts (true coefficients, parameters). */
-  readonly extra?: Readonly<Record<string, unknown>>
+  /** Further facts (true coefficients, parameters), named by the generator. */
+  readonly extra?: Extra
 }
 
 /**

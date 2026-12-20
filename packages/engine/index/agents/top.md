@@ -11,7 +11,7 @@ Part of [agents](../agents.md).
 - table `agent-tables.ts` (file): Agent tables by family, with spaces of their knobs, and agentMethod. `src/lib/agents/agent-tables.ts:1` `omai-engine/agents`
 
 - function `agentMethod`: Any table agent in any registry environment, as a session. `src/lib/agents/agent-tables.ts:523` `omai-engine/agents`
-- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/agents/agent-base.ts:696` `omai-engine/agents`
+- function `agentSession`: A session of any agent's training run, with agentAt and fork. `src/lib/agents/agent-base.ts:693` `omai-engine/agents`
 - function `bestOfN`: Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:177` `omai-engine/agents`
 - function `bestOfNKlBound`: KL divergence of best-of-n sampling from the base distribution. `src/lib/agents/best-of-n.ts:148` `omai-engine/agents`
 - function `bestOfNRankWeights`: Probability that the best of n candidates has each rank. `src/lib/agents/best-of-n.ts:112` `omai-engine/agents`

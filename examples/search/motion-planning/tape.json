@@ -60,7 +60,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": ["solution","rewire"]
     },
     {
       "type": "message",

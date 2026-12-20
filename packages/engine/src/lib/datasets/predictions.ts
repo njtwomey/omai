@@ -1,15 +1,53 @@
 /**
  * Synthetic model outputs and outcomes with known structure: predicted probabilities with a chosen miscalibration
  * (over- or under-confidence, bias) for calibration metrics and recalibration, and survival data with known hazards
- * (Weibull or exponential proportional hazards, log-normal accelerated failure time) under censoring.
+ * (Weibull or exponential proportional hazards, log-normal accelerated failure time) under censoring and late entry.
  */
 
-import { softmaxOf } from '../base/index.ts'
-import { type ClassificationData, type DatasetGenerator, type RegressionData, xy, xyClasses } from '../data/index.ts'
+import { OmaiError, softmaxOf } from '../base/index.ts'
+import {
+  type ClassificationData,
+  type DatasetGenerator,
+  type RegressionData,
+  type Truth,
+  xy,
+  xyClasses,
+} from '../data/index.ts'
+import { ddot } from '../numerics/linalg/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { dirichlet, exponential, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { item, log, maximum, mean, sub, type Tensor } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  cast,
+  concat,
+  div,
+  exp,
+  full,
+  greater,
+  item,
+  lessEqual,
+  log,
+  matmul,
+  maximum,
+  mean,
+  minimum,
+  mod,
+  mul,
+  neg,
+  nonzero,
+  pow,
+  reshape,
+  sqrt,
+  stack,
+  sub,
+  type Tensor,
+  take,
+  toFlat,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import { labels, matrix, numbered, stamp, vector } from './_util.ts'
 
 /** The calibration distortions of {@link miscalibratedPredictions}. */
@@ -149,23 +187,63 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
 export type SurvivalModel = 'weibull' | 'exponential' | 'lognormal'
 
 /**
+ * The truth of {@link survivalData}: every subject's event, censoring and entry times, the coefficients, and the
+ * survival and hazard functions of a covariate row.
+ */
+export type SurvivalTruth = Truth<
+  {
+    /** The event time of each subject `[n]`, seen or censored. */
+    readonly eventTimes: Tensor
+    /** The censoring time of each subject `[n]` (infinite without censoring). */
+    readonly censoringTimes: Tensor
+    /** The entry time of each subject `[n]` (zero without late entry). */
+    readonly entryTimes: Tensor
+  },
+  {
+    /** The log hazard ratios (proportional hazards) or the log time ratios with their sign turned (AFT). */
+    readonly coefficients: readonly number[]
+    readonly model: SurvivalModel
+    /** The survival function `S(t | x)` of a covariate row. */
+    readonly survival: (t: number, row: ArrayLike<number>) => number
+    /** The cumulative hazard `-log S(t | x)` of a covariate row. */
+    readonly cumulativeHazard: (t: number, row: ArrayLike<number>) => number
+    /** The hazard `h(t | x)` of a covariate row (proportional-hazards models). */
+    readonly hazard?: (t: number, row: ArrayLike<number>) => number
+    /** The baseline cumulative hazard `λ t^k`, at covariates zero (proportional-hazards models): what Breslow's estimator recovers. */
+    readonly baselineCumulativeHazard?: (t: number) => number
+    /** The rate of the exponential censoring times, counted from entry (0: none). */
+    readonly censoringRate: number
+    /** The latest entry time (0: everyone is watched from time 0). */
+    readonly entry: number
+    /** The subjects drawn to see `n` of them: more than `n` under late entry, whose events before entry are never seen. */
+    readonly drawn: number
+  }
+>
+
+/**
  * Survival data with known hazards: covariates `x ~ N(0, I)`, event times from a Weibull proportional-hazards model
  * (`h(t | x) = λ k t^(k-1) exp(β·x)`), its exponential special case, or a log-normal accelerated failure time model,
- * and independent exponential censoring at rate `censoring`. Targets are `[time, event]` (event 1 when observed). The
- * truth has the coefficients, the hazard and survival functions and the true event times.
+ * and independent exponential censoring at rate `censoring`, counted from entry. Targets are `[time, event]` (event 1
+ * when observed). With `entry` above 0 the data are left-truncated: each subject enters at a time uniform on
+ * `[0, entry]`, is seen only if its event comes after it, and the targets gain a third column, `entry` (subjects are
+ * drawn until `n` are seen, so the riskier ones are under-represented, as in a study that recruits the living). The
+ * truth has the coefficients, the survival, hazard and baseline cumulative hazard functions and every subject's event,
+ * censoring and entry times (typed, as {@link SurvivalTruth}).
  *
- * @index dataset Survival times with known hazards.
+ * @index dataset Survival times with known hazards, censoring and late entry.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
  * import { survivalData } from 'omai-engine/datasets'
  * generate(survivalData, { knobs: { n: 10 } }).data.targetNames // => ['time', 'event']
+ * generate(survivalData, { knobs: { n: 10, entry: 5 } }).data.targetNames // => ['time', 'event', 'entry']
+ * generate(survivalData, { knobs: { scale: 0.1, shape: 2 } }).truth.extra?.baselineCumulativeHazard?.(10) // => 10
  * ```
  */
-export const survivalData: DatasetGenerator<RegressionData> = {
+export const survivalData: DatasetGenerator<RegressionData, SurvivalTruth> = {
   name: 'survivalData',
   kind: 'regression',
-  description: 'Right-censored event times from a known proportional-hazards or AFT model.',
+  description: 'Right-censored, optionally left-truncated event times from a known proportional-hazards or AFT model.',
   knobs: dict({
     n: int(1, 10_000_000, { label: 'samples', description: 'The number of subjects.', default: 500 }),
     features: int(0, 100, {
@@ -189,9 +267,15 @@ export const survivalData: DatasetGenerator<RegressionData> = {
       label: 'baseline rate lambda',
     }),
     censoring: real(0, 100, {
-      description: 'The rate of the exponential censoring times (0: no censoring).',
+      description: 'The rate of the exponential censoring times, counted from entry (0: no censoring).',
       default: 0.05,
       label: 'censoring rate',
+    }),
+    entry: real(0, 1000, {
+      description:
+        'The latest entry time: entries are uniform on [0, entry] and a subject is seen only if its event comes after (0: no late entry).',
+      default: 0,
+      label: 'latest entry time',
     }),
   }),
   generate: (k, knobs) => {
@@ -200,56 +284,91 @@ export const survivalData: DatasetGenerator<RegressionData> = {
     const model = knobs['model'] as SurvivalModel
     const kShape = model === 'exponential' ? 1 : (knobs['shape'] as number)
     const lam = knobs['scale'] as number
-    const beta = Array.from({ length: d }, (_, j) => (j % 2 === 0 ? 0.5 : -0.5) / Math.sqrt(1 + j))
-    const x = normal(foldIn(k, 0), [n, d]).data
-    const eta = (row: ArrayLike<number>) => beta.reduce((s, b, j) => s + b * (row[j] ?? 0), 0)
-    const u = uniform(foldIn(k, 1), [n]).data
-    const z = normal(foldIn(k, 2), [n]).data
-    // Weibull PH: S(t) = exp(-lam t^k e^eta), so T = (-log U / (lam e^eta))^(1/k). Log-normal AFT: log T = mu - eta + sigma Z.
-    const mu = -Math.log(lam)
-    const times = Array.from({ length: n }, (_, i) => {
-      const e = eta(x.subarray(i * d, (i + 1) * d))
-      if (model === 'lognormal') return Math.exp(mu - e + kShape * (z[i] ?? 0))
-      return (-Math.log(Math.max(u[i] ?? 0.5, 1e-300)) / (lam * Math.exp(e))) ** (1 / kShape)
-    })
     const cens = knobs['censoring'] as number
-    const c =
-      cens > 0
-        ? Array.from(exponential(foldIn(k, 3), [n], cens).data)
-        : new Array<number>(n).fill(Number.POSITIVE_INFINITY)
-    const observed = times.map((t, i) => Math.min(t, c[i] ?? t))
-    const event = times.map((t, i) => (t <= (c[i] ?? Number.POSITIVE_INFINITY) ? 1 : 0))
-    const survival = (t: number, row: ArrayLike<number>): number => {
-      const e = eta(row)
-      if (model === 'lognormal') {
-        const w = (Math.log(t) - (mu - e)) / kShape
-        return item(ndtr(-w))
-      }
-      return Math.exp(-lam * t ** kShape * Math.exp(e))
+    const latest = knobs['entry'] as number
+    // beta_j = +-0.5 / sqrt(1 + j), the sign alternating.
+    const j = arange(d)
+    const beta = div(sub(0.5, mod(j, 2)), sqrt(add(j, 1)))
+    const coefficients = toFlat(beta)
+    const mu = -Math.log(lam)
+    // One batch of n subjects: covariates, event times, entry and censoring times.
+    const batch = (kb: Key): { x: Value; time: Value; entry: Value; censor: Value } => {
+      const x = normal(foldIn(kb, 0), [n, d])
+      const eta = d === 0 ? zeros([n]) : reshape(matmul(x, reshape(beta, [d, 1])), [n])
+      // Weibull PH: S(t) = exp(-lam t^k e^eta), so T = (-log U / (lam e^eta))^(1/k). Log-normal AFT: log T = mu - eta + sigma Z.
+      const time =
+        model === 'lognormal'
+          ? exp(add(sub(mu, eta), mul(normal(foldIn(kb, 2), [n]), kShape)))
+          : pow(div(neg(log(maximum(uniform(foldIn(kb, 1), [n]), 1e-300))), mul(exp(eta), lam)), 1 / kShape)
+      const entry = latest > 0 ? uniform(foldIn(kb, 4), [n], { low: 0, high: latest }) : zeros([n])
+      const censor = cens > 0 ? add(entry, exponential(foldIn(kb, 3), [n], cens)) : full([n], Number.POSITIVE_INFINITY)
+      return { x, time, entry, censor }
     }
-    const hazard = (t: number, row: ArrayLike<number>): number => lam * kShape * t ** (kShape - 1) * Math.exp(eta(row))
-    return {
-      data: xy(
-        matrix(x, n, d),
-        matrix(
-          observed.flatMap((t, i) => [t, event[i] ?? 0]),
-          n,
-          2,
+    // Under late entry only the subjects whose event comes after their entry are seen: draw batches until n are.
+    const seen: { x: Value; time: Value; entry: Value; censor: Value }[] = []
+    let count = 0
+    let drawn = 0
+    while (count < n) {
+      if (drawn >= 100 * n)
+        throw new OmaiError(
+          'value',
+          `survivalData: under 1% of subjects enter before their event; lower entry (${latest})`,
+        )
+      const b = batch(drawn === 0 ? k : foldIn(foldIn(k, 5), drawn / n))
+      drawn += n
+      const [kept] = nonzero(greater(b.time, b.entry))
+      const rows = kept ?? zeros([0], { dtype: 'int32' })
+      seen.push({
+        x: take(b.x, rows, 0),
+        time: take(b.time, rows),
+        entry: take(b.entry, rows),
+        censor: take(b.censor, rows),
+      })
+      count += rows.shape[0] ?? 0
+    }
+    const first = arange(n)
+    const joined = (part: 'x' | 'time' | 'entry' | 'censor'): Value =>
+      take(
+        concat(
+          seen.map((s) => s[part]),
+          0,
         ),
-        {
-          ...stamp('survivalData', survivalData.description, knobs),
-          targetNames: ['time', 'event'],
-        },
-      ),
+        first,
+        0,
+      )
+    const x = joined('x')
+    const time = joined('time')
+    const entry = joined('entry')
+    const censor = joined('censor')
+    const observed = minimum(time, censor)
+    const event = cast(lessEqual(time, censor), 'float64')
+    const eta = (row: ArrayLike<number>): number => ddot(coefficients, row)
+    const cumulativeHazard = (t: number, row: ArrayLike<number>): number => {
+      const e = eta(row)
+      if (model === 'lognormal') return -Math.log(item(ndtr(-(Math.log(t) - (mu - e)) / kShape)))
+      return lam * t ** kShape * Math.exp(e)
+    }
+    const survival = (t: number, row: ArrayLike<number>): number => Math.exp(-cumulativeHazard(t, row))
+    const hazard = (t: number, row: ArrayLike<number>): number => lam * kShape * t ** (kShape - 1) * Math.exp(eta(row))
+    const baselineCumulativeHazard = (t: number): number => lam * t ** kShape
+    const targets = latest > 0 ? [observed, event, entry] : [observed, event]
+    return {
+      data: xy(x, stack(targets, 1), {
+        ...stamp('survivalData', survivalData.description, knobs),
+        targetNames: latest > 0 ? ['time', 'event', 'entry'] : ['time', 'event'],
+      }),
       truth: {
-        relevantFeatures: beta.map((_, j) => j),
-        latents: { eventTimes: vector(times), censoringTimes: vector(c) },
+        relevantFeatures: toFlat(arange(d)),
+        latents: { eventTimes: time as Tensor, censoringTimes: censor as Tensor, entryTimes: entry as Tensor },
         extra: {
-          coefficients: beta,
+          coefficients,
           model,
           survival,
-          ...(model === 'lognormal' ? {} : { hazard }),
+          cumulativeHazard,
+          ...(model === 'lognormal' ? {} : { hazard, baselineCumulativeHazard }),
           censoringRate: cens,
+          entry: latest,
+          drawn,
         },
       },
     }

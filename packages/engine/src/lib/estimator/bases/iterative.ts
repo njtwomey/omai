@@ -19,18 +19,16 @@ import type {
   Contract,
   ForkOptions,
   Method,
-  Mode,
   ProbeTable,
   Run,
   Session,
   Subscription,
   TimingChoice,
-  TracePolicy,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import type { OptionSpec } from '../options.ts'
 import type { KindPath, ModelProbeContext } from './kinds.ts'
-import { extendSession } from './session-verbs.ts'
+import { extendSession, type PassedSessionOptions } from './session-verbs.ts'
 
 /**
  * The paths of a session of the iterative base: the particular's own (`K`), the base's (`fit/iteration/end`,
@@ -130,22 +128,18 @@ export type IterativeFitted<P extends Json, V> = Fitted<P> &
   V & { readonly exposition: readonly Exposition[]; readonly run: Run }
 
 /**
- * Options of {@link IterativeEstimator.session}: the fit options, and when to compute. The parameter is the type of the
- * session's paths (`logs` keys are checked against it; `string`: any).
+ * Options of {@link IterativeEstimator.session}: every option of trace's `session` but the two the base sets itself
+ * (`config`, from the hyperparameters, and `data`; see {@link PassedSessionOptions}), and the fit options. So the
+ * caller chooses what a fit cannot: `checkpointEvery` (how often the whole state is kept, for seeking and forking;
+ * each checkpoint costs the size of the state), `past: false` (none: an earlier step is the run replayed from its
+ * start), `start`, `timing`. What the base fills in when it is left out: the key (`key`, else `seed`, else the
+ * context's for the estimator's name), `steps` (the estimator's budget), `mode` (`live`) and `logs` (the
+ * estimator's). The first parameter is the type of the session's paths (`logs` keys are checked against it;
+ * `string`: any), the second the state a `start` gives.
  */
-export interface IterativeSessionOptions<K extends string = string> extends Omit<FitOptions, 'logs'> {
-  /** What to keep (default the estimator's `logs`). */
-  readonly logs?: Subscription<NoInfer<K>>
-  readonly mode?: Mode
-  readonly steps?: number
-  /**
-   * Keep checkpoints so the session seeks and probes from the nearest one (default `true`); a fit sets `false`, and then
-   * an earlier step is the run replayed from its start.
-   */
-  readonly past?: boolean
-  /** What the runs inside the steps keep (a fold, an inner solve): a policy, or `'off'` (see `SessionOptions.inner`). */
-  readonly inner?: TracePolicy | 'off'
-}
+export interface IterativeSessionOptions<K extends string = string, S = unknown>
+  extends PassedSessionOptions<S, K>,
+    Omit<FitOptions, 'logs'> {}
 
 /**
  * A session of a fit on the iterative base: the session's verbs, plus the fitted value at any reached step. Its forks

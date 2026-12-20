@@ -20,7 +20,8 @@ const boosted = E.gradientBoostingRegressor({ nEstimators: 4, maxDepth: 2 }).fit
 describeAlgorithmChannels([
   algorithmRow(() => E.refitForestAlgorithm(forest, { x, y: target }), E.refitForestChannels, 4),
   algorithmRow(() => E.refreshBoostingAlgorithm(boosted, { x, y: target }), E.refreshBoostingChannels, 5),
-  algorithmRow(() => E.bartAlgorithm({ x, y: target }, { trees: 4, burn: 2, draws: 4 }), E.bartChannels, 6),
+  // Two chains, so that R-hat and the effective sample size are written.
+  algorithmRow(() => E.bartAlgorithm({ x, y: target }, { trees: 4, burn: 2, draws: 4, chains: 2 }), E.bartChannels, 6),
   algorithmRow(
     () => E.randomTreesEmbeddingAlgorithm(unlabelled, { nEstimators: 3, maxDepth: 2, minSamplesSplit: 2 }),
     EMBEDDING_FIT,

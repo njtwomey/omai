@@ -55,6 +55,10 @@ describe('semiSupervisedClassifier on two moons with six labels', () => {
   it('gains from its own confident answers, the pseudo-labels', () => {
     expect(average(accuracy('pseudoLabel'))).toBeGreaterThan(average(baseline) + 0.05)
   })
+
+  it('does better with FixMatch than on the labels alone, its strong view keeping the class of a row', () => {
+    expect(average(accuracy('fixMatch'))).toBeGreaterThan(average(baseline) + 0.05)
+  })
 })
 
 describe('semiSupervisedClassifier', () => {

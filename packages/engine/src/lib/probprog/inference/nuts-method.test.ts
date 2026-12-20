@@ -315,7 +315,8 @@ describe('nutsMethod on a funnel', () => {
 
   it('records neither under the default logs, and no tree for HMC', () => {
     const quiet = session(nutsMethod(funnel), { config: small, steps: 200, mode: 'eager', seed: 0 }).run()
-    expect([messages(quiet, 'mcmc/divergence'), messages(quiet, 'mcmc/treeStop')]).toEqual([[], []])
+    expect(() => messages(quiet, 'mcmc/divergence')).toThrow(/not recorded/)
+    expect(() => messages(quiet, 'mcmc/treeStop')).toThrow(/not recorded/)
     const config = { ...small, algorithm: 'hmc' }
     const hmc = session(nutsMethod(funnel), { config, steps: 200, mode: 'eager', seed: 0, logs: 'all' }).run()
     expect(messages(hmc, 'mcmc/treeStop')).toEqual([])

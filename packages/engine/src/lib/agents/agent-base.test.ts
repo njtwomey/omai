@@ -147,7 +147,8 @@ describe('the agent base', () => {
     const byEpisode = q.with({ unit: 'episode' })
     const trained = byEpisode.train({ key: key(1) })
     expect(trained.run.events.filter((e) => e.type === 'metric' && e.name === 'episode/return')).toHaveLength(250)
-    expect(messages(trained.run, 'rl/episode/end')).toEqual([])
+    // not on the tape: its policy kept no messages, and the reader says so
+    expect(() => messages(trained.run, 'rl/episode/end')).toThrow(/not recorded/)
     const bad = defineAgentMethod({
       name: 'no-budget',
       defaults: {},
@@ -356,8 +357,8 @@ describe('a ready session for an agent of trainAgent', () => {
     const agent = qLearning(lake, { gamma: 0.95, epsilon: 0.3 })
     const plainRun = agentSession(lake, agent, { maxSteps: 60, seed: 1 })
     plainRun.advance({ steps: 60 })
-    expect(messages(plainRun.run(), 'rl/action')).toEqual([])
-    expect(messages(plainRun.run(), 'rl/observation')).toEqual([])
+    expect(() => messages(plainRun.run(), 'rl/action')).toThrow(/not recorded/)
+    expect(() => messages(plainRun.run(), 'rl/observation')).toThrow(/not recorded/)
     const s = agentSession(lake, agent, {
       maxSteps: 60,
       seed: 1,

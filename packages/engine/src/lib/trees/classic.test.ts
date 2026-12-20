@@ -109,8 +109,8 @@ describe('classic tree growers', () => {
     expect(f.params.feature[0]).toBe(0)
     expect(f.params.branches[0]).toEqual([[0, 1], [2]])
     expect(f.score?.({ x, y })).toBeGreaterThan(0.85)
-    const merges = messages(f.run, 'tree/merge')
-    expect(Array.isArray(merges)).toBe(true)
+    // the merges are a message channel the default logs of a fit leave off the tape, and the reader says so
+    expect(() => messages(f.run, 'tree/merge')).toThrow(/not recorded/)
     // With nothing significant, the root stays a leaf.
     const noise = classicTreeClassifier({ mode: 'chaid', categorical: [0, 1] }).fit({
       x: x.map((_, i) => [Math.floor(i / 2) % 3, Math.floor(i / 2) % 3]),

@@ -71,11 +71,11 @@ describe('random forests and extra trees', () => {
     const imp = tensorSeries(s.run(), 'ensemble/importances')
     expect(imp).toHaveLength(5)
     expect(imp[0]?.shape).toEqual([4])
-    const prox = s.probe(3, 'model/proximity') as number[][]
+    const prox = s.probe(3, 'model/proximity')
     expect(prox).toHaveLength(150)
     expect(prox[0]?.[0]).toBe(1)
     expect(prox[0]?.[1]).toBeLessThanOrEqual(1)
-    expect((s.probe(3, 'model/importances') as number[]).length).toBe(4)
+    expect(s.probe(3, 'model/importances').length).toBe(4)
     expect(toFlat(s.fittedAt(3).predict(flowers.x))).toHaveLength(150)
   })
 })

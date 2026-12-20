@@ -6,7 +6,7 @@
  * them; when no outer run has any (a sampler's chains, under a run that only holds them), it takes every run's.
  */
 
-import type { Json } from '../base/index.ts'
+import { type Json, OmaiError } from '../base/index.ts'
 import { isTensor } from '../tensor/index.ts'
 import { innerRunIds, outerFirst, readerOf } from './_tape.ts'
 import type {
@@ -172,22 +172,44 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
  * read that names no `runId` returns what the outer run recorded and not what the runs inside did: name an inner run's
  * `runId` to read it.
  *
+ * Messages are kept only when the run's policy selects them: a run given no policy records its metrics alone
+ * (`policies.minimal`), and a session records the message paths it subscribes to. A kind the run's policy left out is
+ * refused rather than read as empty, since no messages and messages not recorded are not the same thing.
+ *
  * @param run - The trace.
  * @param kind - The message kind.
  * @param runId - Restrict to one run (default: the outer runs, or every run when none of them has such a message).
  * @returns The message events in order.
+ * @throws OmaiError with code `value` when no message of `kind` is on the tape and the run's policy left that kind out.
  * @index function The messages of a trace, optionally of one kind.
  * @example
  * ```ts
  * import { messages } from 'omai-engine/trace'
  * messages({ schema: 'omai.run/1', events: [] }) // => []
+ * const run = { type: 'run' as const, runId: 'r', name: 'rrt', seed: 0, version: '0', config: {}, recordedMessages: [] }
+ * messages({ schema: 'omai.run/1', events: [run] }, 'rewire') // => throws value
  * ```
  */
 export function messages(run: Run, kind?: string, runId?: string): MessageEvent[] {
   const view = readerOf(run)
-  if (view !== undefined) return view.messages(kind, runId)
   const wanted = (e: TraceEvent): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind)
-  return reading(run, wanted, runId)
+  const found = view !== undefined ? view.messages(kind, runId) : reading(run, wanted, runId)
+  if (kind !== undefined && found.length === 0) refuseUnrecorded(run, kind, runId)
+  return found
+}
+
+/** Throw when the runs a read is of (the one named, or else the outer ones) all kept their messages without `kind`. */
+function refuseUnrecorded(run: Run, kind: string, runId: string | undefined): void {
+  const runs = runEventsOf(run).filter((e) => (runId === undefined ? e.parent === undefined : e.runId === runId))
+  const left = runs.filter((e) => e.recordedMessages !== undefined && !e.recordedMessages.includes(kind))
+  if (runs.length === 0 || left.length < runs.length) return
+  const kept = left[0]?.recordedMessages ?? []
+  throw new OmaiError(
+    'value',
+    `messages: '${kind}' was not recorded: the policy of run ${left[0]?.runId} kept ` +
+      `${kept.length === 0 ? 'no messages (a run given no policy keeps its metrics alone)' : `only ${kept.join(', ')}`}; ` +
+      `record it with messages: true or ['${kind}'] in the policy, or subscribe to it in a session`,
+  )
 }
 
 /** One event of what happened inside a step: its step, its position within the step, its path and its payload. */

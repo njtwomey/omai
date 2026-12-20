@@ -8,6 +8,7 @@
 import { argsortOf, OmaiError } from '../base/index.ts'
 import {
   type Chain,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -26,6 +27,7 @@ import {
   type ForestHyper,
   type ForestParams,
   type ForestPath,
+  type ForestProbes,
   forestFit,
   type randomForestRegressor,
 } from './forest.ts'
@@ -309,7 +311,11 @@ export type QuantileForestEstimator = ObservableEstimator<
   ForestPath,
   RegressorAnswers,
   ForestFitChannels,
-  QuantileForestPredictChannels
+  QuantileForestPredictChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  ForestProbes
 >
 
 /** Prediction of a fitted quantile forest: the weight of every training row at each query, and the mean under them. */
@@ -437,7 +443,11 @@ export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestE
     ForestPath,
     RegressorAnswers,
     ForestFitChannels,
-    QuantileForestPredictChannels
+    QuantileForestPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    ForestProbes
   >(
     {
       name: 'quantile-forest',
@@ -449,7 +459,7 @@ export function quantileForest(hyper: QuantileForestHyper = {}): QuantileForestE
       algorithm: (data, h) => fit.algorithm(data, h),
       params: (state, data, h) => ({ forest: fit.params(state, data), ...rowsOf(data), weights: h.weights }),
       maxSteps: (h) => h.nEstimators,
-      contract: fit.contract,
+      probes: fit.probes,
       chain: (p) => quantileForestChain(p),
       verbs: (p, _h, chain) => quantileForestVerbs(p, chain),
     },

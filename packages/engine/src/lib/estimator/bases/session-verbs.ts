@@ -1,10 +1,117 @@
 /**
- * Sessions with extra verbs: `extendSession` delegates a session's verbs one by one (`t`, `state` and `status` are
- * getters, so no spread), `stop` among them, and adds what a base offers beside them (the fitted value at a step, the
- * agent at a step), keeping the extras on the sessions forked from it.
+ * Sessions of the bases: their options and their extra verbs. The options of an estimator's or an agent's session are
+ * trace's `SessionOptions` less the two a base sets itself (`config` and `data`), so every option a session takes
+ * (`checkpointEvery`, `past`, `start`, `seed`, `timing`, and any added later) reaches the session of every base;
+ * `passedSessionOptions` is how a base passes them on and `fitOptionsOf` the fit options among them. `extendSession`
+ * delegates a session's verbs one by one (`t`, `state` and `status` are getters, so no spread), `stop` among them, and
+ * adds what a base offers beside them (the fitted value at a step, the agent at a step), keeping the extras on the
+ * sessions forked from it.
  */
 
-import type { Config, ForkOptions, Session } from '../../trace/index.ts'
+import type { Config, ForkOptions, Session, SessionOptions } from '../../trace/index.ts'
+import type { FitOptions } from '../estimator.ts'
+
+/**
+ * The options of trace's `session` that a base sets itself and never takes from its caller: `config`, from the
+ * hyperparameters, and `data`, the card of the dataset the method was made for. Every other session option is the
+ * caller's, and every base passes it on (`session-options.test-d.ts` fails on one that a base drops).
+ *
+ * @example
+ * ```ts
+ * import type { BaseOwnedSessionOption } from 'omai-engine/estimator'
+ * const owned: BaseOwnedSessionOption[] = ['config', 'data']
+ * owned.length // => 2
+ * ```
+ */
+export type BaseOwnedSessionOption = 'config' | 'data'
+
+/**
+ * The session options a base takes from its caller and passes on: trace's `SessionOptions`, less what the base owns.
+ * `S` is the state a `start` gives, `K` the paths `logs` may name.
+ *
+ * @example
+ * ```ts
+ * import type { PassedSessionOptions } from 'omai-engine/estimator'
+ * const options: PassedSessionOptions = { steps: 200, checkpointEvery: 50 }
+ * options.checkpointEvery // => 50
+ * ```
+ */
+export type PassedSessionOptions<S = unknown, K extends string = string> = Omit<
+  SessionOptions<S, Config, K>,
+  BaseOwnedSessionOption
+>
+
+/**
+ * The fit options that are not session options: what a base reads itself (which channels a member keeps, the context
+ * of its key, the caller's held-out rows) and never passes to the session.
+ *
+ * @example
+ * ```ts
+ * import type { FitOnlyOption } from 'omai-engine/estimator'
+ * const name: FitOnlyOption = 'explain'
+ * name // => 'explain'
+ * ```
+ */
+export type FitOnlyOption = Exclude<keyof FitOptions, keyof SessionOptions<unknown, Config>>
+
+// A fit option added to `FitOptions` that is not a session option fails to compile here until it is listed.
+const FIT_ONLY: Readonly<Record<FitOnlyOption, true>> = {
+  ctx: true,
+  explain: true,
+  member: true,
+  members: true,
+  validation: true,
+}
+
+// Every fit option, for the fit options among a session's.
+const FIT_OPTIONS: Readonly<Record<keyof FitOptions, true>> = {
+  ...FIT_ONLY,
+  key: true,
+  parent: true,
+  logs: true,
+  inner: true,
+}
+
+/** The entries of an options object whose names are (or are not) in a list. */
+function picked(options: object, names: object, keep: boolean): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(options).filter(([name]) => Object.hasOwn(names, name) === keep))
+}
+
+/**
+ * The options of a base's session to pass on to trace's `session`: every one the caller gave but the fit options a
+ * base reads itself ({@link FitOnlyOption}). A base spreads them first and then sets what it owns (`config`) and what
+ * it fills in when the caller left it out (the key, the step budget, what to keep), so an option trace adds reaches
+ * the session without the base naming it.
+ *
+ * @param options - The caller's options of the session.
+ * @returns The session options among them.
+ * @example
+ * ```ts
+ * import { passedSessionOptions } from 'omai-engine/estimator'
+ * passedSessionOptions({ steps: 40, checkpointEvery: 4, explain: false }) // => { steps: 40, checkpointEvery: 4 }
+ * ```
+ */
+export function passedSessionOptions<S = unknown, K extends string = string>(
+  options: PassedSessionOptions<S, K> & Partial<Pick<FitOptions, FitOnlyOption>>,
+): PassedSessionOptions<S, K> {
+  return picked(options, FIT_ONLY, false) as PassedSessionOptions<S, K>
+}
+
+/**
+ * The fit options among a session's: what a fit inside the session's steps is given (the key, the context, what a
+ * member keeps), without the options of the session itself (its interval of checkpoints, its start, its mode).
+ *
+ * @param options - The caller's options of the session.
+ * @returns The fit options among them.
+ * @example
+ * ```ts
+ * import { fitOptionsOf } from 'omai-engine/estimator'
+ * fitOptionsOf({ steps: 40, checkpointEvery: 4, explain: false }) // => { explain: false }
+ * ```
+ */
+export function fitOptionsOf(options: PassedSessionOptions & Omit<FitOptions, 'logs'>): FitOptions {
+  return picked(options, FIT_OPTIONS, true) as FitOptions
+}
 
 /**
  * What a fork of a session may change: the `ForkOptions` of `Session.fork` under the name the estimator bases have always

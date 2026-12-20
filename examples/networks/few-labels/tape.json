@@ -24,7 +24,7 @@
         "strong": {
           "kind": "tabular",
           "corrupt": 0,
-          "noise": 0.6
+          "noise": 0.3
         },
         "steps": 1000,
         "batchSize": 64,
@@ -90,7 +90,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {"type":"metric","runId":"semiSupervisedClassifier:1","step":0,"name":"semi/used","value":1},
     {

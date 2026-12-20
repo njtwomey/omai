@@ -227,12 +227,19 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
   readonly mode?: Mode
   /** The whole run's budget in steps (default 1000); eager mode runs to it. */
   readonly steps?: number
-  /** Store a checkpoint every this many steps (default about a hundred over the run), for `stateAt` and `fork`. */
+  /**
+   * Store a checkpoint every this many steps, a positive whole number (default about a hundred over the run:
+   * `max(1, floor(steps / 100))`), for `stateAt`, `fork` and `probe`. Each checkpoint is the whole state, serialised,
+   * so the checkpoints cost about the size of the state times `steps / checkpointEvery` on the tape, kept however large
+   * that is; a state that grows over the run (a sampler that keeps its draws) makes them grow with the square of the
+   * run. A wider interval keeps fewer, and a seek then replays up to `checkpointEvery - 1` steps from the checkpoint
+   * before; a narrower one makes seeks cheap. `past: false` keeps none.
+   */
   readonly checkpointEvery?: number
   /**
    * Keep checkpoints, whatever `logs` is, so `stateAt`, `fork` and `probe` start from the nearest one (default
-   * `true`). With `false` the tape holds no checkpoints and those verbs replay the run from its start; with `logs: 'off'`
-   * as well there is no tape at all, only the raw algorithm.
+   * `true`). With `false` the tape holds no checkpoints (it costs nothing for the state) and those verbs replay the run
+   * from its start; with `logs: 'off'` as well there is no tape at all, only the raw algorithm. A fit runs this way.
    */
   readonly past?: boolean
   /**
@@ -462,6 +469,14 @@ function openSession<S, C extends Config, K extends string>(
   // id names the key's words.
   const seed = seedOf(root)
   const total = options.steps ?? 1000
+  if (
+    options.checkpointEvery !== undefined &&
+    !(Number.isInteger(options.checkpointEvery) && options.checkpointEvery > 0)
+  )
+    throw new OmaiError(
+      'value',
+      `${method.name}: checkpointEvery is a positive whole number of steps, not ${options.checkpointEvery} (past: false keeps no checkpoints)`,
+    )
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const timing = options.timing
   // What the method builds without a key of its own (an nn module) takes one from the build key.

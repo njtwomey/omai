@@ -137,6 +137,12 @@ export interface RunEvent {
    * reads them.
    */
   readonly channels?: Json
+  /**
+   * The message kinds the run's policy keeps, when it declares messages and the policy does not keep them all (empty:
+   * none, as under `policies.minimal`, the policy of a run given none). `messages(run, kind)` refuses a kind left out,
+   * so that a channel that was never recorded does not read as one where nothing happened.
+   */
+  readonly recordedMessages?: readonly string[]
 }
 
 /** A scalar measurement at a step. */
@@ -305,6 +311,7 @@ export const TraceEventSchema: z.ZodType<TraceEvent> = z.discriminatedUnion('typ
       .optional(),
     parent: id.optional(),
     channels: json.optional(),
+    recordedMessages: z.array(z.string()).optional(),
   }),
   z.object({ type: z.literal('metric'), runId: id, step, name: z.string(), value: number }),
   z.object({

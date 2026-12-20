@@ -1051,8 +1051,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   with named sizes; message payload fields), `channels` builder, `schemaToJson`, `validateAgainstSchema`.
 - `policy.ts`: `TracePolicy` (channel selection, frequency: every n, log-spaced, on change with a tolerance, first and
   last; detail: summary or full; gradients on or off through the `grad` role; event and byte budgets; tensor
-  subsampling; checkpoint interval; the `inner` policy of child runs), `policies` presets (`minimal`, `standard`,
-  `debug`, `teaching`), `tracePolicy`, `shouldRecord` (the single recording rule, built on `channelSelected`,
+  subsampling; checkpoint interval; the `inner` policy of child runs), `policies` presets (`minimal`, the policy of a
+  run given none, keeps metrics and no messages; `standard`, `debug`, `teaching`), `tracePolicy`, `shouldRecord` (the single recording rule, built on `channelSelected`,
   `onSchedule`, `selected` and `changed`), `childPolicy` (propagation to inner algorithms).
 - `summaries.ts`: tensor summaries (norm, mean, standard deviation, extremes, histogram, sparsity) used at summary
   detail (`summarise`), and `subsample`.
@@ -1165,7 +1165,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   domains. `recordedRun` is the same without that match, for a loop that writes an agent's channels. `docs/observability/channels.md`, section 1.4.
 - `timing.ts`: the standard `timing` channel of every model (a label, a start and a duration in milliseconds), switched
   on with the caller's clock, and the recorder that measures spans (`ctx.span`); nothing is measured without a clock.
-- `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
+- `query.ts`: `metricSeries`, `tensorSeries`, `messages` (refuses a kind the run event's `recordedMessages` says its
+  policy left out), `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
   `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
 - What a caller of recorded runs will notice (changes of this phase; nothing of it is on unless a run is keyed, nested, forked or renamed):
@@ -1530,8 +1531,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `schema/image.ts`: `ImageData` (`[n, h, w, c]`, labels, boxes, masks); `images`.
 - `schema/trajectories.ts`: `TrajectoryData` (observations, actions, rewards, terminations, truncations, episodes,
   behaviour propensities); `trajectories`.
-- `generator.ts`: `DatasetGenerator` (name, kind, knobs as a `Space`, `generate(key, knobs) -> { data, truth }`),
-  `Generated`, `generate` (resolves keys from the context, validates knobs, stamps the recipe and key),
+- `generator.ts`: `DatasetGenerator<D, T>` (name, kind, knobs as a `Space`, `generate(key, knobs) -> { data, truth }`,
+  `T` the generator's truth type), `Generated<D, T>`, `TruthOf<G>`, `generate` (resolves keys from the context,
+  validates knobs, stamps the recipe and key, hands back the generator's truth type),
   `describeGenerator`, `asGenerated` (a real dataset as `{ data, truth }` for modifiers).
 - `streams.ts`: the stream base: data arriving one batch per step with planted drift. `stream(key, options)` is a
   `DataStream` (a classification or a regression generator; the concept, covariate or label `shift`; `drift` abrupt,
@@ -1542,7 +1544,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   is the stream's knobs as a `Space` (for a later registry entry); `streamAlgorithm(options)` runs the same stream as
   a serialisable `Algorithm` (`StreamState`: key, step, last batch) that logs `stream/concept`, `stream/mix`,
   `stream/drift`, `stream/x` and `stream/y` (`streamContract`).
-- `truth.ts`: the `Truth` interface: `program` (the generating probabilistic program), `logProb`, `posterior`,
+- `truth.ts`: the `Truth<Latents, Extra>` interface (the generator names the fields of `latents` and `extra`; the
+  open `TruthRecord` by default): `program` (the generating probabilistic program), `logProb`, `posterior`,
   `regressionFunction`, `quantile`, `noiseScale`, `bayesError`, `clusters`, `changepoints`, `latents`, `effects`
   (`CausalEffects`: ATE, ATT, CATE, ITE, potential outcomes), `structure`, `relevantFeatures`; helpers that derive
   missing pieces: `completeTruth`, `posteriorFromJoint` (Bayes' rule from the joint density), `bayesErrorEstimate`,
@@ -4961,8 +4964,12 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   `kindProbes`, the probes of one kind as contract sources; `KindPath`, their paths as a type; `ModelProbeContext`,
   what a particular's own `probes` are given beside the state); `defined.ts`: the bases for a model with nothing to
   observe (`defineEstimator`, `defineExplainedEstimator`, `channels: NOTHING_TO_OBSERVE`). Private: `_iterative.ts` (the
-  loop of the iterative base). `session-verbs.ts`: `extendSession`, a session with extra verbs that its forks keep, behind
-  `fittedAt` of every base and the agent session (`SessionWith`, `SessionForkOptions`). `options.ts`: the one way an
+  loop of the iterative base). `session-verbs.ts`: the sessions of the bases: their options, trace's `SessionOptions` less
+  the two a base sets itself (`BaseOwnedSessionOption`: `config` and `data`; `PassedSessionOptions`, the type every
+  base's session options derive from, so `checkpointEvery`, `past`, `start` and any option trace adds reach every base,
+  `session-options.test-d.ts` failing on one a base drops; `passedSessionOptions` and `fitOptionsOf` split a caller's
+  options), and `extendSession`, a session with extra verbs that its forks keep, behind `fittedAt` of every base and the
+  agent session (`SessionWith`, `SessionForkOptions`). `options.ts`: the one way an
   estimator is made, a factory called with the hyperparameters to change (`kMeans({ nClusters: 3 })`) and `with` on what
   it returns: `estimatorOptions` (the check every base's `with` applies: an object of names and values, through the
   estimator's `update` when it has one) and `estimatorFactory` (the factory of a prototype, `EstimatorFactory`, whose
@@ -7476,7 +7483,8 @@ out-of-bag sum and the training and out-of-bag scores after each member; logs `e
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
 estimator of the library as the member (random subspaces and pasting as modes; with tree members, `ensemble/tree` on
 request). `forest.ts` has random forests and extra trees (`ensemble/importances`, each step's tree `ensemble/tree` on
-request, probes `model/proximity` and `model/importances`; `forestFit` is the fit apart from the estimator) and the random
+request, probes `model/proximity` and `model/importances` in the typed `ForestProbes` table; `forestFit` is the fit apart
+from the estimator) and the random
 trees embedding; the fitted params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
 at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
 after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest, a session
@@ -9954,7 +9962,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, as probabilities or logits, with the
   population ECE and the temperature that recovers the true probabilities),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
-  censoring).
+  censoring counted from entry, late entry; its typed `SurvivalTruth` holds every subject's event, censoring and entry
+  times and the baseline cumulative hazard).
 
 ### 5.19 Hyperparameter optimisation (`tuning/`)
 

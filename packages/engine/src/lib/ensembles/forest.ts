@@ -9,9 +9,11 @@
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
+import type { ModelProbeContext } from '../estimator/bases/kinds.ts'
 import {
   type Chain,
   type ClassifierAnswers,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -29,12 +31,12 @@ import { fromStorage, stack, type Tensor, type TensorLike, take, tensor, toFlat 
 import {
   type Algorithm,
   type ChannelTable,
-  type Contract,
   channelSources,
   channels,
   channelWriter,
-  defineContract,
-  derived,
+  type NoArgs,
+  type ProbeDecl,
+  probe,
   withContract,
 } from '../trace/index.ts'
 import {
@@ -131,7 +133,7 @@ export interface ForestVerbs extends Verbs, FittedFacts {
 
 /**
  * The paths a forest logs and declares: the averaging ensemble's, the importances so far (`ensemble/importances`) and
- * the derived `model/proximity` and `model/importances`.
+ * the probes `model/proximity` and `model/importances` (typed in {@link ForestProbes}).
  *
  * @example
  * ```ts
@@ -147,6 +149,18 @@ export type ForestPath =
   | 'model/proximity'
   | 'model/importances'
 
+/** The context a forest's probes are given: the state's data (the hyperparameters are not needed). */
+type ForestProbeContext = ModelProbeContext<AveragingState<FittedTree>>
+
+/**
+ * The probes of a forest: how often each pair of training rows shares a leaf over the trees so far, and the impurity
+ * importance of each feature over them.
+ */
+export type ForestProbes = {
+  readonly 'model/proximity': ProbeDecl<AveragingState<FittedTree>, NoArgs, number[][], ForestProbeContext>
+  readonly 'model/importances': ProbeDecl<AveragingState<FittedTree>, NoArgs, number[], ForestProbeContext>
+}
+
 /** A forest estimator of either task. */
 export type ForestEstimator = ObservableEstimator<
   ForestHyper,
@@ -156,7 +170,11 @@ export type ForestEstimator = ObservableEstimator<
   ForestPath,
   EnsembleAnswers,
   ForestFitChannels,
-  ForestPredictChannels
+  ForestPredictChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  ForestProbes
 >
 
 /** A forest classifier: its queries answer `proba` as well. */
@@ -168,7 +186,11 @@ export type ForestClassifierEstimator = ObservableEstimator<
   ForestPath,
   ClassifierAnswers,
   ForestFitChannels,
-  ForestPredictChannels
+  ForestPredictChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  ForestProbes
 >
 
 /** The mean and standard deviation across trees of their outputs. */
@@ -301,7 +323,7 @@ export interface ForestFit {
   /** The forest's parameters at a state. */
   readonly params: (state: AveragingState<FittedTree>, learn: LearnData) => ForestParams
   /** What is computed from the state when asked for: `model/proximity` and `model/importances`. */
-  readonly contract: (learn: LearnData) => Contract<AveragingState<FittedTree>, ForestPath>
+  readonly probes: ForestProbes
 }
 
 /**
@@ -404,21 +426,21 @@ export function forestFit(name: string, classifier: boolean): ForestFit {
       bags: state.bags.map((b) => Array.from(b)),
     }
   }
-  const contract = (learn: LearnData): Contract<AveragingState<FittedTree>, ForestPath> =>
-    // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
-    defineContract({
-      'model/proximity': derived<AveragingState<FittedTree>>({
-        description: 'the fraction of trees in which each pair of training rows share a leaf',
-        cost: 'dear',
-        compute: (state) => proximityOf(state.members, learn.x),
-      }),
-      'model/importances': derived<AveragingState<FittedTree>>({
-        description: 'the impurity importance of each feature over the trees so far',
-        compute: (state) =>
-          ensembleFeatureImportances(state.members, matrixView(learn.x, name, { allowNaN: true }).d, 'normalised'),
-      }),
-    }) as unknown as Contract<AveragingState<FittedTree>, ForestPath>
-  return { channels: fitChannels, algorithm, params, contract }
+  // The fit channels are declared in `channels`; here is what is computed from the state when asked for.
+  const probes: ForestProbes = {
+    'model/proximity': probe({
+      description: 'the fraction of trees in which each pair of training rows share a leaf',
+      cost: 'dear',
+      compute: (state: AveragingState<FittedTree>, _args, ctx: ForestProbeContext) =>
+        proximityOf(state.members, ctx.data.x),
+    }),
+    'model/importances': probe({
+      description: 'the impurity importance of each feature over the trees so far',
+      compute: (state: AveragingState<FittedTree>, _args, ctx: ForestProbeContext) =>
+        ensembleFeatureImportances(state.members, matrixView(ctx.data.x, name, { allowNaN: true }).d, 'normalised'),
+    }),
+  }
+  return { channels: fitChannels, algorithm, params, probes }
 }
 
 /**
@@ -456,7 +478,11 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
     ForestPath,
     EnsembleAnswers,
     ForestFitChannels,
-    ForestPredictChannels
+    ForestPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    ForestProbes
   >(
     {
       channels: { fit: fitChannels, predict: forestPredictChannels(classifier) },
@@ -487,7 +513,7 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
       chain: (p) => forestChain(p),
       verbs: (p, _h, chain) => forestVerbs(p, chain),
       maxSteps: (h) => h.nEstimators,
-      contract: fit.contract,
+      probes: fit.probes,
       // A tree record per step is large: the run's header declares it only when it is switched on.
       onRequest: ['ensemble/tree'],
       projections: {

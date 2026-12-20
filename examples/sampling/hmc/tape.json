@@ -72,7 +72,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "metric",

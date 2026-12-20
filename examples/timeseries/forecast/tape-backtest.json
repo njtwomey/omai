@@ -70,7 +70,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "run",
@@ -133,6 +134,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -1202,6 +1204,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -2494,6 +2497,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -2658,6 +2662,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -3808,6 +3813,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -5100,6 +5106,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -5264,6 +5271,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -6495,6 +6503,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -7787,6 +7796,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -7951,6 +7961,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -9425,6 +9436,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {
@@ -10717,6 +10729,7 @@
         "episodes": false,
         "frames": false
       },
+      "recordedMessages": [],
       "parent": "timeseries/backtest:none"
     },
     {

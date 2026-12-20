@@ -49,7 +49,8 @@
         },
         "episodes": true,
         "frames": true
-      }
+      },
+      "recordedMessages": []
     },
     {"type":"episode","runId":"train:qLearning:0","episode":0,"return":-2216,"length":632,"terminated":true},
     {"type":"episode","runId":"train:qLearning:0","episode":1,"return":-41,"length":41,"terminated":true},

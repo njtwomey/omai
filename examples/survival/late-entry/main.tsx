@@ -2,33 +2,20 @@
  * Example "Late entry in a Cox model": survival times seen only for subjects still alive when they
  * entered the study (left truncation), fitted by Cox regression with and without the entry times.
  *
- * The data are drawn here with a known truth: two covariates with log hazard ratios 0.8 and -0.5,
- * a constant baseline hazard of 0.1 (so the baseline cumulative hazard is 0.1 t), entry times
- * uniform on [0, 8] and censoring uniform up to 15 after entry. A subject whose event came before
- * its entry is never seen, which leaves the riskier subjects under-represented early on. The fit
+ * The data come from the library's `survivalData` with late entry, and its truth: two covariates
+ * with log hazard ratios 0.5 and -0.354, a constant baseline hazard of 0.1 (so the baseline
+ * cumulative hazard is 0.1 t), entry times uniform on [0, 8] and exponential censoring at rate 0.1
+ * after entry. A subject whose event came before its entry is never seen, which leaves the riskier
+ * subjects under-represented early on. The fit
  * that is told the entry times (`entry`, at risk over (entry, time]) is compared with the one that
  * assumes everyone was watched from time 0. Each fit records its Newton steps (the coefficients and
  * the log partial likelihood) and Breslow's baseline hazard, and both are checked against the truth.
  */
-import { exponential, foldIn, key, normal, uniform } from 'omai-engine/random'
+import { generate } from 'omai-engine/data'
+import { survivalData } from 'omai-engine/datasets'
+import { key } from 'omai-engine/random'
 import { coxRegression } from 'omai-engine/survival'
-import {
-  add,
-  cast,
-  div,
-  exp,
-  greater,
-  item,
-  less,
-  matmul,
-  minimum,
-  mul,
-  nonzero,
-  sum,
-  take,
-  tensor,
-  toFlat,
-} from 'omai-engine/tensor'
+import { item, sum, take, toFlat } from 'omai-engine/tensor'
 import { cartesian, lines } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
 import type { Mode } from '../../_shared/colours.ts'
@@ -42,7 +29,6 @@ export const meta: ExampleModule['meta'] = {
   alt: 'The coefficients of two Cox fits by Newton step against the true log hazard ratios, and the baseline cumulative hazard of each fit against the true one',
 }
 
-const BETA = [0.8, -0.5]
 const RATE = 0.1
 
 interface Fit {
@@ -53,33 +39,29 @@ interface Fit {
 }
 
 interface Result {
+  /** The true log hazard ratios. */
+  readonly beta: readonly number[]
   readonly entry: Fit
   readonly naive: Fit
 }
 
 export function run(): Outcome<Result> {
-  const k = key(0)
-  const n = 2000
-  // the covariates, the event times of a constant baseline hazard, entry and censoring times
-  const x = normal(foldIn(k, 0), [n, 2])
-  const rate = mul(exp(matmul(x, tensor(BETA))), RATE)
-  const event = div(exponential(foldIn(k, 1), [n]), rate)
-  const entry = uniform(foldIn(k, 2), [n], { low: 0, high: 8 })
-  const censor = add(entry, uniform(foldIn(k, 3), [n], { low: 0, high: 15 }))
-  // only the subjects still alive at entry are ever seen
-  const [seen] = nonzero(greater(event, entry))
-  if (seen === undefined) throw new Error('late-entry: no subject seen')
+  // 1200 subjects seen, each only if its event came after its entry
+  const knobs = { n: 1200, features: 2, shape: 1, scale: RATE, entry: 8, censoring: 0.1 }
+  const { data: drawn, truth } = generate(survivalData, { key: key(0), knobs })
+  const BETA = truth.extra?.coefficients ?? []
   const data = {
-    x: take(x, seen, 0),
-    time: take(minimum(event, censor), seen),
-    event: cast(less(take(event, seen), take(censor, seen)), 'float64'),
+    x: drawn.x,
+    time: take(drawn.y, 0, 1),
+    event: take(drawn.y, 1, 1),
     names: ['x0', 'x1'],
   }
+  const entry = take(drawn.y, 2, 1)
   const model = coxRegression().withObservables({
     fit: { 'solver/coefficients': true, 'solver/logLikelihood': true },
   })
   // told when each subject entered, and not
-  const told = model.fit({ ...data, entry: take(entry, seen) })
+  const told = model.fit({ ...data, entry })
   const naive = model.fit(data)
 
   const fitOf = (f: typeof told): Fit => {
@@ -102,7 +84,7 @@ export function run(): Outcome<Result> {
       .map((v) => v.toFixed(1))
       .join(', ')
   const notes = [
-    `${item(sum(cast(greater(event, entry), 'float64')))} of ${n} subjects seen, ` +
+    `${knobs.n} subjects seen of ${truth.extra?.drawn} drawn, ` +
       `${item(sum(data.event))} events; true coefficients ${BETA.join(', ')}`,
     `with entry: ${said(told)}; intervals cover ${covers(told)} of 2; ` +
       `${(fitOf(told).path[0]?.length ?? 1) - 1} Newton steps on the tape ` +
@@ -113,7 +95,7 @@ export function run(): Outcome<Result> {
       `${fmt(at(fitOf(told), 10))}, without ${fmt(at(fitOf(naive), 10))}`,
   ]
   return {
-    result: { entry: fitOf(told), naive: fitOf(naive) },
+    result: { beta: BETA, entry: fitOf(told), naive: fitOf(naive) },
     tapes: { entry: told.run, naive: naive.run },
     notes,
   }
@@ -127,7 +109,7 @@ function frame(width: number, mode: Mode) {
 export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const steps = (path: number[]) => path.map((_, t) => t)
   const longest = Math.max(result.entry.path[0]?.length ?? 0, result.naive.path[0]?.length ?? 0) - 1
-  const curves = BETA.flatMap((b, j) => [
+  const curves = result.beta.flatMap((b, j) => [
     {
       x: steps(result.entry.path[j] ?? []),
       y: result.entry.path[j] ?? [],

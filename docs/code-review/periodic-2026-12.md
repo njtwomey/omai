@@ -303,10 +303,57 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   and the probes join the contract after it, so every tape header keeps its order and no example tape, figure or run
   schema moved. `solver/rho` stays a derived path of the contract: it is the fit channel of that name (in the SVM
   channel tables), not a probe; moving it would have replaced the channel's declared type.
+- FixMatch's default strong view is noise of 0.3 column spreads (was 0.6, which on two moons moved a point onto the
+  other moon). Measured against the paper's defaults (Sohn et al. 2020) on the few-labels data over 8 to 16 seeds: the
+  weight, the ramp and the batch ratio are not the cause, the strong view is. Decision: change the view, keep the
+  weight of 10. For: the view alone beats the baseline on 15 of 16 seeds, and the other methods need the weight (VAT
+  falls from 0.998 to 0.948 at the paper's 1). Against: FixMatch keeps a weight ten times the paper's (weight 1 with
+  the new view is as good, 0.920 against 0.906 on eight seeds), and a weight of its own per method would need the
+  weight to move into the method slot. Details in `findings/new-models-in-use-2026-12.md`, section 2.
+- Every base passes on every session option. The options of an estimator's (iterative, trainer, one-call) and an
+  agent's session derive from trace's `SessionOptions` with an `Omit` of only `config` and `data`, the base spreads
+  what the caller gave and fills in the rest, and `estimator/bases/session-options.test-d.ts` fails when trace gains an
+  option a base neither takes nor lists as its own. The default interval is the session's, over the steps the session
+  runs, no longer the estimator's budget. Decision: the way to keep no checkpoints is the existing `past: false`
+  (now on agents too), not a new value of `checkpointEvery` (0 or `'off'`). For: one switch, with one meaning across
+  trace and the bases, and its replay from the start is already tested. Against: two options to read for one
+  question; `checkpointEvery` now refuses anything but a positive whole number and its message names `past: false`.
+- BART samples several chains (`chains`, default 4) and reports `bart/rhat` and `bart/ess`, the library's
+  rank-normalised R-hat and bulk ESS of the noise over the chains' kept draws. Decision: four chains of 50 draws by
+  default (`draws` is now per chain). For: Vehtari et al. (2021) recommend four chains for R-hat; on Friedman's
+  function the 90% intervals hold the truth on 0.96 to 0.97 of fresh rows against 0.78 to 0.81 for the old single
+  chain of 200, with a lower error, and the same 200 draws for a prediction. Against: twice the time of the old default
+  (each chain burns in on its own; 6.4 s against 3.3 s on 200 rows), and R-hat is of the noise only: the fitted
+  function at each row is not tracked (it would put the fit of every draw in the state that checkpoints copy). The
+  noise's R-hat was above 1.29 in every unmixed run, so it does flag them. `bartAlgorithm` keeps one chain by default.
+
+- Dataset truth is typed per generator: `Truth<Latents, Extra>`, `DatasetGenerator<D, T>`, `generate` and
+  `generatorEntry`/`loadDataset` carry the generator's truth type, and `TruthOf<G>` names it. Decision: type it on
+  the generator and the entry made from it, not on the registry by name. For: no cast where a generator is used
+  directly, which is how examples and tests use them, and a typed generator still fits every catalogue. Against: an
+  entry looked up by name in `datasetRegistry` has the open record, and only `seasonalSeries` and `survivalData`
+  are typed so far; the other generators are typed as they are touched. The survival generator already existed
+  (`survivalData`); it was extended with late entry rather than duplicated.
+
+- The recorder's dropped messages: the cause is the filter of `policies.minimal`, the policy of a run given none
+  (`messages: false`). Decision: keep the default and make the drop loud. The run event lists the message kinds its
+  policy keeps (`recordedMessages`, only when the algorithm declares messages and the policy does not keep them all),
+  and `messages(run, kind)` throws when the run left `kind` out, instead of returning an empty list. For: message
+  channels are opt-in by design, like the typed observables (`tpeAlgorithm`'s `params`, an agent's `rl/action`;
+  three tests hold that contract), and keeping them by default was measured over the 208 algorithms of the
+  observability tables that send any: tapes grew by half in total (2.35 MB to 3.52 MB), by a fifth at the median,
+  and 30 to 50 times for belief propagation, variational message passing and EP, which send one message per edge per
+  sweep; RRT* nearly doubled. Against: a raw run still has to ask for its messages, and a reader that throws can stop
+  a page that reads a kind it never subscribed (none of the library's panels do: they read the kinds on the tape).
+  Four tests that read an unrecorded kind as empty now expect the refusal; 31 example tapes gained the field and
+  nothing else.
+
+- The forests' probes are typed as the trees' are: `model/proximity` (dear) and `model/importances` of the random
+  forests, the extra trees, the balanced forest and the quantile forest are a `ForestProbes` table (`forestFit` gives
+  `probes` in place of `contract`), so `session.probe` returns `number[][]` and `number[]` and the casts in
+  `forest.test.ts` are gone. No tape or run schema moved.
 
 Still open:
-- Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move
-  applies there.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.
