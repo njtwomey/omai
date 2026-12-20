@@ -53,7 +53,7 @@ Part of [optim](../optim.md).
 - algorithm `consensusAdmmAlgorithm`: Consensus ADMM. `src/lib/optim/admm.ts:483` `omai-engine/optim`
 - algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:664` `omai-engine/optim`
 - algorithm `convolutionalSparseCodeAlgorithm`: Convolutional lasso over filters by proximal gradient, FISTA or ISTA. `src/lib/optim/convolutional-sparse.ts:253` `omai-engine/optim`
-- algorithm `cosampAlgorithm`: CoSaMP sparse recovery. `src/lib/optim/sparse.ts:424` `omai-engine/optim`
+- algorithm `cosampAlgorithm`: CoSaMP sparse recovery. `src/lib/optim/sparse.ts:425` `omai-engine/optim`
 - algorithm `emdAlgorithm`: Exact optimal transport between histograms. `src/lib/optim/transport.ts:228` `omai-engine/optim`
 - algorithm `entropicGromovWassersteinAlgorithm`: Entropic Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:330` `omai-engine/optim`
 - algorithm `exp4Algorithm`: Exp4 bandit with expert advice. `src/lib/optim/online-experts.ts:687` `omai-engine/optim`
@@ -66,10 +66,10 @@ Part of [optim](../optim.md).
 - algorithm `gromovWassersteinAlgorithm`: Gromov-Wasserstein transport. `src/lib/optim/gromov.ts:179` `omai-engine/optim`
 - algorithm `hagerZhangAlgorithm`: Hager-Zhang line search. `src/lib/optim/line-search-algorithms.ts:603` `omai-engine/optim`
 - algorithm `hungarianAlgorithm`: Hungarian assignment algorithm. `src/lib/optim/assignment.ts:99` `omai-engine/optim`
-- algorithm `iterativeHardThresholdingAlgorithm`: Iterative hard thresholding. `src/lib/optim/sparse.ts:516` `omai-engine/optim`
+- algorithm `iterativeHardThresholdingAlgorithm`: Iterative hard thresholding. `src/lib/optim/sparse.ts:517` `omai-engine/optim`
 - algorithm `knapsackAlgorithm`: Branch and bound for the knapsack. `src/lib/optim/integer.ts:720` `omai-engine/optim`
 - algorithm `ksvdAlgorithm`: K-SVD dictionary learning. `src/lib/optim/dictionary.ts:268` `omai-engine/optim`
-- algorithm `lassoCoordinateDescentAlgorithm`: Coordinate descent for the lasso and elastic net. `src/lib/optim/sparse.ts:828` `omai-engine/optim`
+- algorithm `lassoCoordinateDescentAlgorithm`: Coordinate descent for the lasso and elastic net. `src/lib/optim/sparse.ts:829` `omai-engine/optim`
 - algorithm `linearSvmDualCdAlgorithm`: Dual coordinate descent for a linear SVM. `src/lib/optim/dual-cd.ts:189` `omai-engine/optim`
 - algorithm `linearSvrDualCdAlgorithm`: Dual coordinate descent for a linear SVR. `src/lib/optim/dual-cd-svr.ts:121` `omai-engine/optim`
 - algorithm `lpInteriorPointAlgorithm`: Interior-point linear programming. `src/lib/optim/lp-interior-point.ts:134` `omai-engine/optim`

@@ -240,12 +240,12 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
 - svi-cubo off its defaults. Decided: a step size that scales with the weights, and a sandwich test for the runs that
   still run off. The three options of the gap were probed on normal-mean, 1000 steps, seeds 1 to 5:
 
-  | setting | plain gradient (before) | Laplace start | step scaled by the weights (now) |
-  | --- | --- | --- | --- |
-  | defaults | 5 of 5 fit | 5 of 5 | 5 of 5 (seed 1 slower: mean 0.50, sd ratio 1.14) |
-  | learning rate 0.05 | 2 of 5 ran off (mean 16, 13) | 1 of 5 ran off | 5 of 5 fit (mean error at most 0.09) |
-  | 4 particles | 5 of 5 ran off, 2 of them reported `completed` | - | 5 of 5 fit (seed 1: mean 0.81, sd ratio 1.46) |
-  | initScale 0.1 | 5 of 5 `diverged` | 5 of 5 fit | 4 of 5 `diverged` (sandwich), 1 `completed` and wrong |
+  | setting            | plain gradient (before)                        | Laplace start  | step scaled by the weights (now)                      |
+  | ------------------ | ---------------------------------------------- | -------------- | ----------------------------------------------------- |
+  | defaults           | 5 of 5 fit                                     | 5 of 5         | 5 of 5 (seed 1 slower: mean 0.50, sd ratio 1.14)      |
+  | learning rate 0.05 | 2 of 5 ran off (mean 16, 13)                   | 1 of 5 ran off | 5 of 5 fit (mean error at most 0.09)                  |
+  | 4 particles        | 5 of 5 ran off, 2 of them reported `completed` | -              | 5 of 5 fit (seed 1: mean 0.81, sd ratio 1.46)         |
+  | initScale 0.1      | 5 of 5 ran off, ended `diverged`               | 5 of 5 fit     | 4 of 5 `diverged` (sandwich), 1 `completed` and wrong |
 
   `cuboElbo` multiplies the gradient of its K-sample estimate by exp(m - c), m the batch's log mean weight and c a
   running average of it (`centreDecay`, default 0.9; 0 is the old gradient). That is the gradient of E[w^n] over a
@@ -267,10 +267,14 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
     high (its weights are all alike), and sound default runs pass through an ESS of 1.2 of 16 early on.
   - The gap `mass-covering-fits-unstable` stays open for the other objectives (f-divergences, forward KL,
     tail-adaptive) and for the CUBO on the full suite, which was not rerun.
+- Statuses `stopped` on the run's own end, now `completed` with the reason. Orthogonal matching pursuit blocked by a
+  dependent atom with a residual left ends `completed` ("ended early: ..."); the least-squares fit on the atoms chosen
+  so far is a usable answer, so not `failed`. A grid EP walk that reaches `maxNodes` with mass at an open edge ends
+  `completed`, its reason and the posterior's `diagnostics.reason` say the budget was reached (`budgetReached` stays);
+  a posterior taken before the plan is done is still `stopped`. The rule's table in `docs/structure.md` moves the
+  dependent atom from `stopped` to `completed`. The scoped EP digest of the four grid atoms is unchanged to the bit.
 
 Still open:
-- Statuses still `stopped` on the system's own end: matching pursuit on a dependent atom (`optim/sparse.ts`), and a
-  grid EP posterior whose walk reaches `maxNodes` (a budget, by the rule `completed`).
 - The timeseries forecasters still complete their solver option themselves (`smoothSolverConfig`), now redundant.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their

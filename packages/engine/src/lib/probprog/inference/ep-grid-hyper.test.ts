@@ -154,13 +154,18 @@ describe('epGridMethod over several hyperparameters: a length scale, a variance 
     expect(Math.abs((run.evidence ?? Number.NaN) - (problem.exactLogEvidence ?? Number.NaN))).toBeLessThan(0.002)
   })
 
-  it('a budget that cuts the walk short leaves the posterior stopped, and says so', () => {
+  // The end-status rule (docs/structure.md section 3): a budget that runs out with no verdict is `completed`, with the reason.
+  it('a budget that cuts the walk short leaves the posterior completed, and says so', () => {
     const method = epGridMethod(bound)
     const run = session(method, { steps: 5000, mode: 'eager', config: { tol: 1e-10, maxNodes: 200 } })
     expect(run.state.nodes.length).toBe(200)
+    expect(run.status).toBe('completed')
+    const ended = run.run().events.find((e) => e.type === 'end')
+    expect(ended !== undefined && 'reason' in ended ? ended.reason : '').toMatch(/reached its budget of 200 nodes/)
     const post = method.posterior?.(run.state, run.config)
-    expect(post?.status).toBe('stopped')
+    expect(post?.status).toBe('completed')
     expect(post?.diagnostics?.['budgetReached']).toBe(true)
+    expect(post?.diagnostics?.['reason']).toMatch(/reached its budget of 200 nodes/)
   })
 })
 
