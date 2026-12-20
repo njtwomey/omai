@@ -22,7 +22,7 @@
             "runId": "ensembles/bart:1",
             "name": "ensembles/bart",
             "seed": 1,
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "trees": 50,
               "k": 2,

@@ -31,7 +31,7 @@
             "runId": "timeseries/auto-arima-forecaster:1",
             "name": "timeseries/auto-arima-forecaster",
             "seed": 1,
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "period": 12,
               "maxP": 2,
@@ -93,7 +93,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [3188886339,2451296621],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [2,0,2],
               "seasonal": {
@@ -195,7 +195,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [2210328348,1417177116],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [0,0,0],
               "seasonal": {
@@ -297,7 +297,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [2267324671,3126278077],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,0],
               "seasonal": {
@@ -399,7 +399,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [1523627335,1455549933],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [0,0,1],
               "seasonal": {
@@ -501,7 +501,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [3268268384,957899293],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [0,0,0],
               "seasonal": {
@@ -603,7 +603,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [1426653254,3674662897],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [0,0,1],
               "seasonal": {
@@ -705,7 +705,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [329858225,4130851617],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [0,0,1],
               "seasonal": {
@@ -807,7 +807,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [1165989426,1111611468],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [0,0,0],
               "seasonal": {
@@ -909,7 +909,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [3631485339,1654865518],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,1],
               "seasonal": {
@@ -1011,7 +1011,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [3104550096,1662894438],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,1],
               "seasonal": {
@@ -1113,7 +1113,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [2672656430,1345262904],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,1],
               "seasonal": {
@@ -1215,7 +1215,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [2240970473,4136018466],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,0],
               "seasonal": {
@@ -1317,7 +1317,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [939343736,3128015023],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,0],
               "seasonal": {
@@ -1419,7 +1419,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [3079835147,3411966122],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,0],
               "seasonal": {
@@ -1521,7 +1521,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [3225308490,3498654252],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [2,0,0],
               "seasonal": {
@@ -1623,7 +1623,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [571791797,2269752980],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [2,0,1],
               "seasonal": {
@@ -1725,7 +1725,7 @@
             "name": "arima-mle",
             "seed": null,
             "key": [985307086,3675746871],
-            "version": "0.1.18",
+            "version": "0.1.19",
             "config": {
               "order": [1,0,0],
               "seasonal": {
