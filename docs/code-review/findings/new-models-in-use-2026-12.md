@@ -9,7 +9,7 @@ One small bug was fixed in the library (section 5); everything else is listed fo
 
 | Rank | Model                                 | Weak spot                                                                                                                                                                                                                                        | Category                  | Done                                     |
 | ---- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------------------------- |
-| 1    | `semiSupervisedClassifier`, FixMatch  | With its default views it ends far below the supervised baseline on two moons (held-out 0.657 against 0.858) while reporting 0.92 confidence                                                                                                     | wrong result (by default) | listed                                   |
+| 1    | `semiSupervisedClassifier`, FixMatch  | With its default views it ends far below the supervised baseline on two moons (held-out 0.657 against 0.858) while reporting 0.92 confidence                                                                                                     | wrong result (by default) | fixed (strong view 0.3)                  |
 | 2    | every estimator session               | A session keeps about 100 checkpoints of the whole state whatever its size: the BART session tape was 141 MB, a 1000-step network session 15 MB; the estimator session cannot set the interval                                                   | slow / large              | listed                                   |
 | 3    | `bart`                                | One chain of the default length under-covers: 90% intervals hold the true function on 0.74 of fresh rows; a second chain's mean is 1.45 (rms) away, more than the posterior sd of 1.06. No multi-chain run or R-hat on the estimator             | missing observables       | listed                                   |
 | 4    | `coxRegression`, `tobit` (and others) | `solver: { kind: 'lbfgs' }` throws "outside the method's space"                                                                                                                                                                                  | crash on reasonable input | fixed in `coxRegression`; pattern listed |
@@ -69,6 +69,17 @@ teacher, VAT and pseudo-labels against the baseline on two moons
 docs say these methods can do worse than the baseline; they do not say the default FixMatch does on the library's own
 two moons. Category: wrong result by default (a design question: the default strong view for tabular rows, or a
 documented warning and a test).
+
+**Fixed** (commit "networks: FixMatch's default strong view keeps the class of a row"). The cause is the strong view.
+Against the paper's defaults (Sohn et al. 2020: threshold 0.95, unlabelled weight 1, seven unlabelled rows to a
+labelled one, no ramp-up, a strong view that keeps the label), on two moons of 300 rows over eight seeds, mean held-out
+accuracy, with the baseline at 0.865: the old defaults 0.847 (six seeds); weight 1 alone 0.893; no ramp-up the same;
+224 unlabelled rows a step 0.894 (weight 1); threshold 0.9 or 0.98 no better. The strong view alone moves it: noise 0.3
+gives 0.906 at weight 10 and 0.920 at weight 1, 0.25 gives 0.913. Over sixteen seeds noise 0.3 beats the baseline on 15
+at either weight (mean 0.904 against 0.853). The default strong view is now noise 0.3 (the weight stays 10, which the
+other methods need: VAT falls from 0.998 to 0.948 at weight 1). On the example's data FixMatch now ends at 0.883 held
+out (baseline 0.858) and 0.874 on the hidden labels; the test of the estimator now checks FixMatch against the baseline
+(two moons of 500 rows, three seeds: 0.926 against 0.847; the old default gives 0.831 and fails it).
 
 Also: the semi-supervised tape of one 1000-step session was 15 MB (see section 6).
 

@@ -293,7 +293,11 @@ export interface SemiSupervisedHyper {
   readonly rampUp: number
   /** A `viewMakers` option: the noise of the consistency methods and of every labelled row. */
   readonly weak: SpaceValue
-  /** A `viewMakers` option: the strong view of FixMatch. */
+  /**
+   * A `viewMakers` option: the strong view of FixMatch (default noise of 0.3 column spreads). It must keep the class of
+   * a row: with 0.6, the noise moves a point of two moons onto the other moon, and FixMatch teaches the weak view's
+   * confident class on a point of the other class (held out, below the network trained on its labels alone).
+   */
   readonly strong: SpaceValue
   /** Gradient steps (default 1000). */
   readonly steps: number
@@ -321,7 +325,7 @@ export const SEMI_SUPERVISED_DEFAULTS: SemiSupervisedHyper = {
   weight: 10,
   rampUp: 0.4,
   weak: { kind: 'tabular', corrupt: 0, noise: 0.2 },
-  strong: { kind: 'tabular', corrupt: 0, noise: 0.6 },
+  strong: { kind: 'tabular', corrupt: 0, noise: 0.3 },
   steps: 1000,
   batchSize: 64,
   labelledBatchSize: 32,

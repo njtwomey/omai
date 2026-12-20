@@ -24,7 +24,7 @@
         "strong": {
           "kind": "tabular",
           "corrupt": 0,
-          "noise": 0.6
+          "noise": 0.3
         },
         "steps": 1000,
         "batchSize": 64,
