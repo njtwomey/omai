@@ -138,6 +138,9 @@ the 27 sections. The recipes stay; they move and get one heading each.
 5. The render reference (gallery regrouped).
 6. The proof-of-concept app's smoke tests dropped; the site stops linking to it.
 
+Checks (owner, 2026-12-20): lightweight. Each stage must compile (the type checks of the packages and apps it touches,
+and the root type check, which covers `examples/`) and pass lint; no test runs.
+
 ## 7. Decisions
 
 **D1. Example folders mirror the engine's domains** (`examples/svm/classification`). Recommended.
