@@ -11,15 +11,18 @@ import type { MarginRecord } from 'omai-engine/exposition'
 import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 import { toArray, toFlat } from 'omai-engine/tensor'
-import type { ExampleModule, Outcome, Tape } from '../_shared/contract.ts'
+import type { ExampleModule, Outcome, Tape, Values } from '../_shared/contract.ts'
 import { Row } from '../_shared/figure.tsx'
 import { axesOf, classMap, gridOfValues, gridRows, windowOf } from '../_shared/maps.ts'
+import { optionsOf, valuesOf } from '../_shared/options.ts'
 
 export const meta: ExampleModule['meta'] = {
   title: 'Support vectors and the margin',
   summary:
     'A kernel support vector classifier with a small and a large C: the score, the boundary, the margins and the support vectors.',
   readme: true,
+  task: 'classification',
+  render: ['fields/decision-regions', 'layouts/figure-panels'],
   alt: 'Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed',
 }
 
@@ -36,7 +39,18 @@ interface Result {
 
 const GRID = 60
 
-export function run(): Outcome<Result> {
+type Hyper = NonNullable<Parameters<typeof svc>[0]>
+
+/** The kernel and its scale, from the estimator's own option table; both panels use them, with a small and a large C. */
+export const options: ExampleModule['options'] = optionsOf(svc({ gamma: 1 }).hyperSpace, ['kernel', 'gamma'], {
+  kernel: 'rbf',
+  gamma: 1,
+})
+
+export function run(values: Values = {}): Outcome<Result> {
+  const chosen = valuesOf(options as NonNullable<typeof options>, values)
+  const kernel = chosen['kernel'] as NonNullable<Hyper['kernel']>
+  const gamma = (chosen['gamma'] as number | undefined) ?? 1
   const { data, truth } = generate(moons, { knobs: { n: 100, noise: 0.25 }, key: key(0) })
   const test = generate(moons, { knobs: { n: 400, noise: 0.25 }, key: key(9) }).data
   const rows = toArray(data.x) as number[][]
@@ -49,7 +63,7 @@ export function run(): Outcome<Result> {
     ['small-c', 0.2],
     ['large-c', 50],
   ] as const) {
-    const fit = svc({ kernel: 'rbf', C })
+    const fit = svc({ kernel, gamma, C })
       .withObservables({ fit: { 'solver/dual': true, 'solver/gap': true } })
       .session(data, { key: key(1) })
     fit.advance()
