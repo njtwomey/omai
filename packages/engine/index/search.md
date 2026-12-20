@@ -17,8 +17,8 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - function `motionGrid`: Lattice graph of an obstacle map, for A*, Theta*, D* Lite and LRTA*. `src/lib/search/motion.ts:355` `omai-engine/search`
 - function `motionScene`: Draw an obstacle map with a planner's tree, roadmap and path. `src/lib/search/motion.ts:490` `omai-engine/search`
 - function `prm`: Plan a path in continuous space over a probabilistic roadmap. `src/lib/search/prm.ts:340` `omai-engine/search`
-- function `rrt`: Plan a path in continuous space with RRT. `src/lib/search/rrt.ts:526` `omai-engine/search`
-- function `rrtStar`: Plan a near-shortest path with RRT*. `src/lib/search/rrt.ts:546` `omai-engine/search`
+- function `rrt`: Plan a path in continuous space with RRT. `src/lib/search/rrt.ts:528` `omai-engine/search`
+- function `rrtStar`: Plan a near-shortest path with RRT*. `src/lib/search/rrt.ts:548` `omai-engine/search`
 - function `simulatedAnnealing`: Simulated annealing local search. `src/lib/search/local.ts:686` `omai-engine/search`
 - function `stepBeamSearch`: Step-level beam search: write, score and keep the best prefixes. `src/lib/search/step-beam.ts:274` `omai-engine/search`
 - function `thetaStarSearch`: Any-angle shortest path on a grid with Theta*. `src/lib/search/any-angle.ts:76` `omai-engine/search`
@@ -52,8 +52,8 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - algorithm `refinementBeamSearchAlgorithm`: Beam search over refinements (rule spaces). `src/lib/search/refinement.ts:597` `omai-engine/search`
 - algorithm `refinementBestFirstAlgorithm`: Best-first refinement search. `src/lib/search/refinement.ts:546` `omai-engine/search`
 - algorithm `refinementExhaustiveAlgorithm`: Exhaustive refinement search. `src/lib/search/refinement.ts:496` `omai-engine/search`
-- algorithm `rrtAlgorithm`: Rapidly exploring random tree, one sample per step. `src/lib/search/rrt.ts:483` `omai-engine/search`
-- algorithm `rrtStarAlgorithm`: RRT*: rewiring shortens the path towards the optimum. `src/lib/search/rrt.ts:504` `omai-engine/search`
+- algorithm `rrtAlgorithm`: Rapidly exploring random tree, one sample per step. `src/lib/search/rrt.ts:485` `omai-engine/search`
+- algorithm `rrtStarAlgorithm`: RRT*: rewiring shortens the path towards the optimum. `src/lib/search/rrt.ts:506` `omai-engine/search`
 - algorithm `stepBeamSearchAlgorithm`: Step-level beam search over abstract states with a scorer and a writer. `src/lib/search/step-beam.ts:152` `omai-engine/search`
 - algorithm `tabuSearchAlgorithm`: Tabu search. `src/lib/search/local.ts:711` `omai-engine/search`
 - algorithm `thetaStarSearchAlgorithm`: Theta*, any-angle A* over a grid. `src/lib/search/any-angle.ts:38` `omai-engine/search`

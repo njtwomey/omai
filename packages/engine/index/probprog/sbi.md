@@ -7,12 +7,12 @@ Simulation-based inference: a posterior from a prior and a simulator, with no li
 Part of [probprog](../probprog.md).
 
 - function `expectedCoverage`: Expected coverage of highest-density regions of an amortised posterior. `src/lib/probprog/sbi/calibration.ts:125` `omai-engine/probprog/sbi`
-- function `neuralPosterior`: Train a neural posterior on a simulator and sample it for any observation. `src/lib/probprog/sbi/npe.ts:682` `omai-engine/probprog/sbi`
+- function `neuralPosterior`: Train a neural posterior on a simulator and sample it for any observation. `src/lib/probprog/sbi/npe.ts:689` `omai-engine/probprog/sbi`
 - function `programSimulator`: A probabilistic program read as a simulator for likelihood-free inference. `src/lib/probprog/sbi/problem.ts:214` `omai-engine/probprog/sbi`
 - function `sbcOfPosterior`: Simulation-based calibration of an amortised posterior on its own simulator. `src/lib/probprog/sbi/calibration.ts:60` `omai-engine/probprog/sbi`
 
-- estimator `neuralPosteriorMethod`: Neural posterior estimation: a network learns p(parameters | observation) from simulations. `src/lib/probprog/sbi/npe.ts:463` `omai-engine/probprog/sbi`
-- estimator `sequentialNeuralPosteriorMethod`: Sequential neural posterior estimation: rounds of simulations aimed at one observation (TSNPE). `src/lib/probprog/sbi/sequential.ts:198` `omai-engine/probprog/sbi`
+- estimator `neuralPosteriorMethod`: Neural posterior estimation: a network learns p(parameters | observation) from simulations. `src/lib/probprog/sbi/npe.ts:468` `omai-engine/probprog/sbi`
+- estimator `sequentialNeuralPosteriorMethod`: Sequential neural posterior estimation: rounds of simulations aimed at one observation (TSNPE). `src/lib/probprog/sbi/sequential.ts:199` `omai-engine/probprog/sbi`
 
 - structure `simulatorProblem`: Simulator with a prior, for inference without a likelihood. `src/lib/probprog/sbi/problem.ts:93` `omai-engine/probprog/sbi`
 

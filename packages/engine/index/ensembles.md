@@ -26,7 +26,7 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `baggingRegressor`: Bagged regressors averaged over bootstrap samples. `src/lib/ensembles/bagging.ts:490` `omai-engine/ensembles`
 - estimator `balancedBaggingClassifier`: Bagging of members fitted on class-balanced bootstrap samples. `src/lib/ensembles/balanced.ts:45` `omai-engine/ensembles`
 - estimator `balancedRandomForestClassifier`: Random forest whose every tree sees a class-balanced sample. `src/lib/ensembles/balanced.ts:84` `omai-engine/ensembles`
-- estimator `bart`: Bayesian additive regression trees with posterior draws. `src/lib/ensembles/bart.ts:690` `omai-engine/ensembles`
+- estimator `bart`: Bayesian additive regression trees with posterior draws. `src/lib/ensembles/bart.ts:703` `omai-engine/ensembles`
 - estimator `easyEnsembleClassifier`: Ensemble of AdaBoost members on balanced random samples. `src/lib/ensembles/balanced.ts:130` `omai-engine/ensembles`
 - estimator `explainableBoostingClassifier`: Cyclic boosting of additive terms (explainable boosting machine). `src/lib/ensembles/cyclic.ts:617` `omai-engine/ensembles`
 - estimator `explainableBoostingRegressor`: Explainable boosting machine (additive, boosted) for regression. `src/lib/ensembles/cyclic.ts:586` `omai-engine/ensembles`
@@ -50,6 +50,6 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `votingRegressor`: Weighted mean of several regressors. `src/lib/ensembles/stacking.ts:711` `omai-engine/ensembles`
 
 - algorithm `averagingAlgorithm`: Grow a bagged ensemble, one member per step. `src/lib/ensembles/averaging.ts:173` `omai-engine/ensembles`
-- algorithm `bartAlgorithm`: Bayesian additive regression trees sampled by backfitting. `src/lib/ensembles/bart.ts:456` `omai-engine/ensembles`
+- algorithm `bartAlgorithm`: Bayesian additive regression trees sampled by backfitting. `src/lib/ensembles/bart.ts:458` `omai-engine/ensembles`
 - algorithm `refitForestAlgorithm`: Refill every tree of a forest from new rows, keeping its splits, tree by tree. `src/lib/ensembles/refresh.ts:194` `omai-engine/ensembles`
 - algorithm `refreshBoostingAlgorithm`: Refresh the leaf values of a boosted model's stages on new rows, stage by stage. `src/lib/ensembles/refresh.ts:480` `omai-engine/ensembles`

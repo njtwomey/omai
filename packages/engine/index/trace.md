@@ -45,10 +45,10 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `runAlgorithm`: Run an Algorithm and record a traced run. `src/lib/trace/algorithm.ts:537` `omai-engine/trace`
 - function `runFor`: Advance an algorithm by one budgeted slice. `src/lib/trace/algorithm.ts:702` `omai-engine/trace`
 - function `seek`: Reconstruct the state of a recorded run at any step. `src/lib/trace/checkpoint.ts:90` `omai-engine/trace`
-- function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:438` `omai-engine/trace`
+- function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:439` `omai-engine/trace`
 - function `tensorSeries`: The recorded values of one tensor channel over steps. `src/lib/trace/query.ts:162` `omai-engine/trace`
 - function `toleranceStop`: The reason of a run that stopped at a tolerance, with its numbers. `src/lib/trace/algorithm.ts:116` `omai-engine/trace`
-- function `zoom`: Re-run a window of a session with everything recorded. `src/lib/trace/session.ts:799` `omai-engine/trace`
+- function `zoom`: Re-run a window of a session with everything recorded. `src/lib/trace/session.ts:800` `omai-engine/trace`
 
 - structure `CandidateTally`: A search's counts of candidates with and without a number. `src/lib/trace/tally.ts:13` `omai-engine/trace`
 
