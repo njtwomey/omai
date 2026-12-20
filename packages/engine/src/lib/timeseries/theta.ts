@@ -323,7 +323,6 @@ export function thetaForecaster(hyper: Partial<ThetaForecasterHyper> = {}): Thet
     solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
     maxIterations: 100,
   }
-  const complete = (h: ThetaForecasterHyper): ThetaForecasterHyper => ({ ...h, solver: smoothSolverConfig(h.solver) })
   return observable<
     ThetaForecasterHyper,
     LikelihoodState,
@@ -398,8 +397,7 @@ export function thetaForecaster(hyper: Partial<ThetaForecasterHyper> = {}): Thet
         }
       },
       records: () => [],
-      update: (h, changes) => complete({ ...h, ...changes }),
     },
-    complete({ ...defaults, ...hyper }),
+    { ...defaults, ...hyper },
   )
 }

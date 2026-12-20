@@ -13,6 +13,7 @@ import {
   fromView,
   type LearnData,
   matrixView,
+  type NoChannels,
   observable,
   type PredictChain,
 } from '../estimator/index.ts'
@@ -60,9 +61,9 @@ import {
   transpose,
   where,
 } from '../tensor/index.ts'
-import { type Contract, defineContract, derived, scalar } from '../trace/index.ts'
+import { type Contract, defineContract, derived, probe, scalar } from '../trace/index.ts'
 import { type Dual, type RegressionRun, regressionAlgorithm, svrDual } from './_dual.ts'
-import { INV_CAL_FIT, SVR_PREDICT, type SvmEstimator, type SvrFitChannels } from './channels.ts'
+import { INV_CAL_FIT, SVR_PREDICT, type SvmEstimator, type SvmProbes, type SvrFitChannels } from './channels.ts'
 import type { SvmPath } from './classifier.ts'
 
 /** The hyperparameters of {@link invCal}. */
@@ -209,7 +210,8 @@ export const invCal: EstimatorFactory<
     SvrFitChannels,
     ExpansionPredictChannels,
     ClassifierAnswers,
-    SvmPath | 'solver/pair'
+    SvmPath | 'solver/pair',
+    SvmProbes<RegressionRun, InvCalHyper>
   >
 > = estimatorFactory(
   observable<
@@ -220,7 +222,11 @@ export const invCal: EstimatorFactory<
     SvmPath | 'solver/pair',
     ClassifierAnswers,
     SvrFitChannels,
-    ExpansionPredictChannels
+    ExpansionPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SvmProbes<RegressionRun, InvCalHyper>
   >({
     name: 'svm/invCal',
     kind: 'classifier',
@@ -296,7 +302,7 @@ export const invCal: EstimatorFactory<
         nFeaturesIn: p.vectors[0]?.length ?? 0,
       }
     },
-    contract: () =>
+    contract: (): Partial<Contract<RegressionRun, SvmPath | 'solver/pair'>> =>
       defineContract({
         'smo/alphaChanged': scalar({
           description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
@@ -305,20 +311,22 @@ export const invCal: EstimatorFactory<
           description: "libsvm's rho",
           compute: (s) => s.live.rho,
         }),
-        'model/support-vectors': derived<RegressionRun>({
-          description: 'the support bags of the tube so far: coefficients, intercept and the residual of every bag',
-          compute: (s) => {
-            const coef = asTensor(s.live.coef)
-            const support = nonzero(notEqual(coef, 0))[0] as Tensor
-            return marginRecord({
-              support: toFlat(support),
-              dualCoefficients: toFlat(take(coef, support, 0)),
-              intercept: -s.live.rho,
-              margins: s.residuals,
-            })
-          },
-        }),
-      }) as unknown as Contract<RegressionRun, SvmPath | 'solver/pair'>,
+      }),
+    probes: {
+      'model/support-vectors': probe({
+        description: 'the support bags of the tube so far: coefficients, intercept and the residual of every bag',
+        compute: (s: RegressionRun) => {
+          const coef = asTensor(s.live.coef)
+          const support = nonzero(notEqual(coef, 0))[0] as Tensor
+          return marginRecord({
+            support: toFlat(support),
+            dualCoefficients: toFlat(take(coef, support, 0)),
+            intercept: -s.live.rho,
+            margins: s.residuals,
+          })
+        },
+      }),
+    },
   }),
   {
     C: 'number',

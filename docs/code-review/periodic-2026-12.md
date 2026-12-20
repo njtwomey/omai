@@ -235,15 +235,78 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   all end `converged`, as the end-status rule says (`completed` is for a count, a budget or a stall). The reason says when
   the path is only the first one found, not the shortest.
 
+## Engine loose ends on agent-lf1-engine (2026-12-20)
+
+- svi-cubo off its defaults. Decided: a step size that scales with the weights, and a sandwich test for the runs that
+  still run off. The three options of the gap were probed on normal-mean, 1000 steps, seeds 1 to 5:
+
+  | setting            | plain gradient (before)                        | Laplace start  | step scaled by the weights (now)                      |
+  | ------------------ | ---------------------------------------------- | -------------- | ----------------------------------------------------- |
+  | defaults           | 5 of 5 fit                                     | 5 of 5         | 5 of 5 (seed 1 slower: mean 0.50, sd ratio 1.14)      |
+  | learning rate 0.05 | 2 of 5 ran off (mean 16, 13)                   | 1 of 5 ran off | 5 of 5 fit (mean error at most 0.09)                  |
+  | 4 particles        | 5 of 5 ran off, 2 of them reported `completed` | -              | 5 of 5 fit (seed 1: mean 0.81, sd ratio 1.46)         |
+  | initScale 0.1      | 5 of 5 ran off, ended `diverged`               | 5 of 5 fit     | 4 of 5 `diverged` (sandwich), 1 `completed` and wrong |
+
+  `cuboElbo` multiplies the gradient of its K-sample estimate by exp(m - c), m the batch's log mean weight and c a
+  running average of it (`centreDecay`, default 0.9; 0 is the old gradient). That is the gradient of E[w^n] over a
+  slowly moving constant, so its direction is the unbiased one; the batch's own normalisation is what made a guide
+  narrowing onto one draw look better at every step. On five other models of the test set (schools, logistic,
+  gammaPoisson, mvn, bounded; seeds 1 to 3) the plain gradient ran off on 11 runs of 15 and the scaled one on 1
+  (schools seed 1, ended `diverged`). The runaway test adds a sandwich (`cuboRanOff`): the smoothed CUBO estimate, an
+  upper bound, more than half a nat below the best smoothed ELBO estimate of the run, a lower bound, ends the run
+  `diverged`; it never fired on a sound run of the probes (the smallest margin there was -0.23 nats, with 2
+  particles). The scale floor stays.
+  - For: it fixes the learning-rate and particle settings, which no start can fix (the Laplace start still ran off at
+    0.05), it needs no second fit, and the sandwich is a guarantee (two bounds cannot cross), not a tuned threshold on
+    a scale.
+  - Against: a guide that starts narrower than the posterior is where the CUBO is infinite (for normal guide and
+    posterior, below sd times sqrt((n - 1) / n)); no gradient helps there, and one narrow-start seed of five ends
+    `completed` with a wrong fit (mean -0.94, sd ratio 0.10) that neither test sees. The default broad start and
+    `init: 'laplace'` avoid it.
+  - The refusal on the effective sample size was rejected on the evidence: the ESS of a guide narrowed onto a point is
+    high (its weights are all alike), and sound default runs pass through an ESS of 1.2 of 16 early on.
+  - The gap `mass-covering-fits-unstable` stays open for the other objectives (f-divergences, forward KL,
+    tail-adaptive) and for the CUBO on the full suite, which was not rerun.
+- Statuses `stopped` on the run's own end, now `completed` with the reason. Orthogonal matching pursuit blocked by a
+  dependent atom with a residual left ends `completed` ("ended early: ..."); the least-squares fit on the atoms chosen
+  so far is a usable answer, so not `failed`. A grid EP walk that reaches `maxNodes` with mass at an open edge ends
+  `completed`, its reason and the posterior's `diagnostics.reason` say the budget was reached (`budgetReached` stays);
+  a posterior taken before the plan is done is still `stopped`. The rule's table in `docs/structure.md` moves the
+  dependent atom from `stopped` to `completed`. The scoped EP digest of the four grid atoms is unchanged to the bit.
+- The timeseries forecasters (`etsForecaster`, `arimaForecaster`, `thetaForecaster`, `structuralForecaster`,
+  `autoArima`, `autoEts`) no longer complete their solver option themselves. The session's configuration was already
+  completed by `complete` (space/operations); what the local completion still did was show the completed solver in
+  `estimator.hyper`, which a forecaster test reads. That moved to the bases: `observable` and `iterative` complete each
+  knob of the hyperparameter space given in part (`completedHyper`), so `coxRegression({ solver: { kind: 'lbfgs' } })`
+  and every other slotted model now show the completed solver too; knobs left out stay out. The timeseries, estimator
+  base, cox, tobit, solver-slot, ensembles-options and construction tests pass; no fixture or run schema moved.
+- Agent methods (the agent base, `defineAgentMethod`, and the table's `agentMethod`) have a channel table and
+  `withObservables`, as the estimators do. `channels.fit` is the run's table (`agentRunChannels`: episode return and
+  length, the greedy evaluation, the loss, the reward and return so far, the transition), cut to what this agent's run
+  has (an evaluation only with a schedule, a loss only for an agent with one), with the agent's statistics as
+  `agent/<name>` (epsilon, TD error, model size, queue size); `channels.learn` and `channels.act` are the agent's own
+  typed channels (Q-values, visits, TD error, epsilon, the values and probabilities behind an action). A `fit` choice
+  replaces what a session keeps by default, `learn` and `act` choices switch the agent's channels on; a name the run or
+  the agent does not have is refused when the method is made. Every agent built on the base has them, the tabular agents
+  and the deep ones alike; the run's contract and its defaults are unchanged, so no tape or run schema moved.
+- The SVM, GP and tree models declare their own probes as typed probe tables (`trace/probes.ts`), as the kind probes
+  are: `model/support-vectors` of the dual machines (svc, nuSvc, svr, nuSvr, one-class, SVDD, inv-cal) and
+  `model/relevance-vectors` of the RVM are margin records; `model/posterior` of GP regression, the GP classifier, the
+  sparse GP and SVGP is a posterior grid with `resolution` (2 to 400, default 100) checked against its range, and GP
+  regression's `model/samples` and `solver/surface` take `samples`, `seed` and `resolution` the same way;
+  `model/structure` (CART, the classic trees) is a tree record and `model/importances` (CART, Hoeffding) a list of
+  numbers. `estimator.probes` lists them with their arguments, and `session.probe` returns their types, so the casts
+  in the three examples and seven tests are gone (each test edit only drops a cast the new type makes a compile
+  error). What a probe shares across calls (a classifier's pair layout, a GP's prepared data) is made once per data and
+  hyperparameters by `cachedByData`, beside `cachedByParams`. Two decisions: a particular's `contract` is now
+  `Partial` (a path a probe gives is not listed twice; this also removed three `as unknown as Contract` casts in svm),
+  and the probes join the contract after it, so every tape header keeps its order and no example tape, figure or run
+  schema moved. `solver/rho` stays a derived path of the contract: it is the fit channel of that name (in the SVM
+  channel tables), not a probe; moving it would have replaced the channel's declared type.
+
 Still open:
-- svi-cubo: the runaway rule of pass 5 (a scale below 1e-3 of its start ends `diverged`) is in and holds (normal-mean,
-  1000 steps: initScale 0.1 diverged on five seeds of five, learning rate 0.05 on two of five, the defaults agree on
-  five). What remains is the gap `mass-covering-fits-unstable`: off its defaults the fit itself is unstable (the
-  K-sample bound is biased low and its weights fall on one draw). Options, as the gap's plan says: a start from a cheap
-  fit, a step size that scales with the weights, or a refusal where the weights' effective sample size is too small.
-- Statuses still `stopped` on the system's own end: matching pursuit on a dependent atom (`optim/sparse.ts`), and a
-  grid EP posterior whose walk reaches `maxNodes` (a budget, by the rule `completed`).
-- The timeseries forecasters still complete their solver option themselves (`smoothSolverConfig`), now redundant.
+- Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move
+  applies there.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.

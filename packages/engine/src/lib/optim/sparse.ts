@@ -114,7 +114,7 @@ export interface PursuitState {
   readonly support: readonly number[]
   readonly residualNorm: number
   readonly history: readonly number[]
-  readonly stop?: { readonly status: 'converged' | 'stopped' | 'failed'; readonly message: string }
+  readonly stop?: { readonly status: 'converged' | 'completed' | 'failed'; readonly message: string }
 }
 
 /** What {@link matchingPursuitAlgorithm}, {@link orthogonalMatchingPursuitAlgorithm}, {@link cosampAlgorithm} and {@link iterativeHardThresholdingAlgorithm} write. */
@@ -302,10 +302,11 @@ export function orthogonalMatchingPursuitAlgorithm(
   const atom = (j: number): Float64Array => atoms.subarray(j * d.rows, (j + 1) * d.rows)
   const yy = ddot(yv, yv)
   // An early exit is convergence only when nothing is left to explain; with a residual left, the atoms are dependent
-  // (a repeated column) and the run stops short of what was asked.
+  // (a repeated column) and the run ends short of what was asked, on its own: `completed` with the reason, the least-squares
+  // fit on the atoms selected so far being a usable answer (the end-status rule, docs/structure.md section 3).
   const early = (s: PursuitState, message: string): PursuitState => ({
     ...s,
-    stop: { status: s.residualNorm ** 2 <= eps * yy ? 'converged' : 'stopped', message },
+    stop: { status: s.residualNorm ** 2 <= eps * yy ? 'converged' : 'completed', message },
   })
   return {
     name: 'orthogonalMatchingPursuit',

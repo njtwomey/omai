@@ -42,7 +42,7 @@ describe('svc', () => {
   it('runs as a session: the early model is available, the probe is a margin record, the dual rises and the gap closes', () => {
     const s = svc({ kernel: 'rbf', gamma: 0.5, C: 2, tol: 1e-6 }).session(two, { key: key(1), logs: 'all' })
     s.advance({ steps: 3 })
-    const record = s.probe(3, 'model/support-vectors') as { kind: string; support: number[]; margins: number[] }
+    const record = s.probe(3, 'model/support-vectors')
     expect(record.kind).toBe('margin')
     expect(record.margins).toHaveLength(30)
     expect(record.support.length).toBeGreaterThan(0)

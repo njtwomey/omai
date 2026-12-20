@@ -49,7 +49,7 @@ describe('sparseGp', () => {
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 2 })
     expect(toFlat(s.fittedAt(2).predict([[1]])).length).toBe(1)
-    const grid = s.probe(2, 'model/posterior', { resolution: 9 }) as { kind: string; mean: number[] }
+    const grid = s.probe(2, 'model/posterior', { resolution: 9 })
     expect(grid.kind).toBe('posteriorGrid')
     expect(grid.mean).toHaveLength(9)
     s.advance()

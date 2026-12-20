@@ -309,8 +309,8 @@ splits, solvers, running estimators) rejects non-finite input at its boundary wi
 | `RunStatus` | means                                                                                                      | older words                                                                                                                |
 | ----------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `converged` | the convergence test was met, the optimum found                                                            | `optimal`, `converged`, `success: true` of a solver that iterates to a test                                                |
-| `completed` | the budget ran out with no verdict, or the run reached its own end (a stall, with the reason)              | `iteration limit`, `node limit`, `maximum iterations`, `completed`, ODE and PDE `success`, BVP status 1                    |
-| `stopped`   | the run was stopped from outside, or ended early by an event or an early exit (never a stall)              | a dependent atom in matching pursuit, a pruned trial, ODE `event`                                                          |
+| `completed` | the budget ran out with no verdict, or the run reached its own end (a stall, with the reason)              | `iteration limit`, `node limit`, `maximum iterations`, `completed`, ODE and PDE `success`, BVP status 1, a dependent atom in matching pursuit |
+| `stopped`   | the run was stopped from outside, or ended early by an event or an early exit (never a stall)              | a pruned trial, ODE `event`                                                                                                |
 | `diverged`  | the iterates left the finite numbers                                                                       | `NaN encountered`                                                                                                          |
 | `failed`    | no answer exists or the method cannot continue                                                             | `infeasible`, `unbounded`, `numerical difficulties`, `derivative was zero`, `sign error`, ODE `failed`, BVP status 2 and 3 |
 
@@ -4946,7 +4946,7 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   one step whose step is the fit (`OneCallSession`, `OneCallState`; the machinery is the private `_one-call.ts`, the
   method says `oneCall`); `observed.ts` is what the bases share, public so that the trainer base in `nn/trainer` is built from the same parts
   (`withStandardChannels`, `channelListing`, `fitChoice`, `fitTape`, `fitEnd`, `modelQuery`, `answeringFitted`,
-  `answeringSession`, `tapeUpTo`, `cachedByParams`, `fitLogs`, `partOptions`, `EMPTY_RUN`). `resampler.ts`: the protocol of the samplers
+  `answeringSession`, `tapeUpTo`, `cachedByParams`, `cachedByData`, `fitLogs`, `partOptions`, `EMPTY_RUN`). `resampler.ts`: the protocol of the samplers
   that change the rows (`Resampler`, `fitResample`, `observableResampler`, `defineResampler`, `isResampler`), with a
   one-step session as a one-call fit has; the resamplers themselves are in `learn/preprocessing`. Every estimator lists its typed channels: every base that makes one requires the declaration
   (`mandate.test-d.ts`). `iterative.ts`: the iterative base

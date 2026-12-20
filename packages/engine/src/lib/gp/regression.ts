@@ -9,8 +9,11 @@ import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type Distribution, normal as normalDistribution } from '../dists/index.ts'
 import {
   type Chain,
+  cachedByData,
   type LearnData,
+  type ModelProbeContext,
   matrixView,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -55,7 +58,8 @@ import {
   type Contract,
   channelSchema,
   defineContract,
-  derived,
+  type ProbeDecl,
+  probe,
   scalar,
   steps,
   tensor,
@@ -170,6 +174,9 @@ function prepare(data: LearnData, h: GpHyper): Prepared {
   const yn = Float64Array.from(y, (v) => (v - yMean) / yStd)
   return { n: m.n, d: m.d, rows, y, yn, yMean, yStd, xs: fromStorage(m.data, [m.n, m.d], 'float64') }
 }
+
+/** What a fit prepares from its data, made once per data and hyperparameters (the probes read it at every call). */
+const prepareOnce = cachedByData(prepare)
 
 const DEFAULT_KERNEL: Kernel = scaleKernel(rbfKernel(), 1)
 
@@ -356,6 +363,28 @@ function verbsOf(
  */
 export type GpPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'model/posterior' | 'model/samples' | 'solver/surface'
 
+/** The arguments of the posterior grid of a GP: points along the first feature, functions drawn and their seed. */
+export interface GpGridArgs {
+  readonly resolution: number
+  readonly samples: number
+  readonly seed: number
+}
+
+/**
+ * The probes of a GP regression: the posterior over the first feature (with draws when asked), draws alone, and the log
+ * marginal likelihood over two hyperparameters.
+ */
+export type GpRegressionProbes = {
+  readonly 'model/posterior': ProbeDecl<GpState, GpGridArgs, PosteriorGrid, ModelProbeContext<GpState, GpHyper>>
+  readonly 'model/samples': ProbeDecl<GpState, GpGridArgs, PosteriorGrid, ModelProbeContext<GpState, GpHyper>>
+  readonly 'solver/surface': ProbeDecl<
+    GpState,
+    { readonly resolution: number },
+    HyperparameterSurface,
+    ModelProbeContext<GpState, GpHyper>
+  >
+}
+
 /**
  * Gaussian-process regression over any kernel of `omai-engine/kernels`. The fit maximises the exact log marginal
  * likelihood over the kernel's free hyperparameters with L-BFGS-B, the gradient coming from `gramGradient`, restarting from
@@ -389,7 +418,11 @@ export const gpRegression: EstimatorFactory<
     GpPath,
     RegressorAnswers,
     GpRegressionFitChannels,
-    GpRegressionPredictChannels
+    GpRegressionPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    GpRegressionProbes
   >
 > = estimatorFactory(
   observable<
@@ -400,7 +433,11 @@ export const gpRegression: EstimatorFactory<
     GpPath,
     RegressorAnswers,
     GpRegressionFitChannels,
-    GpRegressionPredictChannels
+    GpRegressionPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    GpRegressionProbes
   >({
     name: 'gp/regression',
     kind: 'regressor',
@@ -493,53 +530,8 @@ export const gpRegression: EstimatorFactory<
     channels: { fit: GP_REGRESSION_FIT, predict: GP_REGRESSION_PREDICT },
     chain: gpChain,
     verbs: verbsOf,
-    contract: (data, h): Contract<GpState, GpPath> => {
-      const p = prepare(data, h)
-      const gridOf = (
-        args: { readonly resolution?: number; readonly samples?: number; readonly seed?: number } | undefined,
-        s: GpState,
-      ): PosteriorGrid => {
-        const model = modelOf(s)
-        const verbs = verbsOf(
-          {
-            theta: model.theta,
-            logMarginalLikelihood: -model.value,
-            x: p.rows,
-            y: Array.from(p.y),
-            yMean: p.yMean,
-            yStd: p.yStd,
-          },
-          h,
-        )
-        const resolution = Math.max(2, Math.min(args?.resolution ?? 100, 400))
-        const column = p.rows.map((r) => r[0] ?? 0)
-        const lo = minOf(column)
-        const hi = maxOf(column)
-        const pad = 0.15 * (hi - lo || 1)
-        const centre = Array.from({ length: p.d }, (_, j) => p.rows.reduce((a, r) => a + (r[j] ?? 0), 0) / p.n)
-        const inputs = Array.from({ length: resolution }, (_, i) => {
-          const row = [...centre]
-          row[0] = lo - pad + ((hi - lo + 2 * pad) * i) / (resolution - 1)
-          return row
-        })
-        const { mean, std } = verbs.predictWithStd(inputs)
-        const count = args?.samples ?? 0
-        const draws = count > 0 ? toFlat(verbs.sample(inputs, count, foldIn(keyOf(args?.seed ?? 0), 0))) : undefined
-        return posteriorGrid({
-          inputs,
-          mean: Array.from(toFlat(mean)),
-          variance: Array.from(toFlat(std), (v) => v * v),
-          ...(draws === undefined
-            ? {}
-            : {
-                samples: Array.from({ length: count }, (_, i) =>
-                  Array.from(draws.slice(i * resolution, (i + 1) * resolution)),
-                ),
-              }),
-          observed: { inputs: p.rows, targets: Array.from(p.y) },
-        })
-      }
-      return defineContract({
+    contract: (): Partial<Contract<GpState, GpPath>> =>
+      defineContract({
         'gp/logMarginalLikelihood': scalar({
           description: 'the log marginal likelihood at the current hyperparameters',
           direction: 'higher',
@@ -550,24 +542,30 @@ export const gpRegression: EstimatorFactory<
           description: 'the kernel hyperparameters in natural units, in the order of `hyperparameters(kernel)`',
           shape: ['hyperparameters'],
         }),
-        'model/posterior': derived<GpState>({
-          description:
-            'the posterior mean and variance over the first feature, with the training data (args: resolution, samples, seed)',
-          cost: 'dear',
-          compute: (s, args) => gridOf(args as never, s),
-        }),
-        'model/samples': derived<GpState>({
-          description: 'functions drawn from the posterior over the first feature (args: resolution, samples, seed)',
-          cost: 'dear',
-          compute: (s, args) => gridOf({ samples: 5, ...(args as object) } as never, s),
-        }),
-        'solver/surface': derived<GpState>({
-          description:
-            'the log marginal likelihood over a grid of the first two free hyperparameters (log scale), other hyperparameters at the fit (args: resolution)',
-          cost: 'dear',
-          compute: (s, args) => surfaceOf(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 25),
-        }),
-      })
+      }),
+    probes: {
+      'model/posterior': probe({
+        description: 'the posterior mean and variance over the first feature, with the training data',
+        cost: 'dear',
+        args: gridArgs(0),
+        compute: (s: GpState, args, ctx: ModelProbeContext<GpState, GpHyper>) =>
+          gridOf(ctx.hyper, prepareOnce(ctx.data, ctx.hyper), s, args),
+      }),
+      'model/samples': probe({
+        description: 'functions drawn from the posterior over the first feature',
+        cost: 'dear',
+        args: gridArgs(5),
+        compute: (s: GpState, args, ctx: ModelProbeContext<GpState, GpHyper>) =>
+          gridOf(ctx.hyper, prepareOnce(ctx.data, ctx.hyper), s, args),
+      }),
+      'solver/surface': probe({
+        description:
+          'the log marginal likelihood over a grid of the first two free hyperparameters (log scale), other hyperparameters at the fit',
+        cost: 'dear',
+        args: { resolution: int(2, 200, { default: 25, description: 'points along each axis of the grid' }) },
+        compute: (s: GpState, { resolution }, ctx: ModelProbeContext<GpState, GpHyper>) =>
+          surfaceOf(ctx.hyper, prepareOnce(ctx.data, ctx.hyper), s, resolution),
+      }),
     },
   }),
   {
@@ -584,6 +582,58 @@ export const gpRegression: EstimatorFactory<
 )
 
 import { key as keyOf } from '../random/index.ts'
+
+/** The arguments of the posterior grid probes: points along the first feature, functions drawn and their seed. */
+function gridArgs(samples: number) {
+  return {
+    resolution: int(2, 400, { default: 100, description: 'points along the first feature' }),
+    samples: int(0, 100, { default: samples, description: 'functions drawn from the posterior' }),
+    seed: int(0, 2 ** 31 - 1, { default: 0, description: 'the seed of the draws' }),
+  }
+}
+
+/** The posterior over the first feature at a state, the other features at their means, with draws when asked. */
+function gridOf(h: GpHyper, p: Prepared, s: GpState, args: GpGridArgs): PosteriorGrid {
+  const model = modelOf(s)
+  const verbs = verbsOf(
+    {
+      theta: model.theta,
+      logMarginalLikelihood: -model.value,
+      x: p.rows,
+      y: Array.from(p.y),
+      yMean: p.yMean,
+      yStd: p.yStd,
+    },
+    h,
+  )
+  const resolution = Math.max(2, Math.min(args.resolution, 400))
+  const column = p.rows.map((r) => r[0] ?? 0)
+  const lo = minOf(column)
+  const hi = maxOf(column)
+  const pad = 0.15 * (hi - lo || 1)
+  const centre = Array.from({ length: p.d }, (_, j) => p.rows.reduce((a, r) => a + (r[j] ?? 0), 0) / p.n)
+  const inputs = Array.from({ length: resolution }, (_, i) => {
+    const row = [...centre]
+    row[0] = lo - pad + ((hi - lo + 2 * pad) * i) / (resolution - 1)
+    return row
+  })
+  const { mean, std } = verbs.predictWithStd(inputs)
+  const count = args.samples
+  const draws = count > 0 ? toFlat(verbs.sample(inputs, count, foldIn(keyOf(args.seed), 0))) : undefined
+  return posteriorGrid({
+    inputs,
+    mean: Array.from(toFlat(mean)),
+    variance: Array.from(toFlat(std), (v) => v * v),
+    ...(draws === undefined
+      ? {}
+      : {
+          samples: Array.from({ length: count }, (_, i) =>
+            Array.from(draws.slice(i * resolution, (i + 1) * resolution)),
+          ),
+        }),
+    observed: { inputs: p.rows, targets: Array.from(p.y) },
+  })
+}
 
 function surfaceOf(h: GpHyper, p: Prepared, s: GpState, resolution: number): HyperparameterSurface {
   const model = modelOf(s)

@@ -14,11 +14,7 @@ describe('gpClassifier', () => {
     s.advance({ steps: 2 })
     const early = s.fittedAt(2)
     expect(toFlat(early.predictProba([[0]])).length).toBe(2)
-    const grid = s.probe(2, 'model/posterior', { resolution: 8 }) as {
-      kind: string
-      mean: number[]
-      variance: number[]
-    }
+    const grid = s.probe(2, 'model/posterior', { resolution: 8 })
     expect(grid.kind).toBe('posteriorGrid')
     expect(grid.mean).toHaveLength(8)
     s.advance()

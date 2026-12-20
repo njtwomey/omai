@@ -390,8 +390,6 @@ export function etsForecaster(hyper: Partial<EtsForecasterHyper> = {}): EtsForec
     solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
     maxIterations: 300,
   }
-  // A solver given in part (`{ kind: 'lbfgs' }`) takes the defaults of its other knobs.
-  const complete = (h: EtsForecasterHyper): EtsForecasterHyper => ({ ...h, solver: smoothSolverConfig(h.solver) })
   const problem = (data: LearnData, h: EtsForecasterHyper) =>
     etsFitAlgorithm(seriesOf(data, 'etsForecaster'), etsSpecOf(h), { solver: h.solver })
   return observable<
@@ -469,9 +467,8 @@ export function etsForecaster(hyper: Partial<EtsForecasterHyper> = {}): EtsForec
         } as unknown as Contract<LikelihoodState>
       },
       records: () => [],
-      update: (h, changes) => complete({ ...h, ...changes }),
     },
-    complete({ ...defaults, ...hyper }),
+    { ...defaults, ...hyper },
   )
 }
 
@@ -557,8 +554,6 @@ export function arimaForecaster(hyper: Partial<ArimaForecasterHyper> = {}): Arim
     solver: smoothSolverConfig({ kind: 'bfgs', gradTol: 1e-6 }),
     maxIterations: 200,
   }
-  // A solver given in part (`{ kind: 'lbfgs' }`) takes the defaults of its other knobs.
-  const complete = (h: ArimaForecasterHyper): ArimaForecasterHyper => ({ ...h, solver: smoothSolverConfig(h.solver) })
   const problem = (data: LearnData, h: ArimaForecasterHyper) =>
     arimaFitAlgorithm(seriesOf(data, 'arimaForecaster'), arimaSpecOf(h), { method: h.method, solver: h.solver })
   return observable<
@@ -618,8 +613,7 @@ export function arimaForecaster(hyper: Partial<ArimaForecasterHyper> = {}): Arim
         } as unknown as Contract<LikelihoodState>
       },
       records: () => [],
-      update: (h, changes) => complete({ ...h, ...changes }),
     },
-    complete({ ...defaults, ...hyper }),
+    { ...defaults, ...hyper },
   )
 }

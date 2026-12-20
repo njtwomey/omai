@@ -16,7 +16,7 @@ describe.each([
   it('runs as a session with a probe at an early step, and closes its gap', () => {
     const s = est.session({ x }, { key: key(2), logs: 'all' })
     s.advance({ steps: 2 })
-    const record = s.probe(2, 'model/support-vectors') as { kind: string; margins: number[] }
+    const record = s.probe(2, 'model/support-vectors')
     expect(record.kind).toBe('margin')
     expect(record.margins).toHaveLength(30)
     s.advance()

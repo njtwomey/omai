@@ -76,9 +76,9 @@ Part of [timeseries](../timeseries.md).
 - function `vecmForecast`: Forecast steps ahead. `src/lib/timeseries/vecm.ts:524` `omai-engine/timeseries`
 - function `windowPairs`: Anchor and neighbouring windows of a series for temporal contrastive learning. `src/lib/timeseries/window-pairs.ts:82` `omai-engine/timeseries`
 
-- estimator `arimaForecaster`: ARIMA and seasonal ARIMA as a forecaster. `src/lib/timeseries/forecasters.ts:542` `omai-engine/timeseries`
+- estimator `arimaForecaster`: ARIMA and seasonal ARIMA as a forecaster. `src/lib/timeseries/forecasters.ts:539` `omai-engine/timeseries`
 - estimator `autoArimaForecaster`: ARIMA with automatically chosen orders, as a forecaster. `src/lib/timeseries/auto.ts:568` `omai-engine/timeseries`
-- estimator `autoEtsForecaster`: Exponential smoothing with an automatically chosen structure. `src/lib/timeseries/auto.ts:696` `omai-engine/timeseries`
+- estimator `autoEtsForecaster`: Exponential smoothing with an automatically chosen structure. `src/lib/timeseries/auto.ts:695` `omai-engine/timeseries`
 - estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:167` `omai-engine/timeseries`
 - estimator `crostonForecaster`: Croston, SBA and TSB forecasts of intermittent demand. `src/lib/timeseries/intermittent.ts:247` `omai-engine/timeseries`
 - estimator `decomposableForecaster`: Forecast by trend changes, seasons and holidays (Prophet-like). `src/lib/timeseries/decomposable.ts:719` `omai-engine/timeseries`

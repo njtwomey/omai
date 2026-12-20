@@ -12,6 +12,7 @@ import {
   type Chain,
   type LearnData,
   matrixView,
+  type NoChannels,
   observable,
   type PredictChain,
   type RegressorAnswers,
@@ -35,10 +36,10 @@ import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, type Contract, defineContract, derived, scalar } from '../trace/index.ts'
+import { type Algorithm, type Contract, defineContract, derived, probe, scalar } from '../trace/index.ts'
 import { type Dual, nuSvrDual, regressionAlgorithm, svrDual } from './_dual.ts'
 import { checkSmoothSolver, type SvrLoss, squaredSvrDualFor, squaredSvrPrimal, svrSolvers } from './_squared-slack.ts'
-import { SVR_FIT, SVR_PREDICT, type SvmEstimator, type SvrFitChannels } from './channels.ts'
+import { SVR_FIT, SVR_PREDICT, type SvmEstimator, type SvmProbes, type SvrFitChannels } from './channels.ts'
 import type { SvmPath } from './classifier.ts'
 
 export { type SvrLoss, svrSolvers } from './_squared-slack.ts'
@@ -202,7 +203,8 @@ export const svr: EstimatorFactory<
     SvrFitChannels,
     ExpansionPredictChannels,
     RegressorAnswers,
-    SvmPath | 'solver/pair'
+    SvmPath | 'solver/pair',
+    SvmProbes<SvrState, SvrHyper>
   >
 > = estimatorFactory(
   observable<
@@ -213,7 +215,11 @@ export const svr: EstimatorFactory<
     SvmPath | 'solver/pair',
     RegressorAnswers,
     SvrFitChannels,
-    ExpansionPredictChannels
+    ExpansionPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SvmProbes<SvrState, SvrHyper>
   >({
     name: 'svm/svr',
     kind: 'regressor',
@@ -292,7 +298,7 @@ export const svr: EstimatorFactory<
         nFeaturesIn: d,
       }
     },
-    contract: () =>
+    contract: (): Partial<Contract<SvrState, SvmPath | 'solver/pair'>> =>
       defineContract({
         'smo/alphaChanged': scalar({
           description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
@@ -301,22 +307,24 @@ export const svr: EstimatorFactory<
           description: "libsvm's rho",
           compute: (s) => s.live.rho,
         }),
-        'model/support-vectors': derived<SvrState>({
-          description:
-            'the support vectors of the tube so far: coefficients, intercept and the residual of every training row',
-          compute: (s) => {
-            const support: number[] = []
-            const dualCoefficients: number[] = []
-            s.live.coef.forEach((c, i) => {
-              if (c !== 0) {
-                support.push(i)
-                dualCoefficients.push(c)
-              }
-            })
-            return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.residuals })
-          },
-        }),
-      }) as unknown as Contract<SvrState, SvmPath | 'solver/pair'>,
+      }),
+    probes: {
+      'model/support-vectors': probe({
+        description:
+          'the support vectors of the tube so far: coefficients, intercept and the residual of every training row',
+        compute: (s: SvrState) => {
+          const support: number[] = []
+          const dualCoefficients: number[] = []
+          s.live.coef.forEach((c, i) => {
+            if (c !== 0) {
+              support.push(i)
+              dualCoefficients.push(c)
+            }
+          })
+          return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.residuals })
+        },
+      }),
+    },
   }),
   {
     form: ['nu', 'epsilon'],
@@ -355,7 +363,8 @@ export const nuSvr: EstimatorFactory<
     SvrFitChannels,
     ExpansionPredictChannels,
     RegressorAnswers,
-    SvmPath | 'solver/pair'
+    SvmPath | 'solver/pair',
+    SvmProbes<SvrState, SvrHyper>
   >
 > = estimatorFactory(svr({ form: 'nu' }), {
   form: ['nu', 'epsilon'],

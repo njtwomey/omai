@@ -98,7 +98,39 @@ export interface CuboOptions {
   readonly order?: number
   /** Particles K (default 16). */
   readonly numParticles?: number
+  /**
+   * The weight of the past in the reference the step is scaled by (default 0.9; 0: no scaling, the plain self-normalised
+   * gradient of the log). The step is the gradient of the CUBO estimate times exp(m - c), m the batch's log mean weight
+   * (1/K) sum_k exp(n w_k) and c an exponential average of m over the steps so far.
+   */
+  readonly centreDecay?: number
 }
+
+/**
+ * The state of {@link cuboElbo}: the running reference of the step's scale, and the smoothed estimates that
+ * {@link cuboRanOff} compares (the CUBO, an upper bound, and the ELBO, a lower bound, of the same draws).
+ */
+export interface CuboState {
+  /** The exponential average of the batches' log mean weight m (unset before the first estimate). */
+  readonly centre?: number
+  /** The estimates made so far. */
+  readonly steps: number
+  /** The smoothed CUBO estimate. */
+  readonly upper?: number
+  /** The smoothed ELBO estimate (the mean of the log weights). */
+  readonly lower?: number
+  /** The largest smoothed ELBO estimate after the first `SANDWICH_AFTER` estimates. */
+  readonly best?: number
+}
+
+/** The weight of the past in the smoothed estimates the sandwich test compares (about 50 steps). */
+const SANDWICH_SMOOTHING = 0.98
+/** The estimates before the smoothed ELBO counts as the run's best lower bound. */
+const SANDWICH_AFTER = 50
+/** How far, in nats, the smoothed upper bound may fall below the best smoothed lower bound before the run has run off. */
+const SANDWICH_MARGIN = 0.5
+/** The largest log of the step's scale exp(m - c), a guard against overflow. */
+const SCALE_CAP = 30
 
 /**
  * The chi upper bound, CUBO (Dieng, Tran, Ranganath, Paisley and Blei 2017, "Variational inference via chi upper bound
@@ -106,18 +138,27 @@ export interface CuboOptions {
  * n > 1 (Jensen), equals it exactly when q is the posterior, and is the order-n member of the Renyi family with alpha = 1 - n.
  * The estimate from K draws is (1/n) (logsumexp(n w) - log K) with w_k the log weights, the stable form of the same sum: the
  * log of an average is biased low (Jensen again), so a K-sample estimate can dip below log p(x) at a bad guide, and tightens
- * as K grows. The loss is the estimate itself, differentiated through the reparameterised draws; its gradient is the
- * self-normalised one (the weights w^n / sum w^n), a consistent estimate of the gradient of the bound, where the paper's
- * gradient of E[w^n] is unbiased but overflows. Minimising it is mass-covering: the fit is wider than the ELBO's.
+ * as K grows. The gradient of the estimate is the self-normalised one (the weights w^n / sum w^n), a consistent estimate of
+ * the gradient of the bound, where the paper's gradient of E[w^n] is unbiased but overflows. Minimising it is mass-covering:
+ * the fit is wider than the ELBO's.
+ *
+ * The step scales with the weights: the gradient of the estimate is multiplied by exp(m - c), m the batch's log mean weight and
+ * c a running average of it (`centreDecay`), which is the gradient of the mean of the weights E[w^n] divided by a constant that
+ * moves slowly, so its direction is that of the unbiased gradient. A batch's own normalisation, which every K-sample estimate of
+ * the log has, makes a guide that narrows towards one draw look better at every step (its weights are all alike, and the estimate
+ * falls without limit, below the log evidence it bounds); held over the steps, a narrowing guide's falling weights shrink its
+ * steps instead. On the normal-mean model over five seeds this turns the runs that ran away (a learning rate of 0.05: two of
+ * five; four particles: five of five) into fits within Monte Carlo error of the posterior.
  *
  * What is reported is the negative of the estimate, `elbo = -CUBO`, so that larger is better and the loop's checks (the
  * stopping rule, the blow-up test) read it as for every other estimator; `svi/loss` is the CUBO estimate. The diagnostics carry
- * `cubo`, the effective sample size of the weights w^n and the largest normalised weight.
+ * `cubo`, the ELBO estimate of the same draws (`elbo`, the mean of the log weights), the effective sample size of the weights
+ * w^n and the largest normalised weight. The state keeps the smoothed upper and lower estimates for {@link cuboRanOff}.
  *
- * @param options - The order and the number of particles.
- * @returns The estimator (stateless).
- * @throws OmaiError with code `value` for an order of 1 or less or fewer than 2 particles, or, at an estimate, a guide
- *   site without a reparameterised sampler.
+ * @param options - The order, the number of particles and the decay of the step's reference.
+ * @returns The estimator.
+ * @throws OmaiError with code `value` for an order of 1 or less, fewer than 2 particles or a decay outside [0, 1), or, at an
+ *   estimate, a guide site without a reparameterised sampler.
  * @concept variational-inference
  * @reference A. B. Dieng, D. Tran, R. Ranganath, J. Paisley and D. M. Blei, Variational inference via chi upper bound minimization (NeurIPS 2017, arXiv:1611.00328).
  * @index function CUBO, the chi upper bound on the log evidence, in the stable log-sum-exp form.
@@ -127,28 +168,75 @@ export interface CuboOptions {
  * cuboElbo({ order: 2, numParticles: 8 }).name // => 'cuboElbo'
  * ```
  */
-export function cuboElbo(options: CuboOptions = {}): ElboEstimator<null> {
+export function cuboElbo(options: CuboOptions = {}): ElboEstimator<CuboState> {
   const n = options.order ?? 2
   const k = options.numParticles ?? 16
+  const decay = options.centreDecay ?? 0.9
   if (!(n > 1))
     throw new OmaiError('value', 'cuboElbo: the order must exceed 1 (order 1 is the evidence for any guide)')
   positiveInteger('cuboElbo', 'numParticles', k, 2)
+  if (!(decay >= 0 && decay < 1)) throw new OmaiError('value', 'cuboElbo: centreDecay must be in [0, 1)')
+  const smoothed = (past: number | undefined, now: number): number =>
+    past === undefined ? now : SANDWICH_SMOOTHING * past + (1 - SANDWICH_SMOOTHING) * now
   return {
     name: 'cuboElbo',
-    init: () => null,
-    estimate: (key, model, guide, data, params): ElboEstimate<null> => {
+    init: () => ({ steps: 0 }),
+    estimate: (key, model, guide, data, params, state): ElboEstimate<CuboState> => {
       const w = pathwiseLogWeights(key, model, guide, data, params, k, 'cuboElbo')
       const nw = mul(w, n)
-      const cubo = div(sub(logsumexp(nw), Math.log(k)), n)
+      const logMean = sub(logsumexp(nw), Math.log(k))
+      const cubo = div(logMean, n)
+      const batch = num(logMean)
+      const centre = state.centre === undefined || decay === 0 ? batch : state.centre
+      const scale = Math.exp(Math.min(batch - centre, SCALE_CAP))
       const normalised = toFlat(primalOf(exp(sub(nw, logsumexp(nw)))))
+      const lowerNow = num(mean(w))
+      const upper = smoothed(state.upper, num(cubo))
+      const lower = smoothed(state.lower, lowerNow)
+      const steps = state.steps + 1
+      const best = steps > SANDWICH_AFTER ? Math.max(state.best ?? lower, lower) : undefined
       return {
-        loss: cubo,
+        loss: scale === 1 ? cubo : mul(cubo, scale),
         elbo: -num(cubo),
-        state: null,
-        diagnostics: { cubo: num(cubo), ess: importanceEss(primalOf(nw)), maxWeight: maxOf(normalised) },
+        state: {
+          centre: state.centre === undefined || decay === 0 ? batch : decay * state.centre + (1 - decay) * batch,
+          steps,
+          upper,
+          lower,
+          ...(best === undefined ? {} : { best }),
+        },
+        diagnostics: {
+          cubo: num(cubo),
+          elbo: lowerNow,
+          ess: importanceEss(primalOf(nw)),
+          maxWeight: maxOf(normalised),
+        },
       }
     },
   }
+}
+
+/**
+ * Whether a CUBO fit has run off, read from the state of {@link cuboElbo}: the smoothed CUBO estimate, an upper bound on the
+ * log evidence, has fallen more than half a nat below the best smoothed ELBO estimate of the run, a lower bound. The two
+ * bounds cannot cross, so the K-sample estimate of the CUBO, biased low, is no longer to be trusted: the guide has narrowed
+ * below the posterior, where the bound itself is infinite. The effective sample size of the weights does not see this (a
+ * guide narrowed onto a point has equal weights); the sandwich does.
+ *
+ * @param state - The estimator's state (anything else reads as not run off).
+ * @returns The reason the run ran off, or `undefined`.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { cuboRanOff } from 'omai-engine/probprog'
+ * [cuboRanOff({ steps: 100, upper: -9, lower: -9.5, best: -8 }) !== undefined, cuboRanOff({ steps: 100, upper: -7.9, best: -8 })] // => [true, undefined]
+ * ```
+ */
+export function cuboRanOff(state: unknown): string | undefined {
+  if (typeof state !== 'object' || state === null) return undefined
+  const { upper, best } = state as CuboState
+  if (typeof upper !== 'number' || typeof best !== 'number' || !(upper < best - SANDWICH_MARGIN)) return undefined
+  return `the smoothed CUBO estimate (${upper.toFixed(2)}), an upper bound on the log evidence, fell below the best smoothed ELBO estimate of the run (${best.toFixed(2)}), a lower bound: the guide narrowed below the posterior, where the bound is infinite and its estimate falls without limit`
 }
 
 /** A generator of an f-divergence D_f(pi || q) = E_q[f(pi / q)]: convex, f(1) = 0. */

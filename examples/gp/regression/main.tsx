@@ -62,8 +62,8 @@ export function run(): Outcome<Result> {
     return `amplitude ${amplitude?.toFixed(2)}, length scale ${lengthScale?.toFixed(2)}, log marginal likelihood ${params.logMarginalLikelihood.toFixed(2)}`
   }
   const look = { resolution: 120, samples: 3, seed: 3 }
-  const initial = fit.probe(0, 'model/posterior', look) as Exposition
-  const learned = fit.probe(fit.t, 'model/posterior', look) as Exposition
+  const initial = fit.probe(0, 'model/posterior', look)
+  const learned = fit.probe(fit.t, 'model/posterior', look)
   const notes = [
     `nll at theta = [0, 0]: ${Number(toFlat(nll(tensor(theta)))[0])}`,
     `grad(nll)(tensor([0, 0])) = ${g}; finite difference ${numeric}`,

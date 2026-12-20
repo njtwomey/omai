@@ -12,7 +12,7 @@ describe('svr', () => {
     const est = svr({ gamma: 1, C: 5, epsilon: 0.05, tol: 1e-6 })
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 2 })
-    const record = s.probe(2, 'model/support-vectors') as { kind: string; margins: number[] }
+    const record = s.probe(2, 'model/support-vectors')
     expect(record.kind).toBe('margin')
     expect(record.margins).toHaveLength(24)
     expect(toFlat(s.fittedAt(2).predict(x))).toHaveLength(24)

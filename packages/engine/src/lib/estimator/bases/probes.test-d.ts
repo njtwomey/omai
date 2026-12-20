@@ -2,7 +2,7 @@
 // other derived path takes JSON, as before.
 
 import { describe, expectTypeOf, it } from 'vitest'
-import type { DecisionSurface } from '../../exposition/index.ts'
+import type { DecisionSurface, TreeRecord } from '../../exposition/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 
 const data = { x: [[0], [1]], y: [0, 1] }
@@ -15,8 +15,9 @@ describe('typed probes', () => {
     ).toEqualTypeOf<DecisionSurface>()
     expectTypeOf(s.probe(0, 'model/predictions')).toEqualTypeOf<number[]>()
     expectTypeOf(s.fork(0).probe(0, 'model/decision-surface')).toEqualTypeOf<DecisionSurface>()
-    // A derived path the model declares with `derived` alone takes JSON and returns `Derived`.
-    s.probe(0, 'model/structure', { any: 1 })
+    // A model's own probes are typed as the kind's are.
+    expectTypeOf(s.probe(0, 'model/structure')).toEqualTypeOf<TreeRecord>()
+    expectTypeOf(s.probe(0, 'model/importances')).toEqualTypeOf<number[]>()
   })
 
   it('refuses a misspelt argument, an argument of a probe that takes none, and a path that is not there', () => {
@@ -27,6 +28,8 @@ describe('typed probes', () => {
     s.probe(0, 'model/decision-surface', { resolution: 'fifty' })
     // @ts-expect-error takes no arguments
     s.probe(0, 'model/predictions', { resolution: 50 })
+    // @ts-expect-error a model's own probe that takes none
+    s.probe(0, 'model/structure', { any: 1 })
     // @ts-expect-error not a path of the model
     s.probe(0, 'model/decision-surfaces')
   })

@@ -39,7 +39,7 @@ import { estimatorOptions } from '../options.ts'
 export type { WrittenChoices }
 
 import type { EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
-import { iterative } from './_iterative.ts'
+import { completedHyper, iterative } from './_iterative.ts'
 import type {
   IterativeEstimator,
   IterativeFitted,
@@ -423,7 +423,7 @@ export interface ObservableParticular<
  * An estimator over the observable base.
  *
  * @param p - The particular.
- * @param hyper - Its hyperparameters (default the particular's defaults).
+ * @param given - Its hyperparameters (default the particular's defaults); a knob given in part is completed.
  * @param choices - The channels switched on (default none).
  * @returns The estimator, with `channels` and `withObservables` beside the iterative base's surface.
  * @concept log-contract
@@ -470,9 +470,11 @@ export function observable<
   R extends ProbeTable<S, ModelProbeContext<S, H>> = NoProbes,
 >(
   p: ObservableParticular<H, S, P, V, K, A, F, Q, O, R>,
-  hyper: H = p.defaults,
+  given: H = p.defaults,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
 ): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O, R> {
+  // A knob given in part (a solver named by its kind alone) is completed once, here, as the session's configuration is.
+  const hyper = completedHyper(p.hyperSpace, given)
   const tables = withStandardChannels(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined

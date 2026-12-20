@@ -213,7 +213,9 @@ describe('the optimisation routines share one failure convention', () => {
     }
   })
 
-  it('orthogonal matching pursuit is converged when nothing is left to explain, stopped when a repeated atom blocks it', () => {
+  // The end-status rule (docs/structure.md section 3): a run that ends on its own short of its test is `completed`, not
+  // `stopped` (which is for a stop from outside).
+  it('orthogonal matching pursuit is converged when nothing is left to explain, completed when a repeated atom blocks it', () => {
     const twin = orthogonalMatchingPursuit(
       [
         [1, 1],
@@ -231,7 +233,7 @@ describe('the optimisation routines share one failure convention', () => {
       [1, 2],
       { nNonzeroCoefs: 2 },
     )
-    expect([blocked.converged, blocked.status, blocked.support]).toEqual([false, 'stopped', [0]])
+    expect([blocked.converged, blocked.status, blocked.support]).toEqual([false, 'completed', [0]])
   })
 
   it('invalid data throws value instead of an answer: NaN, an infinity, crossed bounds, a negative weight', () => {

@@ -34,7 +34,7 @@ import {
   timingOf,
   untimed,
 } from '../../trace/index.ts'
-import type { FitOptions } from '../estimator.ts'
+import type { FitOptions, LearnData } from '../estimator.ts'
 import type { ChannelListing, FitReport, ModelChannels, PredictChain, Query } from './observable.ts'
 import { extendSession } from './session-verbs.ts'
 
@@ -149,6 +149,42 @@ export function cachedByParams<P, C>(make: (params: P) => C): (params: P) => C {
     if (value === undefined) {
       value = make(params)
       made.set(params as object, value)
+    }
+    return value
+  }
+}
+
+/**
+ * What is prepared from the data and the hyperparameters of a fit, made once: a model's probes are given both at every
+ * call, and what they share (the classes and pairs of a classifier, a kernel matrix) is built on the first and reused
+ * by the next ones, for as long as the data and the hyperparameters live.
+ *
+ * @param make - What to make from the data and the hyperparameters.
+ * @returns The same function, made once per data and hyperparameters objects.
+ * @example
+ * ```ts
+ * import { cachedByData } from 'omai-engine/estimator'
+ * const scaled = cachedByData((_data, h: { readonly scale: number }) => ({ scale: h.scale }))
+ * const data = { x: [[0], [1]] }
+ * const h = { scale: 2 }
+ * scaled(data, h) === scaled(data, h) // => true
+ * scaled(data, h).scale // => 2
+ * ```
+ */
+export function cachedByData<H extends object, C>(
+  make: (data: LearnData, hyper: H) => C,
+): (data: LearnData, hyper: H) => C {
+  const made = new WeakMap<object, WeakMap<object, C>>()
+  return (data, hyper) => {
+    let byHyper = made.get(data)
+    if (byHyper === undefined) {
+      byHyper = new WeakMap()
+      made.set(data, byHyper)
+    }
+    let value = byHyper.get(hyper)
+    if (value === undefined) {
+      value = make(data, hyper)
+      byHyper.set(hyper, value)
     }
     return value
   }

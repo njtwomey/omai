@@ -7,10 +7,11 @@
  * text, and the impurity importances.
  */
 
-import type { Json } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
+import type { ModelProbeContext } from '../estimator/bases/kinds.ts'
 import {
   type ClassifierAnswers,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -20,7 +21,7 @@ import { type FittedFacts, type LearnData, type Verbs, withDefaultScore } from '
 import { classNamesOf, featureNamesOf } from '../estimator/explained.ts'
 import { checkOptions, type OptionSpec, optionTable } from '../estimator/options.ts'
 import { matrixView, rowsOf } from '../estimator/validation.ts'
-import type { Exposition } from '../exposition/index.ts'
+import type { Exposition, TreeRecord } from '../exposition/index.ts'
 import type { Structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -43,7 +44,7 @@ import {
   toFlat,
   where,
 } from '../tensor/index.ts'
-import { type ChannelTable, type Contract, derived, type Steps, steps } from '../trace/index.ts'
+import { type ChannelTable, type NoArgs, type ProbeDecl, probe, type Steps, steps } from '../trace/index.ts'
 import {
   TREE_CLASSIFIER_FIT,
   TREE_REGRESSOR_FIT,
@@ -287,6 +288,15 @@ export function treeVerbs(tree: FittedTree, chain: (x: TensorLike) => TreeSteps 
 /** The paths a tree estimator adds to the base's: the grower's and the two derived records of the tree so far. */
 export type TreePath = GrowPath | 'model/structure' | 'model/importances'
 
+/**
+ * The probes of a tree: the tree grown so far as a record (with the candidate splits kept at each node) and the impurity
+ * importance of each feature in it.
+ */
+export type TreeProbes = {
+  readonly 'model/structure': ProbeDecl<GrowState, NoArgs, TreeRecord, ModelProbeContext<GrowState, DecisionTreeHyper>>
+  readonly 'model/importances': ProbeDecl<GrowState, NoArgs, number[], ModelProbeContext<GrowState, DecisionTreeHyper>>
+}
+
 /** A tree estimator over its channels: `A` the answers of a query and `F` what a fit can report. */
 type ObservableTree<A, F> = ObservableEstimator<
   DecisionTreeHyper,
@@ -296,7 +306,11 @@ type ObservableTree<A, F> = ObservableEstimator<
   TreePath,
   A,
   F,
-  TreePredictChannels
+  TreePredictChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  TreeProbes
 >
 
 /** The classification trees' type: nothing is observed until `withObservables` switches it on. */
@@ -333,10 +347,33 @@ function treeEstimator<A, F>(
     }
     return p
   }
+  // The names a tree record shows: the criterion, the features and, for a classifier, the classes.
+  const namesOf = (learn: LearnData, h: DecisionTreeHyper): Parameters<typeof treeRecordOf>[1] => {
+    const { info } = prepare(learn)
+    const classNames = info.task === 'classification' ? classNamesOf(learn, info.classes) : undefined
+    return {
+      criterion: h.criterion,
+      features: featureNamesOf(learn, info.nFeatures),
+      ...(classNames === undefined ? {} : { classes: classNames }),
+    }
+  }
   const criteria: readonly Criterion[] = classifier
     ? ['gini', 'entropy', 'log_loss', 'gain_ratio']
     : ['squared_error', 'friedman_mse', 'absolute_error', 'poisson']
-  return observable<DecisionTreeHyper, GrowState, FittedTree, TreeVerbs, TreePath, A, F, TreePredictChannels>({
+  return observable<
+    DecisionTreeHyper,
+    GrowState,
+    FittedTree,
+    TreeVerbs,
+    TreePath,
+    A,
+    F,
+    TreePredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    TreeProbes
+  >({
     name,
     kind: classifier ? 'classifier' : 'regressor',
     defaults,
@@ -374,49 +411,23 @@ function treeEstimator<A, F>(
         treeVerbs(tree, chain as unknown as (x: TensorLike) => TreeSteps),
       ),
     maxSteps: (_h, learn) => 4 * rowsOf(learn.x) + 10,
-    // The grower's channels are declared in `channels`; here are the records derived from the state.
-    contract: (learn, h): Contract<GrowState, TreePath> => {
-      const { info } = prepare(learn)
-      const names = featureNamesOf(learn, info.nFeatures)
-      const classNames = info.task === 'classification' ? classNamesOf(learn, info.classes) : undefined
-      return {
-        'model/structure': derived<GrowState>({
-          description: 'the tree grown so far, with the candidate splits kept at each node',
-          compute: (state) =>
-            treeRecordOf(
-              state,
-              {
-                criterion: h.criterion,
-                features: names,
-                ...(classNames === undefined ? {} : { classes: classNames }),
-              },
-              { rows: h.recordRows === true },
-            ),
-        }),
-        'model/importances': derived<GrowState>({
-          description: 'the impurity importance of each feature in the tree so far',
-          compute: (state) => treeFeatureImportances(pruneTree(treeOfState(state, info), h.ccpAlpha)) as Json,
-        }),
-      } as Contract<GrowState, TreePath>
+    // The grower's channels are declared in `channels`; the probes are the records derived from the state.
+    probes: {
+      'model/structure': probe({
+        description: 'the tree grown so far, with the candidate splits kept at each node',
+        compute: (state: GrowState, _args, ctx: ModelProbeContext<GrowState, DecisionTreeHyper>) =>
+          treeRecordOf(state, namesOf(ctx.data, ctx.hyper), { rows: ctx.hyper.recordRows === true }),
+      }),
+      'model/importances': probe({
+        description: 'the impurity importance of each feature in the tree so far',
+        compute: (state: GrowState, _args, ctx: ModelProbeContext<GrowState, DecisionTreeHyper>) =>
+          treeFeatureImportances(pruneTree(treeOfState(state, prepare(ctx.data).info), ctx.hyper.ccpAlpha)),
+      }),
     },
     records: (state, learn, h): readonly Exposition[] => {
       if (h.record === 0) return []
-      const { info } = prepare(learn)
-      const names = featureNamesOf(learn, info.nFeatures)
-      const classNames = info.task === 'classification' ? classNamesOf(learn, info.classes) : undefined
-      const grown = treeOfState(state, info)
-      return [
-        treeRecordOf(
-          state,
-          {
-            criterion: h.criterion,
-            features: names,
-            ...(classNames === undefined ? {} : { classes: classNames }),
-          },
-          { rows: h.recordRows === true },
-        ),
-        costComplexityPath(grown),
-      ]
+      const grown = treeOfState(state, prepare(learn).info)
+      return [treeRecordOf(state, namesOf(learn, h), { rows: h.recordRows === true }), costComplexityPath(grown)]
     },
   })
 }

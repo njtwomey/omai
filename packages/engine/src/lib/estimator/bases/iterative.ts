@@ -93,8 +93,11 @@ export interface IterativeParticular<
   params(state: S, data: LearnData, hyper: H): P
   /** The verbs and facts of fitted parameters. */
   verbs(params: P, hyper: H): V
-  /** What the state can tell beyond the solver's channels: aliases, derived paths, events. */
-  contract?(data: LearnData, hyper: H): Contract<S, K>
+  /**
+   * What the state can tell beyond the solver's channels: aliases, derived paths, events. A path of `K` that the solver
+   * or a probe of `probes` gives is not listed again.
+   */
+  contract?(data: LearnData, hyper: H): Partial<Contract<S, K>>
   /**
    * The particular's own probes, as a table (see `probe`): each is given the data, the hyperparameters and the fitted
    * value of a state beside the state, and becomes a derived path of the contract with its arguments checked. A session

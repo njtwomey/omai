@@ -173,16 +173,34 @@ describe('the acceptance criteria of a method', () => {
 })
 
 describe('a CUBO run that runs off', () => {
-  it('ends diverged with its reason once the guide collapses onto a point, and a sound run does not', {
+  // From a guide narrower than the posterior the bound is infinite and the fit drifts off: the smoothed bound falls below the
+  // best smoothed ELBO of the run (seed 1 of the probe of five; the plain self-normalised gradient instead collapses onto a
+  // point, which the scale floor also sees).
+  it('ends diverged with its reason once the guide narrows below the posterior, and a sound run does not', {
     timeout: 120_000,
   }, () => {
     const method = cuboSviMethod(normalMean)
-    const off = session(method, { config: { initScale: 0.1 }, seed: 3, steps: 1000, mode: 'eager' })
+    const off = session(method, { config: { initScale: 0.1 }, seed: 1, steps: 1000, mode: 'eager' })
     expect(off.status).toBe('diverged')
     const ended = off.run().events.find((e) => e.type === 'end')
-    expect(ended !== undefined && 'reason' in ended ? ended.reason : '').toMatch(/collapsed onto a point/)
+    expect(ended !== undefined && 'reason' in ended ? ended.reason : '').toMatch(/narrowed below the posterior/)
     expect(method.posterior?.(off.state, off.config).status).toBe('diverged')
     const sound = session(method, { seed: 3, steps: 1000, mode: 'eager' })
     expect(sound.status).not.toBe('diverged')
+  })
+
+  // The settings off the defaults that ran away with the plain self-normalised gradient (a rate of 0.05: two seeds of five;
+  // four particles: five of five) fit once the step scales with the weights.
+  it('does not run away at a rate of 0.05 or with four particles, on five seeds', { timeout: 120_000 }, () => {
+    for (const config of [{ learningRate: 0.05 }, { numParticles: 4 }])
+      for (const seed of [1, 2, 3, 4, 5]) {
+        const method = cuboSviMethod(normalMean)
+        const s = session(method, { config, seed, steps: 1000, mode: 'eager' })
+        const post = method.posterior?.(s.state, s.config)
+        const label = `${JSON.stringify(config)} seed ${seed}`
+        expect(s.status, label).toBe('completed')
+        expect(Math.abs(item(post?.mean('mu') as never) - m0), label).toBeLessThan(0.5)
+        expect(Math.sqrt(item(post?.variance('mu') as never)) / sd0, label).toBeGreaterThan(0.8)
+      }
   })
 })

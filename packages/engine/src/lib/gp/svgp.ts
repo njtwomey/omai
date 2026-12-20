@@ -13,8 +13,11 @@ import { valueAndGrad } from '../autodiff/index.ts'
 import { type Json, OmaiError } from '../base/index.ts'
 import {
   type Chain,
+  cachedByData,
   type LearnData,
+  type ModelProbeContext,
   matrixView,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -61,8 +64,9 @@ import {
   type Contract,
   channelSchema,
   defineContract,
-  derived,
   type ObservationOf,
+  type ProbeDecl,
+  probe,
   scalar,
   steps,
   type TraceSchema,
@@ -70,7 +74,7 @@ import {
   toleranceStop,
   withContract,
 } from '../trace/index.ts'
-import { posteriorOverFirstFeature } from './_grid.ts'
+import { posteriorOverFirstFeature, RESOLUTION_ARG } from './_grid.ts'
 import {
   SVGP_FIT,
   SVGP_PREDICT,
@@ -147,6 +151,16 @@ export type SvgpPath =
   | 'svgp/likelihood'
   | 'svgp/inducing'
   | 'model/posterior'
+
+/** The probe of a sparse variational GP: the latent function over the first feature, with the training data. */
+export type SvgpProbes = {
+  readonly 'model/posterior': ProbeDecl<
+    SvgpState,
+    { readonly resolution: number },
+    PosteriorGrid,
+    ModelProbeContext<SvgpState, SvgpHyper>
+  >
+}
 
 /**
  * The state of {@link svgpAlgorithm}: the parameters (the kernel's theta, the inducing inputs, the likelihood's
@@ -245,6 +259,9 @@ function prepare(
     yStd,
   }
 }
+
+/** What a fit prepares from its data, made once per data and hyperparameters (the probe reads it at every call). */
+const prepareOnce = cachedByData((data: LearnData, h: SvgpHyper) => prepare(data, h, likelihoodOf(h)))
 
 /** The pieces a bound is a function of, from parameters. */
 interface Pieces {
@@ -718,7 +735,11 @@ export const svgp: EstimatorFactory<
     SvgpPath,
     RegressorAnswers,
     SvgpFitChannels,
-    SvgpPredictChannels
+    SvgpPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SvgpProbes
   >
 > = estimatorFactory(
   observable<
@@ -729,7 +750,11 @@ export const svgp: EstimatorFactory<
     SvgpPath,
     RegressorAnswers,
     SvgpFitChannels,
-    SvgpPredictChannels
+    SvgpPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SvgpProbes
   >({
     name: 'gp/svgp',
     kind: 'regressor',
@@ -759,23 +784,22 @@ export const svgp: EstimatorFactory<
     channels: { fit: SVGP_FIT, predict: SVGP_PREDICT },
     chain: svgpChain,
     verbs: verbsOf,
-    contract: (data, h): Contract<SvgpState, SvgpPath> => {
-      const likelihood = likelihoodOf(h)
-      const p = prepare(data, h, likelihood)
-      return defineContract({
-        ...SVGP_LOGS,
-        'model/posterior': derived<SvgpState>({
-          description: 'the latent function over the first feature with the training data (args: resolution)',
-          cost: 'dear',
-          compute: (s, args): PosteriorGrid =>
-            posteriorOverFirstFeature(
-              p.x,
-              fromStorage(targetVector(data.y ?? [], WHO, p.n), [p.n], 'float64'),
-              (inputs) => verbsOf(paramsOf(s, p), h).latent(inputs),
-              (args as { resolution?: number } | undefined)?.resolution ?? 100,
-            ),
-        }),
-      })
+    contract: (): Partial<Contract<SvgpState, SvgpPath>> => defineContract({ ...SVGP_LOGS }),
+    probes: {
+      'model/posterior': probe({
+        description: 'the latent function over the first feature with the training data',
+        cost: 'dear',
+        args: RESOLUTION_ARG,
+        compute: (s: SvgpState, { resolution }, ctx: ModelProbeContext<SvgpState, SvgpHyper>): PosteriorGrid => {
+          const p = prepareOnce(ctx.data, ctx.hyper)
+          return posteriorOverFirstFeature(
+            p.x,
+            fromStorage(targetVector(ctx.data.y ?? [], WHO, p.n), [p.n], 'float64'),
+            (inputs) => verbsOf(paramsOf(s, p), ctx.hyper).latent(inputs),
+            resolution,
+          )
+        },
+      }),
     },
   }),
   {

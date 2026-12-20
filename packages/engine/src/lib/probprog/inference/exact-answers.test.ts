@@ -99,9 +99,9 @@ const rows: readonly Row[] = [
   { kind: 'svi-forward-kl', config: adam, steps: 1000, ...variational },
   { kind: 'svi-f-divergence', config: adam, steps: 1000, ...variational },
   { kind: 'svi-tail-adaptive', config: adam, steps: 500, ...variational },
-  // At its defaults (a broad start, a rate of 0.01): at the rate of 0.05 of the rows above, two seeds in five run away to a
-  // point late in the fit, where the K-sample estimate of the bound, biased low, falls without limit.
-  { kind: 'svi-cubo', config: {}, steps: 1000, ...variational },
+  // At the rate of 0.05 of the rows above: with the plain self-normalised gradient two seeds in five ran away to a point late
+  // in the fit; the step that scales with the weights holds on five of five.
+  { kind: 'svi-cubo', config: adam, steps: 1000, ...variational },
   { kind: 'svi-deterministic', config: {}, steps: 100, ...variational },
   { kind: 'svi-discrete', config: adam, steps: 1000, ...variational },
   { kind: 'svi-vimco', config: adam, steps: 1000, ...noisy },

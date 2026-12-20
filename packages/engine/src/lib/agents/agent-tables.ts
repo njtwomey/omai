@@ -30,7 +30,7 @@ import {
   type UnionSpace,
 } from '../space/index.ts'
 import { ddpg, sac, sacDiscrete, td3 } from './actor-critic.ts'
-import { type AgentMethod, defineAgentMethod, type GridLayout } from './agent-base.ts'
+import { type AgentMethod, type AgentMethodChoices, defineAgentMethod, type GridLayout } from './agent-base.ts'
 import { c51, iqn, qrDqn, rainbow } from './distributional.ts'
 import { mctsAgent, policyIterationAgent, sweepingPlannerAgent, valueIterationAgent } from './planning.ts'
 import { a2c, ppo, reinforce, trpo } from './policy-gradient.ts'
@@ -521,6 +521,14 @@ function spaceAt(config: ModeConfig): UnionSpace {
  * ```
  */
 export function agentMethod(options: AgentMethodOptions): AgentMethod<AgentMethodOptions, unknown, unknown, unknown> {
+  return agentMethodWith(options, {})
+}
+
+/** {@link agentMethod} with the channels its sessions record. */
+function agentMethodWith(
+  options: AgentMethodOptions,
+  choices: AgentMethodChoices,
+): AgentMethod<AgentMethodOptions, unknown, unknown, unknown> {
   checkOptions('agentMethod', options, {
     environment: 'string',
     environmentOptions: 'any',
@@ -572,7 +580,15 @@ export function agentMethod(options: AgentMethodOptions): AgentMethod<AgentMetho
       ...(options.grid === undefined ? {} : { grid: () => options.grid as GridLayout }),
     },
     hyper,
+    choices,
   )
-  // A change is checked as the options are, and the agent made whole again.
-  return { ...method, with: (changes) => agentMethod(estimatorOptions('agentMethod', options, changes)) }
+  // A change is checked as the options are, and the agent made whole again; a choice of channels is checked by the method.
+  return {
+    ...method,
+    with: (changes) => agentMethodWith(estimatorOptions('agentMethod', options, changes), choices),
+    withObservables: (c) => {
+      method.withObservables(c)
+      return agentMethodWith(options, c)
+    },
+  }
 }

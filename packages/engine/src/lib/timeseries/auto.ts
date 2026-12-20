@@ -634,9 +634,8 @@ export function autoArimaForecaster(hyper: Partial<AutoArimaForecasterHyper> = {
       },
       verbs: (p) => ({ forecast: (horizon, options = {}) => arimaAhead(p, horizon, options) }),
       records: () => [],
-      update: (h, changes) => ({ ...h, ...changes, solver: smoothSolverConfig(changes.solver ?? h.solver) }),
     },
-    { ...defaults, ...hyper, solver: smoothSolverConfig(hyper.solver ?? defaults.solver) },
+    { ...defaults, ...hyper },
   )
 }
 
@@ -744,8 +743,7 @@ export function autoEtsForecaster(hyper: Partial<AutoEtsForecasterHyper> = {}): 
         forecast: (horizon, options = {}) => etsAhead({ ...p, converged: p.chosenConverged }, horizon, options),
       }),
       records: () => [],
-      update: (h, changes) => ({ ...h, ...changes, solver: smoothSolverConfig(changes.solver ?? h.solver) }),
     },
-    { ...defaults, ...hyper, solver: smoothSolverConfig(hyper.solver ?? defaults.solver) },
+    { ...defaults, ...hyper },
   )
 }

@@ -8,7 +8,15 @@
  */
 
 import type { Json } from '../base/index.ts'
-import type { FittedFacts, ObservableEstimator, Verbs } from '../estimator/index.ts'
+import type {
+  FittedFacts,
+  ModelProbeContext,
+  NoChannels,
+  NoProbes,
+  ObservableEstimator,
+  Verbs,
+} from '../estimator/index.ts'
+import type { MarginRecord } from '../exposition/index.ts'
 import {
   EXPANSION_PREDICT,
   type ExpansionPredictChannels,
@@ -19,9 +27,11 @@ import type { Tensor } from '../tensor/index.ts'
 import {
   type ChannelTable,
   type CountSteps,
+  type NoArgs,
   onceChannel,
   onlyWhen,
   type PrefixedChannels,
+  type ProbeDecl,
   prefixChannels,
   type RealSteps,
   type Stepped,
@@ -34,7 +44,10 @@ import {
 
 const { real, integer, float64 } = stepChannels
 
-/** A support vector machine on the observable base: `A` its answers, `F` and `Q` its fit and predict channels. */
+/**
+ * A support vector machine on the observable base: `A` its answers, `F` and `Q` its fit and predict channels, `R` its
+ * own probes (the dual machines': {@link SvmProbes}).
+ */
 export type SvmEstimator<
   H extends object,
   S,
@@ -44,7 +57,18 @@ export type SvmEstimator<
   Q,
   A,
   K extends string = never,
-> = ObservableEstimator<H, S, P, V, K, A, F, Q>
+  R = NoProbes,
+> = ObservableEstimator<H, S, P, V, K, A, F, Q, NoChannels, NoChannels, never, R>
+
+/**
+ * The probe of a dual support vector machine over states `S`: the support vectors so far, with their coefficients, the
+ * intercept and the margin (or residual, or score) of every training row. (libsvm's rho is the fit channel
+ * `solver/rho`, derived from the state as before.)
+ */
+export type SvmProbes<S, H> = {
+  /** The support vectors so far as a margin record. */
+  readonly 'model/support-vectors': ProbeDecl<S, NoArgs, MarginRecord, ModelProbeContext<S, H>>
+}
 
 /** The answers of a support vector classifier's query: `proba` is there only when probabilities were fitted. */
 export interface SvcAnswers {

@@ -43,12 +43,7 @@ describe('gpRegression', () => {
     s.advance({ steps: 2 })
     const early = s.fittedAt(2)
     expect(toFlat(early.predict([[1]])).length).toBe(1)
-    const grid = s.probe(2, 'model/posterior', { resolution: 12, samples: 2, seed: 3 }) as {
-      kind: string
-      mean: number[]
-      variance: number[]
-      samples: number[][]
-    }
+    const grid = s.probe(2, 'model/posterior', { resolution: 12, samples: 2, seed: 3 })
     expect(grid.kind).toBe('posteriorGrid')
     expect(grid.mean).toHaveLength(12)
     expect(grid.samples).toHaveLength(2)
@@ -59,7 +54,7 @@ describe('gpRegression', () => {
     expect(lml[lml.length - 1] as number).toBeGreaterThan(lml[0] as number)
     for (let t = 1; t < lml.length; t++) expect(lml[t] as number).toBeGreaterThanOrEqual((lml[t - 1] as number) - 1e-6)
     expect(s.fittedAt(s.t).params.logMarginalLikelihood).toBeCloseTo(lml[lml.length - 1] as number, 8)
-    const surface = s.probe(s.t, 'solver/surface', { resolution: 5 }) as { kind: string; values: number[][] }
+    const surface = s.probe(s.t, 'solver/surface', { resolution: 5 })
     expect(surface.kind).toBe('hyperparameterSurface')
     expect(surface.values).toHaveLength(5)
   }, 60_000)

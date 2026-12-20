@@ -619,7 +619,7 @@ describe('the algorithm and the estimator', () => {
     })
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 4 })
-    const grid = s.probe(4, 'model/posterior', { resolution: 9 }) as { kind: string; mean: number[] }
+    const grid = s.probe(4, 'model/posterior', { resolution: 9 })
     expect(grid.kind).toBe('posteriorGrid')
     expect(grid.mean).toHaveLength(9)
     s.advance()
