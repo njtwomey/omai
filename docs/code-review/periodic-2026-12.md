@@ -348,9 +348,12 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   Four tests that read an unrecorded kind as empty now expect the refusal; 31 example tapes gained the field and
   nothing else.
 
+- The forests' probes are typed as the trees' are: `model/proximity` (dear) and `model/importances` of the random
+  forests, the extra trees, the balanced forest and the quantile forest are a `ForestProbes` table (`forestFit` gives
+  `probes` in place of `contract`), so `session.probe` returns `number[][]` and `number[]` and the casts in
+  `forest.test.ts` are gone. No tape or run schema moved.
+
 Still open:
-- Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move
-  applies there.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.

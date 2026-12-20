@@ -2,6 +2,7 @@
 // other derived path takes JSON, as before.
 
 import { describe, expectTypeOf, it } from 'vitest'
+import { quantileForest, randomForestClassifier } from '../../ensembles/index.ts'
 import type { DecisionSurface, TreeRecord } from '../../exposition/index.ts'
 import { decisionTreeClassifier } from '../../trees/index.ts'
 
@@ -18,6 +19,11 @@ describe('typed probes', () => {
     // A model's own probes are typed as the kind's are.
     expectTypeOf(s.probe(0, 'model/structure')).toEqualTypeOf<TreeRecord>()
     expectTypeOf(s.probe(0, 'model/importances')).toEqualTypeOf<number[]>()
+    // and a forest's, the quantile forest's too
+    const forest = randomForestClassifier().session(data)
+    expectTypeOf(forest.probe(0, 'model/proximity')).toEqualTypeOf<number[][]>()
+    expectTypeOf(forest.probe(0, 'model/importances')).toEqualTypeOf<number[]>()
+    expectTypeOf(quantileForest().session(data).probe(0, 'model/importances')).toEqualTypeOf<number[]>()
   })
 
   it('refuses a misspelt argument, an argument of a probe that takes none, and a path that is not there', () => {

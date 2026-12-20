@@ -7483,7 +7483,8 @@ out-of-bag sum and the training and out-of-bag scores after each member; logs `e
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
 estimator of the library as the member (random subspaces and pasting as modes; with tree members, `ensemble/tree` on
 request). `forest.ts` has random forests and extra trees (`ensemble/importances`, each step's tree `ensemble/tree` on
-request, probes `model/proximity` and `model/importances`; `forestFit` is the fit apart from the estimator) and the random
+request, probes `model/proximity` and `model/importances` in the typed `ForestProbes` table; `forestFit` is the fit apart
+from the estimator) and the random
 trees embedding; the fitted params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
 at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
 after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest, a session
