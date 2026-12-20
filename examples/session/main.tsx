@@ -5,7 +5,7 @@
  */
 import { generate } from 'omai-engine/data'
 import { moons } from 'omai-engine/datasets'
-import type { Exposition } from 'omai-engine/exposition'
+import type { DecisionSurface } from 'omai-engine/exposition'
 import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 import { stillOf } from 'omai-render/views'
@@ -22,8 +22,8 @@ export const meta: ExampleModule['meta'] = {
 }
 
 interface Result {
-  readonly early: Exposition
-  readonly final: Exposition
+  readonly early: DecisionSurface
+  readonly final: DecisionSurface
   readonly steps: number
   readonly earlyAccuracy: number
   readonly finalAccuracy: number

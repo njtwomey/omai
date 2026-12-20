@@ -9,10 +9,12 @@
  * moves by more than its tolerance, or `completed` when the step budget runs out. Next comes the
  * channel table, the one place that says what the fit can report: the Huber objective, the largest
  * change of a coefficient, the number of rows down-weighted, the scale and the weight of every row.
- * Then the model gets a probe of its own, 'model/residuals', declared in its contract: the rows
- * with the largest scaled residuals at any step. Last, `observable` turns the pieces into an
- * estimator: fit, predict, score, a session, `withObservables`, checked options, and the probes
- * every regressor has ('model/predictions', 'model/decision-surface').
+ * Then the model gets a probe of its own, 'model/residuals', declared with `probe`: the rows with
+ * the largest scaled residuals at any step, how many being an argument with a default and a range.
+ * Last, `observable` turns the pieces into an estimator (its type written with `EstimatorOf`):
+ * fit, predict, score, a session, `withObservables`, checked options, and the probes every
+ * regressor has ('model/predictions', 'model/decision-surface'). A session's `probe` is typed for
+ * all of them, its arguments and its result, so nothing is cast.
  *
  * The run then uses the model as any model of the library is used. A session is paused after one
  * step and run to the end; the model is read at step 0 (least squares), step 1 and the end; both
@@ -24,7 +26,7 @@
 import { generate } from 'omai-engine/data'
 import { linearOutliers } from 'omai-engine/datasets'
 import {
-  checkOptions,
+  type EstimatorOf,
   type LearnData,
   NO_CHANNELS,
   observable,
@@ -35,6 +37,7 @@ import { crossValidate } from 'omai-engine/learn/model-selection'
 import { robustLinearModel } from 'omai-engine/linear'
 import { lstsq } from 'omai-engine/numerics/linalg'
 import { key } from 'omai-engine/random'
+import { int } from 'omai-engine/space'
 import { median, medianAbsoluteDeviation } from 'omai-engine/stats'
 import {
   abs,
@@ -53,29 +56,26 @@ import {
   mean,
   mul,
   ones,
-  primalOf,
   sqrt,
   square,
   sub,
   sum,
   type TensorLike,
-  toArray,
   toFlat,
   topk,
+  unstack,
   type Value,
   where,
 } from 'omai-engine/tensor'
 import {
   type Algorithm,
   type ChannelTable,
-  type Contract,
   type CountSteps,
   channelSchema,
-  defineContract,
-  derived,
   type ObservationOf,
   type PrefixedChannels,
   prefixChannels,
+  probe,
   type RealSteps,
   stepChannels,
   type TensorSteps,
@@ -116,9 +116,6 @@ const huberChannels: ChannelTable<HuberChannels> = {
 type HuberFitChannels = PrefixedChannels<'solver', HuberChannels>
 
 const huberFit: ChannelTable<HuberFitChannels> = prefixChannels('solver', huberChannels)
-
-/** The paths this model adds to the ones every estimator has: its own probe. */
-type HuberPath = 'model/residuals'
 
 /** The hyperparameters: the Huber constant, the tolerance and the step budget. */
 interface HuberHyper {
@@ -171,7 +168,7 @@ function huberLoss(u: Value, c: number): number {
  * the square roots of their weights, then measures the scale of the new residuals and gives each
  * row the weight min(1, c / |u|), u being its residual over the scale.
  */
-function huberIrls(data: LearnData, hyper: HuberHyper): Algorithm<HuberState, HuberPath> {
+function huberIrls(data: LearnData, hyper: HuberHyper): Algorithm<HuberState> {
   const design = withIntercept(data.x)
   const y = asTensor(requireTargets(data, 'huber-irls'))
   const { c, tol } = hyper
@@ -214,17 +211,46 @@ function huberIrls(data: LearnData, hyper: HuberHyper): Algorithm<HuberState, Hu
 }
 
 /**
- * The estimator: the algorithm, the parameters a state gives, the channels, a probe of its own in
- * the contract, and prediction described once as a chain that the verbs read.
+ * The model's own probe, declared once: the rows the fit trusts least at a step, with their weights. Its argument
+ * `top` has a default and a range, and its result type is what `compute` returns, so a session's `probe` checks both.
  */
-function huberRegressor(hyper: Partial<HuberHyper> = {}) {
-  checkOptions('huber-irls', hyper, { c: 'number', tol: 'number', maxIterations: 'number' })
-  const chosen = { ...DEFAULTS, ...hyper }
+const huberProbes = {
+  'model/residuals': probe({
+    description: 'the rows with the largest scaled residuals',
+    args: { top: int(1, 20, { default: 5, description: 'how many rows' }) },
+    // beside the state, a model's probe is given the data and the hyperparameters
+    compute: (s: HuberState, { top }, { data, hyper }: { data: LearnData; hyper: HuberHyper }) => {
+      const y = asTensor(requireTargets(data, 'huber-irls'))
+      const u = scaled(withIntercept(data.x), y, s)
+      const worst = topk(abs(u), top)
+      const weights = div(hyper.c, maximum(worst.values, hyper.c))
+      return { rows: toFlat(worst.indices), scaled: toFlat(worst.values), weights: toFlat(weights) }
+    },
+  }),
+}
+
+/** The type of the estimator, by what it is made of. */
+type HuberRegressor = EstimatorOf<{
+  hyper: HuberHyper
+  kind: 'regressor'
+  params: HuberParams
+  state: HuberState
+  fit: HuberFitChannels
+  probes: typeof huberProbes
+}>
+
+/**
+ * The estimator: the algorithm, the parameters a state gives, the channels, the probe, the options
+ * (checked under the estimator's own name, so a clone in cross-validation checks them too), and
+ * prediction described once as a chain that the verbs read.
+ */
+function huberRegressor(hyper: Partial<HuberHyper> = {}): HuberRegressor {
   return observable(
     {
       name: 'huber-irls',
       kind: 'regressor',
       defaults: DEFAULTS,
+      options: {},
       algorithm: (data: LearnData, h: HuberHyper) => huberIrls(data, h),
       maxSteps: (h: HuberHyper) => h.maxIterations,
       params: (s: HuberState): HuberParams => {
@@ -232,31 +258,9 @@ function huberRegressor(hyper: Partial<HuberHyper> = {}) {
         return { intercept: b[0] ?? 0, coef: b.slice(1), scale: s.scale }
       },
       channels: { fit: huberFit, predict: NO_CHANNELS },
-      // A probe of this model's own: the rows the fit trusts least at a step, with their weights.
-      contract: (data: LearnData, h: HuberHyper): Contract<HuberState, HuberPath> => {
-        const design = withIntercept(data.x)
-        const y = asTensor(requireTargets(data, 'huber-irls'))
-        return defineContract({
-          'model/residuals': derived<HuberState>({
-            description: 'the rows with the largest scaled residuals ({ top }, default 5)',
-            cost: 'cheap',
-            compute: (s, args) => {
-              const top = (args as { readonly top?: number } | undefined)?.top ?? 5
-              const u = scaled(design, y, s)
-              const worst = topk(abs(u), top)
-              return {
-                rows: toFlat(worst.indices),
-                scaled: toFlat(worst.values),
-                weights: toFlat(div(h.c, maximum(worst.values, h.c))),
-              }
-            },
-          }),
-        })
-      },
+      probes: huberProbes,
       chain: (p: HuberParams) => (x: TensorLike, step) => {
-        // ops return a Value (a tensor, or a traced one under a transform); a verb returns a tensor
-        const score = (): Value => add(matmul(asTensor(x), asTensor(p.coef)), p.intercept)
-        const predicted = step('predicted', () => primalOf(score()))
+        const predicted = step('predicted', () => add(matmul(asTensor(x), asTensor(p.coef)), p.intercept))
         return { answers: { predicted }, channels: {} }
       },
       verbs: (p: HuberParams, _h: HuberHyper, chain) =>
@@ -265,7 +269,7 @@ function huberRegressor(hyper: Partial<HuberHyper> = {}) {
           predict: (x: TensorLike) => chain(x).answers.predicted(),
         }),
     },
-    chosen,
+    { ...DEFAULTS, ...hyper },
   )
 }
 
@@ -287,13 +291,6 @@ function lineOf(params: HuberParams): number[] {
   return [params.intercept, params.coef[0] ?? 0]
 }
 
-/** What 'model/residuals' returns (a probe's value is JSON, so its shape is said here). */
-interface Suspects {
-  readonly rows: number[]
-  readonly scaled: number[]
-  readonly weights: number[]
-}
-
 export function run(): Outcome<Result> {
   const knobs = { n: 60, contamination: 0.2, offset: 15 }
   const { data, truth } = generate(linearOutliers, { knobs, key: key(0) })
@@ -311,18 +308,17 @@ export function run(): Outcome<Result> {
   const first = session.fittedAt(1)
   const last = session.fittedAt(session.t)
   // the model's own probe, after one step and at the end
-  const suspectsEarly = session.probe(1, 'model/residuals', { top: 3 }) as unknown as Suspects
-  const suspects = session.probe(session.t, 'model/residuals', { top: 3 }) as unknown as Suspects
+  const suspectsEarly = session.probe(1, 'model/residuals', { top: 3 })
+  const suspects = session.probe(session.t, 'model/residuals', { top: 3 })
   // a probe every regressor has, at the start and at the end
-  const predictedAtStart = session.probe(0, 'model/predictions') as number[]
-  const predicted = session.probe(session.t, 'model/predictions') as number[]
+  const predictedAtStart = session.probe(0, 'model/predictions')
+  const predicted = session.probe(session.t, 'model/predictions')
   // the channels switched on, read off the tape
   const change = toFlat(last.observed['solver/change'].values)
   const weights = last.observed['solver/weights'].values.at(-1)
   // the same model cross-validated: each fold's down-weighted count, axes fold and step
-  const scoring = ['neg_median_absolute_error' as const]
-  const cv = crossValidate(model, data, { cv: 5, scoring, key: key(2) })
-  const folds = toArray(cv.series('solver/downweighted').values) as number[][]
+  const cv = crossValidate(model, data, { cv: 5, scoring: ['neg_median_absolute_error'], key: key(2) })
+  const folds = unstack(cv.series('solver/downweighted').values).map((row) => toFlat(row))
 
   // the library's own Huber IRLS, as a check
   const library = robustLinearModel({ norm: 'huber' }).fit(data).params
@@ -332,7 +328,7 @@ export function run(): Outcome<Result> {
   const clean = [Number(truth.extra?.['intercept']), Number(truth.extra?.['slope'])]
   const y = asTensor(data.y ?? [])
   const fmt = (values: readonly number[]): string => values.map((v) => v.toFixed(2)).join(', ')
-  const said = (s: Suspects): string =>
+  const said = (s: typeof suspects): string =>
     `rows ${s.rows.join(', ')}, scaled residuals ${fmt(s.scaled)}, weights ${fmt(s.weights)}`
   const typical = (values: number[]): string => median(abs(sub(y, values))).toFixed(2)
   const errors = (cv.testScores['neg_median_absolute_error'] ?? []).map((v) => -v)
