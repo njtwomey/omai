@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="390" viewBox="0 0 800 390"><title>The coefficients of two Cox fits by Newton step against the true log hazard ratios, and the baseline cumulative hazard of each fit against the true one</title><rect width="100%" height="100%" fill="#ffffff"></rect><text x="200" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">coefficients by Newton step (blue: with entry)</text><svg x="0" y="26" width="400" height="340" overflow="visible"><svg width="400" height="340" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 340">
+<rect width="400" height="340" x="0" y="0" fill="#ffffff"></rect>
+<path d="M56 294.5L386 294.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 287.5L386 287.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 238.5L386 238.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 190.5L386 190.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 142.5L386 142.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 94.5L386 94.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 45.5L386 45.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 30.5L386 30.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56.5 30L56.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M68.5 30L68.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M144.5 30L144.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M221.5 30L221.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M297.5 30L297.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M374.5 30L374.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M386.5 30L386.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,162)" fill="#525252">log hazard ratio</text>
+<path d="M56.5 294L56.5 30" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="5.5" transform="translate(221 322)" fill="#525252">Newton step</text>
+<path d="M56 294.5L386 294.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286.8265)" fill="#737373">-0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 238.5843)" fill="#737373">-0.3</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 190.3421)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 142.0998)" fill="#737373">0.3</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 93.8576)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 45.6154)" fill="#737373">0.9</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(68.2222 302)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(144.6111 302)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(221 302)" fill="#737373">2</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(297.3889 302)" fill="#737373">3</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(373.7778 302)" fill="#737373">4</text>
+<g clip-path="url(#zr0-c0)">
+<path d="M68.2 190.3L144.6 78.4L221 57.6L297.4 57.1L373.8 57.1" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c1)">
+<path d="M68.2 190.3L144.6 65.4L221 40.5L297.4 39.8L373.8 39.8" fill="none" pointer-events="visible" stroke="#d62728" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c2)">
+<path d="M68.2 61.7L373.8 61.7" fill="none" pointer-events="visible" stroke="#0a0a0a" stroke-width="2" stroke-dasharray="8,4" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c3)">
+<path d="M68.2 190.3L144.6 264.1L221 274.4L297.4 274.7L373.8 274.7" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c4)">
+<path d="M68.2 190.3L144.6 271L221 283.8L297.4 284.2L373.8 284.2" fill="none" pointer-events="visible" stroke="#d62728" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c5)">
+<path d="M68.2 270.7L373.8 270.7" fill="none" pointer-events="visible" stroke="#0a0a0a" stroke-width="2" stroke-dasharray="8,4" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<defs >
+<clipPath id="zr0-c0">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+<clipPath id="zr0-c1">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+<clipPath id="zr0-c2">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+<clipPath id="zr0-c3">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+<clipPath id="zr0-c4">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+<clipPath id="zr0-c5">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-2"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr0-cls-0:hover {
+pointer-events:none;
+}
+.zr0-cls-2:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr0-cls-1:hover {
+cursor:pointer;
+}
+
+]]>
+
+</style>
+</svg></svg><text x="600" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">Breslow&#x27;s baseline hazard</text><svg x="400" y="26" width="400" height="340" overflow="visible"><svg width="400" height="340" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 340">
+<rect width="400" height="340" x="0" y="0" fill="#ffffff"></rect>
+<path d="M56 294.5L386 294.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 284.5L386 284.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 223.5L386 223.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 161.5L386 161.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 100.5L386 100.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 38.5L386 38.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 30.5L386 30.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56.5 30L56.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M68.5 30L68.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M145.5 30L145.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M222.5 30L222.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M299.5 30L299.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M375.5 30L375.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M386.5 30L386.5 294" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,162)" fill="#525252">baseline cumulative hazard</text>
+<path d="M56.5 294L56.5 30" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(221 322)" fill="#525252">time</text>
+<path d="M56 294.5L386 294.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 284.2222)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 222.8105)" fill="#737373">0.5</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 161.3988)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 99.9871)" fill="#737373">1.5</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 38.5754)" fill="#737373">2</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(68.2222 302)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(145.0794 302)" fill="#737373">5</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(221.9366 302)" fill="#737373">10</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(298.7938 302)" fill="#737373">15</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(375.6509 302)" fill="#737373">20</text>
+<g clip-path="url(#zr0-c0)">
+<path d="M71.3 282.4L75.3 282.4L75.3 281.6L75.5 280.7L76.5 280.7L76.5 279.9L77 279.2L77.7 279.2L79.6 278.5L80.7 277.9L80.9 276.8L81.5 276.2L82.4 276.2L83 275.7L83.1 274.8L83.8 274.3L84.4 273.8L84.9 272.9L85.7 272.4L86.3 272L86.7 271.1L88.1 270.7L88.3 269.9L88.9 269.5L89.1 268.7L90.3 268.3L91.7 268L92.3 267.3L95.3 267.3L95.9 266.6L96.2 266L96.5 265.3L97 264.6L97.4 264L98.5 263.6L98.9 263L99.3 262.3L100.8 262.3L101.1 261.4L101.9 260.9L103.1 260.6L104 260L104.2 259.2L105.4 258.9L106.2 258.3L106.6 257.5L107.3 257L108.2 256.4L108.2 255.6L109.6 255.6L111.1 255.1L111.6 254.6L111.9 253.8L112.1 253L113.5 253L114.2 252.5L114.4 251.7L115.7 251.2L116.5 250.7L117.2 250.2L118.4 249.7L118.9 249.2L119.4 248.5L120.1 248.2L121 248L121.5 247.3L121.8 246.5L122.5 246.1L122.6 245.3L123.9 244.9L124 244.1L124.8 243.9L125.2 243.2L125.4 242.4L126.8 242.2L127.2 241.5L127.8 241L129.7 241L130.5 240.8L131.2 240.3L131.6 239.6L132.9 239.1L133.6 238.6L134.1 237.9L134.5 237.2L135.9 237L136.3 236.2L137.3 236L138 235.5L138.8 235.3L139.4 234.8L139.8 234.1L140.4 233.6L140.5 232.9L141.2 232.5L141.7 232L142.2 231.5L142.9 231L143.8 230.8L144.2 230.1L144.8 229.6L145.4 229.2L145.6 228.4L147.1 228L147.3 227.3L148.1 226.8L148.5 226.2L150.4 225.7L150.9 225.2L152 224.8L152.9 224.5L153.1 223.8L154.5 223.6L154.9 222.9L155.7 222.9L156 222.2L156.1 221.5L156.6 220.8L157.3 220.3L158.5 220.3L159 219.8L159.6 219.4L159.9 218.6L160.3 217.9L160.9 217.4L161.8 217L161.8 216.2L162.4 215.7L162.8 215L163.4 214.5L164.5 214.2L165.1 213.8L165.9 213.5L166.1 212.8L166.9 212.3L167.2 211.5L167.7 211L167.9 210.3L168.5 209.8L168.5 209L169 208.3L169.7 208L169.8 207.2L170.8 206.7L172.2 206.2L172.4 205.4L173 204.9L173.9 204.4L174.2 203.6L175.2 203.6L175.9 203.1L176.8 202.6L177 201.8L177.6 201.3L178.2 200.8L179.3 200.6L180.3 200.3L181 199.8L181.5 199.3L183 198.8L184 198.6L184.5 197.8L185 197.3L185.6 196.8L186 196L186.9 196L187.3 195.3L187.8 194.8L188.4 194.2L188.9 193.7L189.8 193.2L190.2 192.5L191 192.2L191.8 191.7L192.5 191.2L192.8 190.5L193.8 190.2L193.9 189.4L194.7 188.9L195.8 188.4L196.2 187.6L197.3 187.1L198.1 186.8L198.7 186.3L199.2 185.7L199.4 184.9L199.8 184.3L200.4 183.8L201.2 183.8L201.7 183.2L203.1 182.9L203.7 182.4L204.3 181.8L204.8 181.2L205.8 180.9L206.8 180.3L207.2 179.7L207.6 179.1L208 178.4L208.6 177.8L209.4 177.8L210.2 177.2L210.7 176.6L210.9 175.6L211.6 175.3L212.4 174.9L212.8 174.3L213 173.6L213.2 172.9L213.4 172.2L214.3 171.9L215.4 171.5L216.5 171.2L217 170.4L217.8 170.1L217.8 169.3L218.4 169L218.5 168.2L219.3 167.9L219.6 167.1L219.9 166.4L220.6 166L221.9 166L222.1 165.2L223.1 165.2L224.6 164.8L224.8 164L226.4 163.6L226.7 162.7L226.9 161.9L227.6 161.5L227.8 160.6L228.4 160.2L228.6 159.3L228.8 158.5L229.5 158L230.4 158L230.8 157.1L231.6 157.1L231.9 156.2L232.7 155.8L232.9 154.9L233.3 153.9L236.4 153.5L236.4 152.5L237.1 152L237.8 151.5L237.8 150.6L238.8 150.1L239 149.1L239.5 148.5L239.8 147.5L240.9 147.5L240.9 146.5L242.4 146.5L243 145.9L244.2 145.4L246 144.8L246.3 143.6L248.4 143.6L249.8 143.1L250.6 142.5L251 141.9L252.5 141.3L252.8 140.7L253.8 140L254.3 139.4L254.9 138.8L257.6 138.1L258.4 137.4L258.6 136.1L259.4 136.1L260.6 135.4L260.8 134.7L260.8 134L262.2 134L262.2 133.3L262.2 132.5L263 132.5L263 131.8L263.3 131L264.5 131L264.5 130.2L265.9 130.2L265.9 129.4L267.3 129.4L267.3 128.6L268.2 128.6L268.2 127.8L269 127.8L269 127L270.1 127L270.1 126.1L271.3 126.1L271.3 125.2L273.2 125.2L273.2 124.3L273.4 123.4L275.5 123.4L275.5 122.5L280.5 122.5L280.5 121.4L280.8 120.4L283.3 120.4L283.3 119.4L283.6 118.3L283.8 117.2L284.2 116.1L286.5 116.1L286.5 114.9L287.6 114.9L287.6 113.6L289 113.6L289 112.3L289.2 111L289.8 109.6L290.9 109.6L290.9 108.3L295.8 108.3L295.8 106.7L298.3 106.7L298.3 105.2L299.6 105.2L299.6 103.5L306.5 103.5L306.5 101.8L306.9 100L307.8 100L307.8 98.3L309.4 98.3L309.4 96.4L317.9 96.4L317.9 94.2L319.1 94.2L319.1 91.9L319.9 91.9L319.9 89.4L322.2 89.4L322.2 86.6L327.7 86.6L327.7 83.6L334.3 83.6L334.3 80.1L334.5 76.5L339.8 76.5L339.8 72.4L357.1 72.4L357.1 64.4L368.8 64.4L368.8 54.2L373.8 54.2L373.8 39.8" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c1)">
+<path d="M71.3 284.1L75.3 284.1L76.5 284L77.7 283.8L79.6 283.7L80.7 283.6L81.5 283.4L82.4 283.3L83.1 283.2L83.8 283L84.9 282.8L85.7 282.6L86.7 282.4L88.1 282.3L88.9 282.1L89.7 281.8L91.7 281.6L95.3 281.4L96 281.2L96.7 280.7L97.4 280.5L98.5 280.4L99.3 280.1L100.8 280L101.9 279.5L103.1 279.4L104 279.2L105.4 278.8L106.2 278.6L106.8 278.1L107.5 277.8L108.2 277.7L109.6 277.5L111.1 277.3L111.9 277L113.5 276.4L114.2 276.2L114.7 275.7L115.7 275.7L116.5 275.4L117.2 275.2L118.4 275L119.2 274.8L120.1 274.3L121 274.2L121.5 273.6L122.2 273.3L122.8 272.9L123.9 272.7L124.5 272.3L125.2 272L126 271.5L126.8 271.4L127.8 271L129.7 270.8L130.5 270.7L131.2 270.3L132 270L132.9 269.8L133.6 269.5L134.2 269L134.8 268.6L135.9 268.6L136.9 268.2L137.6 267.9L138.8 267.7L139.4 267.2L140.2 267L140.5 266.3L141.2 266L142 265.6L142.9 265.3L143.8 265L144.7 264.6L145.4 264L145.9 263.4L147.1 263.2L147.6 262.6L148.2 262.2L148.7 261.7L150.4 261.7L150.9 261.3L152 261.1L152.9 261L153.6 260.5L154.5 260.3L155.7 259.9L156.1 259.2L156.6 258.6L157.2 258.2L158.5 258.1L159 257.6L159.8 257.2L160.1 256.5L160.9 256L161.8 255.7L162.2 255L162.8 254.5L163.4 254.1L164 253.7L164.9 253.6L165.9 253.2L166.1 252.5L166.9 252.3L167.3 251.5L167.8 250.9L168.3 250.4L168.6 249.6L169.6 249.2L169.8 248.4L170.8 248L172.2 247.6L172.8 247L173.2 246.4L173.9 246L175.2 245.6L175.9 245.2L176.8 244.7L177.5 244.1L178 243.5L179.3 243L180.3 242.8L181 242.4L181.5 241.7L183 241.5L184 241.3L184.5 240.6L185 240.1L185.6 239.7L186 239L186.9 239L187.3 238.3L187.8 237.8L188.4 237.3L188.9 236.6L189.8 236.3L190.2 235.6L191 235.4L191.8 234.9L192.5 234.4L192.8 233.6L193.8 233.3L193.9 232.6L194.7 232.1L195.8 231.5L196.2 230.7L197.3 230.2L198.1 230L198.7 229.4L199.2 228.9L199.4 228.1L199.8 227.5L200.4 226.9L201.2 226.9L201.7 226.4L203.1 226.1L203.7 225.5L204.3 224.9L204.8 224.3L205.8 224L206.8 223.4L207.2 222.8L207.6 222.2L208 221.6L208.6 221L209.4 221L210.2 220.4L210.7 219.7L210.9 218.7L211.6 218.4L212.4 218.1L212.8 217.4L213 216.7L213.2 216.1L213.4 215.4L214.3 215L215.4 214.7L216.5 214.3L217 213.6L217.8 213.2L217.8 212.5L218.4 212.1L218.5 211.4L219.3 211L219.6 210.2L219.9 209.5L220.6 209.1L221.9 209.1L222.1 208.3L223.1 208.3L224.6 207.9L224.8 207.1L226.4 206.7L226.7 205.8L226.9 205L227.6 204.6L227.8 203.7L228.4 203.3L228.6 202.4L228.8 201.5L229.5 201.1L230.4 201.1L230.8 200.2L231.6 200.2L231.9 199.3L232.7 198.8L232.9 197.9L233.3 196.9L236.4 196.5L236.4 195.5L237.1 195L237.8 194.5L237.8 193.5L238.8 193L239 192L239.5 191.5L239.8 190.4L240.9 190.4L240.9 189.4L242.4 189.4L243 188.8L244.2 188.3L246 187.7L246.3 186.5L248.4 186.5L249.8 185.9L250.6 185.3L251 184.7L252.5 184.1L252.8 183.5L253.8 182.8L254.3 182.2L254.9 181.5L257.6 180.9L258.4 180.2L258.6 178.8L259.4 178.8L260.6 178.1L260.6 177.4L260.8 176.7L262.2 176.7L262.2 175.9L262.2 175.2L263 175.2L263 174.4L263.3 173.6L264.5 173.6L264.5 172.8L265.9 172.8L265.9 172L267.3 172L267.3 171.2L268.2 171.2L268.2 170.4L269 170.4L269 169.5L270.1 169.5L270.1 168.6L271.3 168.6L271.3 167.7L273.2 167.7L273.2 166.8L273.4 165.8L275.5 165.8L275.5 164.9L280.5 164.9L280.5 163.8L280.8 162.8L283.3 162.8L283.3 161.7L283.6 160.6L283.8 159.5L284.2 158.3L286.5 158.3L286.5 157.1L287.6 157.1L287.6 155.8L289 155.8L289 154.4L289.2 153.1L289.8 151.7L290.9 151.7L290.9 150.3L295.8 150.3L295.8 148.7L298.3 148.7L298.3 147L299.6 147L299.6 145.3L306.5 145.3L306.5 143.5L306.9 141.7L307.8 141.7L307.8 139.8L309.4 139.8L309.4 137.9L317.9 137.9L317.9 135.6L319.1 135.6L319.1 133.2L319.9 133.2L319.9 130.6L322.2 130.6L322.2 127.7L327.7 127.7L327.7 124.6L334.3 124.6L334.3 120.8L334.5 117L339.8 117L339.8 112.8L357.1 112.8L357.1 104.3L368.8 104.3L368.8 93.5L373.8 93.5L373.8 78.3" fill="none" pointer-events="visible" stroke="#d62728" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c2)">
+<path d="M68.2 284.2L373.8 40.1" fill="none" pointer-events="visible" stroke="#0a0a0a" stroke-width="2" stroke-dasharray="8,4" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+</g>
+<path d="M-5 -5l214.1 0l0 21l-214.1 0Z" transform="translate(176.9 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(176.9 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(176.9 9)" fill="#525252">with entry</text>
+<path d="M0 -4l64.2 0l0 11l-64.2 0Z" transform="translate(176.9 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(251.09 9)" fill="#d62728" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="17" y="1.5" transform="translate(251.09 9)" fill="#525252">without</text>
+<path d="M0 -4l52 0l0 11l-52 0Z" transform="translate(251.09 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(313.07 9)" fill="#0a0a0a" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(313.07 9)" fill="#525252">true (0.1 t)</text>
+<path d="M0 -4l67.9 0l0 11l-67.9 0Z" transform="translate(313.07 9)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr0-cls-2"></path>
+<defs >
+<clipPath id="zr0-c0">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+<clipPath id="zr0-c1">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+<clipPath id="zr0-c2">
+<path d="M55 29l332 0l0 266l-332 0Z" fill="#000" class="zr0-cls-3"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr0-cls-0:hover {
+pointer-events:none;
+}
+.zr0-cls-3:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr0-cls-1:hover {
+cursor:pointer;
+}
+.zr0-cls-2:hover {
+cursor:pointer;
+fill:rgba(0,0,0,0);
+}
+
+]]>
+
+</style>
+</svg></svg><text x="400" y="384" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#444">Dashed: the truth. Blue: the fit told when each subject entered. Red: the fit that assumes time 0.</text></svg>

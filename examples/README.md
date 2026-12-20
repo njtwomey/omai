@@ -58,6 +58,14 @@ Epsilon-greedy, UCB1 and Thompson sampling on a five-armed bandit: the regret cu
 
 [bandit/main.tsx](bandit/main.tsx), [bandit/README.md](bandit/README.md), tape: [tape-epsilon-greedy.json](bandit/tape-epsilon-greedy.json), tape: [tape-ucb1.json](bandit/tape-ucb1.json), tape: [tape-thompson.json](bandit/tape-thompson.json)
 
+## Bayesian trees and their uncertainty
+
+BART on Friedman 1 as a session: the noise and the split shares by sweep, and credible intervals checked.
+
+![The noise standard deviation and training error of a BART sampler by sweep, the share of splits on each feature at the end, and the posterior mean with 90% intervals against the true function on fresh rows](bart-uncertainty/figure.svg)
+
+[bart-uncertainty/main.tsx](bart-uncertainty/main.tsx), tape: [tape.json](bart-uncertainty/tape.json)
+
 ## Finding the moment a stream changes
 
 Bayesian online changepoint detection read back from its tape: the stream, its prediction, and the belief about how long the current stretch has lasted.
@@ -98,6 +106,22 @@ Huber regression written from scratch: its algorithm, channels, probe and estima
 
 [embedding/main.tsx](embedding/main.tsx), [embedding/README.md](embedding/README.md), tape: [tape.json](embedding/tape.json)
 
+## Two moons from six labels
+
+Semi-supervised networks (supervised baseline, VAT, FixMatch) as sessions: held-out accuracy and confidence by step.
+
+![The decision surface of a network trained with virtual adversarial training from six labels, the held-out accuracy of three methods by step, and their confidence on the unlabelled rows by step](few-labels/figure.svg)
+
+[few-labels/main.tsx](few-labels/main.tsx), tape: [tape.json](few-labels/tape.json)
+
+## Choosing a forecaster, fold by fold
+
+Automatic ARIMA as a session, then a stepped backtest against ETS, Theta and the seasonal naive forecast.
+
+![A seasonal series with the forecasts of the last fold, the criterion of every ARIMA model tried, and the running mean absolute error of four forecasters by backtest step](forecast-search/figure.svg)
+
+[forecast-search/main.tsx](forecast-search/main.tsx), tape: [tape-search.json](forecast-search/tape-search.json), tape: [tape-backtest.json](forecast-search/tape-backtest.json)
+
 ## A drawing from rotating circles
 
 A closed curve as the sum of turning circles: its Fourier coefficients, chained tip to tip, draw it again.
@@ -130,6 +154,14 @@ A Kalman filter following a target round a circle through noisy position reading
 
 [kalman/main.tsx](kalman/main.tsx), tape: [tape.json](kalman/tape.json)
 
+## Late entry in a Cox model
+
+Cox regression on left-truncated data, with and without the entry times: Newton steps and baseline hazard.
+
+![The coefficients of two Cox fits by Newton step against the true log hazard ratios, and the baseline cumulative hazard of each fit against the true one](late-entry/figure.svg)
+
+[late-entry/main.tsx](late-entry/main.tsx), tape: [tape-entry.json](late-entry/tape-entry.json), tape: [tape-naive.json](late-entry/tape-naive.json)
+
 ## Bayesian logistic regression, approximated four ways
 
 The weight posterior by NUTS, Laplace and two variational fits, and the predicted probability beside the true boundary.
@@ -145,6 +177,14 @@ The Lorenz equations from seven starting points one part in a thousand apart: th
 ![Seven paths of the Lorenz system started a hair apart, seen from the front, with fading tails](lorenz/figure.svg)
 
 [lorenz/main.tsx](lorenz/main.tsx)
+
+## RRT* shortens its path as samples arrive
+
+RRT and RRT* on a wall with a gap: the tree, the best path length by sample, and the known optimum.
+
+![The tree RRT* grew on a map with a wall and a gap, with its path; the length of the best path by sample for three runs of RRT* and for RRT, against the shortest path; and the nodes rewired by sample](motion-planning/figure.svg)
+
+[motion-planning/main.tsx](motion-planning/main.tsx), tape: [tape.json](motion-planning/tape.json)
 
 ## A small neural network, trained and watched
 

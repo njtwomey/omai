@@ -1,0 +1,1849 @@
+{
+  "schema": "omai.tape/1",
+  "method": "timeseries/auto-arima-forecaster",
+  "seed": 1,
+  "title": "Choosing a forecaster, fold by fold",
+  "variants": [
+    {
+      "label": "search",
+      "config": {
+        "period": 12,
+        "maxP": 2,
+        "maxQ": 2,
+        "maxSeasonalP": 1,
+        "maxSeasonalQ": 1,
+        "criterion": "aicc",
+        "search": "stepwise",
+        "maxModels": 94,
+        "solver": {
+          "damped": false,
+          "gradTol": 0.000001,
+          "kind": "bfgs"
+        }
+      },
+      "head": 17,
+      "status": "converged",
+      "run": {
+        "schema": "omai.run/1",
+        "events": [
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "name": "timeseries/auto-arima-forecaster",
+            "seed": 1,
+            "version": "0.1.18",
+            "config": {
+              "period": 12,
+              "maxP": 2,
+              "maxQ": 2,
+              "maxSeasonalP": 1,
+              "maxSeasonalQ": 1,
+              "criterion": "aicc",
+              "search": "stepwise",
+              "maxModels": 94,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "data": {
+              "shape": {
+                "x": [120]
+              }
+            },
+            "channels": {
+              "metrics": {
+                "search/criterion": {
+                  "description": "its information criterion",
+                  "direction": "lower"
+                },
+                "search/logLikelihood": {
+                  "description": "its log-likelihood",
+                  "direction": "higher"
+                },
+                "search/bestCriterion": {
+                  "description": "its criterion",
+                  "direction": "lower",
+                  "quantity": "objective"
+                }
+              },
+              "tensors": {},
+              "messages": {
+                "fit/iteration/end": {
+                  "description": "the fit finished an iteration of its algorithm",
+                  "payload": {
+                    "t": "the iteration just finished"
+                  }
+                },
+                "search/model": {
+                  "description": "the model fitted at this step"
+                },
+                "search/best": {
+                  "description": "the best model so far"
+                }
+              },
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#1",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [3188886339,2451296621],
+            "version": "0.1.18",
+            "config": {
+              "order": [2,0,2],
+              "seasonal": {
+                "order": [1,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [7]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [7]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#1",
+            "status": "converged",
+            "steps": 39,
+            "summary": {
+              "objective": 0.7928464883380935,
+              "gradient": 3.551048344263563e-7,
+              "logLikelihood": -85.6274207405141,
+              "gradNorm": 3.6045871033401137e-7,
+              "step": 0.0001480669258571143,
+              "stopValue": 3.551048344263563e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (3.55e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 0,
+            "kind": "search/model",
+            "payload": "ARIMA(2,0,2)(1,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 0,
+            "name": "search/criterion",
+            "value": 188.70938693557366
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 0,
+            "name": "search/bestCriterion",
+            "value": 188.70938693557366
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#2",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [2210328348,1417177116],
+            "version": "0.1.18",
+            "config": {
+              "order": [0,0,0],
+              "seasonal": {
+                "order": [0,1,0],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [1]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [1]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#2",
+            "status": "converged",
+            "steps": 0,
+            "summary": {
+              "objective": 1.22333480243602,
+              "gradient": 1.1102230246251565e-10,
+              "logLikelihood": -132.12015866309017,
+              "gradNorm": 1.1102230246251565e-10,
+              "step": 0,
+              "stopValue": 1.1102230246251565e-10,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (1.11e-10 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 1,
+            "kind": "search/model",
+            "payload": "ARIMA(0,0,0)(0,1,0)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 1,
+            "name": "search/criterion",
+            "value": 268.35460304046603
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 1,
+            "name": "search/bestCriterion",
+            "value": 188.70938693557366
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#3",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [2267324671,3126278077],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,0],
+              "seasonal": {
+                "order": [1,1,0],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [3]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [3]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#3",
+            "status": "converged",
+            "steps": 11,
+            "summary": {
+              "objective": 0.8536084283214853,
+              "gradient": 3.6637359812630166e-7,
+              "logLikelihood": -92.18971025872041,
+              "gradNorm": 4.5732621983619704e-7,
+              "step": 0.000004561289107792456,
+              "stopValue": 3.6637359812630166e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (3.66e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 2,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,0)(1,1,0)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 2,
+            "name": "search/criterion",
+            "value": 192.76777003200394
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 2,
+            "name": "search/bestCriterion",
+            "value": 188.70938693557366
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#4",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [1523627335,1455549933],
+            "version": "0.1.18",
+            "config": {
+              "order": [0,0,1],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [3]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [3]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#4",
+            "status": "converged",
+            "steps": 29,
+            "summary": {
+              "objective": 0.8315387439577946,
+              "gradient": 6.023515020103787e-7,
+              "logLikelihood": -89.80618434744181,
+              "gradNorm": 6.077879543790619e-7,
+              "step": 3.266552267471189,
+              "stopValue": 6.023515020103787e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (6.02e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 3,
+            "kind": "search/model",
+            "payload": "ARIMA(0,0,1)(0,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 3,
+            "name": "search/criterion",
+            "value": 188.00071820944675
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 3,
+            "name": "search/bestCriterion",
+            "value": 188.00071820944675
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#5",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [3268268384,957899293],
+            "version": "0.1.18",
+            "config": {
+              "order": [0,0,0],
+              "seasonal": {
+                "order": [0,1,0],
+                "period": 12
+              },
+              "trend": "n",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [0]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [0]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#5",
+            "status": "converged",
+            "steps": 0,
+            "summary": {
+              "objective": 1.4468395504785123,
+              "gradient": 0,
+              "logLikelihood": -156.25867145167933,
+              "gradNorm": 0,
+              "step": 0,
+              "stopValue": 0,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (0 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 4,
+            "kind": "search/model",
+            "payload": "ARIMA(0,0,0)(0,1,0)[12]"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 4,
+            "name": "search/criterion",
+            "value": 314.5550787524153
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 4,
+            "name": "search/bestCriterion",
+            "value": 188.00071820944675
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#6",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [1426653254,3674662897],
+            "version": "0.1.18",
+            "config": {
+              "order": [0,0,1],
+              "seasonal": {
+                "order": [0,1,0],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [2]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [2]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#6",
+            "status": "converged",
+            "steps": 7,
+            "summary": {
+              "objective": 1.063342699867094,
+              "gradient": 4.796163466380676e-7,
+              "logLikelihood": -114.84101158564616,
+              "gradNorm": 4.871170924215144e-7,
+              "step": 0.000059633440073750264,
+              "stopValue": 4.796163466380676e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (4.8e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 5,
+            "kind": "search/model",
+            "payload": "ARIMA(0,0,1)(0,1,0)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 5,
+            "name": "search/criterion",
+            "value": 235.91279240206154
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 5,
+            "name": "search/bestCriterion",
+            "value": 188.00071820944675
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#7",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [329858225,4130851617],
+            "version": "0.1.18",
+            "config": {
+              "order": [0,0,1],
+              "seasonal": {
+                "order": [1,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [4]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [4]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#7",
+            "status": "converged",
+            "steps": 31,
+            "summary": {
+              "objective": 0.8309415597656472,
+              "gradient": 8.19011525265978e-7,
+              "logLikelihood": -89.74168845468989,
+              "gradNorm": 8.438590236812588e-7,
+              "step": 3.4334174370855397,
+              "stopValue": 8.19011525265978e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (8.19e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 6,
+            "kind": "search/model",
+            "payload": "ARIMA(0,0,1)(1,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 6,
+            "name": "search/criterion",
+            "value": 190.07161220349744
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 6,
+            "name": "search/bestCriterion",
+            "value": 188.00071820944675
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#8",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [1165989426,1111611468],
+            "version": "0.1.18",
+            "config": {
+              "order": [0,0,0],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [2]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [2]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#8",
+            "status": "converged",
+            "steps": 29,
+            "summary": {
+              "objective": 0.9571243668087713,
+              "gradient": 6.080691505871982e-7,
+              "logLikelihood": -103.36943161534731,
+              "gradNorm": 6.081463411695218e-7,
+              "step": 3.747222086133233,
+              "stopValue": 6.080691505871982e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (6.08e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 7,
+            "kind": "search/model",
+            "payload": "ARIMA(0,0,0)(0,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 7,
+            "name": "search/criterion",
+            "value": 212.96963246146385
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 7,
+            "name": "search/bestCriterion",
+            "value": 188.00071820944675
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#9",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [3631485339,1654865518],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,1],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [4]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [4]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#9",
+            "status": "converged",
+            "steps": 41,
+            "summary": {
+              "objective": 0.7931279178340789,
+              "gradient": 3.5188518765494337e-7,
+              "logLikelihood": -85.65781512608052,
+              "gradNorm": 4.694884288755805e-7,
+              "step": 5.272275435975405,
+              "stopValue": 3.5188518765494337e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (3.52e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 8,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,1)(0,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 8,
+            "name": "search/criterion",
+            "value": 181.9038655462787
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 8,
+            "name": "search/bestCriterion",
+            "value": 181.9038655462787
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#10",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [3104550096,1662894438],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,1],
+              "seasonal": {
+                "order": [0,1,0],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [3]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [3]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#10",
+            "status": "converged",
+            "steps": 7,
+            "summary": {
+              "objective": 0.9979699068771575,
+              "gradient": 3.7914116290949096e-8,
+              "logLikelihood": -107.78074994273301,
+              "gradNorm": 3.806114301753244e-8,
+              "step": 0.0000011628553098590885,
+              "stopValue": 3.7914116290949096e-8,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (3.79e-8 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 9,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,1)(0,1,0)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 9,
+            "name": "search/criterion",
+            "value": 223.94984940002914
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 9,
+            "name": "search/bestCriterion",
+            "value": 181.9038655462787
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#11",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [2672656430,1345262904],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,1],
+              "seasonal": {
+                "order": [1,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [5]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [5]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#11",
+            "status": "converged",
+            "steps": 45,
+            "summary": {
+              "objective": 0.7931277160271056,
+              "gradient": 8.926193117986259e-8,
+              "logLikelihood": -85.6577933309274,
+              "gradNorm": 9.835157069879815e-8,
+              "step": 7.617137268536516,
+              "stopValue": 8.926193117986259e-8,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (8.93e-8 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 10,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,1)(1,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 10,
+            "name": "search/criterion",
+            "value": 184.14726983017164
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 10,
+            "name": "search/bestCriterion",
+            "value": 181.9038655462787
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#12",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [2240970473,4136018466],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,0],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [3]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [3]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#12",
+            "status": "converged",
+            "steps": 35,
+            "summary": {
+              "objective": 0.7932279086010342,
+              "gradient": 5.417888360170764e-7,
+              "logLikelihood": -85.6686141289117,
+              "gradNorm": 5.508253567642903e-7,
+              "step": 4.667452571546662,
+              "stopValue": 5.417888360170764e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (5.42e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 11,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,0)(0,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 11,
+            "name": "search/criterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 11,
+            "name": "search/bestCriterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#13",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [939343736,3128015023],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,0],
+              "seasonal": {
+                "order": [0,1,0],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [2]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [2]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#13",
+            "status": "converged",
+            "steps": 5,
+            "summary": {
+              "objective": 0.9979709343294071,
+              "gradient": 2.710054403110007e-7,
+              "logLikelihood": -107.78086090757597,
+              "gradNorm": 2.727198173423464e-7,
+              "step": 7.16224962047236e-7,
+              "stopValue": 2.710054403110007e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (2.71e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 12,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,0)(0,1,0)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 12,
+            "name": "search/criterion",
+            "value": 221.79249104592117
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 12,
+            "name": "search/bestCriterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#14",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [3079835147,3411966122],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,0],
+              "seasonal": {
+                "order": [1,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [4]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [4]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#14",
+            "status": "converged",
+            "steps": 46,
+            "summary": {
+              "objective": 0.7932274468467009,
+              "gradient": 3.5427216715788745e-7,
+              "logLikelihood": -85.6685642594437,
+              "gradNorm": 3.617932797780883e-7,
+              "step": 8.453411723784786,
+              "stopValue": 3.5427216715788745e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (3.54e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 13,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,0)(1,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 13,
+            "name": "search/criterion",
+            "value": 181.92536381300505
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 13,
+            "name": "search/bestCriterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#15",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [3225308490,3498654252],
+            "version": "0.1.18",
+            "config": {
+              "order": [2,0,0],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [4]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [4]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#15",
+            "status": "converged",
+            "steps": 33,
+            "summary": {
+              "objective": 0.7931247224231455,
+              "gradient": 3.806399639927349e-7,
+              "logLikelihood": -85.65747002169971,
+              "gradNorm": 5.270964591220413e-7,
+              "step": 3.5138706983852233,
+              "stopValue": 3.806399639927349e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (3.81e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 14,
+            "kind": "search/model",
+            "payload": "ARIMA(2,0,0)(0,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 14,
+            "name": "search/criterion",
+            "value": 181.90317533751707
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 14,
+            "name": "search/bestCriterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#16",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [571791797,2269752980],
+            "version": "0.1.18",
+            "config": {
+              "order": [2,0,1],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "t",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [5]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [5]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#16",
+            "status": "converged",
+            "steps": 53,
+            "summary": {
+              "objective": 0.7929888750871849,
+              "gradient": 5.079270337660091e-7,
+              "logLikelihood": -85.64279850941597,
+              "gradNorm": 5.95902737626253e-7,
+              "step": 0.16531739798927275,
+              "stopValue": 5.079270337660091e-7,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (5.08e-7 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 15,
+            "kind": "search/model",
+            "payload": "ARIMA(2,0,1)(0,1,1)[12] with drift"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 15,
+            "name": "search/criterion",
+            "value": 184.11728018714876
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 15,
+            "name": "search/bestCriterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "run",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#17",
+            "name": "arima-mle",
+            "seed": null,
+            "key": [985307086,3675746871],
+            "version": "0.1.18",
+            "config": {
+              "order": [1,0,0],
+              "seasonal": {
+                "order": [0,1,1],
+                "period": 12
+              },
+              "trend": "n",
+              "method": "mle",
+              "nobs": 108,
+              "solver": {
+                "damped": false,
+                "gradTol": 0.000001,
+                "kind": "bfgs"
+              }
+            },
+            "parent": "timeseries/auto-arima-forecaster:1",
+            "channels": {
+              "metrics": {
+                "objective": {
+                  "description": "the negative log-likelihood per observation",
+                  "direction": "lower",
+                  "quantity": "objective"
+                },
+                "gradient": {
+                  "description": "the largest gradient entry",
+                  "direction": "lower"
+                },
+                "logLikelihood": {
+                  "description": "the log-likelihood at the iterate",
+                  "direction": "higher"
+                },
+                "gradNorm": {
+                  "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "step": {
+                  "description": "the length of the last step",
+                  "quantity": "step"
+                }
+              },
+              "tensors": {
+                "parameters": {
+                  "role": "param",
+                  "description": "the unconstrained parameters",
+                  "shape": [2]
+                },
+                "grad": {
+                  "role": "grad",
+                  "description": "the gradient of the objective at the parameters",
+                  "shape": [2]
+                }
+              },
+              "messages": {},
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1/arima-mle#17",
+            "status": "converged",
+            "steps": 17,
+            "summary": {
+              "objective": 0.921511081928949,
+              "gradient": 5.49863067791511e-9,
+              "logLikelihood": -99.52319684832649,
+              "gradNorm": 7.68098210858814e-9,
+              "step": 0.00010764704230055196,
+              "stopValue": 5.49863067791511e-9,
+              "stopTolerance": 0.000001
+            },
+            "reason": "gradient norm below tolerance (5.5e-9 against 0.000001)"
+          },
+          {
+            "type": "message",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 16,
+            "kind": "search/model",
+            "payload": "ARIMA(1,0,0)(0,1,1)[12]"
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 16,
+            "name": "search/criterion",
+            "value": 205.2771629274222
+          },
+          {
+            "type": "metric",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "step": 16,
+            "name": "search/bestCriterion",
+            "value": 179.72557777238652
+          },
+          {
+            "type": "end",
+            "runId": "timeseries/auto-arima-forecaster:1",
+            "status": "converged",
+            "steps": 17,
+            "summary": {},
+            "reason": "no model next to the best one is better"
+          }
+        ]
+      },
+      "kinds": {
+        "fit/iteration/end": "event",
+        "model/params": "derived",
+        "search/model": "message",
+        "search/criterion": "scalar",
+        "search/logLikelihood": "scalar",
+        "search/best": "message",
+        "search/bestCriterion": "scalar"
+      },
+      "fired": {
+        "fit/iteration/end": [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]
+      },
+      "probes": []
+    }
+  ]
+}
