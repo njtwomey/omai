@@ -4,6 +4,9 @@ Proofs of concept: single live pages of what the library can do, kept out of the
 http://localhost:5310 (the site is `make dev`, port 5300). The shell, colours and controls are the site's own (the app
 imports `apps/site/src/shell`), so a page looks the same as it would on the site.
 
+This app is the owner's workbench and is disposable. The site does not link to it, and since December 2026 its pages are
+in no test run: only its type check runs. The test files named below are kept, but nothing runs them.
+
 The Bayesian examples' methods (`defineExample`, the per-example knobs, time budgets and views) are `src/examples/`: they compose
 library models and inference methods for the pages and are not library code.
 
