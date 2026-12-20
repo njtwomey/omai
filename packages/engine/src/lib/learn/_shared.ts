@@ -2,13 +2,7 @@
 import { OmaiError } from '../base/index.ts'
 import type { MatrixView } from '../estimator/validation.ts'
 import { dgemm } from '../numerics/linalg/index.ts'
-import {
-  type SmoothProblem,
-  type SolverReached,
-  smoothSolverConfig,
-  smoothSolvers,
-  stallCompletes,
-} from '../optim/index.ts'
+import { type SmoothProblem, type SolverReached, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { Algorithm } from '../trace/index.ts'
@@ -107,5 +101,5 @@ export const DEFAULT_SMOOTH_SOLVER: SpaceValue = smoothSolverConfig({ kind: 'lbf
  * stall of the line search short of the gradient test ends the fit `completed` with the solver's message.
  */
 export function smoothFit(problem: SmoothProblem, solver: SpaceValue | undefined, key: Key): Algorithm<SolverReached> {
-  return stallCompletes(smoothSolvers.make(problem, solver ?? DEFAULT_SMOOTH_SOLVER, key) as Algorithm<SolverReached>)
+  return smoothSolvers.make(problem, solver ?? DEFAULT_SMOOTH_SOLVER, key) as Algorithm<SolverReached>
 }

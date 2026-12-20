@@ -4,7 +4,7 @@
 
 import { customVjp } from '../autodiff/index.ts'
 import { hyperparameters, type Kernel } from '../kernels/index.ts'
-import { type BoundedProblem, boundedSolvers, infNorm, solverConfigOf, stallCompletes } from '../optim/index.ts'
+import { type BoundedProblem, boundedSolvers, infNorm, solverConfigOf } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { fromStorage, mul, neg, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
@@ -125,7 +125,7 @@ export function lbfgsbSearch(spec: SearchSpec): Search {
     if (alg === undefined) {
       const problem: BoundedProblem = { objective: spec.objective, x0: start, lower: spec.lower, upper: spec.upper }
       // A run whose line search stalls short of the gradient test ends completed, with the solver's message.
-      alg = stallCompletes(boundedSolvers.make(problem, solver, key))
+      alg = boundedSolvers.make(problem, solver, key)
       algorithms.set(run, alg)
     }
     return alg

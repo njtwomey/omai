@@ -109,9 +109,14 @@ describe('a method that can make no further step', () => {
     expect([end.summary['stopValue'], end.summary['stopTolerance']]).toEqual([expect.closeTo(0.1, 6), 10])
   })
 
-  it('has stopped when it moved and the gradient is still large, and failed when it never moved', () => {
+  it('has completed when it moved and the gradient is still large, and failed when it never moved', () => {
+    // Its own stall, short of its test: nothing outside stopped it (the end-status rule), so not 'stopped'.
     const half = run(0.5e-6)
-    expect([half.r.status, half.end.reason]).toEqual(['stopped', 'line search failed: nothing found'])
+    expect([half.r.status, half.end.status, half.end.reason]).toEqual([
+      'completed',
+      'completed',
+      'line search failed: nothing found',
+    ])
     expect(toFlat(half.r.x as Value)).toEqual([0.5])
     expect(run().r.status).toBe('failed')
   })

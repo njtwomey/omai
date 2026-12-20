@@ -490,9 +490,6 @@ export type EndedState = SmoState & {
 export function dualStatus(s: SmoState): RunStatus | undefined {
   const { ended } = s as EndedState
   if (ended === 'diverged' || ended === 'failed') return ended
-  // A smooth solver's stall short of its test (its `stopped`) ends the dual completed, with the solver's words: nothing
-  // outside stopped it (the end-status rule).
-  if (ended === 'stopped') return 'completed'
   return s.finished ? (divergedIfNotFinite(s.alpha) ?? ended ?? 'converged') : undefined
 }
 

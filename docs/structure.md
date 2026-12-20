@@ -2308,9 +2308,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `SmoothProblem` (an objective that may take a batch index set, `batches`, a start); `loggedSolver` (logs
   `solver/objective`, `solver/gradNorm`, `solver/step` and, for `gradient`, `solver/lr`; serialises the state),
   `solverContract`, `gradientContract`, `solverDefaults`, `gradientDefaults`; `loggedSolverOf` logs by the same
-  convention for any table whose states carry `x`, `value`, `grad` and `step`; `stallCompletes`, a minimiser as a
-  model's fit (a stalled line search, the minimisers' `stopped`, ends `completed` with the solver's message, by the
-  end-status rule), used by `loggedSolverOf` and `slotAlgorithm`.
+  convention for any table whose states carry `x`, `value`, `grad` and `step`. A minimiser whose line search
+  stalls short of its gradient test ends `completed` with its message (the end-status rule; `stallStop` in
+  `minimize/_shared.ts`), so a model's fit on the slot ends that way with no wrapper.
 - `bounded-solvers.ts`: `boundedSolvers`, the solvers of a smooth objective on a box (`BoundedProblem`: an objective, a
   start, `lower`, `upper`) as one slot: `lbfgsb` (default), `slsqp`, and each first-order solver of `smoothSolvers` on a
   logistic/exponential reparametrisation of the box (`boxMap`), the state's `x` mapped back to the problem's own

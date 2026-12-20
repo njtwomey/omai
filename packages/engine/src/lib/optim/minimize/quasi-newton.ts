@@ -626,7 +626,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
           : reduction <= ftol
             ? componentLeft(obj, { x, value: ls.value, grad }, gtol)
               ? {
-                  status: 'stopped' as const,
+                  status: 'completed' as const,
                   message: 'relative reduction of f below ftol, with a component of the gradient not yet down',
                 }
               : { status: 'converged' as const, message: 'relative reduction of f below ftol' }
