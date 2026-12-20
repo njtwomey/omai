@@ -56,7 +56,7 @@ export function run(): Outcome<Result> {
   fit.advance() // one node decided per step
   const steps = Array.from({ length: fit.t + 1 }, (_, i) => i)
   const trees = steps.map((t) => fit.probe(t, 'model/structure') as Exposition)
-  const regions = steps.map((t) => fit.probe(t, 'model/decision-surface', { resolution: 120 }) as Exposition)
+  const regions = steps.map((t) => fit.probe(t, 'model/decision-surface', { resolution: 120 }))
   const labels = Array.from(toFlat(all.y))
   const predicted = Array.from(toFlat(fit.fittedAt(fit.t).predict(data.x)))
   const right = predicted.filter((p, i) => p === labels[i]).length
@@ -75,7 +75,7 @@ export function live(): Live<Result> {
   const regions: Exposition[] = []
   const snapshot = (): void => {
     trees.push(fit.probe(fit.t, 'model/structure') as Exposition)
-    regions.push(fit.probe(fit.t, 'model/decision-surface', { resolution: 120 }) as Exposition)
+    regions.push(fit.probe(fit.t, 'model/decision-surface', { resolution: 120 }))
   }
   snapshot()
   return {

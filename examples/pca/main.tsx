@@ -30,12 +30,8 @@ export function run(): Outcome<Exposition> {
   const data = iris()
   const fit = pca({ nComponents: 4, solver: 'power' }).session(data, { key: key(1) })
   fit.advance() // one component per step
-  const params = fit.probe(fit.t, 'model/params') as {
-    components: number[][]
-    explainedVariance: number[]
-    explainedVarianceRatio: number[]
-  }
-  const scores = fit.probe(fit.t, 'model/embedding') as number[][]
+  const params = fit.probe(fit.t, 'model/params')
+  const scores = fit.probe(fit.t, 'model/embedding')
   const record = componentsRecord({
     method: 'pca',
     features: data.featureNames ?? [],

@@ -69,7 +69,7 @@ export function run(): Outcome<Result> {
   const surfaces = steps.map((step) => ({
     step,
     accuracy: training.fittedAt(step).score?.(data) ?? Number.NaN,
-    surface: training.probe(step, 'model/decision-surface', { resolution: 48 }) as Exposition,
+    surface: training.probe(step, 'model/decision-surface', { resolution: 48 }),
   }))
   const loss = metricSeries(training.run(), 'train/loss').values
   const accuracy = [0, 0.07, 0.3, 1].map((share) => {
@@ -95,7 +95,7 @@ export function live(): Live<Result> {
     surfaces.push({
       step: training.t,
       accuracy: Number.NaN,
-      surface: training.probe(training.t, 'model/decision-surface', { resolution: 44 }) as Exposition,
+      surface: training.probe(training.t, 'model/decision-surface', { resolution: 44 }),
     })
   }
   snapshot()

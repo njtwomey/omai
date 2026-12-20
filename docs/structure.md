@@ -1148,6 +1148,12 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `channels.ts`: a channel table as contract sources (`channelSources`), listed by name (`channelInfo`), as a
   subscription from a choice (`channelLogs`), written (`channelWriter`, which builds a value only when it is wanted) and
   read back with its type (`readChannel`, `observedOn`). `docs/observability/channels.md`.
+- `probes.ts`: typed probes, what a channel table is to logged paths for derived ones. `probe` declares one (its
+  description, cost, arguments as spaces with defaults and ranges, and `compute`, whose return type is the probe's);
+  a table of them becomes contract sources (`probeSources`, which check and complete the arguments, `probeArgs`) and a
+  listing (`probeInfo`); `TypedProbes<T, K>` is the `probe` of a session over a table (a probe's own arguments and
+  result type; JSON and `Derived` for any other derived path). `_range.ts` says in words what a space takes, for the
+  messages of a session's configuration and a probe's arguments.
 - `observed-run.ts`: typed channels on a plain `Algorithm`, one with no estimator or method. `observedRun` runs it with
   the chosen channels and returns them typed; `ObservationOf<V>` types its `observe`, and `SameChannels` holds a table
   to the names the algorithm declares (`Algorithm<S, keyof V>`). The tables stand beside their algorithms in the
@@ -4927,7 +4933,9 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases estimators are built on. `observable.ts`: the iterative base
   with typed, opt-in channels (`observable(particular)`: `channels` listed by name, `FitKey` and `PredictKey`,
   `withObservables`, `observed` on a fitted model and `query(x)`, prediction described once as a chain of memoised steps;
-  `docs/observability/channels.md`). The neighbour
+  `docs/observability/channels.md`; the model's own `probes` as a probe table, typed on its session; `options`, its
+  option table kept under its own name; `EstimatorOf<{ hyper, kind, params, state, fit, probes, ... }>`, the type of
+  such an estimator written by name, with `AnswersOf` and `KindVerbs` for the defaults of a kind). The neighbour
   learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
   estimators fitted in one call (`observableEstimator`, `observableExplained`), each with a `method` and a `session` of
   one step whose step is the fit (`OneCallSession`, `OneCallState`; the machinery is the private `_one-call.ts`, the
@@ -4943,8 +4951,10 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   fitted value, with the kind's verbs, at any reached step through the checkpoints, and `fit`'s value at the head; `fit`
   keeps no checkpoints);
   `kinds.ts`: the estimator kinds as add-ons
-  (`kindProbes`: the standard derived paths of classifiers and regressors, clusterers, transformers and outlier
-  detectors; `KindPath`, their paths as a type); `defined.ts`: the bases for a model with nothing to
+  (`kindProbeTable`: the standard probes of classifiers and regressors, clusterers, transformers and outlier
+  detectors as one probe table, with their arguments and result types, so a session's `probe` is typed for them;
+  `kindProbes`, the probes of one kind as contract sources; `KindPath`, their paths as a type; `ModelProbeContext`,
+  what a particular's own `probes` are given beside the state); `defined.ts`: the bases for a model with nothing to
   observe (`defineEstimator`, `defineExplainedEstimator`, `channels: NOTHING_TO_OBSERVE`). Private: `_iterative.ts` (the
   loop of the iterative base). `session-verbs.ts`: `extendSession`, a session with extra verbs that its forks keep, behind
   `fittedAt` of every base and the agent session (`SessionWith`, `SessionForkOptions`). `options.ts`: the one way an

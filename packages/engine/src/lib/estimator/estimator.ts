@@ -238,8 +238,20 @@ function defaultScore(kind: EstimatorKind, verbs: Verbs): ((data: LearnData) => 
 }
 
 /**
+ * Verbs `V` of a kind `K` with the kind's default score: `score` is there (not optional) when the verbs predict and
+ * the kind has a default (a classifier or a regressor), and stays as the verbs had it otherwise.
+ */
+export type WithDefaultScore<K extends EstimatorKind, V extends Verbs> = V &
+  (V extends { readonly predict: (x: TensorLike) => Tensor }
+    ? K extends 'classifier' | 'regressor'
+      ? { readonly score: (data: LearnData) => number }
+      : { readonly score?: (data: LearnData) => number }
+    : { readonly score?: (data: LearnData) => number })
+
+/**
  * The verbs with the default `score` of the kind added when they lack one (accuracy for classifiers, R^2 for
- * regressors): what the bases do for their fitted values, for estimators that build their verbs themselves.
+ * regressors): what the bases do for their fitted values, for estimators that build their verbs themselves. With the
+ * kind written as a literal and a `predict`, the type says `score` is there, so a caller writes `fitted.score(data)`.
  *
  * @param kind - The estimator's kind.
  * @param verbs - The verbs (and facts) of a fitted value.
@@ -251,12 +263,9 @@ function defaultScore(kind: EstimatorKind, verbs: Verbs): ((data: LearnData) => 
  * verbs.score({ x: [1, 2], y: [1, 2] }) // => 1
  * ```
  */
-export function withDefaultScore<V extends Verbs>(
-  kind: EstimatorKind,
-  verbs: V,
-): V & { readonly score?: (data: LearnData) => number } {
+export function withDefaultScore<K extends EstimatorKind, V extends Verbs>(kind: K, verbs: V): WithDefaultScore<K, V> {
   const score = verbs.score ?? defaultScore(kind, verbs)
-  return score === undefined ? verbs : { ...verbs, score }
+  return (score === undefined ? verbs : { ...verbs, score }) as WithDefaultScore<K, V>
 }
 
 function optionalWeights(data: LearnData): { readonly sampleWeight?: TensorLike } {

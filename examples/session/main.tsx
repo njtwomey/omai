@@ -5,7 +5,7 @@
  */
 import { generate } from 'omai-engine/data'
 import { moons } from 'omai-engine/datasets'
-import type { Exposition } from 'omai-engine/exposition'
+import type { DecisionSurface } from 'omai-engine/exposition'
 import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 import { stillOf } from 'omai-render/views'
@@ -22,8 +22,8 @@ export const meta: ExampleModule['meta'] = {
 }
 
 interface Result {
-  readonly early: Exposition
-  readonly final: Exposition
+  readonly early: DecisionSurface
+  readonly final: DecisionSurface
   readonly steps: number
   readonly earlyAccuracy: number
   readonly finalAccuracy: number
@@ -37,8 +37,8 @@ export function run(): Outcome<Result> {
     .session(data, { key: key(1) })
   run.advance({ steps: 3 }) // pause after three steps of the solver
   run.advance() // run on to the end
-  const early = run.probe(3, 'model/decision-surface', { resolution: 50 }) as Exposition // jump back to step 3
-  const final = run.probe(run.t, 'model/decision-surface', { resolution: 50 }) as Exposition
+  const early = run.probe(3, 'model/decision-surface', { resolution: 50 }) // jump back to step 3
+  const final = run.probe(run.t, 'model/decision-surface', { resolution: 50 })
   const notes = [
     `accuracy at step 3 ${run.fittedAt(3).score(data).toFixed(3)}, at the end ${run.fittedAt(run.t).score(data).toFixed(3)}`,
     `best possible ${(1 - (truth.bayesError ?? 0)).toFixed(3)}; ${run.t} steps, ${run.status}`,

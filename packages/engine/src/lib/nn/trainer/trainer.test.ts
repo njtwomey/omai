@@ -107,9 +107,9 @@ describe('the trainer base', () => {
     const weightsOf = (state: typeof s.state): number[] =>
       Object.values(state.params).flatMap((l) => toFlat((l as { weight: never }).weight))
     expect(weightsOf(fork.state)).toEqual(weightsOf(s.state))
-    const surface = s.probe(30, 'model/decision-surface', { resolution: 5 }) as { readonly kind: string }
+    const surface = s.probe(30, 'model/decision-surface', { resolution: 5 })
     expect(surface.kind).toBe('decisionSurface')
-    expect(Object.keys(s.probe(30, 'model/params') as object)).toEqual(['params', 'buffers'])
+    expect(Object.keys(s.probe(30, 'model/params'))).toEqual(['params', 'buffers'])
     s.advance()
     expect(s.status).toBe('completed')
     expect(s.fittedAt(s.t).score?.(valid)).toBeGreaterThan(0.9)

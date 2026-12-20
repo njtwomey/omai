@@ -169,7 +169,7 @@ describe('the tree session', () => {
     expect(s.probe(2, 'model/importances')).toHaveLength(4)
     const partial = s.fittedAt(2)
     expect(toFlat(partial.predict(flowers.x))).toHaveLength(150)
-    const surface = s.probe(2, 'model/decision-surface', { resolution: 8 }) as { readonly kind: string }
+    const surface = s.probe(2, 'model/decision-surface', { resolution: 8 })
     expect(surface.kind).toBe('decisionSurface')
     s.advance()
     expect(s.fittedAt(s.t).params).toEqual(decisionTreeClassifier({ maxDepth: 3 }).fit(flowers, { key: key(0) }).params)

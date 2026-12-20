@@ -52,6 +52,7 @@ import {
   type Subscription,
   stepChannel,
   stepChannels,
+  type TypedProbes,
   valueTypes,
 } from '../../trace/index.ts'
 import type { Module, Params } from '../module/module.ts'
@@ -60,7 +61,14 @@ import type { TrainState } from '../training/state.ts'
 import { defineTrainer } from './_define-trainer.ts'
 import { curveLogs, networkVerbs } from './_trainer.ts'
 import { trainerClasses } from './rows.ts'
-import type { TrainerEstimator, TrainerFitted, TrainerParams, TrainerParticular, TrainerPath } from './trainer.ts'
+import type {
+  TrainerEstimator,
+  TrainerFitted,
+  TrainerParams,
+  TrainerParticular,
+  TrainerPath,
+  TrainerProbes,
+} from './trainer.ts'
 
 /**
  * What every training on the trainer base can report. The names ending in `*` are read as one number per parameter, or
@@ -296,7 +304,11 @@ export interface ObservableTrainerEstimator<
   session(
     data: LearnData,
     options?: IterativeSessionOptions<TrainerPath<K>>,
-  ): ObservableSession<TrainState, TrainerParams, Verbs & FittedFacts & B, A, F, Q, FC, C, never, TrainerPath<K>>
+  ): Omit<
+    ObservableSession<TrainState, TrainerParams, Verbs & FittedFacts & B, A, F, Q, FC, C, never, TrainerPath<K>>,
+    'probe'
+  > &
+    TypedProbes<TrainerProbes, TrainerPath<K>>
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
   readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
   /** The same estimator with these channels switched on and every other off: a new model. */

@@ -296,9 +296,7 @@ describe('Laplacian regularised least squares', () => {
       { mode: 'eager', logs: { 'model/decision-surface': Log() } },
     )
     s.advance()
-    const surface = s.probe(s.t, 'model/decision-surface') as {
-      readonly rows?: { readonly points: unknown[]; readonly targets?: unknown }
-    }
+    const surface = s.probe(s.t, 'model/decision-surface')
     expect(surface.rows?.points).toHaveLength(4)
     expect(surface.rows?.targets).toBeUndefined()
   })

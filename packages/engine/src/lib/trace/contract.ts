@@ -9,6 +9,7 @@
  */
 
 import { type Json, type MetricDirection, OmaiError } from '../base/index.ts'
+import type { Space } from '../space/index.ts'
 import type { Value } from '../tensor/index.ts'
 import type { TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
@@ -86,6 +87,11 @@ export interface DerivedSource<S> {
   readonly kind: 'derived'
   readonly description: string
   readonly cost?: 'cheap' | 'dear'
+  /**
+   * The arguments it takes, a space each with its default and range, for a path made from a probe table (see
+   * `probeSources`): what a reader can list and a page can turn into controls. Absent: it takes JSON as it comes.
+   */
+  readonly args?: Readonly<Record<string, Space>>
   readonly compute: (state: S, args?: Json) => Derived
 }
 

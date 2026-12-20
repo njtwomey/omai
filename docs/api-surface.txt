@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	183	899bcaf7d2c5
 omai-engine/embedding	94	3a7d2e9414b8
 omai-engine/ensembles	240	846882d7a503
 omai-engine/environments	284	d7eab04df0f0
-omai-engine/estimator	191	4f01ee6e5fd7
+omai-engine/estimator	208	a10a371538ba
 omai-engine/explain	452	9ec05684378d
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	a1dbe1814f3e
@@ -53,7 +53,7 @@ omai-engine/message-passing	448	c16ec658b82f
 omai-engine/metrics	360	6836f3f8027b
 omai-engine/mixture	110	0aa5a86866cf
 omai-engine/networks	351	9fe1a2c5fc49
-omai-engine/nn	1232	d7ff114abea8
+omai-engine/nn	1234	66c2443caa1b
 omai-engine/nn/blocks	325	7bd649053ef1
 omai-engine/numerics/approximation	45	9389ff1ff4ba
 omai-engine/numerics/convolution	22	43d51b30c44d
@@ -97,7 +97,7 @@ omai-engine/signal	399	35c31c407a7e
 omai-engine/signal/audio	86	21b931d23e91
 omai-engine/signal/image	117	9e63b88574ba
 omai-engine/sketches	121	91eade6f1d33
-omai-engine/space	52	b60d19e8a096
+omai-engine/space	53	9919e0da6b04
 omai-engine/stats	363	f820cae81b3f
 omai-engine/stats/smoothing	63	433fd675e6a9
 omai-engine/stats/tests	184	63a54a6d5763
@@ -110,7 +110,7 @@ omai-engine/tensor	264	933b25b5bab0
 omai-engine/text	399	3b15f6c2c411
 omai-engine/text/subword	41	c420f53cffed
 omai-engine/timeseries	570	4881a939b410
-omai-engine/trace	314	0928bd3cf09c
+omai-engine/trace	330	30aeb2a5b664
 omai-engine/trees	315	fc81cb5c224e
 omai-engine/tune	240	cf14a70c665c
 omai-engine/vision	448	1e0e9a30dc47
@@ -135,4 +135,4 @@ omai-render/svg	19	a4f48bae4403
 omai-render/theme	56	5317a59dd0cd
 omai-render/trace	25	715f5db4ef49
 omai-render/views	304	ccbecd319fa9
-total	27491	a9c369d855c2
+total	27527	4a4d0f3e78fb

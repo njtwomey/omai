@@ -12,14 +12,14 @@
 
 import type { Json } from '../../base/index.ts'
 import type { IterativeSession, IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
-import type { KindPath } from '../../estimator/bases/kinds.ts'
+import type { KindPath, KindProbeTable, ParamsProbe } from '../../estimator/bases/kinds.ts'
 import type { Estimator, EstimatorKind, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import type { GradientTransformation, LearningRate } from '../../optim/index.ts'
 import type { Key } from '../../random/index.ts'
 import type { DictSpace, SpaceValue } from '../../space/index.ts'
 import type { Value } from '../../tensor/index.ts'
-import type { Config, Contract, Method, Run, Subscription, TimingChoice } from '../../trace/index.ts'
+import type { Config, Contract, Method, Run, Subscription, TimingChoice, TypedProbes } from '../../trace/index.ts'
 import type { Module, Params } from '../module/module.ts'
 import type { Callback } from '../training/callbacks.ts'
 import type { FitPhase, Readout } from '../training/fit.ts'
@@ -188,16 +188,25 @@ export type TrainerFitted = Fitted<TrainerParams> &
   Verbs &
   FittedFacts & { readonly exposition: readonly Exposition[]; readonly run: Run }
 
+/** The parameters and buffers of a network at a step, as plain JSON: what `model/params` of a trainer gives. */
+export interface NetworkParams {
+  readonly params: Json
+  readonly buffers: Json
+}
+
+/** The typed probes of a trainer's session: its kind's, and `model/params` (the network's parameters and buffers). */
+export type TrainerProbes = KindProbeTable & ParamsProbe<NetworkParams>
+
 /**
- * A session of training: the iterative session, whose `fittedAt(t)` is the network at a reached step. The parameter is
- * the type of the session's paths ({@link TrainerPath} of the particular's).
+ * A session of training: the iterative session, whose `fittedAt(t)` is the network at a reached step, and whose
+ * `probe` is typed for {@link TrainerProbes}. The parameter is the type of the session's paths ({@link TrainerPath} of
+ * the particular's).
  */
-export type TrainerSession<K extends string = string> = IterativeSession<
-  TrainState,
-  TrainerParams,
-  Verbs & FittedFacts,
-  K
->
+export type TrainerSession<K extends string = string> = Omit<
+  IterativeSession<TrainState, TrainerParams, Verbs & FittedFacts, K>,
+  'probe'
+> &
+  TypedProbes<TrainerProbes, K>
 
 /** An estimator on the trainer base: `fit`, its method and a session of its training. */
 export interface TrainerEstimator<H extends object, K extends string = string> extends Estimator<H, TrainerFitted> {

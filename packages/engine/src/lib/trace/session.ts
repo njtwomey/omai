@@ -14,6 +14,7 @@ import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
 import { rootKey, rootLabel, seedOf } from './_keys.ts'
+import { rangeText } from './_range.ts'
 import { relay } from './_relay.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { buildKeyOf, withBuildKey } from './build-keys.ts'
@@ -405,22 +406,6 @@ function configOf<C extends Config>(space: DictSpace, given: Partial<C> | undefi
     'value',
     `${who}: ${off} = ${JSON.stringify(record[off])} is outside the method's space (${rangeText(space.spaces[off] as Space)})`,
   )
-}
-
-// What a dimension of a space takes, in words.
-function rangeText(space: Space): string {
-  switch (space.kind) {
-    case 'real':
-      return `a number in [${space.low}, ${space.high}]`
-    case 'int':
-      return `an integer in [${space.low}, ${space.high}]`
-    case 'choice':
-      return `one of ${space.options.map((o) => JSON.stringify(o)).join(', ')}`
-    case 'bool':
-      return 'true or false'
-    default:
-      return `a value of a ${space.kind} space`
-  }
 }
 
 /**

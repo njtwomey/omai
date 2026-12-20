@@ -21,6 +21,9 @@ import {
   channelSources,
   type ForkOptions,
   observedOn,
+  type ProbeIndex,
+  type ProbeTable,
+  probeInfo,
   type Run,
   type Span,
   type StandardChannels,
@@ -28,13 +31,14 @@ import {
   type Steps,
   type Subscription,
   steps,
+  type TypedProbes,
   type WrittenChoices,
 } from '../../trace/index.ts'
 import { estimatorOptions } from '../options.ts'
 
 export type { WrittenChoices }
 
-import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
+import type { EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
 import { iterative } from './_iterative.ts'
 import type {
   IterativeEstimator,
@@ -44,7 +48,15 @@ import type {
   IterativeSession,
   IterativeSessionOptions,
 } from './iterative.ts'
-import type { KindPath } from './kinds.ts'
+import {
+  type EstimatorProbes,
+  type KindPath,
+  type KindProbeTable,
+  kindProbeInfo,
+  type ModelProbeContext,
+  type ParamsProbe,
+  paramsProbeInfo,
+} from './kinds.ts'
 import {
   answeringFitted,
   answeringSession,
@@ -161,6 +173,15 @@ export type NoAnswers = Record<never, never>
 /** The choice of nothing: the default of `withObservables`. */
 export type NoChannels = Record<never, never>
 
+/** The probes of a model with none of its own (beside `model/params` and its kind's). */
+export type NoProbes = Record<never, never>
+
+/**
+ * What an observable model's probes are listed as: `model/params`, the model's own (`R`, a probe table) and those of
+ * its kind (present for the kinds that have them).
+ */
+export type ProbeListing<P, R> = ProbeIndex<ParamsProbe<P> & R> & Partial<ProbeIndex<KindProbeTable>>
+
 /** What a one-call fit reports through. */
 export interface FitReport<F> {
   /** The writer of the fit channels at a step; a value is computed only when its channel is on. */
@@ -201,7 +222,9 @@ export type ObservableFitted<P extends Json, V, A, F, Q, FC, C, O = never> = Obs
 
 /**
  * A session of an estimator on an observable base: the iterative base's, whose model at a step answers as a fitted one
- * does. The last parameter is the type of the session's paths.
+ * does. `K` is the type of the session's paths and `R` the model's own probe table: `probe` is typed for those, for
+ * `model/params` and for the kind's (`session.probe(t, 'model/decision-surface', { resolution: 50 })` is a
+ * `DecisionSurface`), and takes JSON for any other derived path.
  */
 export interface ObservableSession<
   S,
@@ -214,18 +237,21 @@ export interface ObservableSession<
   C,
   O,
   K extends string = string,
-> extends Omit<IterativeSession<S, P, V & Queryable<A, Q & StandardChannels, C, O>, K>, 'fittedAt' | 'fork'> {
+  R = NoProbes,
+> extends Omit<IterativeSession<S, P, V & Queryable<A, Q & StandardChannels, C, O>, K>, 'fittedAt' | 'fork' | 'probe'>,
+    TypedProbes<EstimatorProbes<P> & R, K> {
   /**
    * The model at step `t`: its verbs, `query` and `withObservables` over the predict channels, and in `observed` the
    * fit channels switched on, as the tape has them up to that step (a fork's tape begins where it forked).
    */
   fittedAt(t: number): ObservableValue<Fitted<P> & V, A, F, Q, FC, C, O>
-  fork(t: number, options?: ForkOptions<S, K>): ObservableSession<S, P, V, A, F, Q, FC, C, O, K>
+  fork(t: number, options?: ForkOptions<S, K>): ObservableSession<S, P, V, A, F, Q, FC, C, O, K, R>
 }
 
 /**
- * An estimator on the observable base: the iterative estimator with its channels listed and `withObservables`.
- * `FC` and `C` are the fit and predict channels switched on (none by default).
+ * An estimator on the observable base: the iterative estimator with its channels and probes listed and
+ * `withObservables`. `FC` and `C` are the fit and predict channels switched on (none by default), `R` the model's
+ * own probe table (none by default).
  */
 export interface ObservableEstimator<
   H extends object,
@@ -239,9 +265,12 @@ export interface ObservableEstimator<
   FC = NoChannels,
   C = NoChannels,
   O = never,
+  R = NoProbes,
 > extends IterativeEstimator<H, S, P, V & Queryable<A, Q & StandardChannels, C, O>, K, ObservableLogPath<F, K>> {
   /** What this model can report: name, phase, how often, description and type of each channel, by phase and name. */
   readonly channels: ChannelListing<F & StandardChannels, Q & StandardChannels>
+  /** What a session of this model can be asked with `probe`: description, cost and the space of each argument, by path. */
+  readonly probes: ProbeListing<P, R>
   /**
    * The same estimator with these channels switched on and every other off: a new model. A choice is `true`, `false`,
    * for a series a `Log` to thin it, or `'all'` for a whole phase. `timing` is switched on with its clock,
@@ -253,13 +282,13 @@ export interface ObservableEstimator<
   >(choices: {
     readonly fit?: WrittenChoices<U, F & StandardChannels>
     readonly predict?: WrittenChoices<W, Q & StandardChannels>
-  }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W, O>
+  }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W, O, R>
   fit(data: LearnData, options?: ObservableFitOptions<F, K>): ObservableFitted<P, V, A, F, Q, FC, C, O>
   /** A session of the fit, whose model at a step answers as the fitted one does. */
   session(
     data: LearnData,
     options?: IterativeSessionOptions<ObservableLogPath<F, K>>,
-  ): ObservableSession<S, P, V, A, F, Q, FC, C, O, IterativePath<K>>
+  ): ObservableSession<S, P, V, A, F, Q, FC, C, O, IterativePath<K>, R>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C, O>
   // Said again with this model's fitted value: inherited, it would be the plainer `IterativeFitted`, and a wrapper that
   // infers the fitted type from `Estimator<Hyper, F>` would then lose `observed`.
@@ -267,8 +296,87 @@ export interface ObservableEstimator<
     data: LearnData,
     options?: FitOptions,
   ) => { readonly fitted: ObservableFitted<P, V, A, F, Q, FC, C, O>; readonly transformed: Tensor }
-  with(changes: Partial<H>): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O>
+  with(changes: Partial<H>): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O, R>
 }
+
+/** The answers of a query by the kind of model: what its `chain` gives (none for the kinds without a standard query). */
+export type AnswersOf<Kind extends EstimatorKind> = Kind extends 'classifier'
+  ? ClassifierAnswers
+  : Kind extends 'regressor'
+    ? RegressorAnswers
+    : Kind extends 'clusterer'
+      ? ClustererAnswers
+      : Kind extends 'transformer'
+        ? TransformerAnswers
+        : Kind extends 'outlier'
+          ? OutlierAnswers
+          : NoAnswers
+
+/**
+ * The verbs a model of a kind has at least: `predict` and its default `score` for a classifier or a regressor,
+ * `predict` for a clusterer or an outlier detector, `transform` for a transformer.
+ */
+export type KindVerbs<Kind extends EstimatorKind> = FittedFacts &
+  (Kind extends 'classifier' | 'regressor'
+    ? { readonly predict: (x: TensorLike) => Tensor; readonly score: (data: LearnData) => number }
+    : Kind extends 'clusterer' | 'outlier'
+      ? { readonly predict: (x: TensorLike) => Tensor }
+      : Kind extends 'transformer'
+        ? { readonly transform: (x: TensorLike) => Tensor }
+        : Verbs)
+
+/**
+ * The types of a model, by name, for {@link EstimatorOf}: the hyperparameters, the kind and the fitted parameters, and,
+ * when the model has them, the state of its algorithm, its verbs (default those of its kind, {@link KindVerbs}), its
+ * answers (default those of its kind), its fit and predict channels, its probe table and the paths its algorithm logs
+ * beyond its channels.
+ */
+export interface EstimatorTypes {
+  readonly hyper: object
+  readonly kind: EstimatorKind
+  readonly params: Json
+  readonly state?: unknown
+  readonly verbs?: Verbs & FittedFacts
+  readonly answers?: unknown
+  readonly fit?: unknown
+  readonly predict?: unknown
+  readonly probes?: unknown
+  readonly paths?: string
+}
+
+/**
+ * An estimator on the observable base written by what it is made of, the type a factory returns:
+ * `EstimatorOf<{ hyper: HuberHyper; kind: 'regressor'; params: HuberParams; state: HuberState; fit: HuberFit }>`.
+ * Fields left out take their defaults (no channels, no probes of its own, the verbs and answers of the kind). It is
+ * {@link ObservableEstimator} with its twelve parameters filled in, for code that must say its return type (a library
+ * factory under `isolatedDeclarations`) and for a reader.
+ *
+ * @example
+ * ```ts
+ * import type { EstimatorOf } from 'omai-engine/estimator'
+ * // A regressor with one hyperparameter, whose fitted parameters are a mean, fitted by steps of a state.
+ * type MeanModel = EstimatorOf<{
+ *   hyper: { readonly shrink: number }
+ *   kind: 'regressor'
+ *   params: { readonly mean: number }
+ *   state: { readonly i: number; readonly m: number }
+ * }>
+ * ```
+ */
+export type EstimatorOf<T extends EstimatorTypes> = ObservableEstimator<
+  T['hyper'],
+  T extends { readonly state: infer X } ? X : unknown,
+  T['params'],
+  T extends { readonly verbs: infer X extends Verbs & FittedFacts } ? X : KindVerbs<T['kind']>,
+  T extends { readonly paths: infer X extends string } ? X : never,
+  T extends { readonly answers: infer X } ? X : AnswersOf<T['kind']>,
+  T extends { readonly fit: infer X } ? X : NoChannels,
+  T extends { readonly predict: infer X } ? X : NoChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  T extends { readonly probes: infer X } ? X : NoProbes
+>
 
 /** What a particular declares over the observable base. */
 export interface ObservableParticular<
@@ -281,7 +389,13 @@ export interface ObservableParticular<
   F,
   Q,
   O = never,
-> extends Omit<IterativeParticular<H, S, P, V, K>, 'verbs' | 'logs'> {
+  R = NoProbes,
+> extends Omit<IterativeParticular<H, S, P, V, K>, 'verbs' | 'logs' | 'probes'> {
+  /**
+   * The model's own probes, as a table (see `probe`): each is given the data, the hyperparameters and the fitted value
+   * of a state beside the state. A session's `probe` is typed for them, and `probes` lists them.
+   */
+  readonly probes?: R
   /**
    * What a fit records with nothing switched on, for a method whose training curves are part of what it returns
    * (default nothing). Switched-on channels are recorded beside them.
@@ -353,11 +467,12 @@ export function observable<
   FC = NoChannels,
   C = NoChannels,
   O = never,
+  R extends ProbeTable<S, ModelProbeContext<S, H>> = NoProbes,
 >(
-  p: ObservableParticular<H, S, P, V, K, A, F, Q, O>,
+  p: ObservableParticular<H, S, P, V, K, A, F, Q, O, R>,
   hyper: H = p.defaults,
   choices: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> } = {},
-): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O> {
+): ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O, R> {
   const tables = withStandardChannels(p.channels)
   type FitChoices = ChannelChoices<F & StandardChannels> | undefined
   type PredictChoices = ChannelChoices<Q & StandardChannels> | undefined
@@ -416,6 +531,7 @@ export function observable<
   return {
     ...base,
     channels: channelListing(tables),
+    probes: { ...paramsProbeInfo(), ...kindProbeInfo(p.kind), ...probeInfo(p.probes ?? {}) },
     withObservables: (next: { readonly fit?: ChannelChoices<F>; readonly predict?: ChannelChoices<Q> }) =>
       observable(p, hyper, next),
     fit: (data: LearnData, options: FitOptions = {}) => {
@@ -433,5 +549,5 @@ export function observable<
         finish(fitted as IterativeFitted<P, Verbs_>, observedOn(tape, tables.fit, chosen.names, logs)),
       )
     },
-  } as unknown as ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O>
+  } as unknown as ObservableEstimator<H, S, P, V, K, A, F, Q, FC, C, O, R>
 }
