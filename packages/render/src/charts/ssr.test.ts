@@ -1,6 +1,7 @@
 import * as echarts from 'echarts'
 import { normal } from 'omai-engine/dists'
 import { describe, expect, it } from 'vitest'
+import { figure } from '../figure/figure.ts'
 import { withMarginals } from '../figure/grid.ts'
 import { barChart, histogram, paretoChart } from './bars.ts'
 import { subplots } from './compose.ts'
@@ -97,5 +98,63 @@ describe('server-side rendering', () => {
       }),
     ]
     for (const o of options) expect(render(o)).toContain('<svg')
+  })
+
+  it('keeps the title of a log y axis inside the figure', () => {
+    // The powers of ten are wide labels, and ECharts moves the title out past them: it was drawn left of x = 0.
+    const svg = render(
+      cartesian([lines([{ x: [1, 2, 3], y: [1, 1e-6, 1e-12] }])], {
+        y: { label: 'excess objective', scale: 'log' },
+      }),
+    )
+    // The rotated title: `matrix(0,-1,1,0,e,f)` maps the text's own y to x = y + e, and the text is 11 px high.
+    const m = /<text[^>]*y="([-\d.]+)" transform="matrix\(0,-1,1,0,([-\d.]+),[-\d.]+\)"[^>]*>excess objective</.exec(
+      svg,
+    )
+    expect(m).not.toBeNull()
+    const centre = Number(m?.[1]) + Number(m?.[2])
+    expect(centre - 5.5).toBeGreaterThanOrEqual(0)
+  })
+
+  it('keeps axis titles inside a figure whose padding is too small for them', () => {
+    const fig = figure({ width: 400, height: 250, padding: { top: 10, right: 10, bottom: 10, left: 20 } })
+    const svg = render(
+      cartesian([lines([{ x: [0, 1, 2], y: [-4, 0, 4] }])], {
+        figure: fig,
+        x: { label: 'reading' },
+        y: { label: 'value' },
+      }),
+    )
+    const y = /<text[^>]*y="([-\d.]+)" transform="matrix\(0,-1,1,0,([-\d.]+),[-\d.]+\)"[^>]*>value</.exec(svg)
+    const x = /<text[^>]*y="([-\d.]+)" transform="translate\([-\d.]+ ([-\d.]+)\)"[^>]*>reading</.exec(svg)
+    expect(Number(y?.[1]) + Number(y?.[2]) - 5.5).toBeGreaterThanOrEqual(0)
+    expect(Number(x?.[1]) + Number(x?.[2]) + 5.5).toBeLessThanOrEqual(250)
+  })
+
+  it('stretches a heatmap over its plotting box (no letterboxed cells)', () => {
+    // A wide grid of square cells in a box of another shape: the SVG <image> keeps the picture's aspect unless its own
+    // width and height have that aspect, so it is drawn at its size in pixels and scaled onto the box.
+    const z = [
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      [2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    ]
+    const option = heatmapChart(z, { smooth: 'cells' }) as { grid: { width: number; height: number }[] }
+    const svg = render(option)
+    const m =
+      /<image[^>]*href="data:image\/png;base64,([^"]+)"[^>]*width="([\d.]+)" height="([\d.]+)" transform="matrix\(([\d.]+),0,0,([\d.]+),/.exec(
+        svg,
+      )
+    expect(m).not.toBeNull()
+    // The PNG's own size, from its header.
+    const png = atob(m?.[1] ?? '')
+    const word = (at: number): number =>
+      ((png.charCodeAt(at) * 256 + png.charCodeAt(at + 1)) * 256 + png.charCodeAt(at + 2)) * 256 +
+      png.charCodeAt(at + 3)
+    const [width, height, sx, sy] = [m?.[2], m?.[3], m?.[4], m?.[5]].map(Number) as [number, number, number, number]
+    expect([width, height]).toEqual([word(16), word(20)])
+    const grid = option.grid[0] as { width: number; height: number }
+    expect(width * sx).toBeCloseTo(grid.width, 0)
+    expect(height * sy).toBeCloseTo(grid.height, 0)
   })
 })

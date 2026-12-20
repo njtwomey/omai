@@ -176,7 +176,7 @@ export function imageSeries(
     // A PNG data URL draws anywhere (SVG, export, server rendering) but a browser decodes it before it can paint, so a
     // chart that updates often shows blank frames; `reencodeImages` swaps the pixels in for a canvas, which paints at once.
     // The PNG is encoded when the item is first drawn, so a chart drawn from canvases never pays for it.
-    renderItem: imageRenderer(() => pngDataUrl(pixels), x, y, opacity),
+    renderItem: imageRenderer(() => pngDataUrl(pixels), pixels, x, y, opacity),
     omaiImage: { pixels, x, y, opacity },
     clip: true,
     silent: true,
@@ -215,15 +215,19 @@ export function reencodeImages(series: readonly SeriesOption[], encode: ImageEnc
     if (source === undefined) return s
     return {
       ...s,
-      renderItem: imageRenderer(() => encode(source.pixels), source.x, source.y, source.opacity),
+      renderItem: imageRenderer(() => encode(source.pixels), source.pixels, source.x, source.y, source.opacity),
     } as unknown as SeriesOption
   })
 }
 
 // The renderItem of an image series: the image (a data URL, or a canvas) stretched over a data rectangle. The image is
-// made on the first draw and kept, so a series that is never drawn never encodes its pixels.
+// made on the first draw and kept, so a series that is never drawn never encodes its pixels. It is drawn at its own size
+// in pixels and scaled onto the rectangle: an SVG `<image>` given the rectangle's size keeps the picture's aspect
+// (`preserveAspectRatio` defaults to meet, and zrender writes none), so a field whose rectangle is wider than its
+// pixels came out letterboxed, square cells in a band of background, in an exported or server-rendered SVG.
 function imageRenderer(
   make: () => unknown,
+  size: { readonly width: number; readonly height: number },
   x: Range,
   y: Range,
   opacity: number,
@@ -237,9 +241,15 @@ function imageRenderer(
     }
     const [x0 = 0, y1 = 0] = api.coord([x[0], y[0]])
     const [x1 = 0, y0 = 0] = api.coord([x[1], y[1]])
+    const width = Math.max(1, size.width)
+    const height = Math.max(1, size.height)
     return {
       type: 'image',
-      style: { image, x: x0, y: y0, width: x1 - x0, height: y1 - y0, opacity },
+      x: x0,
+      y: y0,
+      scaleX: (x1 - x0) / width,
+      scaleY: (y1 - y0) / height,
+      style: { image, x: 0, y: 0, width, height, opacity },
       silent: true,
     }
   }
@@ -429,15 +439,16 @@ export function heatmap(z: TensorLike, options: HeatmapOptions = {}): Layer {
   if (isModeless(options)) return deferMode((mode) => heatmap(z, { ...options, mode }))
   const { g, xs, ys, dx, dy, xr, yr, domain, hi, stops, levels, bandColours, paint } = paintedField(z, options)
   const opacity = options.opacity ?? 1
+  const pixels = paint()
   const series: SeriesOption[] = [
-    imageSeries(paint(), xr, yr, {
+    imageSeries(pixels, xr, yr, {
       ...(options.name === undefined ? {} : { name: options.name }),
       opacity,
     }),
   ]
   // A selection on the colour bar repaints the image with the values outside it dimmed.
   const recolour = (keep: ValueFilter | undefined, encode: ImageEncoder): Record<string, unknown> => ({
-    renderItem: imageRenderer(() => encode(paint(keep)), xr, yr, opacity),
+    renderItem: imageRenderer(() => encode(paint(keep)), pixels, xr, yr, opacity),
   })
   const showBar = options.colourBar ?? true
   if (showBar) series.push({ type: 'scatter', name: '__colourbar', data: [], silent: true } as SeriesOption)
