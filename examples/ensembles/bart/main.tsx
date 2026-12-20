@@ -5,13 +5,13 @@
  *
  * Friedman's function uses five of the ten features (`friedman1`, noise of standard deviation 1),
  * and its truth holds the function, the noise and which features matter. BART is a sum of 50 small
- * trees whose posterior is sampled by backfitting: 100 sweeps of burn-in, then 200 kept draws. The
+ * trees whose posterior is sampled by backfitting: 100 sweeps of burn-in, then 50 kept draws. The
  * tape gives, every sweep, the noise standard deviation the sampler holds (it should settle near
  * the true 1), the error of the sum of trees on the training rows, and the share of the splits
- * that use each feature (it should go to the five that matter). On 300 fresh rows the posterior
- * mean is compared with the true function, the 90% credible intervals are checked for how often
- * they hold it, a second chain from another key is compared with the first, and a random forest is the
- * baseline.
+ * that use each feature (it should go to the five that matter). Four chains run side by side, 50
+ * kept draws each, and R-hat and the effective sample size of the noise say whether they agree.
+ * On 300 fresh rows the posterior mean is compared with the true function, the 90% credible
+ * intervals are checked for how often they hold it, and a random forest is the baseline.
  */
 import { generate } from 'omai-engine/data'
 import { friedman1 } from 'omai-engine/datasets'
@@ -32,7 +32,7 @@ export const meta: ExampleModule['meta'] = {
 }
 
 const BURN = 100
-const DRAWS = 200
+const DRAWS = 50
 const SHOWN = 60
 
 interface Result {
@@ -60,7 +60,7 @@ export function run(): Outcome<Result> {
 
   // the sampler with its noise, training error and split shares recorded every sweep
   const model = bart({ trees: 50, burn: BURN, draws: DRAWS }).withObservables({
-    fit: { 'bart/sigma': true, 'solver/rmse': true, 'bart/splitShare': true },
+    fit: { 'bart/sigma': true, 'solver/rmse': true, 'bart/splitShare': true, 'bart/rhat': true, 'bart/ess': true },
   })
   // no checkpoints: the state holds every kept draw, so a checkpoint a few sweeps would be large;
   // an earlier sweep is the run replayed from its start
@@ -78,9 +78,9 @@ export function run(): Outcome<Result> {
   const held = item(mean(lessEqual(abs(sub(target, predicted)), half)))
   // the model at the end of burn-in, before any draw was kept, for comparison
   const burnt = session.fittedAt(BURN)
-  // a second chain from another key: how far apart two chains end is a check of the mixing
-  const other = bart({ trees: 50, burn: BURN, draws: DRAWS }).fit(data, { key: key(3) })
-  const chainGap = rms(other.predict(fresh.x), predicted)
+  // whether the four chains agree: R-hat and the effective sample size of the noise at the end
+  const rhat = toFlat(fitted.observed['bart/rhat'].values).at(-1) ?? Number.NaN
+  const ess = toFlat(fitted.observed['bart/ess'].values).at(-1) ?? Number.NaN
   const forest = randomForestRegressor({ nEstimators: 100 }).fit(data, { key: key(2) })
   const relevant = (truth.relevantFeatures ?? []) as number[]
   const onRelevant = relevant.reduce((total, j) => total + (split[j] ?? 0), 0)
@@ -93,8 +93,8 @@ export function run(): Outcome<Result> {
       `BART after burn-in only ${fmt(rms(burnt.predict(fresh.x), target))}, ` +
       `random forest ${fmt(rms(forest.predict(fresh.x), target))}`,
     `the 90% credible interval holds the true function on ${fmt(held)} of the fresh rows`,
-    `a second chain's mean is ${fmt(chainGap)} from this one's (rms), ` +
-      `against a posterior sd of ${fmt(item(mean(std)))}`,
+    `R-hat of the noise over the four chains ${fmt(rhat)}, effective sample size ${ess.toFixed(0)} ` +
+      `of their ${toFlat(fitted.sigmaTrace).length} draws; posterior sd of the function ${fmt(item(mean(std)))}`,
   ]
   const first = (v: Value): number[] => toFlat(slice(v, [0], [SHOWN]))
   return {

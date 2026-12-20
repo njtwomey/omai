@@ -11,7 +11,7 @@ One small bug was fixed in the library (section 5); everything else is listed fo
 | ---- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------------------------- |
 | 1    | `semiSupervisedClassifier`, FixMatch  | With its default views it ends far below the supervised baseline on two moons (held-out 0.657 against 0.858) while reporting 0.92 confidence                                                                                                     | wrong result (by default) | fixed (strong view 0.3)                  |
 | 2    | every estimator session               | A session keeps about 100 checkpoints of the whole state whatever its size: the BART session tape was 141 MB, a 1000-step network session 15 MB; the estimator session cannot set the interval                                                   | slow / large              | fixed (interval passed on)               |
-| 3    | `bart`                                | One chain of the default length under-covers: 90% intervals hold the true function on 0.74 of fresh rows; a second chain's mean is 1.45 (rms) away, more than the posterior sd of 1.06. No multi-chain run or R-hat on the estimator             | missing observables       | listed                                   |
+| 3    | `bart`                                | One chain of the default length under-covers: 90% intervals hold the true function on 0.74 of fresh rows; a second chain's mean is 1.45 (rms) away, more than the posterior sd of 1.06. No multi-chain run or R-hat on the estimator             | missing observables       | fixed (four chains, R-hat)               |
 | 4    | `coxRegression`, `tobit` (and others) | `solver: { kind: 'lbfgs' }` throws "outside the method's space"                                                                                                                                                                                  | crash on reasonable input | fixed in `coxRegression`; pattern listed |
 | 5    | `bart`                                | The run event declares `solver/sigma`, `solver/leaves`, `solver/fitted`, `solver/splitShare`, but the tape holds `bart/sigma` and the rest; `splitShare` is declared role `state` and written `output`                                           | wrong observables         | listed                                   |
 | 6    | `coxRegression`                       | `params.iterations` is the count of objective evaluations (5), `coxPh` reports solver steps (4) for the same fit                                                                                                                                 | wrong number              | listed                                   |
@@ -99,6 +99,15 @@ Weak spots:
   mode. With 500 draws coverage was 0.80, and with 200 trees and 500 draws 0.96 (40 s). `bart` has `sigmaTrace` and
   `variableCounts` but no way to run several chains and no R-hat, though `rhat` exists in
   `packages/engine/src/lib/sampling/diagnostics/convergence.ts:82`. Category: missing observables.
+
+  **Done** (commit "ensembles: BART samples four chains and reports R-hat and the effective sample size"). `bart`
+  takes `chains` (default 4, run side by side, one sweep of each a step, the first on the keys a single chain had)
+  and `draws` is now per chain (default 50: 200 kept in all). `bart/rhat` and `bart/ess` are the library's `rhat`
+  and `ess` of the noise over the chains' kept draws; `sigmaTrace` is `[chains, draws]`. Measured on this example's
+  data (fresh rows, 90% intervals): one chain of 200 held the function on 0.81 and 0.78 (two seeds, error 1.47 and
+  1.33, 3.3 s); four chains of 50 on 0.97 and 0.96 (error 1.06 and 1.19, 6.4 s); four of 200 on 0.98 (13 s). R-hat of
+  the noise was 1.29 to 1.67 in every multi-chain run, so it flags the non-mixing this section describes. The example
+  now runs the default chains: coverage 0.93, error 1.18, R-hat 1.30 and an effective sample size of 11 of 200 draws.
 - The run event of a `bart` fit declares the metrics `solver/sigma`, `solver/rmse`, `solver/acceptance`,
   `solver/leaves` and the tensors `solver/fitted`, `solver/splitShare` (role `state`): the algorithm's schema
   (`packages/engine/src/lib/ensembles/bart.ts:476`) prefixed by the observable base. The tape holds `bart/sigma`,

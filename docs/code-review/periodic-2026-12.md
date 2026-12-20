@@ -318,6 +318,14 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   (now on agents too), not a new value of `checkpointEvery` (0 or `'off'`). For: one switch, with one meaning across
   trace and the bases, and its replay from the start is already tested. Against: two options to read for one
   question; `checkpointEvery` now refuses anything but a positive whole number and its message names `past: false`.
+- BART samples several chains (`chains`, default 4) and reports `bart/rhat` and `bart/ess`, the library's
+  rank-normalised R-hat and bulk ESS of the noise over the chains' kept draws. Decision: four chains of 50 draws by
+  default (`draws` is now per chain). For: Vehtari et al. (2021) recommend four chains for R-hat; on Friedman's
+  function the 90% intervals hold the truth on 0.96 to 0.97 of fresh rows against 0.78 to 0.81 for the old single
+  chain of 200, with a lower error, and the same 200 draws for a prediction. Against: twice the time of the old default
+  (each chain burns in on its own; 6.4 s against 3.3 s on 200 rows), and R-hat is of the noise only: the fitted
+  function at each row is not tracked (it would put the fit of every draw in the state that checkpoints copy). The
+  noise's R-hat was above 1.29 in every unmixed run, so it does flag them. `bartAlgorithm` keeps one chain by default.
 
 Still open:
 - Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move

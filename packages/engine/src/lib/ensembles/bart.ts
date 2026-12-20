@@ -20,6 +20,7 @@ import {
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
 import { lstsq } from '../numerics/linalg/index.ts'
 import { chisquare, foldIn, type Key, normal, uniform } from '../random/index.ts'
+import { ess, rhat } from '../sampling/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
   add,
@@ -96,6 +97,8 @@ export type BartDraw = {
   readonly trees: readonly BartTree[]
   /** The noise standard deviation in the target's units. */
   readonly sigma: number
+  /** The chain the draw is from (0 when there is one). */
+  readonly chain: number
 }
 
 /** The options of {@link bartAlgorithm}. */
@@ -113,8 +116,13 @@ export interface BartOptions {
   readonly beta?: number
   /** Sweeps thrown away before draws are kept (default 100). */
   readonly burn?: number
-  /** Draws kept, one per sweep (default 200). */
+  /** Draws kept by each chain, one per sweep (default 200). */
   readonly draws?: number
+  /**
+   * Chains sampled side by side from their own keys, one sweep of each a step (default 1). Their kept draws are pooled,
+   * and with two or more each step reports R-hat and the effective sample size of the noise over them.
+   */
+  readonly chains?: number
   /** A known noise standard deviation; `null` (default) samples it. */
   readonly sigma?: number | null
 }
@@ -124,21 +132,28 @@ type Grown = BartTree & {
   readonly slot: I
 }
 
-/** The state of {@link bartAlgorithm}. */
-export interface BartState {
+/** One chain of {@link bartAlgorithm}: its trees, their fits, its noise. */
+export interface BartChain {
   readonly trees: readonly Grown[]
   /** Each tree's fit at the training rows, `[trees, n]`, and their sum `[n]`, in the units of the scaled target. */
   readonly fits: F
   readonly total: F
   /** The noise standard deviation in the units of the scaled target. */
   readonly sigma: number
-  readonly iteration: number
   /** The share of the last sweep's tree moves that were accepted. */
   readonly acceptance: number
+}
+
+/** The state of {@link bartAlgorithm}. */
+export interface BartState {
+  /** Every chain, each at the same sweep. */
+  readonly chains: readonly BartChain[]
+  readonly iteration: number
+  /** The kept draws of every chain, sweep by sweep, and within a sweep chain by chain. */
   readonly draws: readonly BartDraw[]
 }
 
-/** What every sweep of {@link bartAlgorithm} can report. */
+/** What every sweep of {@link bartAlgorithm} can report; with several chains, their mean (the fit) or pool (the splits). */
 export interface BartChannels {
   readonly sigma: RealSteps
   readonly rmse: RealSteps
@@ -146,6 +161,10 @@ export interface BartChannels {
   readonly leaves: RealSteps
   readonly fitted: TensorSteps
   readonly splitShare: TensorSteps
+  /** R-hat of the noise over the chains' kept draws so far (two chains and four draws each at least). */
+  readonly rhat: RealSteps
+  /** The bulk effective sample size of the noise over the chains' kept draws so far. */
+  readonly ess: RealSteps
 }
 
 /**
@@ -154,7 +173,7 @@ export interface BartChannels {
  * @example
  * ```ts
  * import { bartChannels } from 'omai-engine/ensembles'
- * Object.keys(bartChannels) // => ['sigma', 'rmse', 'acceptance', 'leaves', 'fitted', 'splitShare']
+ * Object.keys(bartChannels) // => ['sigma', 'rmse', 'acceptance', 'leaves', 'fitted', 'splitShare', 'rhat', 'ess']
  * ```
  */
 export const bartChannels: ChannelTable<BartChannels> = {
@@ -164,6 +183,11 @@ export const bartChannels: ChannelTable<BartChannels> = {
   leaves: stepChannels.real('mean number of leaves per tree'),
   fitted: stepChannels.float64('the sum of trees at the training rows', 'rows'),
   splitShare: stepChannels.float64('the share of all splits that use each feature', 'features'),
+  rhat: stepChannels.real(
+    'R-hat of the noise sd over the chains’ kept draws (rank-normalised split R-hat); above 1.01 they disagree',
+    'lower',
+  ),
+  ess: stepChannels.real('bulk effective sample size of the noise sd over the chains’ kept draws', 'higher'),
 }
 
 const depthOf = (id: number): number => 31 - Math.clz32(id)
@@ -211,18 +235,42 @@ interface Prepared {
   readonly range: number
 }
 
-/** The model at a sweep, in the target's units: the noise, the mean size of a tree, the fit and the use of each feature. */
+/**
+ * The model at a sweep, in the target's units: the noise, the mean size of a tree, the fit and the use of each feature,
+ * each the mean over the chains (the splits pooled over them).
+ */
 function readingsOf(
   p: Prepared,
   s: BartState,
 ): { readonly sigma: number; readonly leaves: number; readonly fitted: F; readonly splitShare: F } {
-  const used = cast(splitCounts(s.trees, p.d), 'float64') as F
+  const trees = s.chains.flatMap((c) => c.trees)
+  const used = cast(splitCounts(trees, p.d), 'float64') as F
+  const chains = s.chains.length
   return {
-    sigma: s.sigma * p.range,
-    leaves: s.trees.reduce((a, t) => a + t.splits.length + 1, 0) / Math.max(1, s.trees.length),
-    fitted: add(mul(s.total, p.range), p.middle) as F,
+    sigma: (s.chains.reduce((a, c) => a + c.sigma, 0) / chains) * p.range,
+    leaves: trees.reduce((a, t) => a + t.splits.length + 1, 0) / Math.max(1, trees.length),
+    fitted: add(mul(mean(stack(s.chains.map((c) => c.total)), 0), p.range), p.middle) as F,
     splitShare: div(used, Math.max(1, item(sum(used)))) as F,
   }
+}
+
+/**
+ * The noise of the kept draws, `[chains, draws]` (the draws of each chain in the order they were kept), from draws
+ * listed in any order.
+ */
+function sigmaByChain(draws: readonly BartDraw[], chains: number): F {
+  const sigma = tensor(draws.map((d) => d.sigma)) as F
+  const chain = tensor(draws.map((d) => d.chain))
+  return stack(toFlat(arange(chains)).map((c) => maskedSelect(sigma, equal(chain, c)))) as F
+}
+
+/** R-hat and the bulk effective sample size of the noise over the chains, once two chains have four draws each. */
+function convergenceOf(draws: readonly BartDraw[], chains: number): { readonly rhat?: number; readonly ess?: number } {
+  if (chains < 2 || draws.length < 4 * chains) return {}
+  const sigma = sigmaByChain(draws, chains)
+  const r = rhat(sigma)
+  const e = ess(sigma)
+  return { ...(Number.isFinite(r) ? { rhat: r } : {}), ...(Number.isFinite(e) ? { ess: e } : {}) }
 }
 
 function prepare(data: LearnData): Prepared {
@@ -464,8 +512,10 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
   const beta = options.beta ?? 2
   const burn = options.burn ?? 100
   const draws = options.draws ?? 200
+  const chains = options.chains ?? 1
   const known = options.sigma ?? null
   if (!(Number.isInteger(count) && count >= 1)) throw new OmaiError('value', `${WHO}: trees must be at least 1`)
+  if (!(Number.isInteger(chains) && chains >= 1)) throw new OmaiError('value', `${WHO}: chains must be at least 1`)
   if (known !== null && !(known > 0)) throw new OmaiError('value', `${WHO}: a known sigma must be positive`)
   const p = prepare(data)
   const priors: Priors = { alpha, beta, leaf: (0.5 / (k * Math.sqrt(count))) ** 2 }
@@ -474,13 +524,15 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
 
   return {
     name: 'bart',
-    config: { trees: count, k, nu, q, alpha, beta, burn, draws, sigma: known },
+    config: { trees: count, k, nu, q, alpha, beta, burn, draws, chains, sigma: known },
     schema: channels({
       metrics: {
         sigma: { description: bartChannels.sigma.description },
         rmse: { description: bartChannels.rmse.description, direction: 'lower' },
         acceptance: { description: bartChannels.acceptance.description },
         leaves: { description: bartChannels.leaves.description },
+        rhat: { description: bartChannels.rhat.description, direction: 'lower' },
+        ess: { description: bartChannels.ess.description, direction: 'higher' },
       },
       tensors: {
         fitted: { role: 'state', description: bartChannels.fitted.description, shape: ['n'] },
@@ -490,66 +542,42 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
     init: () => {
       const start = item(mean(p.y)) / count
       const stump: Grown = { splits: [], slot: zeros([p.n], { dtype: 'int32' }) as I, values: [start] }
-      return {
+      // Every chain starts from the same stumps; their keys tell them apart.
+      const chain: BartChain = {
         trees: Array.from({ length: count }, () => stump),
         fits: full([count, p.n], start) as F,
         total: full([p.n], start * count) as F,
         sigma: known === null ? rough : known / p.range,
-        iteration: 0,
         acceptance: 0,
-        draws: [],
       }
+      return { chains: toFlat(arange(chains)).map(() => chain), iteration: 0, draws: [] }
     },
     step: (s, ctx) => {
-      const sweep = ctx.key
-      const variance = s.sigma ** 2
-      const fits = [...(unstack(s.fits, 0) as F[])]
-      let total = s.total
-      let accepted = 0
-      const trees = s.trees.map((tree, j) => {
-        const own = foldIn(sweep, j)
-        const residual = add(sub(p.y, total), fits[j] as F) as F
-        const moved = move(p, tree, residual, variance, priors, foldIn(own, 0))
-        if (moved !== undefined) accepted++
-        const next = moved ?? tree
-        const leaves = leavesOf(next.splits).length
-        const values = leafValues(next.slot, leaves, residual, variance, priors.leaf, foldIn(own, 1))
-        const fit = take(values, next.slot, 0) as F
-        total = add(sub(total, fits[j] as F), fit) as F
-        fits[j] = fit
-        return { splits: next.splits, slot: next.slot, values: toFlat(values) }
-      })
-      const sigma =
-        known === null
-          ? Math.sqrt(
-              (nu * lambda + item(sum(square(sub(p.y, total))))) / item(chisquare(foldIn(sweep, count), [], nu + p.n)),
-            )
-          : known / p.range
       const iteration = s.iteration + 1
-      const kept: BartDraw = {
-        trees: trees.map((t) => ({ splits: t.splits, values: t.values })),
-        sigma: sigma * p.range,
-      }
-      return {
-        trees,
-        fits: stack(fits) as F,
-        total,
-        sigma,
-        iteration,
-        acceptance: accepted / count,
-        draws: iteration > burn && s.draws.length < draws ? [...s.draws, kept] : s.draws,
-      }
+      // The first chain draws from the step's key, as a single chain always has; the others from keys of their own.
+      const swept = s.chains.map((c, i) => sweepOf(c, i === 0 ? ctx.key : foldIn(ctx.key, count + i)))
+      const kept: BartDraw[] =
+        iteration > burn && iteration <= burn + draws
+          ? swept.map((c, i) => ({
+              trees: c.trees.map((t) => ({ splits: t.splits, values: t.values })),
+              sigma: c.sigma * p.range,
+              chain: i,
+            }))
+          : []
+      return { chains: swept, iteration, draws: kept.length > 0 ? [...s.draws, ...kept] : s.draws }
     },
     done: (s) => (s.iteration >= burn + draws ? 'completed' : undefined),
     reason: (s) => (s.iteration >= burn + draws ? 'all the draws are taken' : undefined),
     observe: (s) => {
       const r = readingsOf(p, s)
+      const each = (f: (c: BartChain) => number): number => s.chains.reduce((a, c) => a + f(c), 0) / s.chains.length
       return {
         metrics: {
           sigma: r.sigma,
-          rmse: item(sqrt(mean(square(sub(p.y, s.total))))) * p.range,
-          ...(s.iteration === 0 ? {} : { acceptance: s.acceptance }),
+          rmse: each((c) => item(sqrt(mean(square(sub(p.y, c.total)))))) * p.range,
+          ...(s.iteration === 0 ? {} : { acceptance: each((c) => c.acceptance) }),
           leaves: r.leaves,
+          ...convergenceOf(s.draws, s.chains.length),
         },
         tensors: {
           fitted: { role: 'state', value: r.fitted },
@@ -557,6 +585,34 @@ export function bartAlgorithm(data: LearnData, options: BartOptions = {}): Algor
         },
       }
     },
+  }
+
+  /** One sweep of a chain: each tree moved and given fresh leaves on the residual of the others, then the noise. */
+  function sweepOf(s: BartChain, sweep: Key): BartChain {
+    const variance = s.sigma ** 2
+    const fits = [...(unstack(s.fits, 0) as F[])]
+    let total = s.total
+    let accepted = 0
+    const trees = s.trees.map((tree, j) => {
+      const own = foldIn(sweep, j)
+      const residual = add(sub(p.y, total), fits[j] as F) as F
+      const moved = move(p, tree, residual, variance, priors, foldIn(own, 0))
+      if (moved !== undefined) accepted++
+      const next = moved ?? tree
+      const leaves = leavesOf(next.splits).length
+      const values = leafValues(next.slot, leaves, residual, variance, priors.leaf, foldIn(own, 1))
+      const fit = take(values, next.slot, 0) as F
+      total = add(sub(total, fits[j] as F), fit) as F
+      fits[j] = fit
+      return { splits: next.splits, slot: next.slot, values: toFlat(values) }
+    })
+    const sigma =
+      known === null
+        ? Math.sqrt(
+            (nu * lambda + item(sum(square(sub(p.y, total))))) / item(chisquare(foldIn(sweep, count), [], nu + p.n)),
+          )
+        : known / p.range
+    return { trees, fits: stack(fits) as F, total, sigma, acceptance: accepted / count }
   }
 }
 
@@ -569,14 +625,24 @@ export interface BartHyper {
   readonly alpha: number
   readonly beta: number
   readonly burn: number
+  /** Draws kept by each chain (default 50: 200 in all over the default four chains). */
   readonly draws: number
+  /**
+   * Chains sampled side by side (default 4). Each burns in on its own, so four chains of 50 draws cost twice one chain
+   * of 200; their draws are pooled for the prediction, and `bart/rhat` and `bart/ess` say whether they agree. Four is
+   * what Vehtari et al. (2021) recommend for R-hat; one chain has no R-hat, and on Friedman's first function its 90%
+   * intervals held the true function on 0.78 to 0.81 of fresh rows against 0.96 to 0.97 for four chains of 50.
+   */
+  readonly chains: number
   /** A known noise standard deviation; `null` samples it. */
   readonly sigma: number | null
 }
 
 /** The fitted parameters of {@link bart}: the kept draws, and what puts them back in the target's units. */
 export type BartParams = {
+  /** The kept draws of every chain, pooled. */
   readonly draws: readonly BartDraw[]
+  readonly chains: number
   readonly middle: number
   readonly range: number
   readonly nFeatures: number
@@ -592,7 +658,7 @@ export interface BartVerbs {
   readonly predictWithStd: (x: TensorLike) => { readonly mean: Tensor; readonly std: Tensor }
   /** The coefficient of determination of the mean on a labelled dataset. */
   readonly score: (data: LearnData) => number
-  /** The noise standard deviation of every kept draw, `[draws]`. */
+  /** The noise standard deviation of every kept draw by chain, `[chains, draws]` (ready for `rhat` and `ess`). */
   readonly sigmaTrace: Tensor
   /** How many splits of each draw use each feature, `[draws, d]`. */
   readonly variableCounts: Tensor
@@ -609,6 +675,10 @@ export interface BartFitChannels {
   readonly 'bart/leaves': RealSteps
   readonly 'bart/fitted': TensorSteps
   readonly 'bart/splitShare': TensorSteps
+  /** R-hat of the noise sd over the chains' kept draws: above 1.01 the chains have not mixed. */
+  readonly 'bart/rhat': RealSteps
+  /** The bulk effective sample size of the noise sd over the chains' kept draws. */
+  readonly 'bart/ess': RealSteps
 }
 
 /** The predict channels of {@link bart}. */
@@ -624,6 +694,8 @@ const FIT: ChannelTable<BartFitChannels> = {
   'bart/leaves': bartChannels.leaves,
   'bart/fitted': bartChannels.fitted,
   'bart/splitShare': bartChannels.splitShare,
+  'bart/rhat': bartChannels.rhat,
+  'bart/ess': bartChannels.ess,
 }
 
 /**
@@ -645,10 +717,12 @@ const BART_CONTRACT: Contract<BartState> = {
     description: bartChannels.splitShare.description,
     shape: ['d'],
   }),
+  'bart/rhat': scalar({ from: 'rhat', description: bartChannels.rhat.description, direction: 'lower' }),
+  'bart/ess': scalar({ from: 'ess', description: bartChannels.ess.description, direction: 'higher' }),
 }
 
 /** The sampler's paths of the model's quantities, which the `bart/` ones replace on the estimator's tape. */
-const MOVED = ['solver/sigma', 'solver/leaves', 'solver/fitted', 'solver/splitShare']
+const MOVED = ['solver/sigma', 'solver/leaves', 'solver/fitted', 'solver/splitShare', 'solver/rhat', 'solver/ess']
 
 const PREDICT: ChannelTable<BartPredictChannels> = {
   'query/draws': onceChannel('the function of every kept draw at each query', valueTypes.float64(['draws', 'queries'])),
@@ -683,9 +757,11 @@ const bartChain =
 
 /**
  * Bayesian additive regression trees on the iterative base ({@link bartAlgorithm}): a posterior over sums of small trees,
- * so the prediction comes with its uncertainty. `sigmaTrace` and `variableCounts` show the sampler's noise and which
- * features it splits on; the fit of every sweep is a channel. With `sigma` given, the leaf model is normal with that
- * known noise.
+ * so the prediction comes with its uncertainty. Four chains are sampled side by side by default and their draws pooled;
+ * `bart/rhat` and `bart/ess` (R-hat and the effective sample size of the noise over the chains, from
+ * `sampling/diagnostics`) say whether they agree, and an R-hat above 1.01 says the intervals are not yet to be trusted.
+ * `sigmaTrace` (by chain) and `variableCounts` show the sampler's noise and which features it splits on; the fit of
+ * every sweep is a channel. With `sigma` given, the leaf model is normal with that known noise.
  *
  * @index estimator Bayesian additive regression trees with posterior draws.
  * @example
@@ -732,7 +808,8 @@ export const bart: EstimatorFactory<
       alpha: 0.95,
       beta: 2,
       burn: 100,
-      draws: 200,
+      draws: 50,
+      chains: 4,
       sigma: null,
     },
     hyperSpace: (h) =>
@@ -740,19 +817,27 @@ export const bart: EstimatorFactory<
         trees: int(1, Math.max(200, h.trees), { default: h.trees, label: 'trees' }),
         k: real(0.5, Math.max(5, h.k), { default: h.k, label: 'leaf shrinkage' }),
         burn: int(0, Math.max(1000, h.burn), { default: h.burn, label: 'burn-in sweeps' }),
-        draws: int(1, Math.max(1000, h.draws), { default: h.draws, label: 'kept draws' }),
+        draws: int(1, Math.max(1000, h.draws), { default: h.draws, label: 'kept draws per chain' }),
+        chains: int(1, Math.max(16, h.chains), { default: h.chains, label: 'chains' }),
       }),
     // The fit's key is the sampler's one source of randomness.
     algorithm: (data, h) => bartAlgorithm(data, h),
     maxSteps: (h) => h.burn + h.draws,
     params: (s, data): BartParams => {
       const p = prepare(data)
-      // A run stopped before any draw was kept answers with its last trees.
-      const last: BartDraw = {
-        trees: s.trees.map((t) => ({ splits: t.splits, values: t.values })),
-        sigma: s.sigma * p.range,
+      // A run stopped before any draw was kept answers with the last trees of each chain.
+      const last: BartDraw[] = s.chains.map((c, chain) => ({
+        trees: c.trees.map((t) => ({ splits: t.splits, values: t.values })),
+        sigma: c.sigma * p.range,
+        chain,
+      }))
+      return {
+        draws: s.draws.length > 0 ? s.draws : last,
+        chains: s.chains.length,
+        middle: p.middle,
+        range: p.range,
+        nFeatures: p.d,
       }
-      return { draws: s.draws.length > 0 ? s.draws : [last], middle: p.middle, range: p.range, nFeatures: p.d }
     },
     channels: { fit: FIT, predict: PREDICT },
     contract: () => BART_CONTRACT,
@@ -771,7 +856,7 @@ export const bart: EstimatorFactory<
         const total = item(sum(square(sub(truth, mean(truth))))) as number
         return total === 0 ? 0 : 1 - residual / total
       },
-      sigmaTrace: tensor(p.draws.map((d) => d.sigma)),
+      sigmaTrace: sigmaByChain(p.draws, p.chains),
       variableCounts: stack(p.draws.map((d) => splitCounts(d.trees, p.nFeatures))) as Tensor,
     }),
   }),
@@ -784,6 +869,7 @@ export const bart: EstimatorFactory<
     beta: 'number',
     burn: 'number',
     draws: 'number',
+    chains: 'number',
     sigma: 'number',
   },
 )

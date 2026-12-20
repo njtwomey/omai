@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { friedman1 } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { ess, rhat } from '../sampling/index.ts'
+import { slice, toArray, toFlat } from '../tensor/index.ts'
 import { type RunEvent, runAlgorithm } from '../trace/index.ts'
 import { type BartSplit, bart, bartAlgorithm } from './bart.ts'
 
@@ -82,6 +83,39 @@ describe('the sampler of additive regression trees', () => {
     const sigmas = toFlat(fitted.sigmaTrace)
     expect(sigmas.reduce((a, b) => a + b, 0) / sigmas.length).toBeLessThan(2)
   }, 60_000)
+})
+
+describe('several chains', () => {
+  const { data } = generate(friedman1, { key: key(0), knobs: { n: 100, noise: 1 } })
+  const fitted = bart({ trees: 10, burn: 30, draws: 20 })
+    .withObservables({ fit: { 'bart/rhat': true, 'bart/ess': true } })
+    .fit(data, { key: key(1) })
+
+  it('are four by default, their draws pooled and the noise of each kept by chain', () => {
+    expect(fitted.sigmaTrace.shape).toEqual([4, 20])
+    expect(fitted.predictDraws(data.x).shape).toEqual([80, 100])
+  })
+
+  it('report R-hat and the effective sample size of the noise over them, as the library computes them', () => {
+    const r = toFlat(fitted.observed['bart/rhat'].values)
+    const e = toFlat(fitted.observed['bart/ess'].values)
+    expect(r.at(-1)).toBeCloseTo(rhat(fitted.sigmaTrace), 12)
+    expect(e.at(-1)).toBeCloseTo(ess(fitted.sigmaTrace), 12)
+    // From the sweep at which each chain has four kept draws.
+    expect(r).toHaveLength(17)
+    // Short chains on Friedman's function have not mixed, and R-hat says so.
+    expect(r.at(-1)).toBeGreaterThan(1.01)
+  })
+
+  it('begin with the run of a single chain', () => {
+    const one = bart({ trees: 10, burn: 30, draws: 20, chains: 1 })
+      .withObservables({ fit: { 'bart/rhat': true } })
+      .fit(data, { key: key(1) })
+    expect(one.sigmaTrace.shape).toEqual([1, 20])
+    expect(toFlat(one.sigmaTrace)).toEqual(toFlat(slice(fitted.sigmaTrace, [0, 0], [1, 20])))
+    // One chain has no R-hat.
+    expect(toFlat(one.observed['bart/rhat'].values)).toEqual([])
+  })
 })
 
 describe('the channels of the sampler (P3-17)', () => {
