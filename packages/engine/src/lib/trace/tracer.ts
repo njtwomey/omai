@@ -254,6 +254,13 @@ export interface RunHandle {
   adopt(name: string): Tracer
 }
 
+/** The message kinds a policy keeps of those a schema declares, for the run event, when it does not keep them all. */
+function keptMessages(schema: TraceSchema | undefined, policy: TracePolicy): { recordedMessages?: readonly string[] } {
+  const declared = Object.keys(schema?.messages ?? {})
+  if (declared.length === 0 || policy.messages === true) return {}
+  return { recordedMessages: policy.messages === false ? [] : [...policy.messages] }
+}
+
 /**
  * Start a run on a tracer: emits the `run` event and returns a handle for the rest.
  *
@@ -315,6 +322,7 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         ...(info.data === undefined ? {} : { data: info.data }),
         ...(info.parent === undefined ? {} : { parent: info.parent }),
         ...(info.schema === undefined ? {} : { channels: schemaToJson(info.schema) }),
+        ...keptMessages(info.schema, policy),
       },
       true,
     )

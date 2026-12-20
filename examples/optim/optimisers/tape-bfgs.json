@@ -59,7 +59,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {"type":"metric","runId":"bfgs:none","step":0,"name":"loss","value":6.776000000000001},
     {"type":"metric","runId":"bfgs:none","step":0,"name":"gradNorm","value":25.519999999999996},

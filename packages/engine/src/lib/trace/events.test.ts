@@ -27,6 +27,7 @@ const samples: { readonly [E in TraceEvent as E['type']]: Required<E> } = {
     data: { shape: { x: [2, 2] }, columns: ['a', 'b'], targets: ['t'] },
     parent: 'p',
     channels: { c: [] },
+    recordedMessages: ['k'],
   },
   metric: { type: 'metric', runId: 'r', step: 1, name: 'm', value: 2 },
   tensor: {

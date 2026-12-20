@@ -22,16 +22,16 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `dataCard`: Say the shape and column names of a run's data. `src/lib/trace/session.ts:191` `omai-engine/trace`
 - function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:194` `omai-engine/trace`
 - function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:140` `omai-engine/trace`
-- function `diffRuns`: Compare two runs: configuration differences, seeds, versions, statuses and final metrics. `src/lib/trace/query.ts:360` `omai-engine/trace`
+- function `diffRuns`: Compare two runs: configuration differences, seeds, versions, statuses and final metrics. `src/lib/trace/query.ts:382` `omai-engine/trace`
 - function `divergedIfNotFinite`: The done verdict for a non-finite loss or iterate: diverged, else continue. `src/lib/trace/algorithm.ts:142` `omai-engine/trace`
-- function `episodes`: The episodes of a trace. `src/lib/trace/query.ts:272` `omai-engine/trace`
+- function `episodes`: The episodes of a trace. `src/lib/trace/query.ts:294` `omai-engine/trace`
 - function `exportRun`: Serialise a run to JSON text for files, workers or the network. `src/lib/trace/replay.ts:79` `omai-engine/trace`
-- function `firstDifference`: The first step and path where two traces differ, within a tolerance. `src/lib/trace/query.ts:538` `omai-engine/trace`
+- function `firstDifference`: The first step and path where two traces differ, within a tolerance. `src/lib/trace/query.ts:560` `omai-engine/trace`
 - function `frame`: A frame source. `src/lib/trace/contract.ts:284` `omai-engine/trace`
 - function `iterate`: Step an algorithm lazily, yielding every state. `src/lib/trace/algorithm.ts:601` `omai-engine/trace`
 - function `logObservation`: Log what a mounted algorithm observes, at its contract's paths. `src/lib/trace/nesting.ts:107` `omai-engine/trace`
 - function `mergeRuns`: Concatenate runs (for example several seeds of one experiment) into one trace. `src/lib/trace/replay.ts:147` `omai-engine/trace`
-- function `messages`: The messages of a trace, optionally of one kind. `src/lib/trace/query.ts:186` `omai-engine/trace`
+- function `messages`: The messages of a trace, optionally of one kind. `src/lib/trace/query.ts:193` `omai-engine/trace`
 - function `metricSeries`: The values of one metric over steps, for plotting. `src/lib/trace/query.ts:74` `omai-engine/trace`
 - function `metricsOfQuantity`: Metric names that carry a quantity, from a schema or tape. `src/lib/trace/query.ts:125` `omai-engine/trace`
 - function `modes`: Build the table of modes for one slot, with each mode's knobs. `src/lib/trace/modes.ts:133` `omai-engine/trace`

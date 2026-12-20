@@ -335,6 +335,19 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   are typed so far; the other generators are typed as they are touched. The survival generator already existed
   (`survivalData`); it was extended with late entry rather than duplicated.
 
+- The recorder's dropped messages: the cause is the filter of `policies.minimal`, the policy of a run given none
+  (`messages: false`). Decision: keep the default and make the drop loud. The run event lists the message kinds its
+  policy keeps (`recordedMessages`, only when the algorithm declares messages and the policy does not keep them all),
+  and `messages(run, kind)` throws when the run left `kind` out, instead of returning an empty list. For: message
+  channels are opt-in by design, like the typed observables (`tpeAlgorithm`'s `params`, an agent's `rl/action`;
+  three tests hold that contract), and keeping them by default was measured over the 208 algorithms of the
+  observability tables that send any: tapes grew by half in total (2.35 MB to 3.52 MB), by a fifth at the median,
+  and 30 to 50 times for belief propagation, variational message passing and EP, which send one message per edge per
+  sweep; RRT* nearly doubled. Against: a raw run still has to ask for its messages, and a reader that throws can stop
+  a page that reads a kind it never subscribed (none of the library's panels do: they read the kinds on the tape).
+  Four tests that read an unrecorded kind as empty now expect the refusal; 31 example tapes gained the field and
+  nothing else.
+
 Still open:
 - Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move
   applies there.

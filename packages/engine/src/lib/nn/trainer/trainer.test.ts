@@ -113,7 +113,7 @@ describe('the trainer base', () => {
     s.advance()
     expect(s.status).toBe('completed')
     expect(s.fittedAt(s.t).score?.(valid)).toBeGreaterThan(0.9)
-    expect(messages(s.run(), 'train/epoch/end')).toEqual([])
+    expect(() => messages(s.run(), 'train/epoch/end')).toThrow(/not recorded/)
     expect(s.stepsOf('train/epoch/end')).toHaveLength(40)
   })
 

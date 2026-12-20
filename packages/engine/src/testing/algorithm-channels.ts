@@ -182,8 +182,12 @@ export function describeAlgorithmChannels(rows: readonly AlgorithmChannelsRow[])
       observedRun(make(), table, 'all', { maxSteps, tracer: beside })
       const today = bare(policies.minimal)
       expect(written(beside.run())).toEqual(written(bare(policies.debug, make, true).run()))
-      // The runs, their ends and every metric, those of nested runs included.
-      const kept = (tape: Recorder) => tape.events.filter((e) => ['run', 'end', 'metric'].includes(e.type))
+      // The runs, their ends and every metric, those of nested runs included. A run event says which messages its
+      // policy keeps, and the chosen channels are messages kept beside today's metrics: that list is left out.
+      const kept = (tape: Recorder) =>
+        tape.events
+          .filter((e) => ['run', 'end', 'metric'].includes(e.type))
+          .map((e) => (e.type === 'run' ? { ...e, recordedMessages: undefined } : e))
       expect(kept(beside)).toEqual(kept(today))
     })
   })

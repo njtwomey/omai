@@ -34,6 +34,12 @@ export interface TracePolicy {
   readonly tensors: ChannelSelection
   /** Tensor roles to record (for example `['param', 'grad']`). */
   readonly roles: readonly TensorRole[]
+  /**
+   * Message kinds to record. `minimal`, the policy of a run given none, records none: messages are opt-in, as the
+   * typed observables they often carry are, and some algorithms send many (belief propagation, variational message
+   * passing and EP send one per edge per sweep: 30 to 50 times the size of their metrics). The run event lists the
+   * kinds kept (`recordedMessages`), and `messages(run, kind)` refuses a kind left out rather than read it as empty.
+   */
   readonly messages: ChannelSelection
   readonly frames: boolean
   readonly checkpoints: boolean

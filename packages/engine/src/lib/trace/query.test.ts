@@ -4,11 +4,12 @@ import { gradientDescentAlgorithm } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { banana, nuts } from '../sampling/index.ts'
 import { add, mul, relu, square, sub, sum, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from './algorithm.ts'
+import { type Algorithm, runAlgorithm } from './algorithm.ts'
 import type { Run, TraceEvent } from './events.ts'
-import { policies } from './policy.ts'
-import { firstDifference, tensorSeries } from './query.ts'
+import { policies, type TracePolicy, tracePolicy } from './policy.ts'
+import { firstDifference, messages, metricSeries, tensorSeries } from './query.ts'
 import { exportRun, parseRun } from './replay.ts'
+import { channels } from './schema.ts'
 import { recorder, startRun } from './tracer.ts'
 
 const logged = (values: readonly number[], seed = 0): Run => {
@@ -119,5 +120,52 @@ describe('firstDifference', () => {
       (e) => ({ ...e, value: 0 }) as TraceEvent,
     )
     expect(firstDifference(run, changed)).toMatchObject({ step: 11, path: 'energy', runId: chain, b: 0 })
+  })
+})
+
+describe('messages refuses a kind the run did not record', () => {
+  // Counts to six and sends `even` at each even step and `six` at the last: a channel of events, like RRT's rewirings.
+  const counter: Algorithm<number> = {
+    name: 'counter',
+    config: {},
+    schema: channels({
+      metrics: { value: { description: 'the count' } },
+      messages: { even: { description: 'an even count' }, six: { description: 'the count reached six' } },
+    }),
+    init: () => 0,
+    step: (s) => s + 1,
+    observe: (s) => ({
+      metrics: { value: s },
+      messages: [
+        ...(s % 2 === 0 ? [{ kind: 'even', payload: s }] : []),
+        ...(s === 6 ? [{ kind: 'six', payload: s }] : []),
+      ],
+    }),
+  }
+  const runWith = (policy?: TracePolicy, steps = 6): Run => {
+    const rec = recorder()
+    runAlgorithm(counter, { maxSteps: steps, tracer: rec, ...(policy === undefined ? {} : { policy }) })
+    return rec.run()
+  }
+
+  it('throws on a run given no policy, which keeps metrics alone, rather than reading none', () => {
+    const run = runWith()
+    expect(metricSeries(run, 'value').values).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(() => messages(run, 'even')).toThrow(/'even' was not recorded/)
+    // every message read, of no kind in particular, is what the tape holds
+    expect(messages(run)).toEqual([])
+  })
+
+  it('reads the kinds the policy keeps and refuses the others', () => {
+    const run = runWith(tracePolicy({ messages: ['six'] }))
+    expect(messages(run, 'six').map((m) => m.payload)).toEqual([6])
+    expect(() => messages(run, 'even')).toThrow(/kept only six/)
+    expect(messages(runWith(tracePolicy({ messages: true })), 'even').map((m) => m.step)).toEqual([0, 2, 4, 6])
+  })
+
+  it('reads none, without complaint, of a kind that was recorded and never sent', () => {
+    // five steps: the count never reaches six
+    const run = runWith(tracePolicy({ messages: true }), 5)
+    expect(messages(run, 'six')).toEqual([])
   })
 })

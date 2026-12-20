@@ -90,7 +90,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {"type":"metric","runId":"semiSupervisedClassifier:1","step":0,"name":"semi/used","value":1},
     {

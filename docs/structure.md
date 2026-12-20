@@ -1051,8 +1051,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   with named sizes; message payload fields), `channels` builder, `schemaToJson`, `validateAgainstSchema`.
 - `policy.ts`: `TracePolicy` (channel selection, frequency: every n, log-spaced, on change with a tolerance, first and
   last; detail: summary or full; gradients on or off through the `grad` role; event and byte budgets; tensor
-  subsampling; checkpoint interval; the `inner` policy of child runs), `policies` presets (`minimal`, `standard`,
-  `debug`, `teaching`), `tracePolicy`, `shouldRecord` (the single recording rule, built on `channelSelected`,
+  subsampling; checkpoint interval; the `inner` policy of child runs), `policies` presets (`minimal`, the policy of a
+  run given none, keeps metrics and no messages; `standard`, `debug`, `teaching`), `tracePolicy`, `shouldRecord` (the single recording rule, built on `channelSelected`,
   `onSchedule`, `selected` and `changed`), `childPolicy` (propagation to inner algorithms).
 - `summaries.ts`: tensor summaries (norm, mean, standard deviation, extremes, histogram, sparsity) used at summary
   detail (`summarise`), and `subsample`.
@@ -1165,7 +1165,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   domains. `recordedRun` is the same without that match, for a loop that writes an agent's channels. `docs/observability/channels.md`, section 1.4.
 - `timing.ts`: the standard `timing` channel of every model (a label, a start and a duration in milliseconds), switched
   on with the caller's clock, and the recorder that measures spans (`ctx.span`); nothing is measured without a clock.
-- `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
+- `query.ts`: `metricSeries`, `tensorSeries`, `messages` (refuses a kind the run event's `recordedMessages` says its
+  policy left out), `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
   `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
 - What a caller of recorded runs will notice (changes of this phase; nothing of it is on unless a run is keyed, nested, forked or renamed):

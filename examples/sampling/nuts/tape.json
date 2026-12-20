@@ -72,7 +72,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "metric",
@@ -1319,7 +1320,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "metric",
@@ -2566,7 +2568,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "metric",
@@ -3813,7 +3816,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {
       "type": "metric",

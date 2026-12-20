@@ -100,7 +100,8 @@
               },
               "episodes": false,
               "frames": false
-            }
+            },
+            "recordedMessages": []
           },
           {"type":"metric","runId":"svm/svc:1","step":0,"name":"solver/dual","value":0},
           {"type":"metric","runId":"svm/svc:1","step":0,"name":"solver/gap","value":19.99999999999996},

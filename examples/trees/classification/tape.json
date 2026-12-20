@@ -114,7 +114,8 @@
               },
               "episodes": false,
               "frames": false
-            }
+            },
+            "recordedMessages": ["tree/split","tree/split"]
           },
           {
             "type": "checkpoint",

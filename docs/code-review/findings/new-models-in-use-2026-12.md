@@ -138,7 +138,13 @@ Weak spots:
   design question for the end-status vocabulary).
 - The default policy of a recorded run drops messages, so my first reading of `rewire` found 0 rewirings with no
   error. Selecting the kinds in the policy (`messages: ['solution', 'rewire']`) fixed it. Recording all metrics of
-  three runs made 2.1 MB of tape; reading the cost from the `solution` messages brought it to 220 KB.
+  three runs made 2.1 MB of tape; reading the cost from the `solution` messages brought it to 220 KB. **Done** (commit "trace: a
+  run event names the messages its policy keeps, and messages refuses a kind left out"): the cause is the filter of
+  `policies.minimal`, the policy of a run given none (`messages: false`). The default is kept: message channels are
+  opt-in, as the typed observables they carry are (three tests hold that contract), and turning them on by default
+  grew the tapes of the 208 algorithms that send any by half in total and belief propagation's by 30 times. Instead
+  the run event lists the kinds its policy keeps (`recordedMessages`) and `messages(run, 'rewire')` on this run now
+  throws "'rewire' was not recorded" rather than returning none.
 - The obstacle maps carry no known optimum; the example works it out from the corner points. A `shortest` field on
   the maps whose optimum is easy to state would make them checkable.
 

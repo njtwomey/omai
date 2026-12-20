@@ -84,7 +84,8 @@
         },
         "episodes": false,
         "frames": false
-      }
+      },
+      "recordedMessages": []
     },
     {"type":"metric","runId":"cdcl:none","step":0,"name":"conflicts","value":0},
     {"type":"metric","runId":"cdcl:none","step":0,"name":"level","value":0},
