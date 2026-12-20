@@ -8,8 +8,10 @@
  * and a session's `logs` may name any of them; in episode units each holds the episode's last step), what each step's
  * transition held (`rl/observation` and `rl/action`, when `logs` names them), the probes (an evaluation episode as an
  * `episodes` record at any step, and for tabular agents the value and action maps as `valueGrids`), serialisation of
- * the whole run state so a session can seek, and `method`, `session` and `train`. `agentSession` is the same for an
- * agent and an environment already made, with nothing to declare.
+ * the whole run state so a session can seek, and `method`, `session` and `train`. A method lists what a run can record
+ * as a channel table by side (`channels`: `fit` for the run's channels and the agent's statistics, `learn` and `act` for
+ * the agent's own) and takes a choice of them as every estimator does (`withObservables`). `agentSession` is the same
+ * for an agent and an environment already made, with nothing to declare.
  *
  * @index structure Agent base: an RL agent learning in an environment, as a session.
  */
@@ -32,6 +34,7 @@ import {
   recentEpisodes,
   runEpisode,
   suboptimality,
+  type TrainingTransitionChannels,
   type TrainState,
   type Transition,
   timeLimit,
@@ -45,8 +48,15 @@ import { type DictSpace, dict, type SpaceValue } from '../space/index.ts'
 import {
   type Algorithm,
   buildKeyOf,
+  type ChannelChoices,
+  type ChannelIndex,
+  type ChannelInfo,
+  type ChannelTable,
   type Config,
   type Contract,
+  type CountSteps,
+  channelInfo,
+  channelLogs,
   channelSources,
   defineMethod,
   derived,
@@ -57,14 +67,17 @@ import {
   type LogSpec,
   type LogValue,
   type Method,
+  type RealSteps,
   type Run,
   type RunHandle,
   type RunStatus,
   type Session,
+  type Stepped,
   type Subscription,
   scalar,
   session,
   stateToJson,
+  stepChannels,
   type TracePolicy,
   withBuildKey,
   withParentRun,
@@ -168,10 +181,71 @@ export interface AgentTrained<G, O> {
   readonly exposition: readonly Exposition[]
 }
 
+/** What every run of the agent base can record, beside the agent's own channels and statistics. */
+export interface AgentRunChannels extends TrainingTransitionChannels {
+  readonly 'episode/return': RealSteps
+  readonly 'episode/length': CountSteps
+  readonly 'eval/return': RealSteps
+  readonly 'train/loss': RealSteps
+  readonly reward: RealSteps
+  readonly return: RealSteps
+}
+
+/** An agent's own statistics (its `metrics`: epsilon, a loss, a TD error), as `agent/<name>`. */
+export type AgentStatChannels = Readonly<Record<`agent/${string}`, RealSteps>>
+
+/**
+ * The channels of a run of the agent base, as a table: the returns and lengths of the episodes, the greedy evaluations,
+ * the loss, the reward and the return so far, and what each step's transition held. A run records the episodes, the
+ * evaluations and the loss by default; `withObservables` chooses.
+ *
+ * @concept log-contract
+ * @example
+ * ```ts
+ * import { agentRunChannels } from 'omai-engine/agents'
+ * agentRunChannels['episode/return'].description // => 'return of each finished episode'
+ * ```
+ */
+export const agentRunChannels: ChannelTable<AgentRunChannels> = {
+  'episode/return': stepChannels.real('return of each finished episode', 'higher'),
+  'episode/length': stepChannels.integer('steps of each finished episode'),
+  'eval/return': stepChannels.real('mean return of the greedy policy (with an evaluation schedule)', 'higher'),
+  'train/loss': stepChannels.real('the agent’s loss (an agent that has one)', 'lower'),
+  reward: trainingChannels.reward,
+  return: trainingChannels.return,
+  ...trainingTransitionChannels,
+}
+
+/**
+ * What a method of the agent base can record, by side: `fit`, the run's channels (those this agent's run has: an
+ * evaluation only with a schedule, a loss only for an agent with one) and the agent's statistics as `agent/<name>`;
+ * `learn` and `act`, the agent's own typed channels (none for an agent without them).
+ */
+export interface AgentMethodChannels {
+  readonly fit: Partial<ChannelIndex<AgentRunChannels>> & Readonly<Record<`agent/${string}`, ChannelInfo>>
+  readonly learn: Readonly<Record<string, ChannelInfo>>
+  readonly act: Readonly<Record<string, ChannelInfo>>
+}
+
+/**
+ * Which channels a method of the agent base records, as an estimator's `withObservables` takes them: `fit` replaces what a
+ * run keeps by default (the episodes, the evaluations, the loss) with the choice; `learn` and `act` switch on the agent's
+ * own channels, beside those the agent switched on itself. A choice is `true`, `false`, a `Log` or `'all'`.
+ */
+export interface AgentMethodChoices {
+  readonly fit?: ChannelChoices<AgentRunChannels & AgentStatChannels>
+  readonly learn?: ChannelChoices<Readonly<Record<`learn/${string}`, Stepped<unknown>>>>
+  readonly act?: ChannelChoices<Readonly<Record<`act/${string}`, Stepped<unknown>>>>
+}
+
 /** A method on the agent base. The last parameter is the type of the paths the particular adds to the base's. */
 export interface AgentMethod<H extends object, G, O, A, K extends string = string> {
   readonly name: string
   readonly hyper: H
+  /** What a run can record, by side, with a description and type of each channel. */
+  readonly channels: AgentMethodChannels
+  /** The same method with these channels recorded by its sessions (see {@link AgentMethodChoices}). */
+  withObservables(choices: AgentMethodChoices): AgentMethod<H, G, O, A, K>
   method(): Method<TrainState<G, unknown, O>, Config, AgentPath<K>>
   /** A session of the run: advance, seek, probe and fork it, and read the agent at any step. */
   session(options?: AgentSessionOptions<AgentPath<K>>): AgentSession<G, O, A, AgentPath<K>>
@@ -203,7 +277,8 @@ const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.ke
  *
  * @param p - The particular.
  * @param hyper - Its hyperparameters (default the particular's defaults).
- * @returns The method, with `session` and `train`.
+ * @param choices - The channels its sessions record (default the episodes, the evaluations and the loss).
+ * @returns The method, with `session`, `train`, `channels` and `withObservables`.
  * @concept log-contract
  * @example
  * ```ts
@@ -222,6 +297,7 @@ const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.ke
 export function defineAgentMethod<H extends object, G, O, A, K extends string = string>(
   p: AgentParticular<H, G, O, A, K>,
   hyper: H = p.defaults,
+  choices: AgentMethodChoices = {},
 ): AgentMethod<H, G, O, A, K> {
   const space: DictSpace = p.hyperSpace?.(hyper) ?? dict({})
   const knobs = Object.keys(space.spaces)
@@ -348,8 +424,46 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       },
     }
   }
-  // The channels each contract's agent has switched on, which the session keeps by default.
+  // The run's channels this agent's run has (an evaluation only with a schedule, a loss only for an agent with one), and
+  // the agent's statistics as `agent/<name>`.
+  const fitTableOf = (h: H, agent: Agent<G, O, A>): ChannelTable<unknown> => {
+    const s = p.schedule(h)
+    const { 'eval/return': evaluated, 'train/loss': loss, reward, ...always } = agentRunChannels
+    const stats = metricNames(agent as Agent<unknown, never, never>).map((name) => [
+      `agent/${name}`,
+      stepChannels.real(agent.metrics?.[name]?.description ?? name),
+    ])
+    return {
+      ...always,
+      ...(s.unit === 'episode' ? {} : { reward }),
+      ...(s.evalEvery === undefined ? {} : { 'eval/return': evaluated }),
+      ...(agent.metrics?.['loss'] === undefined ? {} : { 'train/loss': loss }),
+      ...Object.fromEntries(stats),
+    } as ChannelTable<unknown>
+  }
+  // One side of the agent's own channels (`learn/` or `act/`), empty for an agent without them.
+  const sideOf = (agent: Agent<G, O, A>, prefix: string): ChannelTable<unknown> =>
+    Object.fromEntries(
+      Object.entries((withAllChannels(agent).recording?.table ?? {}) as object).filter(([name]) =>
+        name.startsWith(prefix),
+      ),
+    ) as ChannelTable<unknown>
+  // What `withObservables` chose, as subscriptions: the run's (in place of its defaults) and the agent's own.
+  const chosenOf = (
+    c: AgentMethodChoices,
+    h: H,
+    agent: Agent<G, O, A>,
+  ): { readonly fit?: Readonly<Record<string, LogSpec>>; readonly own: Readonly<Record<string, LogSpec>> } => ({
+    ...(c.fit === undefined ? {} : { fit: channelLogs(fitTableOf(h, agent), c.fit as never, p.name) }),
+    own: {
+      ...channelLogs(sideOf(agent, 'learn/'), c.learn as never, p.name),
+      ...channelLogs(sideOf(agent, 'act/'), c.act as never, p.name),
+    },
+  })
+  // The channels each contract's agent has switched on, which the session keeps by default, and the run's channels
+  // `withObservables` chose in place of the defaults.
   const switchedOn = new WeakMap<object, Readonly<Record<string, LogSpec>>>()
+  const fitChosen = new WeakMap<object, Readonly<Record<string, LogSpec>>>()
   const contractOf = (h: H, key: Key): Contract<TrainState<G, unknown, O>, AgentPath<K>> => {
     const { env, agent } = partsOf(h, key)
     const s = p.schedule(h)
@@ -432,7 +546,9 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       ...withAllChannels(agent).recording?.sources,
       ...(p.contract?.(h) ?? {}),
     } as Contract<TrainState<G, unknown, O>, AgentPath<K>>
-    switchedOn.set(full, agent.recording?.logs ?? {})
+    const chosen = chosenOf(choices, h, agent)
+    switchedOn.set(full, { ...(agent.recording?.logs ?? {}), ...chosen.own })
+    if (chosen.fit !== undefined) fitChosen.set(full, chosen.fit)
     return full
   }
   // What an agent logs by default follows the paths of the contract the session is made with.
@@ -444,7 +560,8 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
   }
   // The particular's default logs, or the base's, with the channels its agent switched on.
   const keptByDefault = (known: Contract<TrainState<G, unknown, O>, AgentPath<K>>): Subscription<AgentPath<K>> => {
-    const own: Subscription<AgentPath<K>> = p.logs ?? defaultLogs(known)
+    const own: Subscription<AgentPath<K>> =
+      (fitChosen.get(known) as Subscription<AgentPath<K>> | undefined) ?? p.logs ?? defaultLogs(known)
     const on = switchedOn.get(known) ?? {}
     if (Object.keys(on).length === 0 || own === 'all') return own
     return { ...on, ...(typeof own === 'string' ? {} : own) } as Subscription<AgentPath<K>>
@@ -492,9 +609,28 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       }
     })
   }
+  // The environment and agent a listing or a choice is read from (any key builds the same tables).
+  const listed = (): Agent<G, O, A> => partsOf(hyper, makeKey(0)).agent
   return {
     name: p.name,
     hyper,
+    // Each side is read when first asked for (the agent is built then), so a copy of the method builds nothing.
+    channels: {
+      get fit(): AgentMethodChannels['fit'] {
+        return channelInfo('fit', fitTableOf(hyper, listed())) as AgentMethodChannels['fit']
+      },
+      get learn(): AgentMethodChannels['learn'] {
+        return channelInfo('learn', sideOf(listed(), 'learn/'))
+      },
+      get act(): AgentMethodChannels['act'] {
+        return channelInfo('act', sideOf(listed(), 'act/'))
+      },
+    },
+    withObservables: (c) => {
+      // A name the run or the agent does not have is refused here, when the method is made, not at its first session.
+      chosenOf(c, hyper, listed())
+      return defineAgentMethod(p, hyper, c)
+    },
     method,
     session: (options = {}) => sessionOf(options),
     train: (options = {}) => {
@@ -513,7 +649,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
         exposition: records,
       }
     },
-    with: (changes) => defineAgentMethod(p, estimatorOptions(p.name, hyper, changes)),
+    with: (changes) => defineAgentMethod(p, estimatorOptions(p.name, hyper, changes), choices),
   }
 }
 

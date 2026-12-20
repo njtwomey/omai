@@ -280,6 +280,15 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   knob of the hyperparameter space given in part (`completedHyper`), so `coxRegression({ solver: { kind: 'lbfgs' } })`
   and every other slotted model now show the completed solver too; knobs left out stay out. The timeseries, estimator
   base, cox, tobit, solver-slot, ensembles-options and construction tests pass; no fixture or run schema moved.
+- Agent methods (the agent base, `defineAgentMethod`, and the table's `agentMethod`) have a channel table and
+  `withObservables`, as the estimators do. `channels.fit` is the run's table (`agentRunChannels`: episode return and
+  length, the greedy evaluation, the loss, the reward and return so far, the transition), cut to what this agent's run
+  has (an evaluation only with a schedule, a loss only for an agent with one), with the agent's statistics as
+  `agent/<name>` (epsilon, TD error, model size, queue size); `channels.learn` and `channels.act` are the agent's own
+  typed channels (Q-values, visits, TD error, epsilon, the values and probabilities behind an action). A `fit` choice
+  replaces what a session keeps by default, `learn` and `act` choices switch the agent's channels on; a name the run or
+  the agent does not have is refused when the method is made. Every agent built on the base has them, the tabular agents
+  and the deep ones alike; the run's contract and its defaults are unchanged, so no tape or run schema moved.
 
 Still open:
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI

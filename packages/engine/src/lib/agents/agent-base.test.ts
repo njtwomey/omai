@@ -6,6 +6,7 @@ import { dict, real } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { Log, messages, metricSeries, policies, type Run, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { agentSession, defineAgentMethod } from './agent-base.ts'
+import { agentMethod } from './agent-tables.ts'
 import { ucb1 } from './bandits.ts'
 import { mctsAgent, sweepingPlannerAgent, valueIterationAgent } from './planning.ts'
 import { ppo, reinforce, trpo } from './policy-gradient.ts'
@@ -239,6 +240,69 @@ describe('the typed channels of an observable agent in a session', () => {
       return s.agentAt(7)
     })
     expect(on).toEqual(off)
+  })
+})
+
+describe('the channel table of a method of the agent base', () => {
+  it('lists the run, the statistics and the agent’s own channels, by side', () => {
+    const c = q.channels
+    expect(Object.keys(c.fit)).toEqual(
+      expect.arrayContaining([
+        'episode/return',
+        'episode/length',
+        'eval/return',
+        'reward',
+        'rl/action',
+        'agent/epsilon',
+      ]),
+    )
+    // Q-learning has no loss, so its run has none to record.
+    expect(Object.keys(c.fit)).not.toContain('train/loss')
+    expect(c.fit['agent/tdError']?.description).toBe('TD error of the last update')
+    expect(Object.keys(c.learn)).toEqual(expect.arrayContaining(['learn/td-error', 'learn/epsilon', 'learn/q-values']))
+    expect(c.act['act/values']?.phase).toBe('act')
+  })
+
+  it('records what withObservables chose, in place of the defaults, and changes nothing else', () => {
+    const plainRun = q.with({ alpha: 0.3 }).train({ key: key(4), steps: 300 })
+    const chosen = q.withObservables({
+      fit: { 'episode/return': true, 'agent/epsilon': true },
+      learn: { 'learn/td-error': true },
+    })
+    const watched = chosen.train({ key: key(4), steps: 300 })
+    expect(plain(watched.agent)).toBe(plain(plainRun.agent))
+    expect(watched.returns).toEqual(plainRun.returns)
+    const names = new Set(watched.run.events.flatMap((e) => ('name' in e ? [e.name] : [])))
+    for (const path of ['episode/return', 'agent/epsilon', 'learn/td-error']) expect(names.has(path), path).toBe(true)
+    // The defaults the choice replaced are not kept.
+    expect(names.has('episode/length')).toBe(false)
+    expect(names.has('eval/return')).toBe(false)
+    expect(metricSeries(watched.run, 'learn/td-error').values.length).toBe(300)
+    // The choice survives a change of hyperparameters.
+    expect(
+      new Set(
+        chosen
+          .with({ alpha: 0.5 })
+          .train({ key: key(4), steps: 50 })
+          .run.events.map((e) => ('name' in e ? e.name : '')),
+      ).has('learn/td-error'),
+    ).toBe(true)
+  })
+
+  it('refuses a channel the run or the agent does not have, when the method is made', () => {
+    expect(() => q.withObservables({ learn: { 'learn/nope': true } })).toThrow(/no channel 'learn\/nope'/)
+    expect(() => q.withObservables({ fit: { 'train/loss': true } })).toThrow(/no channel 'train\/loss'/)
+  })
+
+  it('is the same on a method of the agent table', () => {
+    const method = agentMethod({ environment: 'frozenLake', agent: { agent: 'sarsa' }, episodes: 3 })
+    expect(Object.keys(method.channels.learn)).toContain('learn/td-error')
+    const run = method
+      .withObservables({ learn: { 'learn/epsilon': true } })
+      .with({ episodes: 2 })
+      .train({ key: key(1) })
+    expect(metricSeries(run.run, 'learn/epsilon').values.length).toBeGreaterThan(0)
+    expect(run.returns).toHaveLength(2)
   })
 })
 
