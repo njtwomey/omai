@@ -2,6 +2,7 @@
  * Every Guide page, from the files under `pages/`: the metadata loads with the section (`?recipe`,
  * plugins/recipe-meta.ts), the page's code and its source when the page is opened.
  */
+import type { Scene } from 'omai-engine/scene'
 import type { Chart } from 'omai-render/react'
 import type { ColourMode } from 'omai-render/theme'
 import type { ComponentProps, ComponentType } from 'react'
@@ -10,9 +11,10 @@ import { snippetOf } from '../shell/snippet.ts'
 import type { TocNode } from '../shell/toc.ts'
 import { type GuidePage, PARTS, type Part } from './page.ts'
 
-/** What a page file exports besides its metadata: a chart option for a colour mode, or a component. */
+/** What a page file exports besides its metadata: a chart option or a scene for a colour mode, or a component. */
 export interface PageModule {
   readonly figure?: (mode: ColourMode) => ComponentProps<typeof Chart>['option']
+  readonly scene?: (mode: ColourMode) => Scene
   readonly default?: ComponentType
 }
 

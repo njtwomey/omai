@@ -2,7 +2,7 @@
  * A Guide page's body: the text, the figure its code draws (loaded when the page opens), the code that ran, and where to
  * go next: what to try, the examples that go further and the API docs of the folders it used.
  */
-import { Chart, FigureFrame, useColourMode } from 'omai-render/react'
+import { Chart, FigureFrame, SceneView, useColourMode } from 'omai-render/react'
 import { Fragment, lazy, type ReactNode, Suspense, useMemo } from 'react'
 import { StillThumb } from '../examples/ExampleView.tsx'
 import { examplePath } from '../examples/families.ts'
@@ -54,6 +54,16 @@ function OptionFigure(props: { readonly figure: NonNullable<PageModule['figure']
   )
 }
 
+function SceneFigure(props: { readonly scene: NonNullable<PageModule['scene']>; readonly name: string }): ReactNode {
+  const mode = useColourMode()
+  const scene = useMemo(() => props.scene(mode), [props.scene, mode])
+  return (
+    <FigureFrame filename={props.name}>
+      <SceneView scene={scene} mode={mode} />
+    </FigureFrame>
+  )
+}
+
 const views = new Map<string, ReturnType<typeof lazy>>()
 
 function viewOf(entry: Entry): ReturnType<typeof lazy> {
@@ -71,6 +81,8 @@ function viewOf(entry: Entry): ReturnType<typeof lazy> {
                     <Own />
                   ) : module.figure !== undefined ? (
                     <OptionFigure figure={module.figure} name={entry.slug} />
+                  ) : module.scene !== undefined ? (
+                    <SceneFigure scene={module.scene} name={entry.slug} />
                   ) : null}
                 </div>
                 {entry.reading === undefined ? null : <Paragraphs items={entry.reading} />}
