@@ -33,12 +33,15 @@ function section<M>(load: () => Promise<M>): Section<M> {
 const gallery = section(() => import('./gallery/routes.tsx'))
 const docs = section(() => import('./docs/routes.tsx'))
 const examples = section(() => import('./examples/routes.tsx'))
+const guide = section(() => import('./guide/routes.tsx'))
 const GallerySection = lazy(() => gallery.preload().then((m) => ({ default: m.GallerySection })))
 const GalleryToc = lazy(() => gallery.preload().then((m) => ({ default: m.GalleryToc })))
 const DocsSection = lazy(() => docs.preload().then((m) => ({ default: m.DocsSection })))
 const DocsToc = lazy(() => docs.preload().then((m) => ({ default: m.DocsToc })))
 const ExamplesSection = lazy(() => examples.preload().then((m) => ({ default: m.ExamplesSection })))
 const ExamplesToc = lazy(() => examples.preload().then((m) => ({ default: m.ExamplesToc })))
+const GuideSection = lazy(() => guide.preload().then((m) => ({ default: m.GuideSection })))
+const GuideToc = lazy(() => guide.preload().then((m) => ({ default: m.GuideToc })))
 
 // One of a section's components: rendered directly when the section was loaded as this view mounted, otherwise through
 // its `React.lazy` (kept for the view's life, so a later render does not swap the component and lose its state).
@@ -61,6 +64,8 @@ function App(): ReactNode {
     <SectionView key="docs" section={docs} lazy={DocsSection} pick={(m) => m.DocsSection} path={path} />
   ) : path.startsWith('/examples') ? (
     <SectionView key="examples" section={examples} lazy={ExamplesSection} pick={(m) => m.ExamplesSection} path={path} />
+  ) : path.startsWith('/guide') ? (
+    <SectionView key="guide" section={guide} lazy={GuideSection} pick={(m) => m.GuideSection} path={path} />
   ) : (
     <Home />
   )
@@ -70,6 +75,8 @@ function App(): ReactNode {
     <SectionView key="docs" section={docs} lazy={DocsToc} pick={(m) => m.DocsToc} path={path} />
   ) : path.startsWith('/examples') ? (
     <SectionView key="examples" section={examples} lazy={ExamplesToc} pick={(m) => m.ExamplesToc} path={path} />
+  ) : path.startsWith('/guide') ? (
+    <SectionView key="guide" section={guide} lazy={GuideToc} pick={(m) => m.GuideToc} path={path} />
   ) : undefined
   return (
     <Shell path={path} {...(sidebar === undefined ? {} : { sidebar: <Suspense fallback={null}>{sidebar}</Suspense> })}>
@@ -87,7 +94,9 @@ const preload = first.startsWith('/gallery')
     ? docs.preload()
     : first.startsWith('/examples')
       ? examples.preload()
-      : Promise.resolve()
+      : first.startsWith('/guide')
+        ? guide.preload()
+        : Promise.resolve()
 // A failed preload renders anyway: the section's lazy load then shows the error.
 void preload
   .catch(() => undefined)
