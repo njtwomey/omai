@@ -90,6 +90,14 @@ describe('tobit', () => {
     }
   })
 
+  it('takes a solver named by its kind alone, with the defaults of that solver for the rest', () => {
+    const y = latent.map((v) => clip(v, 0, Number.POSITIVE_INFINITY))
+    const named = tobit({ lower: 0, solver: { kind: 'lbfgs' } }).fit({ x, y }).params
+    const whole = tobit({ lower: 0, solver: smoothSolverConfig({ kind: 'lbfgs' }) }).fit({ x, y }).params
+    expect(named.coef).toEqual(whole.coef)
+    expect(named.sigma).toBe(whole.sigma)
+  })
+
   it('predicts the expected observed value of the clipped latent variable', () => {
     const y = latent.map((v) => clip(v, 0, 4))
     const f = tobit({ lower: 0, upper: 4 }).fit({ x, y })

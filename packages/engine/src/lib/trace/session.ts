@@ -9,7 +9,7 @@
 
 import { type Json, OmaiError, unknownOption } from '../base/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
-import { contains, type DictSpace, defaults, type Space, type SpaceValue } from '../space/index.ts'
+import { complete, contains, type DictSpace, defaults, type Space, type SpaceValue } from '../space/index.ts'
 import { asTensor, type TensorLike } from '../tensor/index.ts'
 import { captureState, detachedState, encodeChecked, expectCheckpointable } from './_capture.ts'
 import { closeRun, failRun } from './_end.ts'
@@ -394,8 +394,9 @@ function checkConfigNames(method: Method<never, never, string>, given: object | 
   for (const name of Object.keys(given)) if (!known.includes(name)) throw unknownOption(method.name, name, known)
 }
 
+// A value given in part (a solver named by its kind alone) takes the defaults of the rest, as a key left out does.
 function configOf<C extends Config>(space: DictSpace, given: Partial<C> | undefined, who: string): C {
-  const config = { ...(defaults(space) as Config), ...given } as C
+  const config = complete(space, { ...(defaults(space) as Config), ...given } as SpaceValue) as C
   if (contains(space, config)) return config
   const record = config as Readonly<Record<string, SpaceValue>>
   const off = Object.keys(space.spaces).find(
