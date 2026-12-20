@@ -123,7 +123,8 @@ omai/
   apps/
     docs/        how to use omai-engine: how-tos, API reference, concepts, live examples, traces (private)
     gallery/     what omai-render can draw: charts, diagrams, scenes, animations, environments    (private)
-  examples/      one folder per example: main.tsx computes with omai-engine and draws with omai-render; figure.svg, tape.json  (private)
+  examples/      <family>/<name>/ per example, the family the engine domain of its model: main.tsx computes with
+                 omai-engine and draws with omai-render; figure.svg, tape.json  (private)
   oracle/        Python ground truth: golden fixtures and dataset vendoring (uv, pydantic)
   scripts/       repository tooling in TypeScript
   docs/          structure.md (this file), decisions.md, extending.md, conventions.md, concepts.yaml, history/,
@@ -137,12 +138,16 @@ omai/
 encyclopedia, the slide and blog tool) consume the three published packages as release tarballs; pages that explain
 a method are the encyclopedia's, composed from the packages, and the site has no hub (removed 2026-10-28).
 
-`examples/` holds the programs behind the README's Examples. A folder `examples/<name>/` has a `main.tsx` that exports
+`examples/` holds the programs behind the README's Examples and the site's Examples section, grouped by the engine domain
+their model lives in: `examples/<family>/<name>/` (`svm/classification`, `search/maze`). A folder has a `main.tsx` that exports
 `meta`, `run()` (the compute, returning the result and the tapes of its runs) and `View` (a React component drawing the
 result with `omai-render`; contract in `examples/_shared/contract.ts`). `make readme-examples` finds the folders, runs
 them and writes `figure.svg`, `tape*.json` and the index `examples/README.md`; `make readme-examples-check` (part of
 `make check`) fails when those files are stale. Examples import the packages through their entry points only, which
-`make layers` checks. Adding an example is adding a folder.
+`make layers` checks. Adding an example is adding a folder. An example may export `options`: a few hyperparameters
+picked from its estimator's own option table (`optionsOf` in `examples/_shared/options.ts`, over `hyperSpace`), which the
+site draws as controls under the still; `run(values)` and `live(values)` take their values. `meta.render` lists the
+recipes of the render reference its figure uses, and `meta.task` says what it does in a word.
 
 An example can also animate. `View` takes an optional `at` (the figure after that many frames of the run, none for the
 finished figure that `figure.svg` holds) and a `mode` (`light` or `dark`; the runner writes light), and `frames(result)`

@@ -8,7 +8,7 @@
  *   node scripts/readme-examples.ts --check    run into a temporary directory and fail on any difference from the
  *                                              files in `examples/` (or: make readme-examples-check)
  *
- * An example is a folder `examples/<name>/main.tsx` that follows `examples/_shared/contract.ts`: `meta`, `run()` for the
+ * An example is a folder `examples/<family>/<name>/main.tsx` (the family is the engine domain its model lives in) that follows `examples/_shared/contract.ts`: `meta`, `run()` for the
  * compute and `View` for the figure. Nothing lists the examples: the folders are found here. Everything is seeded and
  * no clock is read, so a rerun writes identical bytes. The files run through tsx (for the JSX) with the `source`
  * export condition (the packages resolve to their TypeScript), so the script starts itself again with those flags when
@@ -48,10 +48,16 @@ const { prettyJson } = await import('../examples/_shared/pretty-json.ts')
 type ExampleModule = import('../examples/_shared/contract.ts').ExampleModule
 type Tape = import('../examples/_shared/contract.ts').Tape
 
-const names = readdirSync(EXAMPLES, { withFileTypes: true })
-  .filter((d) => d.isDirectory() && existsSync(join(EXAMPLES, d.name, 'main.tsx')))
-  .map((d) => d.name)
-  .sort()
+/** The examples under a folder: every folder holding a `main.tsx`, by its path from `examples/` (`svm/classification`). */
+const findExamples = (dir: string, prefix: string): string[] =>
+  readdirSync(dir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name !== 'node_modules' && !d.name.startsWith('_'))
+    .flatMap((d) => {
+      const path = prefix === '' ? d.name : `${prefix}/${d.name}`
+      return existsSync(join(dir, d.name, 'main.tsx')) ? [path] : findExamples(join(dir, d.name), path)
+    })
+
+const names = findExamples(EXAMPLES, '').sort()
 
 /** The files an example makes, by path relative to `examples/`. */
 const made = new Map<string, string | Uint8Array>()
@@ -86,17 +92,17 @@ for (const name of names) {
   console.log(`  ${(svg.length / 1024).toFixed(0)} KB figure, ${keys.length} tape(s)`)
 }
 
-/** The index of all the examples, README ones first. */
+/** The index of all the examples: the README ones first, then every example by family (the engine domain). */
 function indexOf(): string {
   const shown = entries.filter((e) => e.module.meta.readme)
-  const more = entries.filter((e) => !e.module.meta.readme)
-  const section = (e: (typeof entries)[number]): string => {
+  const families = [...new Set(entries.map((e) => familyOf(e.name)))]
+  const section = (e: (typeof entries)[number], level = '##'): string => {
     const tapes = tapeFilesOf(e.name)
     const gif = existsSync(join(EXAMPLES, e.name, 'learning.gif'))
       ? `, animation: [learning.gif](${e.name}/learning.gif)`
       : ''
     return [
-      `## ${e.module.meta.title}`,
+      `${level} ${e.module.meta.title}`,
       '',
       e.module.meta.summary,
       '',
@@ -112,12 +118,24 @@ function indexOf(): string {
     'Each folder is a program. `main.tsx` computes with `omai-engine` (a traced run, an estimator session) and draws the',
     'result with `omai-render`; `figure.svg` is its figure and `tape.json` the tape of the run behind it, which the',
     "site's player can replay. `make readme-examples` runs them all and writes these files (`make readme-examples-check`",
-    'fails when they are stale). To add an example, add a folder with a `main.tsx` that follows',
+    'fails when they are stale). The folders are grouped by family, the engine domain the model lives in',
+    '(`svm/classification`). To add an example, add a folder `<family>/<name>` with a `main.tsx` that follows',
     '`_shared/contract.ts`; nothing else lists it. This file is generated.',
     '',
-    ...(shown.length > 0 ? ['# In the README', '', ...shown.map(section)] : []),
-    ...(more.length > 0 ? ['# More', '', ...more.map(section)] : []),
+    ...(shown.length > 0 ? ['# In the README', '', ...shown.map((e) => section(e))] : []),
+    '# By family',
+    '',
+    ...families.flatMap((f) => [
+      `## ${f}`,
+      '',
+      ...entries.filter((e) => familyOf(e.name) === f).map((e) => section(e, '###')),
+    ]),
   ].join('\n')
+}
+
+/** The family of an example: the first folder of its path. */
+function familyOf(name: string): string {
+  return name.split('/')[0] ?? name
 }
 
 /** The tape files of an example: the ones just made, or, when it was not run now, the ones on disk. */
@@ -139,6 +157,7 @@ made.set(
   `${prettyJson(
     [...entries.filter((e) => e.module.meta.readme), ...entries.filter((e) => !e.module.meta.readme)].map((e) => ({
       name: e.name,
+      family: familyOf(e.name),
       title: e.module.meta.title,
       summary: e.module.meta.summary,
       alt: e.module.meta.alt,

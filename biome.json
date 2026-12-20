@@ -22,8 +22,8 @@
       "!docs/probprog",
       "!examples/README.md",
       "!examples/index.json",
-      "!examples/*/figure.svg",
-      "!examples/*/tape*.json"
+      "!examples/**/figure.svg",
+      "!examples/**/tape*.json"
     ]
   },
   "formatter": {
