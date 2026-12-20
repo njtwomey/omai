@@ -6,6 +6,20 @@ import { ENTRIES } from '../gallery/registry.ts'
 import { Link } from '../shell/Link.tsx'
 import { type ExampleEntry, ExampleLinks, LiveExample, stillOf } from './live.tsx'
 
+/** A small still for a card: the example's figure, loaded lazily. */
+export function StillThumb(props: { readonly entry: ExampleEntry }): ReactNode {
+  const { entry } = props
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    void stillOf(entry.name)?.().then(setUrl)
+  }, [entry.name])
+  return url === null ? (
+    <div className="h-full w-full bg-white" />
+  ) : (
+    <img src={url} alt="" loading="lazy" className="h-full w-full bg-white object-contain p-1" />
+  )
+}
+
 /** The still of an example: its `figure.svg`, the figure the README shows, on its own white page. */
 export function ExampleStill(props: { readonly entry: ExampleEntry; readonly className?: string }): ReactNode {
   const { entry, className } = props
@@ -62,10 +76,6 @@ export function ExampleView(props: { readonly entry: ExampleEntry }): ReactNode 
   const loaded = useCallback((program: ExampleModule) => setOptions(program.options), [])
   return (
     <div className="flex flex-col gap-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{entry.title}</h1>
-        <p className="max-w-prose text-muted">{entry.summary}</p>
-      </header>
       <ExampleStill entry={entry} />
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Run it here</h2>
