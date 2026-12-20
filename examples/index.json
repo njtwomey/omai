@@ -77,6 +77,17 @@
     "tapes": ["tape-epsilon-greedy.json","tape-ucb1.json","tape-thompson.json"]
   },
   {
+    "name": "bart-uncertainty",
+    "title": "Bayesian trees and their uncertainty",
+    "summary": "BART on Friedman 1 as a session: the noise and the split shares by sweep, and credible intervals checked.",
+    "alt": "The noise standard deviation and training error of a BART sampler by sweep, the share of splits on each feature at the end, and the posterior mean with 90% intervals against the true function on fresh rows",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
     "name": "changepoints",
     "title": "Finding the moment a stream changes",
     "summary": "Bayesian online changepoint detection read back from its tape: the stream, its prediction, and the belief about how long the current stretch has lasted.",
@@ -139,6 +150,28 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "few-labels",
+    "title": "Two moons from six labels",
+    "summary": "Semi-supervised networks (supervised baseline, VAT, FixMatch) as sessions: held-out accuracy and confidence by step.",
+    "alt": "The decision surface of a network trained with virtual adversarial training from six labels, the held-out accuracy of three methods by step, and their confidence on the unlabelled rows by step",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
+    "name": "forecast-search",
+    "title": "Choosing a forecaster, fold by fold",
+    "summary": "Automatic ARIMA as a session, then a stepped backtest against ETS, Theta and the seasonal naive forecast.",
+    "alt": "A seasonal series with the forecasts of the last fold, the criterion of every ARIMA model tried, and the running mean absolute error of four forecasters by backtest step",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape-search.json","tape-backtest.json"]
+  },
+  {
     "name": "fourier",
     "title": "A drawing from rotating circles",
     "summary": "A closed curve as the sum of turning circles: its Fourier coefficients, chained tip to tip, draw it again.",
@@ -191,6 +224,17 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "late-entry",
+    "title": "Late entry in a Cox model",
+    "summary": "Cox regression on left-truncated data, with and without the entry times: Newton steps and baseline hazard.",
+    "alt": "The coefficients of two Cox fits by Newton step against the true log hazard ratios, and the baseline cumulative hazard of each fit against the true one",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape-entry.json","tape-naive.json"]
+  },
+  {
     "name": "logistic",
     "title": "Bayesian logistic regression, approximated four ways",
     "summary": "The weight posterior by NUTS, Laplace and two variational fits, and the predicted probability beside the true boundary.",
@@ -215,6 +259,17 @@
       "seconds": 22
     },
     "tapes": []
+  },
+  {
+    "name": "motion-planning",
+    "title": "RRT* shortens its path as samples arrive",
+    "summary": "RRT and RRT* on a wall with a gap: the tree, the best path length by sample, and the known optimum.",
+    "alt": "The tree RRT* grew on a map with a wall and a gap, with its path; the length of the best path by sample for three runs of RRT* and for RRT, against the shortest path; and the nodes rewired by sample",
+    "readme": false,
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
   },
   {
     "name": "neural-network",

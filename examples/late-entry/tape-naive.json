@@ -1,0 +1,165 @@
+{
+  "schema": "omai.run/1",
+  "events": [
+    {
+      "type": "run",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "name": "cox-regression",
+      "seed": null,
+      "key": [2415299947,3053613947],
+      "version": "0.1.18",
+      "config": {
+        "ties": "efron",
+        "solver": {
+          "modification": "cholesky",
+          "beta": 0.001,
+          "gradTol": 1e-10,
+          "kind": "newton"
+        }
+      },
+      "data": {
+        "shape": {
+          "x": [1269,2]
+        }
+      },
+      "channels": {
+        "metrics": {
+          "solver/objective": {
+            "description": "the negative partial log-likelihood per row, plus the ridge penalty",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "solver/logLikelihood": {
+            "description": "the partial log-likelihood",
+            "direction": "higher"
+          },
+          "solver/gradNorm": {
+            "description": "the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)",
+            "direction": "lower",
+            "quantity": "stationarity"
+          },
+          "solver/step": {
+            "description": "the length of the last step",
+            "quantity": "step"
+          },
+          "solver/lr": {
+            "description": "the learning rate of the step"
+          }
+        },
+        "tensors": {
+          "solver/coefficients": {
+            "role": "param",
+            "description": "the coefficients (log hazard ratios)",
+            "shape": ["features"]
+          },
+          "solver/score": {
+            "role": "grad",
+            "description": "the gradient of the partial log-likelihood: observed less expected covariates",
+            "shape": ["features"]
+          }
+        },
+        "messages": {
+          "fit/iteration/end": {
+            "description": "the fit finished an iteration of its algorithm",
+            "payload": {
+              "t": "the iteration just finished"
+            }
+          }
+        },
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {
+      "type": "metric",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 0,
+      "name": "solver/logLikelihood",
+      "value": -3387.737669461252
+    },
+    {
+      "type": "tensor",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 0,
+      "name": "solver/coefficients",
+      "role": "param",
+      "shape": [2],
+      "values": [0,0]
+    },
+    {
+      "type": "metric",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 1,
+      "name": "solver/logLikelihood",
+      "value": -3206.7060102259525
+    },
+    {
+      "type": "tensor",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 1,
+      "name": "solver/coefficients",
+      "role": "param",
+      "shape": [2],
+      "values": [0.7767367096024502,-0.5016595088624269]
+    },
+    {
+      "type": "metric",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 2,
+      "name": "solver/logLikelihood",
+      "value": -3202.2509713589325
+    },
+    {
+      "type": "tensor",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 2,
+      "name": "solver/coefficients",
+      "role": "param",
+      "shape": [2],
+      "values": [0.9318943277017758,-0.5812690632808251]
+    },
+    {
+      "type": "metric",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 3,
+      "name": "solver/logLikelihood",
+      "value": -3202.2474789519
+    },
+    {
+      "type": "tensor",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 3,
+      "name": "solver/coefficients",
+      "role": "param",
+      "shape": [2],
+      "values": [0.93629811474772,-0.5838027253222123]
+    },
+    {
+      "type": "metric",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 4,
+      "name": "solver/logLikelihood",
+      "value": -3202.247478949595
+    },
+    {
+      "type": "tensor",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "step": 4,
+      "name": "solver/coefficients",
+      "role": "param",
+      "shape": [2],
+      "values": [0.9363016793955481,-0.5838048190560805]
+    },
+    {
+      "type": "end",
+      "runId": "cox-regression:k8ff68d6bb602737b",
+      "status": "converged",
+      "steps": 4,
+      "summary": {
+        "stopValue": 5.085091419124166e-13,
+        "stopTolerance": 1e-10
+      },
+      "reason": "gradient norm below tolerance (5.09e-13 against 1e-10)"
+    }
+  ]
+}
