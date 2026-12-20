@@ -4961,8 +4961,12 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   `kindProbes`, the probes of one kind as contract sources; `KindPath`, their paths as a type; `ModelProbeContext`,
   what a particular's own `probes` are given beside the state); `defined.ts`: the bases for a model with nothing to
   observe (`defineEstimator`, `defineExplainedEstimator`, `channels: NOTHING_TO_OBSERVE`). Private: `_iterative.ts` (the
-  loop of the iterative base). `session-verbs.ts`: `extendSession`, a session with extra verbs that its forks keep, behind
-  `fittedAt` of every base and the agent session (`SessionWith`, `SessionForkOptions`). `options.ts`: the one way an
+  loop of the iterative base). `session-verbs.ts`: the sessions of the bases: their options, trace's `SessionOptions` less
+  the two a base sets itself (`BaseOwnedSessionOption`: `config` and `data`; `PassedSessionOptions`, the type every
+  base's session options derive from, so `checkpointEvery`, `past`, `start` and any option trace adds reach every base,
+  `session-options.test-d.ts` failing on one a base drops; `passedSessionOptions` and `fitOptionsOf` split a caller's
+  options), and `extendSession`, a session with extra verbs that its forks keep, behind `fittedAt` of every base and the
+  agent session (`SessionWith`, `SessionForkOptions`). `options.ts`: the one way an
   estimator is made, a factory called with the hyperparameters to change (`kMeans({ nClusters: 3 })`) and `with` on what
   it returns: `estimatorOptions` (the check every base's `with` applies: an object of names and values, through the
   estimator's `update` when it has one) and `estimatorFactory` (the factory of a prototype, `EstimatorFactory`, whose

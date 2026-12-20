@@ -36,7 +36,7 @@ Neural networks as estimators, on the trainer base of `nn` and the toolkit of `l
 - estimator `neuralOdeClassifier`: Neural ODE, augmented neural ODE and ResNet classifier with paths through the flow. `src/lib/networks/neural-ode.ts:337` `omai-engine/networks`
 - estimator `physicsInformedNetwork`: Physics-informed network: solve an equation, or find its coefficients. `src/lib/networks/physics-informed-network.ts:661` `omai-engine/networks`
 - estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/networks/kan-progressive.ts:437` `omai-engine/networks`
-- estimator `semiSupervisedClassifier`: Semi-supervised network: mean teacher, FixMatch, pseudo-labels, VAT. `src/lib/networks/semi-supervised-network.ts:473` `omai-engine/networks`
+- estimator `semiSupervisedClassifier`: Semi-supervised network: mean teacher, FixMatch, pseudo-labels, VAT. `src/lib/networks/semi-supervised-network.ts:477` `omai-engine/networks`
 - estimator `sequenceModelTrainer`: Train a next-token or sequence-to-sequence model. `src/lib/networks/sequence-model.ts:150` `omai-engine/networks`
 - estimator `simclr`: SimCLR: an encoder learnt without labels from two views of each row. `src/lib/networks/self-supervised.ts:658` `omai-engine/networks`
 - estimator `variationalAutoencoder`: Variational autoencoder (beta-VAE) on the trainer base. `src/lib/networks/vae.ts:213` `omai-engine/networks`

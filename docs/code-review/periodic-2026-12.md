@@ -303,6 +303,21 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   and the probes join the contract after it, so every tape header keeps its order and no example tape, figure or run
   schema moved. `solver/rho` stays a derived path of the contract: it is the fit channel of that name (in the SVM
   channel tables), not a probe; moving it would have replaced the channel's declared type.
+- FixMatch's default strong view is noise of 0.3 column spreads (was 0.6, which on two moons moved a point onto the
+  other moon). Measured against the paper's defaults (Sohn et al. 2020) on the few-labels data over 8 to 16 seeds: the
+  weight, the ramp and the batch ratio are not the cause, the strong view is. Decision: change the view, keep the
+  weight of 10. For: the view alone beats the baseline on 15 of 16 seeds, and the other methods need the weight (VAT
+  falls from 0.998 to 0.948 at the paper's 1). Against: FixMatch keeps a weight ten times the paper's (weight 1 with
+  the new view is as good, 0.920 against 0.906 on eight seeds), and a weight of its own per method would need the
+  weight to move into the method slot. Details in `findings/new-models-in-use-2026-12.md`, section 2.
+- Every base passes on every session option. The options of an estimator's (iterative, trainer, one-call) and an
+  agent's session derive from trace's `SessionOptions` with an `Omit` of only `config` and `data`, the base spreads
+  what the caller gave and fills in the rest, and `estimator/bases/session-options.test-d.ts` fails when trace gains an
+  option a base neither takes nor lists as its own. The default interval is the session's, over the steps the session
+  runs, no longer the estimator's budget. Decision: the way to keep no checkpoints is the existing `past: false`
+  (now on agents too), not a new value of `checkpointEvery` (0 or `'off'`). For: one switch, with one meaning across
+  trace and the bases, and its replay from the start is already tested. Against: two options to read for one
+  question; `checkpointEvery` now refuses anything but a positive whole number and its message names `past: false`.
 
 Still open:
 - Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move

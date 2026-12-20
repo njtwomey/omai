@@ -35,6 +35,7 @@ import {
   type ObservableDirectEstimator,
   observableEstimator,
 } from './bases/observable-direct.ts'
+import { fitOptionsOf } from './bases/session-verbs.ts'
 import {
   type FitOptions,
   type FittedFacts,
@@ -249,7 +250,7 @@ export function steppedEstimator<H extends Hyper, P extends Json, V extends Verb
     method: (data: LearnData) => live(stepping.open(data, hyper, {})).method(data),
     session: (data: LearnData, options: IterativeSessionOptions = {}) => {
       // The fits inside a session's steps are the session's business: they are not put under the caller's run.
-      const { logs: _logs, mode: _mode, steps: _steps, past: _past, parent: _parent, ...rest } = options
+      const { logs: _logs, parent: _parent, ...rest } = fitOptionsOf(options)
       const loop = stepping.open(data, hyper, rest)
       return live(loop).session(data, { ...options, key: loop.key ?? resolveKey(options, p.name) })
     },

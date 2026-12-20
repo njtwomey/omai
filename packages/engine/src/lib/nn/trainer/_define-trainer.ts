@@ -10,6 +10,7 @@ import { rowCount, type TabularData, take } from '../../data/index.ts'
 import { fittedSession, type IterativeSessionOptions } from '../../estimator/bases/iterative.ts'
 import { kindProbes } from '../../estimator/bases/kinds.ts'
 import { chosenOnly, fitLogs, innerRuns } from '../../estimator/bases/observed.ts'
+import { type PassedSessionOptions, passedSessionOptions } from '../../estimator/bases/session-verbs.ts'
 import type { FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../../estimator/estimator.ts'
 import { withInputRows } from '../../estimator/explained.ts'
 import { estimatorOptions } from '../../estimator/options.ts'
@@ -386,17 +387,16 @@ export function defineTrainer<H extends object, K extends string = string>(
     return wrap(
       data,
       key,
+      // Every option the caller gave is passed on; the base sets the configuration and fills in what was left out.
       session(method(data), {
+        ...(passedSessionOptions(options) as PassedSessionOptions<TrainState, TrainerPath<K>>),
         key,
         config: configOf(hyper),
         logs: options.logs ?? (chosenOnly(options) ? 'off' : 'defaults'),
         mode: options.mode ?? 'live',
         steps,
-        ...(options.past === undefined ? {} : { past: options.past }),
         ...innerRuns(options),
-        ...(options.parent === undefined ? {} : { parent: options.parent }),
-        checkpointEvery: Math.max(1, Math.floor(steps / 100)),
-        ...(p.timing === undefined ? {} : { timing: p.timing }),
+        ...((options.timing ?? p.timing) === undefined ? {} : { timing: options.timing ?? p.timing }),
       }),
     )
   }

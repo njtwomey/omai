@@ -34,7 +34,7 @@ import type { EstimatorKind, FitOptions, Fitted, LearnData } from '../estimator.
 import type { IterativeSessionOptions } from './iterative.ts'
 import { type KindPath, kindProbes } from './kinds.ts'
 import { chosenOnly, innerRuns } from './observed.ts'
-import { extendSession } from './session-verbs.ts'
+import { extendSession, type PassedSessionOptions, passedSessionOptions } from './session-verbs.ts'
 
 /** The state of a one-call session: nothing before its step; the parameters, the fit's tape and its end after. */
 export interface OneCallState {
@@ -176,7 +176,7 @@ export function oneCallSession<V>(
   data: LearnData,
   options: IterativeSessionOptions & { readonly key: NonNullable<FitOptions['key']> },
 ): OneCallSession<V> {
-  const { logs, mode, steps, past, parent, explain, key, ctx: _ctx } = options
+  const { logs, mode, steps, explain, key } = options
   const { inner } = innerRuns(options)
   const asked: Subscription = (logs as Subscription | undefined) ?? (chosenOnly(options) ? 'off' : 'defaults')
   const kept = new WeakMap<OneCallState, V>()
@@ -187,14 +187,14 @@ export function oneCallSession<V>(
     ...(inner === undefined ? {} : { inner }),
   }
   const method = oneCallMethod(spec, data, fitOptions, kept)
+  // Every option the caller gave is passed on; the base fills in what was left out.
   const s = session(method, {
+    ...(passedSessionOptions(options) as PassedSessionOptions<OneCallState>),
     key,
     logs: asked === 'defaults' ? spec.defaults : asked,
     mode: mode ?? 'live',
     steps: steps ?? 1,
-    ...(past === undefined ? {} : { past }),
     ...(inner === undefined ? {} : { inner }),
-    ...(parent === undefined ? {} : { parent }),
   })
   return extendSession(s, (inner_) => ({
     fittedAt: (t: number): V => {

@@ -19,7 +19,12 @@
 import { lookup, OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { environmentRegistry } from '../environments/index.ts'
-import { extendSession, type SessionWith } from '../estimator/bases/session-verbs.ts'
+import {
+  extendSession,
+  type PassedSessionOptions,
+  passedSessionOptions,
+  type SessionWith,
+} from '../estimator/bases/session-verbs.ts'
 import { checkOptions, estimatorOptions } from '../estimator/options.ts'
 import { type Exposition, valueGrids } from '../exposition/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
@@ -69,7 +74,6 @@ import {
   type Method,
   type RealSteps,
   type Run,
-  type RunHandle,
   type RunStatus,
   type Session,
   type Stepped,
@@ -78,7 +82,6 @@ import {
   session,
   stateToJson,
   stepChannels,
-  type TracePolicy,
   withBuildKey,
   withParentRun,
 } from '../trace/index.ts'
@@ -254,21 +257,16 @@ export interface AgentMethod<H extends object, G, O, A, K extends string = strin
   with(changes: Partial<H>): AgentMethod<H, G, O, A, K>
 }
 
-/** Options of {@link AgentMethod.session}; the parameter is the type of the session's paths (`logs` keys are checked). */
-export interface AgentSessionOptions<K extends string = string> {
-  /** The seed of the run, `key(seed)`; with neither this nor `key`, the default context's key for the agent's name. */
-  readonly seed?: number
-  /** The run's root key, in place of the seed. */
-  readonly key?: Key
-  readonly logs?: Subscription<NoInfer<K>>
-  readonly mode?: 'live' | 'eager'
-  /** Override the budget in session steps. */
-  readonly steps?: number
-  /** What the runs inside the steps keep (an inner fit): a policy, or `'off'` (see `SessionOptions.inner`). */
-  readonly inner?: TracePolicy | 'off'
-  /** The caller's run, to record the training under as well, as a child of it (see `SessionOptions.parent`). */
-  readonly parent?: RunHandle
-}
+/**
+ * Options of {@link AgentMethod.session}: every option of trace's `session` but the two the base sets itself (`config`
+ * and `data`; see `PassedSessionOptions`), so the caller chooses `checkpointEvery` (how often the whole run state,
+ * agent and environment, is kept for seeking and forking; each checkpoint costs its size), `past: false` (none: an
+ * earlier step is the run replayed from its start), `start` and the rest. What the base fills in when it is left out:
+ * the key (`key`, else `key(seed)`, else the default context's key for the agent's name), `steps` (the method's
+ * budget), `mode` (`live`) and `logs` (the method's). The first parameter is the type of the session's paths
+ * (`logs` keys are checked), the second the state a `start` gives.
+ */
+export type AgentSessionOptions<K extends string = string, S = unknown> = PassedSessionOptions<S, K>
 
 const metricNames = (agent: Agent<unknown, never, never>): string[] => Object.keys(agent.metrics ?? {})
 
@@ -589,15 +587,14 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     // sizes the run is the one the run uses.
     const { env } = partsOf(hyper, buildKeyOf(root))
     const steps = options.steps ?? budget(hyper, env)
+    // Every option the caller gave is passed on; the base sets the configuration and fills in what was left out.
     const s = session(method(), {
+      ...(passedSessionOptions(options) as PassedSessionOptions<TrainState<G, unknown, O>, AgentPath<K>>),
       key: root,
       config: configOf(hyper),
       logs: options.logs ?? 'defaults',
       mode: options.mode ?? 'live',
       steps,
-      ...(options.inner === undefined ? {} : { inner: options.inner }),
-      ...(options.parent === undefined ? {} : { parent: options.parent }),
-      checkpointEvery: Math.max(1, Math.floor(steps / 100)),
     })
     const agentOf = (inner: Session<TrainState<G, unknown, O>, Config, AgentPath<K>>, t: number): G =>
       inner.stateAt(t).agent
@@ -707,10 +704,14 @@ export function agentSession<G, O, A>(
     seed: 'number',
     key: 'any',
     logs: 'any',
-    mode: ['live', 'eager'],
+    mode: 'any',
     steps: 'number',
+    checkpointEvery: 'number',
+    past: 'boolean',
     inner: 'any',
     parent: 'any',
+    start: 'any',
+    timing: 'any',
   })
   const { episodes, maxSteps, evalEvery, evalEpisodes, grid, ...rest } = options
   if (episodes === undefined && maxSteps === undefined)

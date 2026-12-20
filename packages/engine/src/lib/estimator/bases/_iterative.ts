@@ -44,6 +44,7 @@ import {
 } from './iterative.ts'
 import { kindProbes, paramsProbe } from './kinds.ts'
 import { chosenOnly, fitLogs, innerRuns } from './observed.ts'
+import { type PassedSessionOptions, passedSessionOptions } from './session-verbs.ts'
 
 /** An estimator on the iterative loop without its observable surface. */
 export type BareIterativeEstimator<
@@ -237,17 +238,17 @@ export function iterative<
     // defined. Inside the space nothing is built here: the session builds the algorithm once.
     if (!contains(space, configOf(hyper))) algorithmOf(data, hyperOf(defaults(space) as Config), foldIn(key, 7))
     return wrap(
+      // Every option the caller gave is passed on; the base sets the configuration and fills in what was left out. The
+      // interval of checkpoints, when not given, is the session's own default over the steps the session runs.
       session(method(data), {
+        ...(passedSessionOptions(options) as PassedSessionOptions<S, IterativePath<K>>),
         key,
         config: configOf(hyper),
         logs: options.logs ?? (chosenOnly(options) ? 'off' : 'defaults'),
         mode: options.mode ?? 'live',
         steps: options.steps ?? steps,
-        ...(options.past === undefined ? {} : { past: options.past }),
         ...innerRuns(options),
-        ...(options.parent === undefined ? {} : { parent: options.parent }),
-        ...(p.timing === undefined ? {} : { timing: p.timing }),
-        checkpointEvery: Math.max(1, Math.floor(steps / 100)),
+        ...((options.timing ?? p.timing) === undefined ? {} : { timing: options.timing ?? p.timing }),
       }),
       data,
     )

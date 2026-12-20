@@ -10,7 +10,7 @@ One small bug was fixed in the library (section 5); everything else is listed fo
 | Rank | Model                                 | Weak spot                                                                                                                                                                                                                                        | Category                  | Done                                     |
 | ---- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------------------------- |
 | 1    | `semiSupervisedClassifier`, FixMatch  | With its default views it ends far below the supervised baseline on two moons (held-out 0.657 against 0.858) while reporting 0.92 confidence                                                                                                     | wrong result (by default) | fixed (strong view 0.3)                  |
-| 2    | every estimator session               | A session keeps about 100 checkpoints of the whole state whatever its size: the BART session tape was 141 MB, a 1000-step network session 15 MB; the estimator session cannot set the interval                                                   | slow / large              | listed                                   |
+| 2    | every estimator session               | A session keeps about 100 checkpoints of the whole state whatever its size: the BART session tape was 141 MB, a 1000-step network session 15 MB; the estimator session cannot set the interval                                                   | slow / large              | fixed (interval passed on)               |
 | 3    | `bart`                                | One chain of the default length under-covers: 90% intervals hold the true function on 0.74 of fresh rows; a second chain's mean is 1.45 (rms) away, more than the posterior sd of 1.06. No multi-chain run or R-hat on the estimator             | missing observables       | listed                                   |
 | 4    | `coxRegression`, `tobit` (and others) | `solver: { kind: 'lbfgs' }` throws "outside the method's space"                                                                                                                                                                                  | crash on reasonable input | fixed in `coxRegression`; pattern listed |
 | 5    | `bart`                                | The run event declares `solver/sigma`, `solver/leaves`, `solver/fitted`, `solver/splitShare`, but the tape holds `bart/sigma` and the rest; `splitShare` is declared role `state` and written `output`                                           | wrong observables         | listed                                   |
@@ -166,6 +166,17 @@ serialised state. For a state that grows (BART keeps every draw) the tape grows 
 user can turn checkpoints off (then `fittedAt` replays from the start) but not space them. The examples use
 `past: false` (BART, ARIMA search) or save the tape of a plain fit (semi-supervised). Category: slow / large, and
 awkward API.
+
+**Done** (commit "estimator, agents, trace: every base passes on every session option"). The default is unchanged and
+nothing is thinned: what is asked for is kept, however large. The size is the caller's choice, now on every base: the
+options of a session of the iterative, trainer, one-call and agent bases are trace's `SessionOptions` less `config`
+and `data` (which the base sets), and the base passes the rest on, so `checkpointEvery` (documented with its cost,
+the size of the state times `steps / checkpointEvery`), `past: false` (now on agents too), `start`, `seed` and
+`timing` reach the session. A type test (`estimator/bases/session-options.test-d.ts`) fails when trace gains a session
+option a base neither takes nor lists as its own. The iterative, trainer and agent bases no longer set the interval
+from the estimator's budget: the default is the session's, over the steps the session runs (a session of 200 steps of
+a 1000-step budget kept a checkpoint every 10 steps, now every 2). A sweep runs on trace's `session` itself and had them
+all. Tests: seek and fork match a straight run at intervals of 1 and 7 on the three bases, `past: false` keeps none.
 
 Smaller things met on the way: `scatter` wants indices `[k, 1]` (JAX style), which is documented; `isTensor` was
 needed to read the truth; the repo's formatter joins lines up to 120 characters, so the "under about 100" style of the
