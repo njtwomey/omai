@@ -29,15 +29,22 @@ const titleOf = (id: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+const rank = (id: string): number => {
+  const i = KNOWN.findIndex((s) => s.id === id)
+  return i < 0 ? KNOWN.length : i
+}
+
 /**
- * Every section: one per recipe folder, in on-disk (alphabetical) order, titled and described by the known list, or by
- * the folder's `_section.ts`, or else from the folder's name.
+ * Every section: one per recipe folder, in the order of the known list and then on-disk (alphabetical) order, titled
+ * and described by the known list, or by the folder's `_section.ts`, or else from the folder's name.
  */
-export const SECTIONS: readonly Section[] = [...new Set(Object.keys(metas).map(folderOf))].sort().map((id) => {
-  const known = KNOWN.find((s) => s.id === id)
-  const given = Object.entries(named).find(([k]) => folderOf(k) === id)?.[1].section
-  return { id, title: titleOf(id), blurb: '', ...known, ...given }
-})
+export const SECTIONS: readonly Section[] = [...new Set(Object.keys(metas).map(folderOf))]
+  .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+  .map((id) => {
+    const known = KNOWN.find((s) => s.id === id)
+    const given = Object.entries(named).find(([k]) => folderOf(k) === id)?.[1].section
+    return { id, title: titleOf(id), blurb: '', ...known, ...given }
+  })
 
 const order = new Map<string, number>(SECTIONS.map((s, i) => [s.id, i]))
 

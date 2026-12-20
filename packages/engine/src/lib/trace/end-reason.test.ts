@@ -237,7 +237,10 @@ describe('the reason through a session', () => {
 })
 
 describe('tapes recorded before the reason existed', () => {
-  const stored = readFileSync(new URL('../../../../../examples/newton/tape-newton.json', import.meta.url), 'utf8')
+  const stored = readFileSync(
+    new URL('../../../../../examples/autodiff/newton/tape-newton.json', import.meta.url),
+    'utf8',
+  )
 
   it('an end event with no reason validates, with one it keeps it, and a reason that is not text is refused', () => {
     const end = { type: 'end', runId: 'r', status: 'converged', steps: 3, summary: { loss: 0 } }

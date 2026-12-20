@@ -5,6 +5,8 @@ import { Link } from './Link.tsx'
 
 /** The site's sections, in navigation order. */
 export const SECTIONS = [
+  { path: '/guide', title: 'Guide', summary: 'Short pages from tensors to every domain, each running its own code.' },
+  { path: '/examples', title: 'Examples', summary: 'Worked problems: the figure first, then the program run live.' },
   { path: '/gallery', title: 'Gallery', summary: 'What omai-render can draw, lay out, control and animate.' },
   { path: '/docs', title: 'Docs', summary: 'The omai-engine reference, generated from the source.' },
 ] as const

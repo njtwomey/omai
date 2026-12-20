@@ -1,0 +1,445 @@
+{
+  "schema": "omai.tape/1",
+  "method": "svm/svc",
+  "seed": 1,
+  "title": "Support vectors and the margin",
+  "variants": [
+    {
+      "label": "large-c",
+      "config": {
+        "loss": "hinge",
+        "solver": {
+          "kind": "smo"
+        },
+        "C": 50,
+        "kernel": "rbf",
+        "gamma": 1,
+        "degree": 3,
+        "coef0": 0
+      },
+      "head": 71,
+      "status": "converged",
+      "run": {
+        "schema": "omai.run/1",
+        "events": [
+          {
+            "type": "run",
+            "runId": "svm/svc:1",
+            "name": "svm/svc",
+            "seed": 1,
+            "version": "0.1.18",
+            "config": {
+              "loss": "hinge",
+              "solver": {
+                "kind": "smo"
+              },
+              "C": 50,
+              "kernel": "rbf",
+              "gamma": 1,
+              "degree": 3,
+              "coef0": 0
+            },
+            "data": {
+              "shape": {
+                "x": [100,2],
+                "y": [100]
+              },
+              "columns": ["x0","x1"]
+            },
+            "channels": {
+              "metrics": {
+                "solver/dual": {
+                  "description": "the dual objective of the pair being solved (to be maximised)",
+                  "direction": "higher",
+                  "quantity": "objective"
+                },
+                "solver/gap": {
+                  "description": "the primal-dual gap of the pair being solved (zero at the optimum)",
+                  "direction": "lower",
+                  "quantity": "gap"
+                },
+                "solver/violation": {
+                  "description": "the largest KKT violation m(alpha) - M(alpha) of the working-set selection",
+                  "direction": "lower",
+                  "quantity": "stationarity"
+                },
+                "solver/support": {
+                  "description": "the support vectors of the pair being solved"
+                },
+                "solver/objective": {
+                  "description": "the primal objective at the iterate, which a smooth solver lowers",
+                  "direction": "lower"
+                },
+                "smo/alphaChanged": {
+                  "description": "the change of the two dual variables updated in the step, |da_i| + |da_j|"
+                }
+              },
+              "tensors": {
+                "solver/alphas": {
+                  "role": "param",
+                  "description": "the dual variables of the pair being solved",
+                  "shape": ["variables"]
+                }
+              },
+              "messages": {
+                "solver/pair": {
+                  "description": "the working pair (i, j) of the step, as training rows, and the classes being separated",
+                  "payload": {
+                    "i": "the first training row",
+                    "j": "the second training row",
+                    "positive": "the label of the positive class",
+                    "negative": "the label of the negative class"
+                  }
+                },
+                "fit/iteration/end": {
+                  "description": "the fit finished an iteration of its algorithm",
+                  "payload": {
+                    "t": "the iteration just finished"
+                  }
+                }
+              },
+              "episodes": false,
+              "frames": false
+            }
+          },
+          {"type":"metric","runId":"svm/svc:1","step":0,"name":"solver/dual","value":0},
+          {"type":"metric","runId":"svm/svc:1","step":0,"name":"solver/gap","value":5000},
+          {
+            "type": "checkpoint",
+            "runId": "svm/svc:1",
+            "step": 0,
+            "state": {
+              "phase": "fit",
+              "current": 0,
+              "smo": {
+                "alpha": {
+                  "$typed": "Float64Array",
+                  "values": [
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+                  ]
+                },
+                "grad": {
+                  "$typed": "Float64Array",
+                  "values": [
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+                    -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
+                  ]
+                },
+                "active": [
+                  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24,
+                  25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+                  48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70,
+                  71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93,
+                  94, 95, 96, 97, 98, 99
+                ],
+                "violation": {
+                  "$number": "inf"
+                },
+                "iterations": 0,
+                "counter": 101,
+                "unshrunk": false,
+                "finished": false
+              },
+              "live": {
+                "coef": [
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  {"$number":"-0"},
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "rho": 0
+              },
+              "margins": [
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0
+              ],
+              "solved": [],
+              "platt": [null]
+            }
+          },
+          {"type":"metric","runId":"svm/svc:1","step":1,"name":"solver/dual","value":4.864839329181041},
+          {"type":"metric","runId":"svm/svc:1","step":1,"name":"solver/gap","value":4259.59826334704},
+          {"type":"metric","runId":"svm/svc:1","step":2,"name":"solver/dual","value":32.29924748126344},
+          {"type":"metric","runId":"svm/svc:1","step":2,"name":"solver/gap","value":3487.579768570923},
+          {"type":"metric","runId":"svm/svc:1","step":3,"name":"solver/dual","value":73.78296627983683},
+          {"type":"metric","runId":"svm/svc:1","step":3,"name":"solver/gap","value":3936.376482002874},
+          {"type":"metric","runId":"svm/svc:1","step":4,"name":"solver/dual","value":130.46253040684127},
+          {"type":"metric","runId":"svm/svc:1","step":4,"name":"solver/gap","value":4016.2386824161536},
+          {"type":"metric","runId":"svm/svc:1","step":5,"name":"solver/dual","value":142.35743357743982},
+          {"type":"metric","runId":"svm/svc:1","step":5,"name":"solver/gap","value":1516.8142505776136},
+          {"type":"metric","runId":"svm/svc:1","step":6,"name":"solver/dual","value":181.8235030883821},
+          {"type":"metric","runId":"svm/svc:1","step":6,"name":"solver/gap","value":2338.162384127826},
+          {"type":"metric","runId":"svm/svc:1","step":7,"name":"solver/dual","value":189.4191040223874},
+          {"type":"metric","runId":"svm/svc:1","step":7,"name":"solver/gap","value":1836.9341008259212},
+          {"type":"metric","runId":"svm/svc:1","step":8,"name":"solver/dual","value":205.19470691959967},
+          {"type":"metric","runId":"svm/svc:1","step":8,"name":"solver/gap","value":2004.7506867955994},
+          {"type":"metric","runId":"svm/svc:1","step":9,"name":"solver/dual","value":245.8635843679642},
+          {"type":"metric","runId":"svm/svc:1","step":9,"name":"solver/gap","value":4247.051519154306},
+          {"type":"metric","runId":"svm/svc:1","step":10,"name":"solver/dual","value":277.3653112773752},
+          {"type":"metric","runId":"svm/svc:1","step":10,"name":"solver/gap","value":4724.9301758817455},
+          {"type":"metric","runId":"svm/svc:1","step":11,"name":"solver/dual","value":302.8720462759195},
+          {"type":"metric","runId":"svm/svc:1","step":11,"name":"solver/gap","value":4672.198558824516},
+          {"type":"metric","runId":"svm/svc:1","step":12,"name":"solver/dual","value":321.85247478337493},
+          {"type":"metric","runId":"svm/svc:1","step":12,"name":"solver/gap","value":484.61216824853875},
+          {"type":"metric","runId":"svm/svc:1","step":13,"name":"solver/dual","value":333.2540158878867},
+          {"type":"metric","runId":"svm/svc:1","step":13,"name":"solver/gap","value":468.3582443187928},
+          {"type":"metric","runId":"svm/svc:1","step":14,"name":"solver/dual","value":337.1367352525484},
+          {"type":"metric","runId":"svm/svc:1","step":14,"name":"solver/gap","value":335.2960336158728},
+          {"type":"metric","runId":"svm/svc:1","step":15,"name":"solver/dual","value":350.01963129377936},
+          {"type":"metric","runId":"svm/svc:1","step":15,"name":"solver/gap","value":917.0690328095691},
+          {"type":"metric","runId":"svm/svc:1","step":16,"name":"solver/dual","value":359.75205688925},
+          {"type":"metric","runId":"svm/svc:1","step":16,"name":"solver/gap","value":804.2299739678815},
+          {"type":"metric","runId":"svm/svc:1","step":17,"name":"solver/dual","value":363.25905130656344},
+          {"type":"metric","runId":"svm/svc:1","step":17,"name":"solver/gap","value":979.6869730030804},
+          {"type":"metric","runId":"svm/svc:1","step":18,"name":"solver/dual","value":368.2762625738862},
+          {"type":"metric","runId":"svm/svc:1","step":18,"name":"solver/gap","value":198.06056396497308},
+          {"type":"metric","runId":"svm/svc:1","step":19,"name":"solver/dual","value":369.1931773683767},
+          {"type":"metric","runId":"svm/svc:1","step":19,"name":"solver/gap","value":282.98352194288043},
+          {"type":"metric","runId":"svm/svc:1","step":20,"name":"solver/dual","value":375.17326258809106},
+          {"type":"metric","runId":"svm/svc:1","step":20,"name":"solver/gap","value":364.58914512191643},
+          {"type":"metric","runId":"svm/svc:1","step":21,"name":"solver/dual","value":376.62217988485713},
+          {"type":"metric","runId":"svm/svc:1","step":21,"name":"solver/gap","value":245.62743985350312},
+          {"type":"metric","runId":"svm/svc:1","step":22,"name":"solver/dual","value":377.36865539454226},
+          {"type":"metric","runId":"svm/svc:1","step":22,"name":"solver/gap","value":163.1735543388907},
+          {"type":"metric","runId":"svm/svc:1","step":23,"name":"solver/dual","value":382.557685228355},
+          {"type":"metric","runId":"svm/svc:1","step":23,"name":"solver/gap","value":225.69401614586468},
+          {"type":"metric","runId":"svm/svc:1","step":24,"name":"solver/dual","value":384.39358445558923},
+          {"type":"metric","runId":"svm/svc:1","step":24,"name":"solver/gap","value":88.74700523618151},
+          {"type":"metric","runId":"svm/svc:1","step":25,"name":"solver/dual","value":385.41363425758186},
+          {"type":"metric","runId":"svm/svc:1","step":25,"name":"solver/gap","value":190.35640123438986},
+          {"type":"metric","runId":"svm/svc:1","step":26,"name":"solver/dual","value":386.4857265810619},
+          {"type":"metric","runId":"svm/svc:1","step":26,"name":"solver/gap","value":62.291062493969605},
+          {"type":"metric","runId":"svm/svc:1","step":27,"name":"solver/dual","value":387.1994983680041},
+          {"type":"metric","runId":"svm/svc:1","step":27,"name":"solver/gap","value":135.06526359744606},
+          {"type":"metric","runId":"svm/svc:1","step":28,"name":"solver/dual","value":387.4828926181692},
+          {"type":"metric","runId":"svm/svc:1","step":28,"name":"solver/gap","value":97.43825941564575},
+          {"type":"metric","runId":"svm/svc:1","step":29,"name":"solver/dual","value":388.2435610357125},
+          {"type":"metric","runId":"svm/svc:1","step":29,"name":"solver/gap","value":49.52925707853768},
+          {"type":"metric","runId":"svm/svc:1","step":30,"name":"solver/dual","value":388.50942093263245},
+          {"type":"metric","runId":"svm/svc:1","step":30,"name":"solver/gap","value":51.02451627463097},
+          {"type":"metric","runId":"svm/svc:1","step":31,"name":"solver/dual","value":388.58754873128333},
+          {"type":"metric","runId":"svm/svc:1","step":31,"name":"solver/gap","value":20.090460155920937},
+          {"type":"metric","runId":"svm/svc:1","step":32,"name":"solver/dual","value":388.87573419812276},
+          {"type":"metric","runId":"svm/svc:1","step":32,"name":"solver/gap","value":29.43067245872885},
+          {"type":"metric","runId":"svm/svc:1","step":33,"name":"solver/dual","value":389.1375518242392},
+          {"type":"metric","runId":"svm/svc:1","step":33,"name":"solver/gap","value":52.43778880118521},
+          {"type":"metric","runId":"svm/svc:1","step":34,"name":"solver/dual","value":389.22998173345024},
+          {"type":"metric","runId":"svm/svc:1","step":34,"name":"solver/gap","value":15.825291903442917},
+          {"type":"metric","runId":"svm/svc:1","step":35,"name":"solver/dual","value":389.46810654511097},
+          {"type":"metric","runId":"svm/svc:1","step":35,"name":"solver/gap","value":30.430209210437283},
+          {"type":"metric","runId":"svm/svc:1","step":36,"name":"solver/dual","value":389.5239600807153},
+          {"type":"metric","runId":"svm/svc:1","step":36,"name":"solver/gap","value":19.42734174882753},
+          {"type":"metric","runId":"svm/svc:1","step":37,"name":"solver/dual","value":389.62085582685336},
+          {"type":"metric","runId":"svm/svc:1","step":37,"name":"solver/gap","value":10.976686238602156},
+          {"type":"metric","runId":"svm/svc:1","step":38,"name":"solver/dual","value":389.6825636342536},
+          {"type":"metric","runId":"svm/svc:1","step":38,"name":"solver/gap","value":8.498217118841922},
+          {"type":"metric","runId":"svm/svc:1","step":39,"name":"solver/dual","value":389.6930536782896},
+          {"type":"metric","runId":"svm/svc:1","step":39,"name":"solver/gap","value":5.948324591071696},
+          {"type":"metric","runId":"svm/svc:1","step":40,"name":"solver/dual","value":389.7202967815474},
+          {"type":"metric","runId":"svm/svc:1","step":40,"name":"solver/gap","value":10.839887750807634},
+          {"type":"metric","runId":"svm/svc:1","step":41,"name":"solver/dual","value":389.7305528052927},
+          {"type":"metric","runId":"svm/svc:1","step":41,"name":"solver/gap","value":5.233962855484606},
+          {"type":"metric","runId":"svm/svc:1","step":42,"name":"solver/dual","value":389.7434168761775},
+          {"type":"metric","runId":"svm/svc:1","step":42,"name":"solver/gap","value":5.177348176540249},
+          {"type":"metric","runId":"svm/svc:1","step":43,"name":"solver/dual","value":389.75409612558497},
+          {"type":"metric","runId":"svm/svc:1","step":43,"name":"solver/gap","value":8.618349217104992},
+          {"type":"metric","runId":"svm/svc:1","step":44,"name":"solver/dual","value":389.76082090767096},
+          {"type":"metric","runId":"svm/svc:1","step":44,"name":"solver/gap","value":2.9736180695927033},
+          {"type":"metric","runId":"svm/svc:1","step":45,"name":"solver/dual","value":389.7645457071675},
+          {"type":"metric","runId":"svm/svc:1","step":45,"name":"solver/gap","value":2.319749146591448},
+          {"type":"metric","runId":"svm/svc:1","step":46,"name":"solver/dual","value":389.76705588873074},
+          {"type":"metric","runId":"svm/svc:1","step":46,"name":"solver/gap","value":2.575348847128623},
+          {"type":"metric","runId":"svm/svc:1","step":47,"name":"solver/dual","value":389.7674751258413},
+          {"type":"metric","runId":"svm/svc:1","step":47,"name":"solver/gap","value":1.0224585098333705},
+          {"type":"metric","runId":"svm/svc:1","step":48,"name":"solver/dual","value":389.7679201874017},
+          {"type":"metric","runId":"svm/svc:1","step":48,"name":"solver/gap","value":1.6146069021073686},
+          {"type":"metric","runId":"svm/svc:1","step":49,"name":"solver/dual","value":389.76843721172924},
+          {"type":"metric","runId":"svm/svc:1","step":49,"name":"solver/gap","value":2.3611918524787257},
+          {"type":"metric","runId":"svm/svc:1","step":50,"name":"solver/dual","value":389.7686385589126},
+          {"type":"metric","runId":"svm/svc:1","step":50,"name":"solver/gap","value":0.9238597200510981},
+          {"type":"metric","runId":"svm/svc:1","step":51,"name":"solver/dual","value":389.76884603805775},
+          {"type":"metric","runId":"svm/svc:1","step":51,"name":"solver/gap","value":0.9746391388378015},
+          {"type":"metric","runId":"svm/svc:1","step":52,"name":"solver/dual","value":389.7689380732592},
+          {"type":"metric","runId":"svm/svc:1","step":52,"name":"solver/gap","value":0.6023896350789073},
+          {"type":"metric","runId":"svm/svc:1","step":53,"name":"solver/dual","value":389.7691370592234},
+          {"type":"metric","runId":"svm/svc:1","step":53,"name":"solver/gap","value":0.5814853199610184},
+          {"type":"metric","runId":"svm/svc:1","step":54,"name":"solver/dual","value":389.76917960854064},
+          {"type":"metric","runId":"svm/svc:1","step":54,"name":"solver/gap","value":0.669021838575361},
+          {"type":"metric","runId":"svm/svc:1","step":55,"name":"solver/dual","value":389.7692407231885},
+          {"type":"metric","runId":"svm/svc:1","step":55,"name":"solver/gap","value":0.976566436876567},
+          {"type":"metric","runId":"svm/svc:1","step":56,"name":"solver/dual","value":389.7692922312202},
+          {"type":"metric","runId":"svm/svc:1","step":56,"name":"solver/gap","value":0.4514340210031378},
+          {"type":"metric","runId":"svm/svc:1","step":57,"name":"solver/dual","value":389.76934973793277},
+          {"type":"metric","runId":"svm/svc:1","step":57,"name":"solver/gap","value":0.6240862375209417},
+          {"type":"metric","runId":"svm/svc:1","step":58,"name":"solver/dual","value":389.7694145813105},
+          {"type":"metric","runId":"svm/svc:1","step":58,"name":"solver/gap","value":0.9296984743988901},
+          {"type":"metric","runId":"svm/svc:1","step":59,"name":"solver/dual","value":389.76945175198136},
+          {"type":"metric","runId":"svm/svc:1","step":59,"name":"solver/gap","value":0.25709007102670967},
+          {"type":"metric","runId":"svm/svc:1","step":60,"name":"solver/dual","value":389.76949109767145},
+          {"type":"metric","runId":"svm/svc:1","step":60,"name":"solver/gap","value":0.514717053109905},
+          {"type":"metric","runId":"svm/svc:1","step":61,"name":"solver/dual","value":389.7695129604807},
+          {"type":"metric","runId":"svm/svc:1","step":61,"name":"solver/gap","value":0.146249066869359},
+          {"type":"metric","runId":"svm/svc:1","step":62,"name":"solver/dual","value":389.7695218979368},
+          {"type":"metric","runId":"svm/svc:1","step":62,"name":"solver/gap","value":0.25999086855870246},
+          {"type":"metric","runId":"svm/svc:1","step":63,"name":"solver/dual","value":389.7695493492009},
+          {"type":"metric","runId":"svm/svc:1","step":63,"name":"solver/gap","value":0.3532038116125591},
+          {"type":"metric","runId":"svm/svc:1","step":64,"name":"solver/dual","value":389.76955633600164},
+          {"type":"metric","runId":"svm/svc:1","step":64,"name":"solver/gap","value":0.12459126999766568},
+          {"type":"metric","runId":"svm/svc:1","step":65,"name":"solver/dual","value":389.7695605586808},
+          {"type":"metric","runId":"svm/svc:1","step":65,"name":"solver/gap","value":0.20775974022848231},
+          {"type":"metric","runId":"svm/svc:1","step":66,"name":"solver/dual","value":389.76956585588465},
+          {"type":"metric","runId":"svm/svc:1","step":66,"name":"solver/gap","value":0.29091055504261476},
+          {"type":"metric","runId":"svm/svc:1","step":67,"name":"solver/dual","value":389.76956934404257},
+          {"type":"metric","runId":"svm/svc:1","step":67,"name":"solver/gap","value":0.09126911871499033},
+          {"type":"metric","runId":"svm/svc:1","step":68,"name":"solver/dual","value":389.76957412077127},
+          {"type":"metric","runId":"svm/svc:1","step":68,"name":"solver/gap","value":0.1025381295837633},
+          {"type":"metric","runId":"svm/svc:1","step":69,"name":"solver/dual","value":389.76957893889823},
+          {"type":"metric","runId":"svm/svc:1","step":69,"name":"solver/gap","value":0.12109151690651743},
+          {"type":"metric","runId":"svm/svc:1","step":70,"name":"solver/dual","value":389.769579699061},
+          {"type":"metric","runId":"svm/svc:1","step":70,"name":"solver/gap","value":0.045807116820981264},
+          {"type":"metric","runId":"svm/svc:1","step":71,"name":"solver/dual","value":389.7695796990608},
+          {"type":"metric","runId":"svm/svc:1","step":71,"name":"solver/gap","value":0.04580711682274341},
+          {
+            "type": "end",
+            "runId": "svm/svc:1",
+            "status": "converged",
+            "steps": 71,
+            "summary": {
+              "stopValue": 0.0009646028587688704,
+              "stopTolerance": 0.001
+            },
+            "reason": "largest violation of the optimality conditions below tolerance (0.000965 against 0.001)"
+          }
+        ]
+      },
+      "kinds": {
+        "solver/dual": "scalar",
+        "solver/gap": "scalar",
+        "solver/violation": "scalar",
+        "solver/support": "scalar",
+        "solver/alphas": "tensor",
+        "solver/pair": "message",
+        "fit/iteration/end": "event",
+        "model/params": "derived",
+        "model/decision-surface": "derived",
+        "model/predictions": "derived",
+        "solver/objective": "scalar",
+        "solver/rho": "derived",
+        "smo/alphaChanged": "scalar",
+        "model/support-vectors": "derived"
+      },
+      "fired": {
+        "fit/iteration/end": [
+          0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+          27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
+          52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70
+        ]
+      },
+      "probes": []
+    }
+  ]
+}

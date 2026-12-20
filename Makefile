@@ -111,7 +111,7 @@ examples: ## Run every @example of the engine core and check its `// =>` lines (
 
 .PHONY: ep-check
 ep-check: ## The expectation propagation suite in one command (setups, coverage, gaps, evidence, programs, message passing, the compiler, and the generated status page) with a 60 s test timeout
-	OMAI_TEST_TIMEOUT=60000 $(PNPM) exec vitest run ep- message-passing probprog/model probprog/inference apps/pocs/src/registry
+	OMAI_TEST_TIMEOUT=60000 $(PNPM) exec vitest run ep- message-passing probprog/model probprog/inference
 	$(MAKE) ep-report-check
 
 .PHONY: ep-compiler-doc

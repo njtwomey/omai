@@ -47,7 +47,7 @@ they are out of date.
 
 The programs below are a few of the examples in [`examples/`](examples/), shown to give a taste. There are more there, with a
 README, a figure and the tape of the run for each (listed in [`examples/README.md`](examples/README.md)). Each is a program
-in `examples/<name>/main.tsx` that computes with the library, draws its figure with the render package and keeps the tape
+in `examples/<family>/<name>/main.tsx` (grouped by the engine domain of its model) that computes with the library, draws its figure with the render package and keeps the tape
 of its run; the values in the comments are what the programs printed. `make readme-examples` runs them all again, and
 `make readme-examples-check` fails if a figure is out of date.
 
@@ -75,7 +75,7 @@ const run = runAlgorithm(
 run.state.value // => 0.0039 (gradient descent: 0.2657, with momentum: 0.0001); tape.run() holds every step
 ```
 
-![Three optimisers on the Rosenbrock function: their paths over the contours](examples/optimisers/figure.svg)
+![Three optimisers on the Rosenbrock function: their paths over the contours](examples/optim/optimisers/figure.svg)
 
 ### Pausing and going back
 
@@ -97,7 +97,7 @@ run.fittedAt(3).score(data) // => 0.533
 run.fittedAt(run.t).score(data) // => 0.892, where 1 - truth.bayesError = 0.941 is the best anyone could do
 ```
 
-![The decision surface of a support vector classifier at step 3 and at the end](examples/session/figure.svg)
+![The decision surface of a support vector classifier at step 3 and at the end](examples/trace/session/figure.svg)
 
 ### A Gaussian process and the gradient of its likelihood
 
@@ -119,7 +119,7 @@ grad(nll)(tensor([0, 0])) // => [0.6427, 0.1209]: amplitude 1 and length scale 1
 ```
 
 The gradient says which way each hyperparameter should move to explain the data better. `gpRegression` uses it to fit the
-kernel; see [examples/gp](examples/gp).
+kernel; see [examples/gp/regression](examples/gp/regression).
 
 ### Second derivatives
 
@@ -157,7 +157,7 @@ transformed(normal([0, 0], [1, 1]), bend).logProb(tensor([0, -0.8])) // => -1.83
 The maps from the real line onto each support (`bijectors.unconstrained`) are how NUTS, Laplace and variational
 inference run on constrained parameters: they work on the reals, and the Jacobian keeps the density correct.
 
-![A Normal, the map exp, the log-normal it gives, and a coupling layer turning a Gaussian into a banana](examples/bijectors/figure.svg)
+![A Normal, the map exp, the log-normal it gives, and a coupling layer turning a Gaussian into a banana](examples/dists/bijectors/figure.svg)
 
 ### A decision tree
 
@@ -177,7 +177,7 @@ fit.probe(fit.t, 'model/decision-surface') // the rectangles of the plane, drawn
 fit.fittedAt(fit.t).predict(data.x) // 146 of the 150 flowers right
 ```
 
-![A decision tree on iris petal length and width, drawn as a tree of splits beside the regions of the plane it makes](examples/decision-tree/figure.svg)
+![A decision tree on iris petal length and width, drawn as a tree of splits beside the regions of the plane it makes](examples/trees/classification/figure.svg)
 
 ### A support vector classifier
 
@@ -197,7 +197,7 @@ loose.advance() // 48 steps: 68 support vectors, accuracy 0.895 on 400 new point
 tight.advance() // 119 steps: 17 support vectors, accuracy 0.945, where 1 - truth.bayesError = 0.940 is the best possible
 ```
 
-![Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed](examples/svm/figure.svg)
+![Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed](examples/svm/classification/figure.svg)
 
 ## Packages
 

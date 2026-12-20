@@ -28,85 +28,64 @@ export interface Section {
 }
 
 /**
- * Titles and descriptions of the sections by folder name. A recipe's folder is its section, whether or not it is listed
- * here (a folder's `_section.ts` exporting `section: { title, blurb }` names it too); sections show in folder order.
+ * Titles and descriptions of the sections by folder name, in the order the gallery shows them: omai-render's own
+ * structure (the render reference). A recipe's folder is its section, whether or not it is listed here (a folder's
+ * `_section.ts` exporting `section: { title, blurb }` names it too); unlisted sections follow in folder order.
  */
 export const SECTIONS: readonly Section[] = [
-  { id: 'charts', title: 'Charts and lines', blurb: 'Curves, scatter plots, bars, areas and bands from data.' },
-  { id: 'axes', title: 'Axes and limits', blurb: 'Ranges and their policies, log and categorical axes, ticks.' },
-  { id: 'layouts', title: 'Layouts', blurb: 'Grids of axes, shared axes, marginals, box and data aspects.' },
   {
-    id: 'colour',
-    title: 'Colour and themes',
-    blurb: 'The tab10 slots, sequential and diverging ramps, light and dark.',
+    id: 'charts',
+    title: 'Charts',
+    blurb:
+      'Curves, scatter plots, bars, areas, heatmaps and matrices; histograms, densities and box plots; multivariate charts, hierarchies, parts of a whole, calendars and candles; and fields: smooth grids, contours, decision regions and vector fields.',
   },
-  { id: 'statistical', title: 'Statistical', blurb: 'Histograms, densities, ECDFs, box plots and QQ plots.' },
-  { id: 'fields', title: 'Fields', blurb: 'Smooth heatmaps, contours, decision regions and vector fields.' },
-  { id: 'maths', title: 'Text and maths', blurb: 'TeX, the shared macros and equations bound to parameters.' },
+  {
+    id: 'panels',
+    title: 'Panels',
+    blurb:
+      'The session panels that draw a record probed at the viewed step, and the views of every exposition record: specialised panels, explanations, trust and fairness, model selection, steps of an algorithm, evaluation and tuning, and the template of a whole method page.',
+  },
+  {
+    id: 'layouts',
+    title: 'Layouts',
+    blurb: 'Grids of axes, shared axes, marginals, box and data aspects, small multiples.',
+  },
+  { id: 'axes', title: 'Axes', blurb: 'Ranges and their policies, log, time and twin axes, ticks.' },
+  {
+    id: 'interaction',
+    title: 'Interaction',
+    blurb: 'Dragging and adding points, constraints, probes, brushes and linked figures.',
+  },
+  {
+    id: 'animation',
+    title: 'Animation',
+    blurb: 'The player: precomputed timelines, live algorithms, sessions and comparisons.',
+  },
   {
     id: 'controls',
     title: 'Controls',
     blurb: 'Number fields, cycling selects, toggles, seeds, panels, and controls generated from spaces and datasets.',
   },
-  { id: 'interaction', title: 'Interaction', blurb: 'Dragging and adding points, constraints, probes and brushes.' },
-  { id: 'animation', title: 'Animation', blurb: 'The player: precomputed timelines and live algorithms.' },
   {
-    id: 'pages',
-    title: 'Method pages',
+    id: 'scenes',
+    title: 'Scenes',
     blurb:
-      'Whole pages of a method as the encyclopedia composes them, from the controls, the session layer and the panels: the templates to copy.',
+      'Scenes and diagrams: graph layouts, graphical models, computation graphs, architectures, automata and search trees; grid worlds, mazes and ray casting; and three-d.',
   },
   {
-    id: 'diagrams',
-    title: 'Diagrams and structures',
-    blurb: 'Scenes, graph layouts, graphical models, computation graphs, architectures, trees and automata.',
+    id: 'maths',
+    title: 'Maths',
+    blurb: 'TeX, the shared macros, equations bound to parameters and figures of calculus.',
   },
   {
-    id: 'worlds',
-    title: 'Environments and worlds',
-    blurb: 'Grid worlds, mazes, ray casting and environment episodes.',
+    id: 'theme',
+    title: 'Theme',
+    blurb: 'The tab10 slots, sequential and diverging ramps, colour vision, light and dark.',
   },
   {
-    id: 'panels',
-    title: 'Panels of records',
+    id: 'export',
+    title: 'Export',
     blurb:
-      'The session panels that draw a record probed at the viewed step: vector fields, strips of tokens, tables with marks, grids of images, graphs, matrices with marks, scenes, accumulating points, the complex plane, the simplex and reachability plots, each on a toy method.',
+      'What a page runs on and what it gives back: sessions in a Web Worker, the page exported as an image, a recording or a tape file that reproduces it, and one run told in several pages.',
   },
-  {
-    id: 'specialised',
-    title: 'Specialised panels',
-    blurb:
-      'Panels for one kind of method: a zoomable picture with a pixel inspector, loss landscapes with the optimiser on them, regions of stability, equations against their truth, audio in sync, transcripts, samples over training, small multiples and a session inside a session.',
-  },
-  {
-    id: 'infrastructure',
-    title: 'Infrastructure',
-    blurb:
-      'What a method page runs on: sessions computed in a Web Worker while the page stays alive, the whole page exported as an image, a recording or a tape file that reproduces it, and one run told in several pages.',
-  },
-  {
-    id: 'explanations',
-    title: 'Explanations',
-    blurb:
-      'Records that explain a prediction: attributions of one row, of many rows and of images, text and series, dependence curves, importances, concepts, rules, prototypes, counterfactuals and the quality of an explanation, each on a made-up model.',
-  },
-  {
-    id: 'trust',
-    title: 'Trust and fairness',
-    blurb:
-      'Records that ask whether a model can be relied on: calibration, conformal sets, threshold sweeps, group and subgroup reports, bias in data, Pareto fronts of accuracy against parity and anomaly scores, on made-up scores.',
-  },
-  {
-    id: 'selection',
-    title: 'Model selection',
-    blurb:
-      'Records that compare models and settings: coefficient and likelihood tables, regularisation and pruning paths, learning and cross-validation curves, hyperparameter surfaces and search trials, plus the standard views of margins, neighbours, components, trees and decision surfaces.',
-  },
-  {
-    id: 'steps',
-    title: 'Steps and stages',
-    blurb:
-      'Records of a run that plays: clustering, mixture and embedding steps, populations, boards, agents, ensemble and pipeline stages, epicycles, hidden states, value grids and posteriors, each with the same scrubber as every player.',
-  },
-  { id: 'three-d', title: 'Three dimensions', blurb: 'Surfaces, curves and points in 3-D, orbited by dragging.' },
 ]

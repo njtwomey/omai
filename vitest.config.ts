@@ -36,7 +36,8 @@ const mockingTests = [
 ]
 
 // One Vitest run for the workspace. Packages resolve each other's source through the `source` export condition, so
-// tests never need a build.
+// tests never need a build. The proofs of concept (apps/pocs) are a disposable workbench: they keep their type check
+// (`make typecheck`, CI) and have no project here, so their smoke tests never run.
 export default defineConfig({
   resolve: { conditions: ['source'] },
   ssr: { resolve: { conditions: ['source'], externalConditions: ['source'] } },
@@ -93,16 +94,6 @@ export default defineConfig({
           name: 'meta',
           ...keepIsolation,
           root: 'packages/meta',
-          include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-          environment: 'node',
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'pocs',
-          ...keepIsolation,
-          root: 'apps/pocs',
           include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
           environment: 'node',
         },
