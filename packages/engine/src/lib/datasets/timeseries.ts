@@ -13,6 +13,7 @@ import {
   type Generated,
   parseNpy,
   type TimeSeriesData,
+  type Truth,
   timeSeries,
   unzip,
 } from '../data/index.ts'
@@ -278,6 +279,36 @@ export const sinusoids: DatasetGenerator<TimeSeriesData> = {
 }
 
 /**
+ * The truth of {@link seasonalSeries}. The components are `[n]`, one value a step, while the series' `values` are
+ * `[n, 1]`: reshape one to the other before subtracting, or the two broadcast to `[n, n]`.
+ */
+export type SeasonalSeriesTruth = Truth<
+  {
+    /** The linear trend `[n]`. */
+    readonly trend: Tensor
+    /** The seasonal component `[n]` (additive, or proportional to the trend over ten). */
+    readonly seasonal: Tensor
+    /** The AR(1) noise `[n]`. */
+    readonly remainder: Tensor
+  },
+  {
+    readonly period: number
+    /** The trend added per step. */
+    readonly slope: number
+    /** The AR(1) coefficient of the noise. */
+    readonly phi: number
+    /** The level the trend starts from. */
+    readonly level: number
+    readonly harmonics: number
+    /** The amplitude of each harmonic `[harmonics]`. */
+    readonly amplitudes: Tensor
+    /** The phase of each harmonic `[harmonics]`, in radians. */
+    readonly phases: Tensor
+    readonly multiplicative: boolean
+  }
+>
+
+/**
  * A seasonal series with known components for decomposition methods (STL, classical decomposition, seasonal ARIMA):
  * a linear trend from `level`, a seasonal pattern of `harmonics` sinusoids with period `period` (the largest swing
  * over a period is `amplitude`), and AR(1) noise. The components are `truth.latents.trend`, `seasonal` and
@@ -291,9 +322,10 @@ export const sinusoids: DatasetGenerator<TimeSeriesData> = {
  * import { generate } from 'omai-engine/data'
  * import { seasonalSeries } from 'omai-engine/datasets'
  * generate(seasonalSeries, { knobs: { period: 7 } }).data.period // => 7
+ * generate(seasonalSeries, { knobs: { n: 48 } }).truth.latents?.trend.shape // => [48]
  * ```
  */
-export const seasonalSeries: DatasetGenerator<TimeSeriesData> = {
+export const seasonalSeries: DatasetGenerator<TimeSeriesData, SeasonalSeriesTruth> = {
   name: 'seasonalSeries',
   kind: 'timeseries',
   description: 'Linear trend plus a periodic seasonal pattern plus AR(1) noise.',

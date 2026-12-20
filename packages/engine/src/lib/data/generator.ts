@@ -18,25 +18,31 @@ import type { Truth } from './truth.ts'
 /** Knob values of a generator: a value of its knob space. */
 export type GeneratorKnobs = Readonly<Record<string, SpaceValue>>
 
-/** A dataset together with the truth of how it was generated. */
-export interface Generated<D extends Dataset = Dataset> {
+/** A dataset together with the truth of how it was generated, typed by its generator. */
+export interface Generated<D extends Dataset = Dataset, T extends Truth = Truth> {
   readonly data: D
-  readonly truth: Truth
+  readonly truth: T
 }
 
 /**
  * A dataset generator: knobs described by a typed `Space` (so they can be sampled, tuned or shown as controls), and a
- * function from a key and knobs to data with its truth.
+ * function from a key and knobs to data with its truth. `T` is the type of that truth (its named latents and facts);
+ * a generator of any truth type is a `DatasetGenerator` of the open one, so registries and catalogues hold them all.
  *
  * @concept datasets
  */
-export interface DatasetGenerator<D extends Dataset = Dataset> {
+export interface DatasetGenerator<D extends Dataset = Dataset, T extends Truth = Truth> {
   readonly name: string
   readonly kind: DatasetKind
   readonly description: string
   readonly knobs: DictSpace
-  generate(key: Key, knobs: GeneratorKnobs): Generated<D>
+  generate(key: Key, knobs: GeneratorKnobs): Generated<D, T>
 }
+
+/**
+ * The truth type of a generator: `TruthOf<typeof seasonalSeries>` names its latents and facts.
+ */
+export type TruthOf<G> = G extends DatasetGenerator<Dataset, infer T> ? T : Truth
 
 /** Options of {@link generate}. */
 export interface GenerateOptions {
@@ -53,7 +59,7 @@ export interface GenerateOptions {
  *
  * @param generator - The generator.
  * @param options - Knobs, key or context.
- * @returns The data and its truth.
+ * @returns The data and its truth, typed as the generator's.
  * @throws OmaiError with code `value` when a knob is unknown or outside its space.
  * @concept datasets
  * @index function Run a generator with a key and knob values.
@@ -64,10 +70,10 @@ export interface GenerateOptions {
  * generate(friedman1, { knobs: { n: 50 } }).data.x.shape // => [50, 10]
  * ```
  */
-export function generate<D extends Dataset>(
-  generator: DatasetGenerator<D>,
+export function generate<D extends Dataset, T extends Truth = Truth>(
+  generator: DatasetGenerator<D, T>,
   options: GenerateOptions = {},
-): Generated<D> {
+): Generated<D, T> {
   const given = options.knobs ?? {}
   for (const [name, value] of Object.entries(given)) {
     const space = generator.knobs.spaces[name]

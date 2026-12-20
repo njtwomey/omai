@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
-import { miscalibratedPredictions } from './predictions.ts'
+import { take, toArray, toFlat } from '../tensor/index.ts'
+import { miscalibratedPredictions, survivalData } from './predictions.ts'
 
 const rows = (x: Parameters<typeof toArray>[0]): number[][] => toArray(x) as number[][]
 const softmaxRow = (z: readonly number[]): number[] => {
@@ -59,5 +59,53 @@ describe('miscalibratedPredictions as logits', () => {
     const logits = generate(miscalibratedPredictions, { knobs: { n: 5, classes: 3, output: 'logits' }, key: key(2) })
     expect(logits.data.featureNames).toEqual(['z0', 'z1', 'z2'])
     expect(toFlat(logits.data.y)).toHaveLength(5)
+  })
+})
+
+describe('survivalData with late entry', () => {
+  const late = generate(survivalData, { knobs: { n: 400, features: 2, entry: 8, censoring: 0.05 }, key: key(2) })
+  const column = (j: number): number[] => toFlat(take(late.data.y, j, 1))
+
+  it('keeps n subjects, each seen after its entry, with the entry as a third target', () => {
+    expect(late.data.y.shape).toEqual([400, 3])
+    expect(late.data.targetNames).toEqual(['time', 'event', 'entry'])
+    const time = column(0)
+    const entry = column(2)
+    expect(time.every((t, i) => t > (entry[i] ?? 0))).toBe(true)
+    // the subjects whose event came before their entry were drawn and never seen
+    expect(late.truth.extra?.drawn).toBeGreaterThan(400)
+  })
+
+  it('censors after entry, and its truth holds every time it was made from', () => {
+    const entry = toFlat(late.truth.latents?.entryTimes ?? take(late.data.y, 2, 1))
+    const censor = toFlat(late.truth.latents?.censoringTimes ?? take(late.data.y, 0, 1))
+    const event = toFlat(late.truth.latents?.eventTimes ?? take(late.data.y, 0, 1))
+    expect(censor.every((c, i) => c > (entry[i] ?? 0))).toBe(true)
+    const time = column(0)
+    const seen = column(1)
+    for (const [i, t] of time.entries()) {
+      expect(t).toBe(Math.min(event[i] ?? 0, censor[i] ?? 0))
+      expect(seen[i]).toBe((event[i] ?? 0) <= (censor[i] ?? 0) ? 1 : 0)
+    }
+  })
+
+  it('has the baseline cumulative hazard of its Weibull model, and the survival function it implies', () => {
+    const extra = late.truth.extra
+    expect(extra?.baselineCumulativeHazard?.(4)).toBeCloseTo(0.1 * 4 ** 1.5, 12)
+    expect(extra?.survival(4, [0, 0])).toBeCloseTo(Math.exp(-0.1 * 4 ** 1.5), 12)
+    expect(extra?.cumulativeHazard(4, [1, 0])).toBeCloseTo(0.1 * 4 ** 1.5 * Math.exp(0.5), 12)
+  })
+
+  it('draws the same subjects as before without late entry', () => {
+    const plain = generate(survivalData, { knobs: { n: 50 }, key: key(3) })
+    expect(plain.data.y.shape).toEqual([50, 2])
+    expect(plain.truth.extra?.drawn).toBe(50)
+    expect(toFlat(plain.truth.latents?.entryTimes ?? plain.data.y).every((a) => a === 0)).toBe(true)
+  })
+
+  it('refuses an entry so late that almost no one is seen', () => {
+    expect(() => generate(survivalData, { knobs: { n: 20, scale: 1000, shape: 1, entry: 1000 }, key: key(4) })).toThrow(
+      /enter before their event/,
+    )
   })
 })

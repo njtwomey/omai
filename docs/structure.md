@@ -1530,8 +1530,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `schema/image.ts`: `ImageData` (`[n, h, w, c]`, labels, boxes, masks); `images`.
 - `schema/trajectories.ts`: `TrajectoryData` (observations, actions, rewards, terminations, truncations, episodes,
   behaviour propensities); `trajectories`.
-- `generator.ts`: `DatasetGenerator` (name, kind, knobs as a `Space`, `generate(key, knobs) -> { data, truth }`),
-  `Generated`, `generate` (resolves keys from the context, validates knobs, stamps the recipe and key),
+- `generator.ts`: `DatasetGenerator<D, T>` (name, kind, knobs as a `Space`, `generate(key, knobs) -> { data, truth }`,
+  `T` the generator's truth type), `Generated<D, T>`, `TruthOf<G>`, `generate` (resolves keys from the context,
+  validates knobs, stamps the recipe and key, hands back the generator's truth type),
   `describeGenerator`, `asGenerated` (a real dataset as `{ data, truth }` for modifiers).
 - `streams.ts`: the stream base: data arriving one batch per step with planted drift. `stream(key, options)` is a
   `DataStream` (a classification or a regression generator; the concept, covariate or label `shift`; `drift` abrupt,
@@ -1542,7 +1543,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   is the stream's knobs as a `Space` (for a later registry entry); `streamAlgorithm(options)` runs the same stream as
   a serialisable `Algorithm` (`StreamState`: key, step, last batch) that logs `stream/concept`, `stream/mix`,
   `stream/drift`, `stream/x` and `stream/y` (`streamContract`).
-- `truth.ts`: the `Truth` interface: `program` (the generating probabilistic program), `logProb`, `posterior`,
+- `truth.ts`: the `Truth<Latents, Extra>` interface (the generator names the fields of `latents` and `extra`; the
+  open `TruthRecord` by default): `program` (the generating probabilistic program), `logProb`, `posterior`,
   `regressionFunction`, `quantile`, `noiseScale`, `bayesError`, `clusters`, `changepoints`, `latents`, `effects`
   (`CausalEffects`: ATE, ATT, CATE, ITE, potential outcomes), `structure`, `relevantFeatures`; helpers that derive
   missing pieces: `completeTruth`, `posteriorFromJoint` (Bayes' rule from the joint density), `bayesErrorEstimate`,
@@ -9958,7 +9960,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `predictions.ts`: model outputs with known miscalibration (`miscalibratedPredictions`, as probabilities or logits, with the
   population ECE and the temperature that recovers the true probabilities),
   survival data with known hazards (`survivalData`: Weibull and exponential proportional hazards, log-normal AFT,
-  censoring).
+  censoring counted from entry, late entry; its typed `SurvivalTruth` holds every subject's event, censoring and entry
+  times and the baseline cumulative hazard).
 
 ### 5.19 Hyperparameter optimisation (`tuning/`)
 

@@ -22,6 +22,7 @@ import {
   generate,
   type LoadOptions,
   load,
+  type Truth,
 } from '../data/index.ts'
 
 /**
@@ -80,14 +81,16 @@ export interface DatasetEntryBase extends DatasetTags {
 
 /**
  * One registered dataset: its tags, and its form: a generator (with the knobs a selector starts from), a vendored
- * loader, or a remote reference loaded by `fetchDataset`.
+ * loader, or a remote reference loaded by `fetchDataset`. `T` is the type of the truth its data come with: an entry
+ * made by `generatorEntry` keeps its generator's, and `loadDataset` hands it back; a registry holds entries of the
+ * open truth type, so an entry looked up by name has the open record.
  *
  * @concept datasets
  */
-export type DatasetEntry = DatasetEntryBase &
+export type DatasetEntry<T extends Truth = Truth> = DatasetEntryBase &
   (
-    | { readonly form: 'generator'; readonly generator: DatasetGenerator; readonly knobs?: GeneratorKnobs }
-    | { readonly form: 'vendored'; readonly load: () => Generated }
+    | { readonly form: 'generator'; readonly generator: DatasetGenerator<Dataset, T>; readonly knobs?: GeneratorKnobs }
+    | { readonly form: 'vendored'; readonly load: () => Generated<Dataset, T> }
     | { readonly form: 'remote'; readonly ref: DatasetRef }
   )
 
@@ -121,7 +124,10 @@ export interface GeneratorEntryTags extends Partial<Omit<DatasetTags, 'kind' | '
  * generatorEntry(moons, { title: 'Two moons', modality: 'tabular' }).kind // => 'classification'
  * ```
  */
-export function generatorEntry(generator: DatasetGenerator, tags: GeneratorEntryTags): DatasetEntry {
+export function generatorEntry<T extends Truth = Truth>(
+  generator: DatasetGenerator<Dataset, T>,
+  tags: GeneratorEntryTags,
+): DatasetEntry<T> {
   const { title, modality, name, description, knobs, real, size, licence, source } = tags
   return {
     form: 'generator',
@@ -347,7 +353,10 @@ export function findDataset(reg: DatasetRegistry, name: string): DatasetEntry | 
  * loadDataset(lookup(datasetRegistry, 'californiaHousing')) // => throws value
  * ```
  */
-export function loadDataset(entry: DatasetEntry, options: GenerateOptions = {}): Generated {
+export function loadDataset<T extends Truth = Truth>(
+  entry: DatasetEntry<T>,
+  options: GenerateOptions = {},
+): Generated<Dataset, T> {
   switch (entry.form) {
     case 'generator':
       return generate(entry.generator, { ...options, knobs: { ...entry.knobs, ...options.knobs } })

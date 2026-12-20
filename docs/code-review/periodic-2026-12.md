@@ -327,6 +327,14 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   function at each row is not tracked (it would put the fit of every draw in the state that checkpoints copy). The
   noise's R-hat was above 1.29 in every unmixed run, so it does flag them. `bartAlgorithm` keeps one chain by default.
 
+- Dataset truth is typed per generator: `Truth<Latents, Extra>`, `DatasetGenerator<D, T>`, `generate` and
+  `generatorEntry`/`loadDataset` carry the generator's truth type, and `TruthOf<G>` names it. Decision: type it on
+  the generator and the entry made from it, not on the registry by name. For: no cast where a generator is used
+  directly, which is how examples and tests use them, and a typed generator still fits every catalogue. Against: an
+  entry looked up by name in `datasetRegistry` has the open record, and only `seasonalSeries` and `survivalData`
+  are typed so far; the other generators are typed as they are touched. The survival generator already existed
+  (`survivalData`); it was extended with late entry rather than duplicated.
+
 Still open:
 - Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move
   applies there.

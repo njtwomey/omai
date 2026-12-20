@@ -16,8 +16,8 @@ One small bug was fixed in the library (section 5); everything else is listed fo
 | 5    | `bart`                                | The run event declares `solver/sigma`, `solver/leaves`, `solver/fitted`, `solver/splitShare`, but the tape holds `bart/sigma` and the rest; `splitShare` is declared role `state` and written `output`                                           | wrong observables         | listed                                   |
 | 6    | `coxRegression`                       | `params.iterations` is the count of objective evaluations (5), `coxPh` reports solver steps (4) for the same fit                                                                                                                                 | wrong number              | listed                                   |
 | 7    | `rrtAlgorithm`                        | Ends `converged` when the tree first touches the goal, with a path 13 to 43% longer than the shortest                                                                                                                                            | dishonest end status      | listed                                   |
-| 8    | dataset truth                         | `truth.latents` and `truth.extra` are `Record<string, unknown>`; a series' `values` is `[n, 1]` while its latents are `[n]`, and subtracting one from the other broadcast to `[48, 48]` and gave a silently wrong error (1.717 instead of 0.404) | awkward / untyped API     | listed                                   |
-| 9    | datasets                              | No survival generator with a truth (late entry had to be simulated in the example); no helper that keeps k labels a class for semi-supervised learning                                                                                           | missing                   | listed                                   |
+| 8    | dataset truth                         | `truth.latents` and `truth.extra` are `Record<string, unknown>`; a series' `values` is `[n, 1]` while its latents are `[n]`, and subtracting one from the other broadcast to `[48, 48]` and gave a silently wrong error (1.717 instead of 0.404) | awkward / untyped API     | fixed (typed truth)                      |
+| 9    | datasets                              | No survival generator with a truth (late entry had to be simulated in the example); no helper that keeps k labels a class for semi-supervised learning                                                                                           | missing                   | survival fixed; k labels listed          |
 | 10   | example runner                        | Two runs of the same example took 11 and 4 minutes; every other run took 4 to 6 seconds. Not reproduced                                                                                                                                          | slow (unexplained)        | listed                                   |
 
 ## 1. Time series: automatic ARIMA and the stepped backtest (`examples/forecast-search`)
@@ -43,7 +43,12 @@ Weak spots:
   The library behaves as numpy does, but the two shapes of one series in one generator invite the slip
   (`packages/engine/src/lib/datasets/timeseries.ts:375`). The truth's `latents` are typed `unknown`
   (`packages/engine/src/lib/data/truth.ts:86`, `:94`), so every use needs a runtime guard (`isTensor`). Category:
-  awkward / untyped API.
+  awkward / untyped API. **Done** (commit "data, datasets: typed truth per generator; survivalData gains late entry"):
+  `Truth<Latents, Extra>` names the fields of `latents` and `extra`, `DatasetGenerator<D, T>` and `generate` carry the
+  generator's truth type, `TruthOf<G>` names it, and a registry entry made by `generatorEntry` keeps it through
+  `loadDataset`. `seasonalSeries` declares `SeasonalSeriesTruth` (its components typed `Tensor`, documented as `[n]`
+  against the `[n, 1]` values) and `survivalData` `SurvivalTruth`; `generate(seasonalSeries).truth.latents?.trend`
+  is a `Tensor` with no guard. The other generators keep the open record until they are typed one by one.
 - Two runs of `make readme-examples ARGS=forecast-search` took 11 minutes and 4 minutes. The same `run()` timed in
   isolation took 3.6 to 6 s, every stage measured (search 0.8 s, backtest 2.8 s), and later runs of the runner took
   about 8 s. I could not reproduce it; the machine was under other load at the time. Listed so that it is watched for.
@@ -163,7 +168,14 @@ Weak spots:
   (`packages/engine/src/lib/survival/cox.ts:343`). With a line-search solver the two would differ more. The state
   does not carry the step count, so the fix is not one line. Category: wrong number.
 - No survival dataset with its truth (coefficients, baseline hazard, entry and censoring); the standard says every
-  generator carries its truth and registers in `lib/datasets`. Category: missing.
+  generator carries its truth and registers in `lib/datasets`. Category: missing. **Done**: there was one,
+  `survivalData` (`packages/engine/src/lib/datasets/predictions.ts`, registered and tagged), with censoring and the
+  hazard but no late entry and no baseline hazard. It gains an `entry` knob (entries uniform on `[0, entry]`,
+  subjects drawn until `n` are seen after entry, `entry` as a third target), censoring counted from entry, and in its
+  typed truth every subject's entry time, the cumulative hazard and the baseline cumulative hazard; its default draws
+  are unchanged, bit for bit. This example now uses it (1200 seen of 2400 drawn): told the entry times Cox finds 0.496
+  and -0.294 (true 0.5, -0.354, both intervals hold them) and a baseline of 1.085 at t = 10 (true 1.0); without them
+  0.659.
 
 ## 6. Across the models: session tapes
 
