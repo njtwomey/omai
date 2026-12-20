@@ -19,7 +19,7 @@ export const recipe: GuidePage = {
     'The model approves the minority less often than the majority, following the lower rate of good outcomes in the recorded labels. Among applicants whose recorded outcome is good, it also approves fewer from the minority (a lower true-positive rate), because their measurements are noisier. Leaving the group column out did not make the model treat the groups alike.',
   ],
   api: ['fairness'],
-  examples: [],
+  examples: ['fairness/reduction'],
   next: [
     'Use `optimiseThresholds` with demographic parity and compare the rates after.',
     "Set the dataset's `labelBias` to 0 and see which gaps remain.",

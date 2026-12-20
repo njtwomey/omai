@@ -21,7 +21,7 @@ export const recipe: GuidePage = {
     'The heat map is the image; the dots are the pixels Canny marks as edges. They trace the outline one pixel wide, because non-maximum suppression keeps only the peak of the gradient across the edge.',
   ],
   api: ['vision'],
-  examples: [],
+  examples: ['vision/canny'],
   next: [
     "Switch on the algorithm's channels and draw the edge map after each hysteresis round.",
     'Add noise to the image (`noise: 0.3`) and raise the smoothing.',

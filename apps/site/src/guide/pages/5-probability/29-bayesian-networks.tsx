@@ -15,7 +15,7 @@ export const recipe: GuidePage = {
     'Seeing wet grass raises the probability of rain and of the sprinkler, since either could cause it, and of clouds, which make rain likely. The two causes then compete: given wet grass, learning that it rained would lower the probability of the sprinkler (explaining away).',
   ],
   api: ['pgm', 'message-passing'],
-  examples: [],
+  examples: ['pgm/likelihood-weighting'],
   next: [
     "Add `rain: 'yes'` to the evidence and see the sprinkler's probability fall.",
     'Run `beliefPropagation` on the same network and compare.',

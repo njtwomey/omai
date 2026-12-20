@@ -24,7 +24,7 @@ export const recipe: GuidePage = {
     'Every model beats popularity, which recommends the same items to everyone. EASE, a closed-form linear model of items from items, does best here.',
   ],
   api: ['recommenders'],
-  examples: [],
+  examples: ['recommenders/implicit-als'],
   next: [
     'Raise the number of items to 200: which model suffers most?',
     'Add `lightGcnRecommender` to the comparison.',

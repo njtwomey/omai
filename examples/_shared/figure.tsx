@@ -18,13 +18,29 @@ const FONT = "system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif
 /** A chart option (what `stillOf` and the chart builders return) or a scene. */
 export type Still = unknown
 
-/** A chart option or scene as SVG text, on white. */
+/** A short decimal hash of a text (FNV-1a, 32 bits). */
+function hashOf(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString()
+}
+
+/**
+ * A chart option or scene as SVG text, on white. `chartToSvg` names the clip paths and classes of every chart `zr0-...`,
+ * so two panels on one page (a figure, or the site's page of an example) would share the id `zr0-c0` and every panel
+ * would be clipped to the first panel's plotting box. Each chart's names take a hash of its own text instead: the same
+ * drawing gets the same names, two drawings different ones.
+ */
 export function svgOf(still: Still, width: number, height: number, mode: Mode = 'light'): string {
-  if (isScene(still)) return sceneToSvg(still, { mode })
+  if (isScene(still)) {
+    // A scene larger than its panel is shrunk to fit it (one wider or taller would run over the next panel).
+    const scale = Math.min(1, width / still.width, height / still.height)
+    return sceneToSvg(still, { mode, width: still.width * scale, height: still.height * scale })
+  }
   const option = { ...(still as Parameters<typeof chartToSvg>[0]), backgroundColor: paperOf(mode) }
-  // ECharts draws an image element with the default aspect ratio rule (the picture kept square and centred), which leaves
-  // blank bands beside a heat map; stretching it to the plotting area is what makes the shading fill the axes.
-  return chartToSvg(option, { width, height, mode }).replace(/<image /g, '<image preserveAspectRatio="none" ')
+  const svg = chartToSvg(option, { width, height, mode })
+  const own = `zr${hashOf(svg)}-`
+  return svg.replace(/\bzr0-/g, own)
 }
 
 /**

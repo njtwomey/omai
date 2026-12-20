@@ -353,7 +353,39 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   `probes` in place of `contract`), so `session.probe` returns `number[][]` and `number[]` and the casts in
   `forest.test.ts` are gone. No tape or run schema moved.
 
+## Render and site on agent-lf3-site (2026-12-20)
+
+- Axis titles stay inside the figure, and heatmaps fill their plotting box (render). `layout` in `charts/plot.ts` now
+  measures the room an axis needs (its widest tick label, counting a non-ASCII character such as a superscript as one
+  em, as zrender does without a canvas, and the gap ECharts leaves for the title) and grows the padding when the
+  figure's is too small: the log axis of Guide page 9 had its title at x = -15 px, outside the SVG. The image of a
+  heatmap is drawn at its pixel size and scaled by `scaleX`/`scaleY`, because zrender writes no
+  `preserveAspectRatio`, so the default letterboxed a wide image into square cells.
+- Nine Guide tour pages have an example each: `vision/canny`, `graph/communities`, `recommenders/implicit-als`,
+  `pgm/likelihood-weighting`, `information/lz77`, `games/rock-paper-scissors`, `causal/forest`,
+  `fairness/reduction` and `fields/image`. Decision on their controls: each comes from a table the library already
+  has, the estimator's `hyperSpace` where there is one (implicit ALS), the method's `config` (`fitFieldMethod`), an
+  algorithm slot's option table (`replicatorIntegrators`, `lz77Windows`), and otherwise the dataset generator's
+  `knobs` (`treatmentEffects`, `biasedCredit`, `shapes`, `contextualSbm`, and `bayesNetSamples`' choice of
+  textbook network). For: nothing is declared twice, `optionsOf` takes any dict space, and the batch needed no engine
+  change. Against: a dataset's knobs change the problem rather than the method, so on four of the pages the reader moves
+  the data, not the algorithm. An option table of their own for `cannyAlgorithm` (sigma, the two thresholds),
+  `labelPropagationAlgorithm`, `causalForestAlgorithm` (trees, leaf size, honesty) and
+  `exponentiatedGradientAlgorithm` (constraint, epsilon, bound) would let those controls be the method's; that is
+  engine work, left open below.
+- The panels of an example's figure no longer share clip paths. `chartToSvg` names every chart's clip paths and classes
+  `zr0-...`, so on one page (the README figure, or the site's example page, which inlines each panel) every panel was
+  clipped to the first panel's plotting box: the PSNR curve of `fields/image` stopped at step 315 of 400. `svgOf` in
+  `examples/_shared/figure.tsx` now renames them by a hash of the chart's own text; eight figures changed where they
+  had been cut (bijectors, BART, the Gaussian mixture, the two-moons network, the logistic model, motion planning, the
+  one-class SVM, change points). A scene larger than its panel is shrunk to fit it.
+
 Still open:
+- No option table yet for `cannyAlgorithm`, `labelPropagationAlgorithm`, `causalForestAlgorithm` and
+  `exponentiatedGradientAlgorithm` (see the examples above, whose controls are the dataset's knobs meanwhile).
+- `leidenAlgorithm` splits a clear block model into dozens of communities where Louvain and label propagation recover it:
+  `contextualSbm` with 150 nodes, 3 blocks, lambda 10, degree 12 (key 5 and 6) gives Leiden 53 and 54 communities
+  (adjusted Rand index 0.07) and Louvain 3 (1.00); lambda 6, degree 15 gives Leiden 56 and 62. Not looked into (engine).
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.

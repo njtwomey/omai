@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="360" viewBox="0 0 980 360"><title>A Bayesian network with one variable observed, the posterior of the others exact and estimated by likelihood weighting, and the largest error falling as samples arrive</title><rect width="100%" height="100%" fill="#ffffff"></rect><text x="130" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">the sprinkler network</text><svg x="0" y="26" width="260" height="330" overflow="visible"><svg xmlns="http://www.w3.org/2000/svg" width="196.65094339622638" height="330" viewBox="0 0 303.2 508.8"><title>Bayes network</title><g data-node-id="edge:0"><path d="M125.99279279279278,137.6L102.40720720720721,193.59999999999997" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="#737373" stroke-width="1.2" stroke-dasharray="2 3"/><polygon points="102.407207,193.6 102.237169,186.583912 107.545563,188.819655" fill="#737373"/></g><g data-node-id="edge:1"><path d="M177.2072072072072,137.6L200.7927927927928,193.59999999999997" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="#737373" stroke-width="1.2" stroke-dasharray="2 3"/><polygon points="200.792793,193.6 195.654437,188.819655 200.962831,186.583912" fill="#737373"/></g><g data-node-id="edge:2"><path d="M102.4072072072072,315.2L125.99279279279278,371.2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="#737373" stroke-width="1.2" stroke-dasharray="2 3"/><polygon points="125.992793,371.2 120.854437,366.419655 126.162831,364.183912" fill="#737373"/></g><g data-node-id="edge:3"><path d="M200.7927927927928,315.2L177.2072072072072,371.2" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="#737373" stroke-width="1.2" stroke-dasharray="2 3"/><polygon points="177.207207,371.2 177.037169,364.183912 182.345563,366.419655" fill="#737373"/></g><g data-node-id="cloudy" transform="translate(0 0) rotate(0) scale(1)"><title>cloudy: no, yes</title><circle cx="151.6" cy="76.8" r="60.8" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"></circle><text x="151.6" y="69.3" font-size="13" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#0a0a0a" text-anchor="middle" dominant-baseline="central">cloudy</text><text x="151.6" y="84.3" font-size="11" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#737373" text-anchor="middle" dominant-baseline="central">states 2 · cpt 2</text></g><g data-node-id="sprinkler" transform="translate(0 0) rotate(0) scale(1)"><title>sprinkler: off, on</title><circle cx="76.8" cy="254.39999999999998" r="60.8" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"></circle><text x="76.8" y="246.89999999999998" font-size="13" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#0a0a0a" text-anchor="middle" dominant-baseline="central">sprinkler</text><text x="76.8" y="261.9" font-size="11" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#737373" text-anchor="middle" dominant-baseline="central">states 2 · cpt 4</text></g><g data-node-id="rain" transform="translate(0 0) rotate(0) scale(1)"><title>rain: no, yes</title><circle cx="226.39999999999998" cy="254.39999999999998" r="60.8" fill="#ffffff" stroke="#0a0a0a" stroke-width="1.5"></circle><text x="226.39999999999998" y="246.89999999999998" font-size="13" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#0a0a0a" text-anchor="middle" dominant-baseline="central">rain</text><text x="226.39999999999998" y="261.9" font-size="11" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#737373" text-anchor="middle" dominant-baseline="central">states 2 · cpt 4</text></g><g data-node-id="wet" transform="translate(0 0) rotate(0) scale(1)"><title>wet: no, yes</title><circle cx="151.6" cy="432" r="60.8" fill="#e5e5e5" stroke="#0a0a0a" stroke-width="1.5"></circle><text x="151.6" y="424.5" font-size="13" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#0a0a0a" text-anchor="middle" dominant-baseline="central">wet</text><text x="151.6" y="439.5" font-size="11" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" fill="#737373" text-anchor="middle" dominant-baseline="central">states 2 · cpt 8</text></g></svg></svg><text x="450" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">the posterior</text><svg x="270" y="26" width="360" height="330" overflow="visible"><svg width="360" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 360 330">
+<rect width="360" height="330" x="0" y="0" fill="#ffffff"></rect>
+<path d="M56 286.5L340 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 234.5L340 234.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 183.5L340 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 131.5L340 131.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 79.5L340 79.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 28.5L340 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">P(last state | wet = yes)</text>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M56 286.5L340 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 234.4)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 182.8)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 131.2)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 79.6)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 28)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(103.3333 294)" fill="#737373">cloudy</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(198 294)" fill="#737373">sprinkler</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(292.6667 294)" fill="#737373">rain</text>
+<g clip-path="url(#zr0-c0)">
+<path d="M65.5 137.4l32.9 0l0 148.6l-32.9 0Z" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M160.1 175.1l32.9 0l0 110.9l-32.9 0Z" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="1" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+<path d="M254.8 103.4l32.9 0l0 182.6l-32.9 0Z" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="2" ecmeta_ssr_type="chart" class="zr0-cls-1"></path>
+</g>
+<g clip-path="url(#zr0-c1)">
+<path d="M108.3 131.8l32.9 0l0 154.2l-32.9 0Z" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="0" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
+<path d="M202.9 178.9l32.9 0l0 107.1l-32.9 0Z" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
+<path d="M297.6 100.1l32.9 0l0 185.9l-32.9 0Z" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="2" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
+</g>
+<path d="M-5 -5l178.2 0l0 21l-178.2 0Z" transform="translate(166.77 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(166.77 9.5)" fill="#1f77b4" fill-opacity="0.85" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(166.77 9.5)" fill="#525252">exact</text>
+<path d="M0 -0.5l45.4 0l0 11l-45.4 0Z" transform="translate(166.77 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(222.17 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(222.17 9.5)" fill="#525252">from 2000 samples</text>
+<path d="M0 -0.5l112.8 0l0 11l-112.8 0Z" transform="translate(222.17 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
+<defs >
+<clipPath id="zr0-c0">
+<path d="M56 28l284 0l0 258l-284 0Z" fill="#000" class="zr0-cls-4"></path>
+</clipPath>
+<clipPath id="zr0-c1">
+<path d="M56 28l284 0l0 258l-284 0Z" fill="#000" class="zr0-cls-4"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr0-cls-0:hover {
+pointer-events:none;
+}
+.zr0-cls-4:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr0-cls-1:hover {
+cursor:pointer;
+fill:rgba(34,130,198,1);
+}
+.zr0-cls-2:hover {
+cursor:pointer;
+fill:rgba(254,126,14,1);
+}
+.zr0-cls-3:hover {
+cursor:pointer;
+fill:rgba(0,0,0,0);
+}
+
+]]>
+
+</style>
+</svg></svg><text x="815" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">as samples arrive</text><svg x="650" y="26" width="330" height="330" overflow="visible"><svg width="330" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 330 330">
+<rect width="330" height="330" x="0" y="0" fill="#ffffff"></rect>
+<path d="M56 286.5L310 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 234.5L310 234.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 183.5L310 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 131.5L310 131.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 79.5L310 79.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 28.5L310 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M119.5 28L119.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M183.5 28L183.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M246.5 28L246.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M310.5 28L310.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">error, share</text>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(183 314)" fill="#525252">samples</text>
+<path d="M56 286.5L310 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 234.4)" fill="#737373">0.2</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 182.8)" fill="#737373">0.4</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 131.2)" fill="#737373">0.6</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 79.6)" fill="#737373">0.8</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 28)" fill="#737373">1</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(56 294)" fill="#737373">0</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(119.5 294)" fill="#737373">500</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(183 294)" fill="#737373">1000</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(246.5 294)" fill="#737373">1500</text>
+<text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(310 294)" fill="#737373">2000</text>
+<g clip-path="url(#zr1-c0)">
+<path d="M62.3 268.8L68.7 270.5L75.1 277.4L81.4 275.9L87.8 273.5L94.1 271.5L100.4 276.4L106.8 278.4L113.2 279.2L119.5 279.6L125.8 281.7L132.2 281.1L138.6 281.7L144.9 282.4L151.3 282.1L157.6 282.9L163.9 282.5L170.3 282.5L176.6 283.5L183 284.2L189.4 283.8L195.7 283.1L202.1 283.1L208.4 282.8L214.8 283.4L221.1 283.1L227.4 282.9L233.8 282.1L240.1 283.3L246.5 283.3L252.9 283.4L259.2 283.4L265.5 282.9L271.9 282.9L278.3 283.3L284.6 283.1L291 283.1L297.3 282.1L303.6 281.7L310 280.3" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
+</g>
+<g clip-path="url(#zr1-c1)">
+<path d="M62.3 69.5L68.7 87.6L75.1 91.8L81.4 87.5L87.8 85L94.1 89.3L100.4 89.4L106.8 89.5L113.2 89.5L119.5 91.7L125.8 94.3L132.2 95.3L138.6 94.5L144.9 96.7L151.3 97L157.6 96.9L163.9 96.8L170.3 96.4L176.6 96.9L183 97.1L189.4 98L195.7 99.7L202.1 100.2L208.4 99.6L214.8 100L221.1 99.8L227.4 99.9L233.8 100.3L240.1 100.4L246.5 100.3L252.9 99.6L259.2 100L265.5 100.3L271.9 100.4L278.3 100.7L284.6 100.9L291 100.6L297.3 101L303.6 100.3L310 100.2" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
+</g>
+<path d="M-5 -5l185.2 0l0 21l-185.2 0Z" transform="translate(129.77 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(129.77 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(129.77 9)" fill="#525252">largest error</text>
+<path d="M0 -4l76.4 0l0 11l-76.4 0Z" transform="translate(129.77 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(216.17 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(216.17 9)" fill="#525252">effective share</text>
+<path d="M0 -4l88.8 0l0 11l-88.8 0Z" transform="translate(216.17 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<defs >
+<clipPath id="zr1-c0">
+<path d="M55 27l256 0l0 260l-256 0Z" fill="#000" class="zr1-cls-3"></path>
+</clipPath>
+<clipPath id="zr1-c1">
+<path d="M55 27l256 0l0 260l-256 0Z" fill="#000" class="zr1-cls-3"></path>
+</clipPath>
+</defs>
+<style ><![CDATA[
+.zr1-cls-0:hover {
+pointer-events:none;
+}
+.zr1-cls-3:hover {
+cursor:pointer;
+fill:rgba(0,0,0,1);
+}
+.zr1-cls-1:hover {
+cursor:pointer;
+}
+.zr1-cls-2:hover {
+cursor:pointer;
+fill:rgba(0,0,0,0);
+}
+
+]]>
+
+</style>
+</svg></svg></svg>

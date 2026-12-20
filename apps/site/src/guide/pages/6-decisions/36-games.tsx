@@ -15,7 +15,7 @@ export const recipe: GuidePage = {
     'Paper beats the abundant rock and grows; then scissors beat paper; then rock beats scissors. The shares cycle for ever around the mixed equilibrium (a third each) without reaching it.',
   ],
   api: ['games'],
-  examples: [],
+  examples: ['games/rock-paper-scissors'],
   next: [
     'Run `fictitiousPlay(rockPaperScissors())`: do its average strategies reach a third each?',
     'Find all equilibria of `prisonersDilemma()` with `supportEnumeration`.',

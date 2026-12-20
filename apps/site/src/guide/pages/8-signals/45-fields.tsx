@@ -17,7 +17,7 @@ export const recipe: GuidePage = {
     'The field on the raw coordinate is made of a few straight pieces (its ReLU units) that cut across the jumps and miss the ripple. The encoded field follows both, lying on the signal: the encoding hands the network sines of the coordinate at several frequencies, from which sharp detail is easy to build.',
   ],
   api: ['fields', 'nn'],
-  examples: [],
+  examples: ['fields/image'],
   next: [
     "Try `{ kind: 'siren' }` as the backbone on the raw coordinate.",
     'Fit an image from the `fieldImage` dataset (`inputDim: 2, outputDim: 3`).',

@@ -294,41 +294,41 @@ fill:rgba(0,0,0,0);
 </style>
 </svg></svg><svg x="720" y="0" width="320" height="420" overflow="visible"><svg width="320" height="420" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 320 420">
 <rect width="320" height="420" x="0" y="0" fill="#ffffff"></rect>
-<path d="M64 376.5L300 376.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M64 202.5L300 202.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M64 28.5L300 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M64.5 28L64.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M72.5 28L72.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M182.5 28L182.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M292.5 28L292.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M300.5 28L300.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M64 376.5L300 376.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M64 202.5L300 202.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M64 28.5L300 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M64.5 28L64.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M72.5 28L72.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M182.5 28L182.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M292.5 28L292.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M300.5 28L300.5 376" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="-5.5" transform="matrix(0,-1,1,0,13.9,202)" fill="#525252">loss</text>
-<path d="M64.5 376L64.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M64.5 376L64.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(182 404)" fill="#525252">step</text>
-<path d="M64 376.5L300 376.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M64 376.5L300 376.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(56 376)" fill="#737373">10⁻²</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(56 202)" fill="#737373">10⁻¹</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(56 28)" fill="#737373">1</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(72.7407 384)" fill="#737373">0</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(182.549 384)" fill="#737373">100</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(292.3573 384)" fill="#737373">200</text>
-<g clip-path="url(#zr0-c0)">
-<path d="M72.7 86.7L73.8 95.9L74.9 106.5L76 117L77.1 127.9L78.2 139.6L79.3 152.1L80.4 165.1L81.5 178.3L82.6 191.8L83.7 205.7L84.8 219.9L85.9 233.7L87 246.3L88.1 257.3L89.2 266.4L90.3 273.7L91.4 278.9L92.5 281.9L93.6 283L94.7 282.7L95.8 281.9L96.9 281L98 280.4L99.1 280L100.2 279.8L101.3 280.1L102.4 281.1L103.5 282.7L104.6 284.8L105.7 287.2L106.8 289.8L107.9 292.8L109 295.9L110.1 299.1L111.2 302.2L112.3 305L113.4 307.5L114.5 309.6L115.6 311.4L116.7 312.7L117.8 313.6L118.9 314.1L120 314.2L121.1 314.2L122.2 314.1L123.3 313.8L124.4 313.5L125.4 313.2L126.5 313.1L127.6 313L128.7 313.1L129.8 313.2L130.9 313.5L132 313.9L133.1 314.3L134.2 314.8L135.3 315.3L136.4 315.8L137.5 316.3L138.6 316.7L139.7 317.1L140.8 317.4L141.9 317.6L143 317.8L144.1 317.9L145.2 317.9L146.3 317.9L147.4 317.9L148.5 317.9L149.6 317.9L150.7 317.9L151.8 317.8L152.9 317.9L154 317.9L155.1 317.9L156.2 318L157.3 318L158.4 318.1L159.5 318.2L160.6 318.2L161.7 318.3L162.8 318.3L163.9 318.4L165 318.4L166.1 318.4L167.2 318.4L168.3 318.4L169.4 318.5L170.5 318.5L171.6 318.5L172.7 318.5L173.8 318.5L174.9 318.5L176 318.5L177.1 318.6L178.2 318.6L179.3 318.6L180.4 318.6L181.5 318.6L182.5 318.6L183.6 318.7L184.7 318.7L185.8 318.7L186.9 318.7L188 318.7L189.1 318.7L190.2 318.7L191.3 318.7L192.4 318.7L193.5 318.7L194.6 318.7L195.7 318.7L196.8 318.7L197.9 318.8L199 318.8L200.1 318.8L201.2 318.8L202.3 318.8L203.4 318.8L204.5 318.8L205.6 318.8L206.7 318.8L207.8 318.8L208.9 318.8L210 318.8L211.1 318.8L212.2 318.8L213.3 318.8L214.4 318.8L215.5 318.8L216.6 318.8L217.7 318.8L218.8 318.8L219.9 318.8L221 318.8L222.1 318.8L223.2 318.8L224.3 318.9L225.4 318.9L226.5 318.9L227.6 318.9L228.7 318.9L229.8 318.9L230.9 318.9L232 318.9L233.1 318.9L234.2 318.9L235.3 318.9L236.4 318.9L237.5 318.9L238.6 318.9L239.6 318.9L240.7 318.9L241.8 318.9L242.9 318.9L244 318.9L245.1 318.9L246.2 318.9L247.3 318.9L248.4 318.9L249.5 318.9L250.6 318.9L251.7 318.9L252.8 318.9L253.9 318.9L255 318.9L256.1 318.9L257.2 318.9L258.3 318.9L259.4 318.9L260.5 318.9L261.6 318.9L262.7 318.9L263.8 318.9L264.9 318.9L266 318.9L267.1 318.9L268.2 318.9L269.3 318.9L270.4 318.9L271.5 318.9L272.6 318.9L273.7 318.9L274.8 318.9L275.9 318.9L277 318.9L278.1 318.9L279.2 318.9L280.3 318.9L281.4 318.9L282.5 318.9L283.6 318.9L284.7 318.9L285.8 318.9L286.9 318.9L288 318.9L289.1 318.9L290.2 318.9L291.3 318.9" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<g clip-path="url(#zr1-c0)">
+<path d="M72.7 86.7L73.8 95.9L74.9 106.5L76 117L77.1 127.9L78.2 139.6L79.3 152.1L80.4 165.1L81.5 178.3L82.6 191.8L83.7 205.7L84.8 219.9L85.9 233.7L87 246.3L88.1 257.3L89.2 266.4L90.3 273.7L91.4 278.9L92.5 281.9L93.6 283L94.7 282.7L95.8 281.9L96.9 281L98 280.4L99.1 280L100.2 279.8L101.3 280.1L102.4 281.1L103.5 282.7L104.6 284.8L105.7 287.2L106.8 289.8L107.9 292.8L109 295.9L110.1 299.1L111.2 302.2L112.3 305L113.4 307.5L114.5 309.6L115.6 311.4L116.7 312.7L117.8 313.6L118.9 314.1L120 314.2L121.1 314.2L122.2 314.1L123.3 313.8L124.4 313.5L125.4 313.2L126.5 313.1L127.6 313L128.7 313.1L129.8 313.2L130.9 313.5L132 313.9L133.1 314.3L134.2 314.8L135.3 315.3L136.4 315.8L137.5 316.3L138.6 316.7L139.7 317.1L140.8 317.4L141.9 317.6L143 317.8L144.1 317.9L145.2 317.9L146.3 317.9L147.4 317.9L148.5 317.9L149.6 317.9L150.7 317.9L151.8 317.8L152.9 317.9L154 317.9L155.1 317.9L156.2 318L157.3 318L158.4 318.1L159.5 318.2L160.6 318.2L161.7 318.3L162.8 318.3L163.9 318.4L165 318.4L166.1 318.4L167.2 318.4L168.3 318.4L169.4 318.5L170.5 318.5L171.6 318.5L172.7 318.5L173.8 318.5L174.9 318.5L176 318.5L177.1 318.6L178.2 318.6L179.3 318.6L180.4 318.6L181.5 318.6L182.5 318.6L183.6 318.7L184.7 318.7L185.8 318.7L186.9 318.7L188 318.7L189.1 318.7L190.2 318.7L191.3 318.7L192.4 318.7L193.5 318.7L194.6 318.7L195.7 318.7L196.8 318.7L197.9 318.8L199 318.8L200.1 318.8L201.2 318.8L202.3 318.8L203.4 318.8L204.5 318.8L205.6 318.8L206.7 318.8L207.8 318.8L208.9 318.8L210 318.8L211.1 318.8L212.2 318.8L213.3 318.8L214.4 318.8L215.5 318.8L216.6 318.8L217.7 318.8L218.8 318.8L219.9 318.8L221 318.8L222.1 318.8L223.2 318.8L224.3 318.9L225.4 318.9L226.5 318.9L227.6 318.9L228.7 318.9L229.8 318.9L230.9 318.9L232 318.9L233.1 318.9L234.2 318.9L235.3 318.9L236.4 318.9L237.5 318.9L238.6 318.9L239.6 318.9L240.7 318.9L241.8 318.9L242.9 318.9L244 318.9L245.1 318.9L246.2 318.9L247.3 318.9L248.4 318.9L249.5 318.9L250.6 318.9L251.7 318.9L252.8 318.9L253.9 318.9L255 318.9L256.1 318.9L257.2 318.9L258.3 318.9L259.4 318.9L260.5 318.9L261.6 318.9L262.7 318.9L263.8 318.9L264.9 318.9L266 318.9L267.1 318.9L268.2 318.9L269.3 318.9L270.4 318.9L271.5 318.9L272.6 318.9L273.7 318.9L274.8 318.9L275.9 318.9L277 318.9L278.1 318.9L279.2 318.9L280.3 318.9L281.4 318.9L282.5 318.9L283.6 318.9L284.7 318.9L285.8 318.9L286.9 318.9L288 318.9L289.1 318.9L290.2 318.9L291.3 318.9" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
 </g>
 <defs >
-<clipPath id="zr0-c0">
-<path d="M63 27l238 0l0 350l-238 0Z" fill="#000" class="zr0-cls-2"></path>
+<clipPath id="zr1-c0">
+<path d="M63 27l238 0l0 350l-238 0Z" fill="#000" class="zr1-cls-2"></path>
 </clipPath>
 </defs>
 <style ><![CDATA[
-.zr0-cls-0:hover {
+.zr1-cls-0:hover {
 pointer-events:none;
 }
-.zr0-cls-2:hover {
+.zr1-cls-2:hover {
 cursor:pointer;
 fill:rgba(0,0,0,1);
 }
-.zr0-cls-1:hover {
+.zr1-cls-1:hover {
 cursor:pointer;
 }
 
