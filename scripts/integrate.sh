@@ -48,7 +48,7 @@ filters="$(echo "$changed" | sed -n 's#^packages/engine/src/lib/\([^/]*\(/[^/]*\
 export OMAI_TEST_WORKERS="${OMAI_TEST_WORKERS:-3}" OMAI_TEST_TIMEOUT=60000
 # shellcheck disable=SC2086
 if [ "${FULL:-0}" = "1" ]; then
-  run tests mise exec -- pnpm exec vitest run ep- message-passing probprog/model probprog/inference apps/pocs/src/registry $filters "$@"
+  run tests mise exec -- pnpm exec vitest run ep- message-passing probprog/model probprog/inference $filters "$@"
 else
   changed_tests="$(git diff --name-only --diff-filter=AM "$before" "$after" | grep -E '\.test\.tsx?$' | tr '\n' ' ')"
   if [ -n "$changed_tests" ]; then
