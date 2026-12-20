@@ -13,6 +13,7 @@ import type { Tensor } from '../../../tensor/index.ts'
 import { toFlat } from '../../../tensor/index.ts'
 import type { Config } from '../../../trace/index.ts'
 import type { MethodModel } from '../../inference/_support.ts'
+import { cuboRanOff } from '../estimators/elbo-divergence.ts'
 import { exposeKnobs } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import {
@@ -42,10 +43,20 @@ const COLLAPSED = 1e-3
 
 /**
  * The CUBO's runaway: as a guide's scale collapses, the Monte Carlo estimate of the bound falls without limit (below the
- * log evidence it bounds) while the location drifts, and nothing is ever non-finite. A scale below `COLLAPSED` times the
- * one the guide started at (`initScale`) ends the run `diverged`. It reads the `_scale` parameters of the standard
- * guides; the gap `mass-covering-fits-unstable` stays open for the cause.
+ * log evidence it bounds) while the location drifts, and nothing is ever non-finite. Two tests end the run `diverged`: the
+ * smoothed CUBO estimate fallen below the best smoothed ELBO estimate of the run (`cuboRanOff`, read from the estimator's
+ * state), and a scale below `COLLAPSED` times the one the guide started at (`initScale`, read from the `_scale`
+ * parameters of the standard guides).
  */
+function cuboRunaway(
+  params: Readonly<Record<string, Tensor>>,
+  config: Config,
+  estimatorState: unknown,
+): string | undefined {
+  return cuboRanOff(estimatorState) ?? collapsedScale(params, config)
+}
+
+/** A guide scale below `COLLAPSED` times its start, as a reason, or `undefined`. */
 function collapsedScale(params: Readonly<Record<string, Tensor>>, config: Config): string | undefined {
   const start = typeof config['initScale'] === 'number' ? config['initScale'] : 1
   for (const [name, value] of Object.entries(params)) {
@@ -59,9 +70,10 @@ function collapsedScale(params: Readonly<Record<string, Tensor>>, config: Config
 
 /**
  * The spec of `svi-cubo`: the `standard` guides with reparameterised draws and a density, the `cubo` estimator and its knobs
- * (the order and the particles). The guide starts broad (`initScale` 1): the weights of a guide at the loop's narrow 0.1
- * have their mass in one draw, the bound's gradient pulls the guide to that draw and the fit collapses to a point (a mean
- * of -79 against 0.44 on the normal-mean model).
+ * (the order, the particles and the decay of the reference that scales the step). The guide starts broad (`initScale` 1): a
+ * guide narrower than the posterior has an infinite bound (for a normal guide and posterior, below sd times sqrt((n - 1) / n)),
+ * whose K-sample estimate, biased low, has nothing to pull the scale back up, and a fit from the loop's narrow 0.1 drifts
+ * away (a mean of 2.6 against 0.44 on the normal-mean model); `init: 'laplace'` starts it at the posterior's curvature.
  *
  * @concept variational-inference
  */
@@ -70,9 +82,9 @@ export const cuboSpec: VariationalSpec = {
   description: 'SVI on the chi upper bound CUBO of the log evidence (CHIVI)',
   guides: { groups: ['standard'], where: (g) => g.bound !== 'none' && g.reparameterised },
   estimator: 'cubo',
-  knobs: exposeKnobs(estimators.get('cubo'), ['order', 'numParticles']),
+  knobs: exposeKnobs(estimators.get('cubo'), ['order', 'numParticles', 'centreDecay']),
   initScale: 1,
-  runaway: collapsedScale,
+  runaway: cuboRunaway,
 }
 
 /**

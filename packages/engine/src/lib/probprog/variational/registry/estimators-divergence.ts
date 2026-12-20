@@ -67,13 +67,20 @@ export const divergenceEntries: readonly EstimatorEntry[] = [
         description: 'the order of the bound (above 1); larger is more mass-covering and has heavier-tailed weights',
       }),
       numParticles: particles(2, 16),
+      centreDecay: real(0, 0.999, {
+        default: 0.9,
+        label: 'centre decay',
+        description:
+          'the weight of the past in the reference that scales the step (0: the plain self-normalised gradient)',
+      }),
     }),
     check: anyModel,
     bound: 'upper',
     discrete: 'none',
     reparameterised: true,
-    note: 'the fit lowers the CUBO estimate, an upper bound on the log evidence for every guide; svi/elbo is minus that estimate (so larger is better for the loop) and svi/loss is the estimate; the K-sample estimate is biased low and can dip below the log evidence at a poor guide, tightening as K grows',
-    make: (c) => cuboElbo({ order: numberOf(c, 'order', 2), ...given(c) }),
+    note: 'the fit lowers the CUBO estimate, an upper bound on the log evidence for every guide; svi/elbo is minus that estimate (so larger is better for the loop) and svi/loss is the estimate; the K-sample estimate is biased low and can dip below the log evidence at a poor guide, tightening as K grows; the step is scaled by the mean weight of the batch over its running average, so a guide that narrows onto one draw takes smaller steps; a guide narrower than the posterior has an infinite bound, so start broad (the default initial scale of 1) or from a Laplace fit',
+    make: (c) =>
+      cuboElbo({ order: numberOf(c, 'order', 2), centreDecay: numberOf(c, 'centreDecay', 0.9), ...given(c) }),
   }),
   defineEstimator({
     name: 'fDivergence',

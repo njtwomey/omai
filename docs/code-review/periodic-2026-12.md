@@ -235,12 +235,40 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   all end `converged`, as the end-status rule says (`completed` is for a count, a budget or a stall). The reason says when
   the path is only the first one found, not the shortest.
 
+## Engine loose ends on agent-lf1-engine (2026-12-20)
+
+- svi-cubo off its defaults. Decided: a step size that scales with the weights, and a sandwich test for the runs that
+  still run off. The three options of the gap were probed on normal-mean, 1000 steps, seeds 1 to 5:
+
+  | setting | plain gradient (before) | Laplace start | step scaled by the weights (now) |
+  | --- | --- | --- | --- |
+  | defaults | 5 of 5 fit | 5 of 5 | 5 of 5 (seed 1 slower: mean 0.50, sd ratio 1.14) |
+  | learning rate 0.05 | 2 of 5 ran off (mean 16, 13) | 1 of 5 ran off | 5 of 5 fit (mean error at most 0.09) |
+  | 4 particles | 5 of 5 ran off, 2 of them reported `completed` | - | 5 of 5 fit (seed 1: mean 0.81, sd ratio 1.46) |
+  | initScale 0.1 | 5 of 5 `diverged` | 5 of 5 fit | 4 of 5 `diverged` (sandwich), 1 `completed` and wrong |
+
+  `cuboElbo` multiplies the gradient of its K-sample estimate by exp(m - c), m the batch's log mean weight and c a
+  running average of it (`centreDecay`, default 0.9; 0 is the old gradient). That is the gradient of E[w^n] over a
+  slowly moving constant, so its direction is the unbiased one; the batch's own normalisation is what made a guide
+  narrowing onto one draw look better at every step. On five other models of the test set (schools, logistic,
+  gammaPoisson, mvn, bounded; seeds 1 to 3) the plain gradient ran off on 11 runs of 15 and the scaled one on 1
+  (schools seed 1, ended `diverged`). The runaway test adds a sandwich (`cuboRanOff`): the smoothed CUBO estimate, an
+  upper bound, more than half a nat below the best smoothed ELBO estimate of the run, a lower bound, ends the run
+  `diverged`; it never fired on a sound run of the probes (the smallest margin there was -0.23 nats, with 2
+  particles). The scale floor stays.
+  - For: it fixes the learning-rate and particle settings, which no start can fix (the Laplace start still ran off at
+    0.05), it needs no second fit, and the sandwich is a guarantee (two bounds cannot cross), not a tuned threshold on
+    a scale.
+  - Against: a guide that starts narrower than the posterior is where the CUBO is infinite (for normal guide and
+    posterior, below sd times sqrt((n - 1) / n)); no gradient helps there, and one narrow-start seed of five ends
+    `completed` with a wrong fit (mean -0.94, sd ratio 0.10) that neither test sees. The default broad start and
+    `init: 'laplace'` avoid it.
+  - The refusal on the effective sample size was rejected on the evidence: the ESS of a guide narrowed onto a point is
+    high (its weights are all alike), and sound default runs pass through an ESS of 1.2 of 16 early on.
+  - The gap `mass-covering-fits-unstable` stays open for the other objectives (f-divergences, forward KL,
+    tail-adaptive) and for the CUBO on the full suite, which was not rerun.
+
 Still open:
-- svi-cubo: the runaway rule of pass 5 (a scale below 1e-3 of its start ends `diverged`) is in and holds (normal-mean,
-  1000 steps: initScale 0.1 diverged on five seeds of five, learning rate 0.05 on two of five, the defaults agree on
-  five). What remains is the gap `mass-covering-fits-unstable`: off its defaults the fit itself is unstable (the
-  K-sample bound is biased low and its weights fall on one draw). Options, as the gap's plan says: a start from a cheap
-  fit, a step size that scales with the weights, or a refusal where the weights' effective sample size is too small.
 - Statuses still `stopped` on the system's own end: matching pursuit on a dependent atom (`optim/sparse.ts`), and a
   grid EP posterior whose walk reaches `maxNodes` (a budget, by the rule `completed`).
 - The timeseries forecasters still complete their solver option themselves (`smoothSolverConfig`), now redundant.

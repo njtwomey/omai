@@ -192,11 +192,15 @@ export interface VariationalSpec {
    */
   readonly check?: (analysis: ModelAnalysis, program: Model, custom: boolean) => Verdict
   /**
-   * The method's own test of a run that has run off, at every step on the guide's constrained parameters: the reason the
-   * run diverged, or `undefined`. An objective whose estimate can run away without a non-finite value (the CUBO of a
-   * guide that collapses onto a point) says so here, and the run ends `diverged` with the reason.
+   * The method's own test of a run that has run off, at every step on the guide's constrained parameters and the estimator's
+   * state: the reason the run diverged, or `undefined`. An objective whose estimate can run away without a non-finite value
+   * (the CUBO of a guide that collapses onto a point) says so here, and the run ends `diverged` with the reason.
    */
-  readonly runaway?: (params: Readonly<Record<string, Tensor>>, config: Config) => string | undefined
+  readonly runaway?: (
+    params: Readonly<Record<string, Tensor>>,
+    config: Config,
+    estimatorState: unknown,
+  ) => string | undefined
 }
 
 /** Options of a variational method's factory. */
@@ -523,7 +527,7 @@ export function variationalMethod(
             const ranOff =
               spec.runaway === undefined || stepped.failure !== null
                 ? undefined
-                : spec.runaway(toRecord(constrain(stepped.params)), config)
+                : spec.runaway(toRecord(constrain(stepped.params)), config, stepped.elboState)
             const next = ranOff === undefined ? stepped : { ...stepped, failure: ranOff }
             if (Number.isFinite(next.elbo)) {
               ctx.log('svi/elbo', next.elbo)

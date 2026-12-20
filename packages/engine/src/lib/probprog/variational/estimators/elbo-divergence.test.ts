@@ -22,7 +22,7 @@ import { type Model, observe, sample } from '../../primitives.ts'
 import { chiUpperBound } from '../diagnostics/chi-bound.ts'
 import { autoNormal } from '../guides/guides.ts'
 import { particle, traceElbo } from './elbo.ts'
-import { cuboElbo, fDivergenceElbo, fDivergences, tailAdaptiveElbo } from './elbo-divergence.ts'
+import { cuboElbo, cuboRanOff, fDivergenceElbo, fDivergences, tailAdaptiveElbo } from './elbo-divergence.ts'
 
 // m ~ N(0, 1), y = 2 ~ N(m, 1): the posterior is N(1, 1/2), the log evidence log N(2; 0, 2).
 const model: Model = () => {
@@ -99,7 +99,7 @@ describe('CUBO', () => {
 
   it('has a reported value of minus the bound, and a gradient that agrees with central differences at a fixed key', () => {
     const est = cuboElbo({ order: 2, numParticles: 16 })
-    const r = est.estimate(key(5), model, guide, undefined, q(1.3, 0.9), null)
+    const r = est.estimate(key(5), model, guide, undefined, q(1.3, 0.9), est.init())
     expect(r.elbo).toBeCloseTo(-item(r.loss), 12)
     const g = gradientOf(est, 5, 1.3, 0.9)
     const h = 1e-6
@@ -112,9 +112,32 @@ describe('CUBO', () => {
     expect(g.scale).toBeCloseTo(fd(0, h), 5)
   })
 
-  it('refuses an order of 1, one particle and a guide without reparameterised draws', () => {
+  it('scales its step by the mean weight of the batch over the running reference, and keeps the bounds it compares', () => {
+    const est = cuboElbo({ order: 2, numParticles: 16 })
+    const first = est.estimate(key(5), model, guide, undefined, q(1.3, 0.9), est.init())
+    // The first estimate is its own reference: the loss is the estimate, as with no scaling.
+    expect(item(first.loss)).toBeCloseTo(-first.elbo, 12)
+    expect(first.state.steps).toBe(1)
+    expect(first.state.upper).toBeCloseTo(-first.elbo, 12)
+    expect(first.state.lower).toBeCloseTo(first.diagnostics?.['elbo'] ?? Number.NaN, 12)
+    // Against a reference one nat above the batch's log mean weight, the step is exp(-1) of the estimate's.
+    const m = 2 * -first.elbo
+    const r = est.estimate(key(5), model, guide, undefined, q(1.3, 0.9), { ...first.state, centre: m + 1 })
+    expect(item(r.loss)).toBeCloseTo(-r.elbo * Math.exp(-1), 10)
+    expect(r.state.centre).toBeCloseTo(0.9 * (m + 1) + 0.1 * m, 10)
+  })
+
+  it('has run off when the smoothed upper bound falls below the best smoothed lower bound, and not before', () => {
+    expect(cuboRanOff({ steps: 100, upper: -9, lower: -9.5, best: -8 })).toMatch(/fell below the best smoothed ELBO/)
+    expect(cuboRanOff({ steps: 100, upper: -8.4, lower: -9, best: -8 })).toBeUndefined()
+    expect(cuboRanOff({ steps: 10, upper: -9, lower: -9.5 })).toBeUndefined()
+    expect(cuboRanOff(null)).toBeUndefined()
+  })
+
+  it('refuses an order of 1, one particle, a decay outside [0, 1) and a guide without reparameterised draws', () => {
     expect(() => cuboElbo({ order: 1 })).toThrow(/order must exceed 1/)
     expect(() => cuboElbo({ numParticles: 1 })).toThrow(/numParticles/)
+    expect(() => cuboElbo({ centreDecay: 1 })).toThrow(/centreDecay/)
   })
 })
 
