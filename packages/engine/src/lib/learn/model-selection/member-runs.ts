@@ -58,7 +58,8 @@ export function foldMasks(folds: readonly Fold[], rows: number): Tensor {
  * @example
  * ```ts
  * import { runOfFitted } from 'omai-engine/learn/model-selection'
- * ;[runOfFitted({ run: { schema: 'omai.run/1', events: [] } })?.events.length, runOfFitted({})] // => [0, undefined]
+ * runOfFitted({ run: { schema: 'omai.run/1', events: [] } })?.events.length // => 0
+ * runOfFitted({}) // => undefined
  * ```
  */
 export function runOfFitted(fitted: unknown): Run | undefined {
@@ -83,7 +84,9 @@ export function runOfFitted(fitted: unknown): Run | undefined {
  * import { toArray } from 'omai-engine/tensor'
  * const run = (values: number[]) => ({ schema: 'omai.run/1' as const, events: values.map((value, step) => ({ type: 'metric' as const, runId: 'r', step, name: 'loss', value })) })
  * const s = memberSeries([run([3, 2, 1]), run([4, 3])], 'loss', ['fold'], [2], { fold: [0, 1] })
- * ;[toArray(s.values), toArray(s.lengths), s.axes] // => [[[3, 2, 1], [4, 3, NaN]], [3, 2], ['fold', 'step']]
+ * toArray(s.values) // => [[3, 2, 1], [4, 3, NaN]]
+ * toArray(s.lengths) // => [3, 2]
+ * s.axes // => ['fold', 'step']
  * ```
  */
 export function memberSeries(

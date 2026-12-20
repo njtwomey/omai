@@ -67,6 +67,9 @@ describe('a base estimator whose fit breaks down', () => {
     const rec = recorder()
     const algorithm = deepEnsembleAlgorithm(network, { x, y }, { members: 2 })
     expect(runAlgorithm(algorithm, { maxSteps: 2, seed: 0, tracer: rec }).status).toBe('diverged')
-    expect(rec.run().events.find((e) => e.type === 'end')).toMatchObject(broken)
+    // The members' own runs nest in the same tape and end first, so read the end of the ensemble's run.
+    const events = rec.run().events
+    const root = events[0]?.runId
+    expect(events.find((e) => e.type === 'end' && e.runId === root)).toMatchObject(broken)
   })
 })
