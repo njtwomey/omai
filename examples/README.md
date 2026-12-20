@@ -23,7 +23,7 @@ Gradient descent, momentum and Adam against BFGS, L-BFGS and Newton on the Rosen
 
 ![Six optimisers on the Rosenbrock function: their paths over the function and the loss against the step on a log axis](optim/optimisers/figure.svg)
 
-[optim/optimisers/main.tsx](optim/optimisers/main.tsx), [optim/optimisers/README.md](optim/optimisers/README.md), tape: [tape-adam.json](optim/optimisers/tape-adam.json), tape: [tape-bfgs.json](optim/optimisers/tape-bfgs.json), tape: [tape-gradient-descent.json](optim/optimisers/tape-gradient-descent.json), tape: [tape-lbfgs.json](optim/optimisers/tape-lbfgs.json), tape: [tape-momentum.json](optim/optimisers/tape-momentum.json), tape: [tape-newton.json](optim/optimisers/tape-newton.json)
+[optim/optimisers/main.tsx](optim/optimisers/main.tsx), [optim/optimisers/README.md](optim/optimisers/README.md), tape: [tape-gradient-descent.json](optim/optimisers/tape-gradient-descent.json), tape: [tape-momentum.json](optim/optimisers/tape-momentum.json), tape: [tape-adam.json](optim/optimisers/tape-adam.json), tape: [tape-bfgs.json](optim/optimisers/tape-bfgs.json), tape: [tape-lbfgs.json](optim/optimisers/tape-lbfgs.json), tape: [tape-newton.json](optim/optimisers/tape-newton.json)
 
 ## Support vectors and the margin
 
@@ -31,7 +31,7 @@ A kernel support vector classifier with a small and a large C: the score, the bo
 
 ![Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed](svm/classification/figure.svg)
 
-[svm/classification/main.tsx](svm/classification/main.tsx), [svm/classification/README.md](svm/classification/README.md), tape: [tape-large-c.json](svm/classification/tape-large-c.json), tape: [tape-small-c.json](svm/classification/tape-small-c.json)
+[svm/classification/main.tsx](svm/classification/main.tsx), [svm/classification/README.md](svm/classification/README.md), tape: [tape-small-c.json](svm/classification/tape-small-c.json), tape: [tape-large-c.json](svm/classification/tape-large-c.json)
 
 ## Pause, jump back, compare with the truth
 
@@ -59,7 +59,7 @@ Epsilon-greedy, UCB1 and Thompson sampling on a five-armed bandit: the regret cu
 
 ![Cumulative regret of three bandit strategies over 400 pulls, and the number of pulls of each of the five arms](agents/bandit/figure.svg)
 
-[agents/bandit/main.tsx](agents/bandit/main.tsx), [agents/bandit/README.md](agents/bandit/README.md), tape: [tape-epsilon-greedy.json](agents/bandit/tape-epsilon-greedy.json), tape: [tape-thompson.json](agents/bandit/tape-thompson.json), tape: [tape-ucb1.json](agents/bandit/tape-ucb1.json)
+[agents/bandit/main.tsx](agents/bandit/main.tsx), [agents/bandit/README.md](agents/bandit/README.md), tape: [tape-epsilon-greedy.json](agents/bandit/tape-epsilon-greedy.json), tape: [tape-ucb1.json](agents/bandit/tape-ucb1.json), tape: [tape-thompson.json](agents/bandit/tape-thompson.json)
 
 ## autodiff
 
@@ -69,7 +69,7 @@ grad(grad(f)), hessian and hvp; Newton reaches the minimum in 12 steps where gra
 
 ![Newton's path against gradient descent on the Rosenbrock function, with the curvature at two points](autodiff/newton/figure.svg)
 
-[autodiff/newton/main.tsx](autodiff/newton/main.tsx), [autodiff/newton/README.md](autodiff/newton/README.md), tape: [tape-gradient-descent.json](autodiff/newton/tape-gradient-descent.json), tape: [tape-newton.json](autodiff/newton/tape-newton.json)
+[autodiff/newton/main.tsx](autodiff/newton/main.tsx), [autodiff/newton/README.md](autodiff/newton/README.md), tape: [tape-newton.json](autodiff/newton/tape-newton.json), tape: [tape-gradient-descent.json](autodiff/newton/tape-gradient-descent.json)
 
 ## decomposition
 
@@ -183,7 +183,7 @@ Six pigeons cannot each have their own hole in five holes. Two SAT solvers, DPLL
 
 ![Conflicts and decision level against steps for the DPLL and CDCL solvers on the pigeonhole formula with six pigeons and five holes](logic/sat/figure.svg)
 
-[logic/sat/main.tsx](logic/sat/main.tsx), [logic/sat/README.md](logic/sat/README.md), tape: [tape-cdcl.json](logic/sat/tape-cdcl.json), tape: [tape-dpll.json](logic/sat/tape-dpll.json)
+[logic/sat/main.tsx](logic/sat/main.tsx), [logic/sat/README.md](logic/sat/README.md), tape: [tape-dpll.json](logic/sat/tape-dpll.json), tape: [tape-cdcl.json](logic/sat/tape-cdcl.json)
 
 ## manifold
 
@@ -241,7 +241,7 @@ Gradient descent, momentum and Adam against BFGS, L-BFGS and Newton on the Rosen
 
 ![Six optimisers on the Rosenbrock function: their paths over the function and the loss against the step on a log axis](optim/optimisers/figure.svg)
 
-[optim/optimisers/main.tsx](optim/optimisers/main.tsx), [optim/optimisers/README.md](optim/optimisers/README.md), tape: [tape-adam.json](optim/optimisers/tape-adam.json), tape: [tape-bfgs.json](optim/optimisers/tape-bfgs.json), tape: [tape-gradient-descent.json](optim/optimisers/tape-gradient-descent.json), tape: [tape-lbfgs.json](optim/optimisers/tape-lbfgs.json), tape: [tape-momentum.json](optim/optimisers/tape-momentum.json), tape: [tape-newton.json](optim/optimisers/tape-newton.json)
+[optim/optimisers/main.tsx](optim/optimisers/main.tsx), [optim/optimisers/README.md](optim/optimisers/README.md), tape: [tape-gradient-descent.json](optim/optimisers/tape-gradient-descent.json), tape: [tape-momentum.json](optim/optimisers/tape-momentum.json), tape: [tape-adam.json](optim/optimisers/tape-adam.json), tape: [tape-bfgs.json](optim/optimisers/tape-bfgs.json), tape: [tape-lbfgs.json](optim/optimisers/tape-lbfgs.json), tape: [tape-newton.json](optim/optimisers/tape-newton.json)
 
 ## probprog
 
@@ -335,7 +335,7 @@ A kernel support vector classifier with a small and a large C: the score, the bo
 
 ![Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed](svm/classification/figure.svg)
 
-[svm/classification/main.tsx](svm/classification/main.tsx), [svm/classification/README.md](svm/classification/README.md), tape: [tape-large-c.json](svm/classification/tape-large-c.json), tape: [tape-small-c.json](svm/classification/tape-small-c.json)
+[svm/classification/main.tsx](svm/classification/main.tsx), [svm/classification/README.md](svm/classification/README.md), tape: [tape-small-c.json](svm/classification/tape-small-c.json), tape: [tape-large-c.json](svm/classification/tape-large-c.json)
 
 ### Support vector regression and its tube
 
@@ -361,7 +361,7 @@ Automatic ARIMA as a session, then a stepped backtest against ETS, Theta and the
 
 ![A seasonal series with the forecasts of the last fold, the criterion of every ARIMA model tried, and the running mean absolute error of four forecasters by backtest step](timeseries/forecast/figure.svg)
 
-[timeseries/forecast/main.tsx](timeseries/forecast/main.tsx), tape: [tape-backtest.json](timeseries/forecast/tape-backtest.json), tape: [tape-search.json](timeseries/forecast/tape-search.json)
+[timeseries/forecast/main.tsx](timeseries/forecast/main.tsx), tape: [tape-search.json](timeseries/forecast/tape-search.json), tape: [tape-backtest.json](timeseries/forecast/tape-backtest.json)
 
 ## trace
 
