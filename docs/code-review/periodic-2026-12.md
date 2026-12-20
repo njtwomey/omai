@@ -230,10 +230,10 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   the `solver/` copies are left out, and the observable base keeps a particular's own `undeclared` list.
 - EP and the other message-passing runs ended `stopped` on a stall; they now end `completed` with the `stalled:` reason.
   The EP digest of the 14 items with unresolved updates is unchanged to the bit.
-- RRT ends `converged` at its first contact with the goal (paths 13 to 43% long). Its own stop test is the goal test,
-  as for depth-first, breadth-first and greedy search and a roadmap stopped when connected, which all end converged on
-  their first goal; the status stays, and the reason now says the path is the first found, not the shortest. Whether
-  every first-goal search should end `completed` instead is a question for the end-status vocabulary.
+- RRT ends `converged` at its first contact with the goal (paths 13 to 43% long). Decided 2026-12-20: this stays. The
+  goal test is the search's own stop test, so depth-first, breadth-first, greedy, RRT and a roadmap stopped when connected
+  all end `converged`, as the end-status rule says (`completed` is for a count, a budget or a stall). The reason says when
+  the path is only the first one found, not the shortest.
 
 Still open:
 - svi-cubo: the runaway rule of pass 5 (a scale below 1e-3 of its start ends `diverged`) is in and holds (normal-mean,
