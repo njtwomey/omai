@@ -107,8 +107,8 @@ interface InTurn<P> {
 const gravity = (status: RunStatus | undefined): number =>
   status === 'diverged' ? 3 : status === 'failed' ? 2 : status === 'completed' ? 1 : 0
 
-/** Whether the fitted weights are settled: every problem was solved, none at its cap and none lost to non-finite numbers. */
-const settled = (s: LinearSvmState): boolean => s.finished && !s.capped && s.lost !== 'diverged'
+/** Whether every problem converged: all solved by their solvers' stop tests, none at its cap and none lost or stalled. */
+const settled = (s: LinearSvmState): boolean => s.finished && !s.capped && s.lost === undefined
 
 /** The problems solved one after another by the slot's solver, as one algorithm; each step is one step of the current solver. */
 function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
