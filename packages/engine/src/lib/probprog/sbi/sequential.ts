@@ -2,9 +2,10 @@
  * Truncated sequential neural posterior estimation (TSNPE; Deistler, Goncalves and Macke 2022): neural posterior
  * estimation in rounds, aimed at one observation. The first round trains on pairs drawn from the prior. Each later round
  * draws its parameters from the prior truncated to the region where the last round's posterior at the observation is
- * highest (the region that holds all but a `truncation` share of it), simulates them, and trains a new network on them.
- * Inside the region the truncated prior is the prior up to a constant, so the network learns the posterior at the
- * observation there and needs no density-ratio correction; the simulations go where the observation is.
+ * highest (the region that holds all but a `truncation` share of it), simulates them, and trains a new network on every
+ * pair simulated so far (the paper's algorithm 1). Inside the region the truncated prior, and so the mixture of every
+ * round's draws, is the prior up to a constant, so the network learns the posterior at the observation there and needs
+ * no density-ratio correction; the simulations go where the observation is.
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
@@ -19,7 +20,6 @@ import {
   mean,
   nonzero,
   primalOf,
-  reshape,
   sliceAxis,
   std,
   type Tensor,
@@ -43,7 +43,6 @@ import {
   session,
   stepChannels,
   type TensorSteps,
-  tensorSeries,
 } from '../../trace/index.ts'
 import {
   type NeuralPosterior,
@@ -52,7 +51,7 @@ import {
   neuralPosteriorMethod,
   neuralPosteriorOf,
 } from './npe.ts'
-import type { SimulatorProblem } from './problem.ts'
+import { type SimulatorPairs, type SimulatorProblem, simulatePairs } from './problem.ts'
 
 /** The state of a sequential run: the rounds done and the last round's network. */
 export interface SequentialNpeState {
@@ -60,6 +59,8 @@ export interface SequentialNpeState {
   readonly round: number
   /** The last round's neural posterior state (none before the first round). */
   readonly npe?: NpeState
+  /** Every pair simulated so far, over all rounds: each round trains on all of them. */
+  readonly pairs?: SimulatorPairs
   /** The log density at the observation above which a parameter is kept for the next round. */
   readonly threshold: number
   /** The share of prior draws that fell inside the last truncation (1 in the first round). */
@@ -166,7 +167,7 @@ function truncated(
  * Truncated sequential neural posterior estimation as a steppable method: each step is one round. A round draws its
  * parameters from the prior (the first) or from the prior truncated to the highest-density region of the last round's
  * posterior at the observation (the region that holds all but `truncation` of it), simulates `simulations` pairs and
- * trains a neural posterior on them to its end (at most `steps` steps, with the early stop of the neural posterior).
+ * trains a neural posterior on them and on the pairs of every round before to its end (at most `steps` steps, with the early stop of the neural posterior).
  * The tape holds, per round, the posterior mean and sd at the observation, up to 256 of the round's parameters, the share
  * of the prior the truncation keeps, the round's best held-out loss and the simulations so far. The run ends
  * `completed` after `rounds` rounds, and `diverged` when a round diverges or the truncation keeps less than a thousandth
@@ -263,22 +264,30 @@ export function sequentialNeuralPosteriorMethod(
               }
             roundProblem = truncated(problem, last, observed, threshold, acceptance)
           } else ctx.log('tsnpe/acceptance', 1)
-          const run = session(neuralPosteriorMethod(roundProblem, npeOptions), {
+          // The round's pairs join those of the rounds before, and the network learns from all of them (the paper's
+          // algorithm 1): inside the region every round's draws are the prior up to a constant.
+          const n = config['simulations'] as number
+          const fresh = simulatePairs(roundProblem, foldIn(ctx.key, 3), n)
+          const pairs =
+            s.pairs === undefined
+              ? fresh
+              : {
+                  theta: primalOf(concat([s.pairs.theta, fresh.theta], 0)) as Tensor,
+                  x: primalOf(concat([s.pairs.x, fresh.x], 0)) as Tensor,
+                }
+          ctx.log('tsnpe/bank/theta', sliceAxis(fresh.theta, 0, 0, Math.min(BANK_ON_TAPE, n)) as Tensor)
+          const run = session(neuralPosteriorMethod(roundProblem, { ...npeOptions, pairs }), {
             mode: 'eager',
             steps,
             key: foldIn(ctx.key, 0),
             config: inner,
-            logs: { 'npe/bank/theta': Log({ detail: 'full' }) },
           })
           const npe = run.state
           const roundStatus = run.status as RunStatus
-          const simulations = s.simulations + npe.simulations
-          const bank = tensorSeries(run.run(), 'npe/bank/theta')[0]
-          if (bank?.values !== undefined)
-            ctx.log('tsnpe/bank/theta', reshape(asTensor(bank.values), [...bank.shape]) as Tensor)
+          const simulations = s.simulations + n + npe.simulations
           ctx.log('tsnpe/validation', npe.bestLoss)
           ctx.log('tsnpe/simulations', simulations)
-          const next = { round: s.round + 1, npe, threshold, acceptance, simulations, roundStatus }
+          const next = { round: s.round + 1, npe, pairs, threshold, acceptance, simulations, roundStatus }
           if (roundStatus === 'diverged' || roundStatus === 'failed')
             return { ...next, failure: `round ${s.round + 1} ended ${roundStatus}` }
           const posterior = neuralPosteriorOf(problem, npe, summary)

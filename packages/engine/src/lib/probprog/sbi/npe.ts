@@ -207,6 +207,11 @@ export interface NeuralPosteriorOptions {
   readonly observed?: TensorLike
   /** Summary statistics of observations, `[n, m]` to `[n, k]`, applied before the network (default none). */
   readonly summary?: (x: Tensor) => TensorLike
+  /**
+   * Pairs simulated already (the rounds of a sequential run so far): the fixed set is these, in place of the
+   * `simulations` the method would draw, the held-out ones the last of them (default none: the method simulates).
+   */
+  readonly pairs?: SimulatorPairs
 }
 
 const activations: Readonly<Record<string, () => Module>> = {
@@ -512,12 +517,14 @@ export function neuralPosteriorMethod(
       const schedule = schedules.make(completeOption(schedules, config['schedule']))(config['learningRate'] as number)
       const base = optimisers.make(completeOption(optimisers, config['optimiser']))(schedule)
       const optimiser = (clip > 0 ? chain(clipByGlobalNorm(clip), base) : base) as GradientTransformation<unknown>
-      const nHeld = share > 0 ? Math.max(2, Math.floor(share * simulations)) : 0
-      const nTrain = simulations - nHeld
+      const given = options.pairs
+      const total = given?.theta.shape[0] ?? simulations
+      const nHeld = share > 0 ? Math.max(2, Math.floor(share * total)) : 0
+      const nTrain = total - nHeld
 
       // The fixed pairs come from the method's key, so a state restored elsewhere trains on the same ones.
       const data = once((): Data => {
-        const pairs = simulatePairs(problem, foldIn(key, 0), simulations)
+        const pairs = given ?? simulatePairs(problem, foldIn(key, 0), simulations)
         const s = features(pairs.x, summary)
         const thetaScale = meanAndSd(unbounded(pairs.theta, problem.supports).u)
         const xScale = meanAndSd(s)
@@ -528,12 +535,12 @@ export function neuralPosteriorMethod(
           z: primalOf(sliceAxis(all.z, 0, from, to)),
           offset: primalOf(sliceAxis(all.offset, 0, from, to)) as Tensor,
         })
-        const shown = Math.min(BANK_ON_TAPE, simulations)
+        const shown = Math.min(BANK_ON_TAPE, total)
         const bank = {
           theta: primalOf(sliceAxis(pairs.theta, 0, 0, shown)) as Tensor,
           x: primalOf(sliceAxis(s, 0, 0, shown)) as Tensor,
         }
-        return { scaling, train: part(0, nTrain), held: part(nTrain, simulations), nTrain, nHeld, bank }
+        return { scaling, train: part(0, nTrain), held: part(nTrain, total), nTrain, nHeld, bank }
       })
       const fresh = (k: Key, scaling: NpeScaling): Batch => {
         const pairs = simulatePairs(problem, k, batchSize)
@@ -564,7 +571,7 @@ export function neuralPosteriorMethod(
             bestLoss: Number.POSITIVE_INFINITY,
             bestStep: 0,
             stale: 0,
-            simulations,
+            simulations: given === undefined ? simulations : 0,
             scaling,
             architecture,
           }

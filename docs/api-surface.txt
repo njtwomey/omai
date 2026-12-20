@@ -83,7 +83,7 @@ omai-engine/probprog/model	166	3fa8e69f6299
 omai-engine/probprog/model/dists	43	104c99efc22b
 omai-engine/probprog/models	171	24882bf4d106
 omai-engine/probprog/params	47	d5eb2a72cea8
-omai-engine/probprog/sbi	34	a771886f60b9
+omai-engine/probprog/sbi	34	fbf05f60c762
 omai-engine/probprog/targets	13	1037603fbe6d
 omai-engine/probprog/validation	132	40e414c3b20e
 omai-engine/random	58	a59544b78426
@@ -135,4 +135,4 @@ omai-render/svg	19	a4f48bae4403
 omai-render/theme	56	5317a59dd0cd
 omai-render/trace	25	715f5db4ef49
 omai-render/views	304	ccbecd319fa9
-total	27527	4a4d0f3e78fb
+total	27527	5dd05efb921d
