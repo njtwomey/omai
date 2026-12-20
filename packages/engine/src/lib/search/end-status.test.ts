@@ -4,7 +4,9 @@ import { recorder } from '../trace/index.ts'
 import { ac3, backtrackingSearch, binaryConstraint, csp } from './csp.ts'
 import { aStarSearch } from './informed.ts'
 import { hillClimbing } from './local.ts'
+import { motionMaps } from './motion.ts'
 import { graphProblem } from './problem.ts'
+import { rrt, rrtStar } from './rrt.ts'
 
 // The end-status rule: a search's own outcomes end converged (a goal, a local optimum) or completed with the reason (an
 // exhausted space, an infeasible problem, a budget); 'stopped' is only for a run stopped from outside.
@@ -40,6 +42,20 @@ describe('how a search ends', () => {
     const p = { initial: 0, neighbours: (x: number) => [x - 1, x + 1], value: (x: number) => -Math.abs(x - 3) }
     expect(hillClimbing(p, { tracer: rec }).state).toBe(3)
     expect(endOf(rec)).toMatchObject({ status: 'converged', reason: 'no move improves on the current state' })
+  })
+
+  it('ends RRT converged at its goal test, saying the path is the first found; RRT* completed on its budget', () => {
+    // RRT's own stop test is the goal test, as for depth-first and greedy search: met, it ends converged, and the
+    // reason says the path is the first one found, not the shortest (13 to 43% longer on the gap map).
+    const plain = recorder()
+    expect(rrt(motionMaps.gap(), { maxSamples: 2000, tracer: plain }).status).toBe('solved')
+    expect(endOf(plain)).toMatchObject({
+      status: 'converged',
+      reason: 'the tree reached the goal: the path is the first one found, not the shortest',
+    })
+    const star = recorder()
+    expect(rrtStar(motionMaps.gap(), { maxSamples: 300, tracer: star }).status).toBe('solved')
+    expect(endOf(star)).toMatchObject({ status: 'completed', reason: 'all 300 samples drawn' })
   })
 
   it('ends completed, with the reason, on a problem with no solution', () => {

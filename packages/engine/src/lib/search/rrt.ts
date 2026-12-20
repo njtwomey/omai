@@ -420,13 +420,15 @@ function treeAlgorithm(problem: MotionProblem, set: Settings, star: boolean): Al
       return s
     },
     done: (s) => {
+      // RRT's own stop test is the goal test (as for depth-first and greedy search): it ends converged on the first
+      // path, which is feasible but not the shortest, and the reason says so. RRT* is anytime and draws all its samples.
       if (!star && s.goalNode >= 0) return 'converged'
       if (s.samples < set.maxSamples) return undefined
       // All the samples drawn is a budget spent, with a path or not: the reason says which.
       return 'completed'
     },
     reason: (s, _t, status) => {
-      if (status === 'converged') return 'the tree reached the goal'
+      if (status === 'converged') return 'the tree reached the goal: the path is the first one found, not the shortest'
       if (status !== 'completed' || s.samples < set.maxSamples) return undefined
       return s.goalNode >= 0 ? `all ${set.maxSamples} samples drawn` : `no path within ${set.maxSamples} samples`
     },
