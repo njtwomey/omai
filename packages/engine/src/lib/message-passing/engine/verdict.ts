@@ -1,6 +1,6 @@
 /**
- * How a run stands: the verdict of a state (converged, stopped as stalled, failed as degenerate, diverged, completed, or
- * still going) from the beliefs, the unresolved updates and the restarts, and why when it did not converge.
+ * How a run stands: the verdict of a state (converged, completed as stalled or at the sweep cap, failed as degenerate,
+ * diverged, or still going) from the beliefs, the unresolved updates and the restarts, and why when it did not converge.
  */
 
 import type { RunStatus } from '../../trace/index.ts'
@@ -63,7 +63,7 @@ export interface MpVerdict {
  * The verdict of a state: `converged` when the beliefs have stopped moving (below `tol` over a sweep, or no residual above
  * it), every update that can be computed reproduces its message, and no belief is without a density. A run whose beliefs
  * stopped moving while some updates could not be computed (an improper cavity: the old message is kept, so the change is
- * zero for want of an update, not at a fixed point) is `stopped` with the reason `stalled` (which a damped restart,
+ * zero for want of an update, not at a fixed point) is `completed` with the reason `stalled` (which a damped restart,
  * `EngineSettings.restarts`, tries to recover from); one that has been restarted and is stuck on the same kind of update
  * is `converged` with the count in the reason (the stall is not an artifact of its first trajectory: the usual skip of an
  * update with an improper cavity, which leaves that message as it was). A fixed point with a belief that has no density is
@@ -136,9 +136,10 @@ function messageVerdict(
     const many = `${unresolved} message update${unresolved === 1 ? '' : 's'}`
     // A run asked to restart but already damped as much as a restart would be is not restarted (see `restartDiffers`): it is judged as the restart would be.
     const replays = (s.restarts ?? 0) > 0 && !restartDiffers(s.damping ?? 0, 1)
+    // A stall is the run's own end without a verdict: completed, with the reason (`stopped` is only for a run stopped from outside).
     if (unresolved > 0 && state.restarts === 0 && !replays)
       return {
-        status: 'stopped',
+        status: 'completed',
         reason: `stalled: ${many} could not be computed in the last sweep (an improper cavity, or an update the repair policy dropped), so those messages were not recomputed and the beliefs stopped moving without reaching a fixed point`,
       }
     const improper = g.variables.flatMap((v, i) =>
