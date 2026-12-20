@@ -756,7 +756,7 @@ export function ordinal(
           mode: h.mode,
           logLikelihood: ordinalLogLikelihood(problem, coef, thresholds, h.link, h.mode).logLikelihood,
           covariance: covarianceAt(problem, h, coef, thresholds),
-          iterations: s.evaluations,
+          iterations: s.steps,
           converged: s.gradient <= h.tol,
         }
       },
@@ -787,7 +787,7 @@ export function ordinal(
           mode: h.mode,
           logLikelihood: 0,
           covariance: covarianceAt(problem, h, coef, thresholds),
-          iterations: s.evaluations,
+          iterations: s.steps,
           converged: s.gradient <= h.tol,
         }
         return [tableOf(data, p)]

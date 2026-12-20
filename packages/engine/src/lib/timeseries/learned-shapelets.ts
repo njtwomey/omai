@@ -294,6 +294,8 @@ export type LearnedShapeletsState = WarmStarted<LearnedShapeletsSolverState, Llo
 /** The state of the solver of {@link learnedShapeletsAlgorithm}. */
 export type LearnedShapeletsSolverState = {
   readonly solver: unknown
+  /** The solver's steps so far. */
+  readonly steps: number
   /** The packed parameters. */
   readonly parameters: number[]
   readonly objective: number

@@ -327,7 +327,7 @@ function paramsOf(problem: ExpectileProblem, h: ExpectileHyper, s: ExpectileStat
     tau: problem.tau,
     objective: s.objective,
     covariance,
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }

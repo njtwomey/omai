@@ -411,7 +411,7 @@ function paramsOf(problem: TobitProblem, h: TobitHyper, s: TobitState): TobitPar
     lower: Number.isFinite(problem.lower) ? problem.lower : null,
     upper: Number.isFinite(problem.upper) ? problem.upper : null,
     covariance: nested(cov, m),
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }

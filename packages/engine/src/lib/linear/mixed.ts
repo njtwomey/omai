@@ -596,7 +596,7 @@ function paramsOf(problem: MixedProblem, h: MixedHyper, s: MixedState, featureNa
     bic: -2 * logLikelihood + kParams * Math.log(nObs),
     theta: s.theta,
     reml: h.reml,
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }

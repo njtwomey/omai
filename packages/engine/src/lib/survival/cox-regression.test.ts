@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { key } from '../random/index.ts'
+import { coxData, coxPh } from './cox.ts'
 import { coxRegression } from './cox-regression.ts'
 
 // Two covariates, ten subjects, two of them censored.
@@ -24,6 +26,17 @@ describe('coxRegression solver slot', () => {
     const newton = coxRegression().fit(data).params.coef
     const lbfgs = coxRegression({ solver: { kind: 'lbfgs' } }).fit(data).params.coef
     for (const [j, c] of newton.entries()) expect(lbfgs[j]).toBeCloseTo(c, 4)
+  })
+
+  it('counts the steps of its solver as its iterations, as coxPh does, not the objective evaluations', () => {
+    for (const solver of [{ kind: 'newton' }, { kind: 'bfgs' }]) {
+      const est = coxRegression({ solver })
+      const s = est.session(data, { key: key(0) })
+      s.advance()
+      expect(est.fit(data).params.iterations, solver.kind).toBe(s.t)
+    }
+    const ph = coxPh(coxData(data.time, data.event, data.x))
+    expect(coxRegression().fit(data).params.iterations).toBe(ph.iterations)
   })
 
   it('takes one through with as well', () => {

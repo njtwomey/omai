@@ -127,6 +127,8 @@ export interface CrfTrainOptions extends CrfPenalty, TraceTarget {
 /** The state of {@link crfTrainAlgorithm}. */
 export type CrfTrainState = {
   readonly solver: unknown
+  /** The solver's steps so far. */
+  readonly steps: number
   readonly weights: number[]
   /** The penalised negative conditional log-likelihood at the weights. */
   readonly objective: number

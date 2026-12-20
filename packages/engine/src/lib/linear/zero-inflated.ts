@@ -651,7 +651,7 @@ function paramsOf(
     alpha: h.family === 'negative-binomial' ? Math.exp(s.theta[p + q] ?? 0) : 0,
     logLikelihood: -countModelObjective(problem, kind, h.family, s.theta).objective,
     covariance,
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }

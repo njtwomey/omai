@@ -326,7 +326,7 @@ function paramsOf(s: CoxRegressionState, data: LearnData, h: CoxRegressionHyper)
     nEvents: fit.nEvents,
     level: h.level,
     ties: h.ties,
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }
