@@ -4946,7 +4946,7 @@ more sit beside what they need: the trainer base in `nn/trainer/` (4.34) and the
   one step whose step is the fit (`OneCallSession`, `OneCallState`; the machinery is the private `_one-call.ts`, the
   method says `oneCall`); `observed.ts` is what the bases share, public so that the trainer base in `nn/trainer` is built from the same parts
   (`withStandardChannels`, `channelListing`, `fitChoice`, `fitTape`, `fitEnd`, `modelQuery`, `answeringFitted`,
-  `answeringSession`, `tapeUpTo`, `cachedByParams`, `fitLogs`, `partOptions`, `EMPTY_RUN`). `resampler.ts`: the protocol of the samplers
+  `answeringSession`, `tapeUpTo`, `cachedByParams`, `cachedByData`, `fitLogs`, `partOptions`, `EMPTY_RUN`). `resampler.ts`: the protocol of the samplers
   that change the rows (`Resampler`, `fitResample`, `observableResampler`, `defineResampler`, `isResampler`), with a
   one-step session as a one-call fit has; the resamplers themselves are in `learn/preprocessing`. Every estimator lists its typed channels: every base that makes one requires the declaration
   (`mandate.test-d.ts`). `iterative.ts`: the iterative base

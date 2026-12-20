@@ -7,7 +7,6 @@
  */
 import { generate } from 'omai-engine/data'
 import { moons } from 'omai-engine/datasets'
-import type { MarginRecord } from 'omai-engine/exposition'
 import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 import { toArray, toFlat } from 'omai-engine/tensor'
@@ -68,13 +67,11 @@ export function run(values: Values = {}): Outcome<Result> {
       .session(data, { key: key(1) })
     fit.advance()
     const model = fit.fittedAt(fit.t)
-    const support = (fit.probe(fit.t, 'model/support-vectors') as MarginRecord).support
+    const support = fit.probe(fit.t, 'model/support-vectors').support
     const score = gridOfValues(toFlat(model.decisionFunction(gridRows(axes))), GRID)
     panels.push({ title: `C = ${C}: ${support.length} support vectors`, rows, labels, score, support })
     tapes[name] = fit
-    const inside = (fit.probe(fit.t, 'model/support-vectors') as MarginRecord).margins.filter(
-      (m) => m < 1 - 1e-6,
-    ).length
+    const inside = fit.probe(fit.t, 'model/support-vectors').margins.filter((m) => m < 1 - 1e-6).length
     notes.push(
       `C = ${C}: ${fit.t} steps, ${support.length} support vectors (${inside} inside the margin), accuracy ${model.score(data).toFixed(3)} on the training rows, ${model.score(test).toFixed(3)} on 400 new ones`,
     )

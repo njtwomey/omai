@@ -15,6 +15,7 @@ import {
   type Chain,
   type LearnData,
   matrixView,
+  type NoChannels,
   observable,
   type PredictChain,
   type RegressorAnswers,
@@ -36,7 +37,7 @@ import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { choice, dict, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, type Contract, channelSchema, defineContract, derived, scalar } from '../trace/index.ts'
+import { type Algorithm, type Contract, channelSchema, defineContract, derived, probe, scalar } from '../trace/index.ts'
 import {
   type Dual,
   dualReason,
@@ -61,6 +62,7 @@ import {
   SMO_FIT,
   type SmoFitChannels,
   type SvmEstimator,
+  type SvmProbes,
 } from './channels.ts'
 import type { SvmPath } from './classifier.ts'
 
@@ -245,7 +247,8 @@ function noveltyEstimator<H extends Hyper>(
   SmoFitChannels,
   NoveltyPredictChannels,
   RegressorAnswers,
-  SvmPath | 'solver/pair'
+  SvmPath | 'solver/pair',
+  SvmProbes<NoveltyState, H>
 > {
   return observable<
     H,
@@ -255,7 +258,11 @@ function noveltyEstimator<H extends Hyper>(
     SvmPath | 'solver/pair',
     RegressorAnswers,
     SmoFitChannels,
-    NoveltyPredictChannels
+    NoveltyPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SvmProbes<NoveltyState, H>
   >({
     name,
     kind: 'outlier',
@@ -337,7 +344,7 @@ function noveltyEstimator<H extends Hyper>(
       predict: (x) => chain(x).answers.predicted(),
       nFeaturesIn: p.vectors[0]?.length ?? 0,
     }),
-    contract: () =>
+    contract: (): Partial<Contract<NoveltyState, SvmPath | 'solver/pair'>> =>
       defineContract({
         'smo/alphaChanged': scalar({
           description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
@@ -346,21 +353,23 @@ function noveltyEstimator<H extends Hyper>(
           description: "libsvm's rho",
           compute: (s) => s.live.rho,
         }),
-        'model/support-vectors': derived<NoveltyState>({
-          description: 'the support vectors so far, their coefficients, the offset and the score of every training row',
-          compute: (s) => {
-            const support: number[] = []
-            const dualCoefficients: number[] = []
-            s.live.coef.forEach((c, i) => {
-              if (c > 0) {
-                support.push(i)
-                dualCoefficients.push(c)
-              }
-            })
-            return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.scores })
-          },
-        }),
-      }) as unknown as Contract<NoveltyState, SvmPath | 'solver/pair'>,
+      }),
+    probes: {
+      'model/support-vectors': probe({
+        description: 'the support vectors so far, their coefficients, the offset and the score of every training row',
+        compute: (s: NoveltyState) => {
+          const support: number[] = []
+          const dualCoefficients: number[] = []
+          s.live.coef.forEach((c, i) => {
+            if (c > 0) {
+              support.push(i)
+              dualCoefficients.push(c)
+            }
+          })
+          return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.scores })
+        },
+      }),
+    },
   })
 }
 
@@ -403,7 +412,8 @@ export const oneClassSvm: EstimatorFactory<
     SmoFitChannels,
     NoveltyPredictChannels,
     RegressorAnswers,
-    SvmPath | 'solver/pair'
+    SvmPath | 'solver/pair',
+    SvmProbes<NoveltyState, OneClassHyper>
   >
 > = estimatorFactory(
   noveltyEstimator<OneClassHyper>('svm/one-class', false, { ...base, nu: 0.5 } as OneClassHyper, (h) => ({
@@ -447,7 +457,8 @@ export const svdd: EstimatorFactory<
     SmoFitChannels,
     NoveltyPredictChannels,
     RegressorAnswers,
-    SvmPath | 'solver/pair'
+    SvmPath | 'solver/pair',
+    SvmProbes<NoveltyState, SvddHyper>
   >
 > = estimatorFactory(
   noveltyEstimator<SvddHyper>(

@@ -9,8 +9,11 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Chain,
+  cachedByData,
   type LearnData,
+  type ModelProbeContext,
   matrixView,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -18,7 +21,7 @@ import {
   targetVector,
 } from '../estimator/index.ts'
 import { type EstimatorFactory, estimatorFactory } from '../estimator/options.ts'
-import { marginRecord } from '../exposition/index.ts'
+import { type MarginRecord, marginRecord } from '../exposition/index.ts'
 import { type Kernel, rbfKernel } from '../kernels/index.ts'
 import { choInverse, cholesky } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
@@ -39,11 +42,11 @@ import {
 } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type Contract,
   channelSchema,
-  defineContract,
-  derived,
   divergedIfNotFinite,
+  type NoArgs,
+  type ProbeDecl,
+  probe,
   toleranceStop,
 } from '../trace/index.ts'
 import { RVM_FIT, RVM_PREDICT, type RvmFitChannels, type RvmPredictChannels, rvmChannels } from './channels.ts'
@@ -146,6 +149,9 @@ function prepare(data: LearnData, h: RvmHyper): Prepared {
     basisMean,
   }
 }
+
+/** What a fit prepares from its data, made once per data and hyperparameters (the probe reads it at every call). */
+const prepareOnce = cachedByData(prepare)
 
 const matrix = (a: ArrayLike<number>, r: number, c: number): Value =>
   fromStorage(Float64Array.from(a), [r, c], 'float64')
@@ -303,6 +309,11 @@ function verbsOf(
  */
 export type RvmPath = 'model/relevance-vectors'
 
+/** The probe of a relevance vector machine: the relevance vectors so far, as a margin record. */
+export type RvmProbes = {
+  readonly 'model/relevance-vectors': ProbeDecl<RvmState, NoArgs, MarginRecord, ModelProbeContext<RvmState, RvmHyper>>
+}
+
 /**
  * Tipping's (2001) setting of the {@link relevanceVectorMachine}: flat hyperpriors on the weight and noise precisions,
  * and a basis function pruned once its precision passes 1e6. The defaults are scikit-learn's `ARDRegression` ones.
@@ -357,10 +368,27 @@ export const relevanceVectorMachine: EstimatorFactory<
     RvmPath,
     RegressorAnswers,
     RvmFitChannels,
-    RvmPredictChannels
+    RvmPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    RvmProbes
   >
 > = estimatorFactory(
-  observable<RvmHyper, RvmState, RvmParams, RvmVerbs, RvmPath, RegressorAnswers, RvmFitChannels, RvmPredictChannels>({
+  observable<
+    RvmHyper,
+    RvmState,
+    RvmParams,
+    RvmVerbs,
+    RvmPath,
+    RegressorAnswers,
+    RvmFitChannels,
+    RvmPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    RvmProbes
+  >({
     name: 'gp/relevance-vector-machine',
     kind: 'regressor',
     defaults: {
@@ -508,28 +536,26 @@ export const relevanceVectorMachine: EstimatorFactory<
     channels: { fit: RVM_FIT, predict: RVM_PREDICT },
     chain: rvmChain,
     verbs: verbsOf,
-    contract: (data, h): Contract<RvmState, RvmPath> => {
-      const p = prepare(data, h)
-      return defineContract({
-        'model/relevance-vectors': derived<RvmState>({
-          description:
-            'the relevance vectors so far with their weights, the intercept and the residual of every training row',
-          compute: (s) => {
-            const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
-            const residuals = Array.from({ length: p.n }, (_, i) => {
-              let f = 0
-              for (const [a, j] of post.kept.entries()) f += (p.phi[i * p.n + j] ?? 0) * (post.mean[a] ?? 0)
-              return (p.t[i] ?? 0) - f
-            })
-            return marginRecord({
-              support: post.kept,
-              dualCoefficients: Array.from(post.mean),
-              intercept: p.yMean,
-              margins: residuals,
-            })
-          },
-        }),
-      })
+    probes: {
+      'model/relevance-vectors': probe({
+        description:
+          'the relevance vectors so far with their weights, the intercept and the residual of every training row',
+        compute: (s: RvmState, _args, ctx: ModelProbeContext<RvmState, RvmHyper>) => {
+          const p = prepareOnce(ctx.data, ctx.hyper)
+          const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
+          const residuals = Array.from({ length: p.n }, (_, i) => {
+            let f = 0
+            for (const [a, j] of post.kept.entries()) f += (p.phi[i * p.n + j] ?? 0) * (post.mean[a] ?? 0)
+            return (p.t[i] ?? 0) - f
+          })
+          return marginRecord({
+            support: post.kept,
+            dualCoefficients: Array.from(post.mean),
+            intercept: p.yMean,
+            margins: residuals,
+          })
+        },
+      }),
     },
   }),
   {

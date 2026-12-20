@@ -9,9 +9,11 @@
  */
 
 import { argmaxOf, maxOf, OmaiError } from '../base/index.ts'
+import type { ModelProbeContext } from '../estimator/bases/kinds.ts'
 import {
   type Chain,
   type ClassifierAnswers,
+  type NoChannels,
   type ObservableEstimator,
   observable,
 } from '../estimator/bases/observable.ts'
@@ -26,11 +28,12 @@ import { chi2Contingency } from '../stats/tests/contingency.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type Contract,
   channelSources,
   channelWriter,
   contractSchema,
-  derived,
+  type NoArgs,
+  type ProbeDecl,
+  probe,
 } from '../trace/index.ts'
 import { CLASSIC_FIT, CLASSIC_PREDICT, type ClassicFitChannels, type ClassicPredictChannels } from './channels.ts'
 
@@ -751,6 +754,11 @@ export type ClassicGrowPath = 'tree/split' | 'tree/leaves' | 'tree/merge'
 /** The paths a classic tree estimator adds to the base's: the grower's and the tree so far. */
 export type ClassicPath = ClassicGrowPath | 'model/structure'
 
+/** The probe of a classic tree: the tree grown so far, with its multiway branches, as a record. */
+export type ClassicProbes = {
+  readonly 'model/structure': ProbeDecl<ClassicState, NoArgs, TreeRecord, ModelProbeContext<ClassicState, ClassicHyper>>
+}
+
 /** A classic tree estimator on the observable base: nothing is observed until `withObservables` switches it on. */
 export type ClassicEstimator = ObservableEstimator<
   ClassicHyper,
@@ -760,7 +768,11 @@ export type ClassicEstimator = ObservableEstimator<
   ClassicPath,
   ClassifierAnswers,
   ClassicFitChannels,
-  ClassicPredictChannels
+  ClassicPredictChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  ClassicProbes
 >
 
 /** The steps of a classic tree's prediction: the walk, its tests and leaf, then the answers. */
@@ -869,7 +881,11 @@ export function classicTreeClassifier(hyper: Partial<ClassicHyper> & { readonly 
     ClassicPath,
     ClassifierAnswers,
     ClassicFitChannels,
-    ClassicPredictChannels
+    ClassicPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    ClassicProbes
   >(
     {
       name: `${mode}-classifier`,
@@ -916,21 +932,17 @@ export function classicTreeClassifier(hyper: Partial<ClassicHyper> & { readonly 
         })
       },
       maxSteps: (_h, data) => 4 * rowsOf(data.x) + 10,
-      contract: (data): Contract<ClassicState, ClassicPath> => {
-        const names = featureNamesOf(data, matrixView(data.x, 'classicTree', { allowNaN: true }).d)
-        const classes = classNamesOf(data, encodeLabels(data.y ?? [], 'classicTree').classes)
-        // The grower's paths are declared in `channels`; here is the record derived from the state.
-        return {
-          'model/structure': derived<ClassicState>({
-            description: 'the tree grown so far with its multiway branches',
-            compute: (state) =>
-              classicRecordOf(state, {
-                criterion: mode === 'chaid' ? 'chi-square' : mode === 'c45' ? 'gain ratio' : 'information gain',
-                features: names,
-                classes,
-              }),
-          }),
-        } as Contract<ClassicState, ClassicPath>
+      // The grower's paths are declared in `channels`; the probe is the record derived from the state.
+      probes: {
+        'model/structure': probe({
+          description: 'the tree grown so far with its multiway branches',
+          compute: (state: ClassicState, _args, ctx: ModelProbeContext<ClassicState, ClassicHyper>) =>
+            classicRecordOf(state, {
+              criterion: mode === 'chaid' ? 'chi-square' : mode === 'c45' ? 'gain ratio' : 'information gain',
+              features: featureNamesOf(ctx.data, matrixView(ctx.data.x, 'classicTree', { allowNaN: true }).d),
+              classes: classNamesOf(ctx.data, encodeLabels(ctx.data.y ?? [], 'classicTree').classes),
+            }),
+        }),
       },
       records: (state, data) => {
         const names = featureNamesOf(data, matrixView(data.x, 'classicTree', { allowNaN: true }).d)

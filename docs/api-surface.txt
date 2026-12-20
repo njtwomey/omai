@@ -27,7 +27,7 @@ omai-engine/dynamics/pde	183	899bcaf7d2c5
 omai-engine/embedding	94	3a7d2e9414b8
 omai-engine/ensembles	240	846882d7a503
 omai-engine/environments	284	d7eab04df0f0
-omai-engine/estimator	208	9653fadb3b3a
+omai-engine/estimator	209	a98ec79aee06
 omai-engine/explain	452	9ec05684378d
 omai-engine/exposition	318	cfc96e7eb91e
 omai-engine/fairness	217	a1dbe1814f3e
@@ -35,7 +35,7 @@ omai-engine/fields	124	c1782fd58dbf
 omai-engine/foundations	360	a332ab16eef3
 omai-engine/gam	208	e21362317ca8
 omai-engine/games	226	b6678dbb20eb
-omai-engine/gp	143	08e3f584be53
+omai-engine/gp	149	d7112b98e9a8
 omai-engine/graph	548	813d7510e4e9
 omai-engine/graphics	195	e8381240a48e
 omai-engine/information	312	ddf406ae81ca
@@ -103,7 +103,7 @@ omai-engine/stats/smoothing	63	433fd675e6a9
 omai-engine/stats/tests	184	63a54a6d5763
 omai-engine/stochastic	509	5a50e0fe1a43
 omai-engine/survival	148	d30bcf953d0a
-omai-engine/svm	77	35701824a0fe
+omai-engine/svm	78	2a8393f2b419
 omai-engine/symbolic	171	93b34d03af3a
 omai-engine/systems	127	5fdece28c5ea
 omai-engine/tensor	264	933b25b5bab0
@@ -111,7 +111,7 @@ omai-engine/text	399	3b15f6c2c411
 omai-engine/text/subword	41	c420f53cffed
 omai-engine/timeseries	570	7d9582a257dd
 omai-engine/trace	330	30aeb2a5b664
-omai-engine/trees	315	fc81cb5c224e
+omai-engine/trees	318	c5395b868d44
 omai-engine/tune	240	cf14a70c665c
 omai-engine/vision	448	1e0e9a30dc47
 omai-engine/worlds	149	043af3f6bb57
@@ -135,4 +135,4 @@ omai-render/svg	19	a4f48bae4403
 omai-render/theme	56	5317a59dd0cd
 omai-render/trace	25	715f5db4ef49
 omai-render/views	304	ccbecd319fa9
-total	27534	15d8084bea7e
+total	27545	54c48fc99d09

@@ -11,9 +11,12 @@ import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import {
   type Chain,
   type ClassifierAnswers,
+  cachedByData,
   encodeLabels,
   type LearnData,
+  type ModelProbeContext,
   matrixView,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -51,12 +54,14 @@ import {
   type Contract,
   channelSchema,
   defineContract,
-  derived,
+  type ProbeDecl,
+  probe,
   type RunStatus,
   scalar,
   steps,
   tensor,
 } from '../trace/index.ts'
+import { RESOLUTION_ARG } from './_grid.ts'
 import {
   currentOf,
   defaultSearchSolver,
@@ -186,6 +191,9 @@ function prepare(data: LearnData, h: GpClassifierHyper): Prepared {
     xs: fromStorage(m.data, [m.n, m.d], 'float64'),
   }
 }
+
+/** What a fit prepares from its data, made once per data and hyperparameters (the probes read it at every call). */
+const prepareOnce = cachedByData(prepare)
 
 const natural = (kernel: Kernel, theta: readonly number[]): number[] =>
   hyperparameters(theta.length === 0 ? kernel : withTheta(kernel, theta)).flatMap((hp) => [...hp.value])
@@ -378,6 +386,16 @@ function verbsOf(
  */
 export type GpcPath = 'gp/logMarginalLikelihood' | 'gp/hyper' | 'gp/latent' | 'model/posterior'
 
+/** The probe of a GP classifier: the latent function's mean and variance over the first feature, with the labels. */
+export type GpClassifierProbes = {
+  readonly 'model/posterior': ProbeDecl<
+    GpcState,
+    { readonly resolution: number },
+    PosteriorGrid,
+    ModelProbeContext<GpcState, GpClassifierHyper>
+  >
+}
+
 /**
  * Gaussian-process classification over any kernel, with the Laplace approximation or expectation propagation. The fit
  * first maximises the approximate log marginal likelihood over the kernel's hyperparameters (L-BFGS-B, the gradient by
@@ -412,7 +430,11 @@ export const gpClassifier: EstimatorFactory<
     GpcPath,
     ClassifierAnswers,
     GpClassifierFitChannels,
-    GpClassifierPredictChannels
+    GpClassifierPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    GpClassifierProbes
   >
 > = estimatorFactory(
   observable<
@@ -423,7 +445,11 @@ export const gpClassifier: EstimatorFactory<
     GpcPath,
     ClassifierAnswers,
     GpClassifierFitChannels,
-    GpClassifierPredictChannels
+    GpClassifierPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    GpClassifierProbes
   >({
     name: 'gp/classifier',
     kind: 'classifier',
@@ -591,8 +617,7 @@ export const gpClassifier: EstimatorFactory<
     channels: { fit: GP_CLASSIFIER_FIT, predict: GP_CLASSIFIER_PREDICT },
     chain: gpcChain,
     verbs: verbsOf,
-    contract: (data, h): Contract<GpcState, GpcPath> => {
-      const p = prepare(data, h)
+    contract: (): Partial<Contract<GpcState, GpcPath>> => {
       return defineContract({
         'gp/logMarginalLikelihood': scalar({
           description: 'the approximate log marginal likelihood',
@@ -609,13 +634,16 @@ export const gpClassifier: EstimatorFactory<
           description: 'the latent function at the training points (the mode, or the EP mean)',
           shape: ['rows'],
         }),
-        'model/posterior': derived<GpcState>({
-          description:
-            'the latent mean and variance over the first feature, with the training labels (args: resolution)',
-          cost: 'dear',
-          compute: (s, args) => latentGrid(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 100),
-        }),
       })
+    },
+    probes: {
+      'model/posterior': probe({
+        description: 'the latent mean and variance over the first feature, with the training labels',
+        cost: 'dear',
+        args: RESOLUTION_ARG,
+        compute: (s: GpcState, { resolution }, ctx: ModelProbeContext<GpcState, GpClassifierHyper>) =>
+          latentGrid(ctx.hyper, prepareOnce(ctx.data, ctx.hyper), s, resolution),
+      }),
     },
   }),
   {

@@ -8,8 +8,10 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
+import type { ModelProbeContext } from '../estimator/bases/kinds.ts'
 import {
   type ClassifierAnswers,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -22,11 +24,12 @@ import { choice, dict, int, real } from '../space/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import {
   type Algorithm,
-  type Contract,
   channelSources,
   channelWriter,
   contractSchema,
-  derived,
+  type NoArgs,
+  type ProbeDecl,
+  probe,
   type Steps,
 } from '../trace/index.ts'
 import { HOEFFDING_FIT, type HoeffdingFitChannels, type TreePredictChannels, treePredictChannels } from './channels.ts'
@@ -400,6 +403,16 @@ export function hoeffdingTreeOf(
   }
 }
 
+/** The probe of a Hoeffding tree: the impurity importance of each feature in the tree so far. */
+export type HoeffdingProbes = {
+  readonly 'model/importances': ProbeDecl<
+    HoeffdingState,
+    NoArgs,
+    number[],
+    ModelProbeContext<HoeffdingState, HoeffdingOptions>
+  >
+}
+
 /** A Hoeffding tree estimator on the observable base: nothing is observed until `withObservables` switches it on. */
 export type HoeffdingEstimator = ObservableEstimator<
   HoeffdingOptions,
@@ -409,7 +422,11 @@ export type HoeffdingEstimator = ObservableEstimator<
   HoeffdingPath,
   ClassifierAnswers,
   HoeffdingFitChannels,
-  TreePredictChannels
+  TreePredictChannels,
+  NoChannels,
+  NoChannels,
+  never,
+  HoeffdingProbes
 >
 
 /**
@@ -468,7 +485,11 @@ export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): 
     HoeffdingPath,
     ClassifierAnswers,
     HoeffdingFitChannels,
-    TreePredictChannels
+    TreePredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    HoeffdingProbes
   >(
     {
       name: 'hoeffding-tree-classifier',
@@ -496,20 +517,19 @@ export function hoeffdingTreeClassifier(hyper: Partial<HoeffdingOptions> = {}): 
       verbs: (tree, _h, chain) =>
         withDefaultScore('classifier', treeVerbs(tree, chain as unknown as (x: TensorLike) => TreeSteps)),
       maxSteps: (h, data) => h.passes * rowsOf(data.x),
-      // The stream's paths are declared in `channels`; here is the record derived from the state.
-      contract: (data): Contract<HoeffdingState, HoeffdingPath> =>
-        ({
-          'model/importances': derived<HoeffdingState>({
-            description: 'impurity importance of each feature in the tree so far',
-            compute: (state) =>
-              treeFeatureImportances(
-                hoeffdingTreeOf(state, {
-                  classes: classesOf(data),
-                  nFeatures: matrixView(data.x, 'hoeffdingTree', { allowNaN: true }).d,
-                }),
-              ),
-          }),
-        }) as unknown as Contract<HoeffdingState, HoeffdingPath>,
+      // The stream's paths are declared in `channels`; the probe is the record derived from the state.
+      probes: {
+        'model/importances': probe({
+          description: 'impurity importance of each feature in the tree so far',
+          compute: (state: HoeffdingState, _args, ctx: ModelProbeContext<HoeffdingState, HoeffdingOptions>) =>
+            treeFeatureImportances(
+              hoeffdingTreeOf(state, {
+                classes: classesOf(ctx.data),
+                nFeatures: matrixView(ctx.data.x, 'hoeffdingTree', { allowNaN: true }).d,
+              }),
+            ),
+        }),
+      },
     },
     defaults,
   )

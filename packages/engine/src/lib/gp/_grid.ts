@@ -5,6 +5,7 @@
 
 import { maxOf, minOf } from '../base/index.ts'
 import { type PosteriorGrid, posteriorGrid } from '../exposition/index.ts'
+import { type IntSpace, int } from '../space/index.ts'
 import {
   add,
   eye,
@@ -22,6 +23,11 @@ import {
 } from '../tensor/index.ts'
 
 /** The latent mean and variance of a fitted estimator at inputs `[m, d]`, each `[m]`. */
+/** The argument of a posterior grid probe, as a space: the points along the first feature, 2 to 400 (100 by default). */
+export const RESOLUTION_ARG: { readonly resolution: IntSpace } = {
+  resolution: int(2, 400, { default: 100, description: 'points along the first feature' }),
+}
+
 export type LatentAt = (inputs: Tensor) => { readonly mean: Value; readonly variance: Value }
 
 /**

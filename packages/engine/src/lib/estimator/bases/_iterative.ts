@@ -158,8 +158,6 @@ export function iterative<
     const fitted = (s: S): Fitted<P> & V => build(p.params(s, data, h), h)
     Object.assign(out, probeSources({ 'model/params': paramsProbe((s: S) => p.params(s, data, h)) }, undefined, p.name))
     Object.assign(out, kindProbes<S>(p.kind, { data, fitted }))
-    // The particular's own probes, given the data, the hyperparameters and the fitted value of a state.
-    Object.assign(out, probeSources(p.probes ?? {}, { data, hyper: h, fitted }, p.name))
     // A particular that types a channel the solver already records adds its type and keeps the solver's own source.
     for (const [path, source] of Object.entries(
       p.contract?.(data, h) ?? ({} as Record<string, Source<S> | EventSource>),
@@ -185,6 +183,9 @@ export function iterative<
           ? ({ ...own, declared: source.declared } as Source<S>)
           : (source as Source<S> | EventSource)
     }
+    // The particular's own probes, given the data, the hyperparameters and the fitted value of a state (after its
+    // contract, so that the paths keep the order they had when the probes were derived paths of the contract).
+    Object.assign(out, probeSources(p.probes ?? {}, { data, hyper: h, fitted }, p.name))
     for (const path of p.undeclared ?? []) delete out[path]
     // The base's paths are computed from the algorithm's schema, so `out` is a plain record; its keys are `IterativePath<K>`.
     return out as Contract<S, IterativePath<K>>

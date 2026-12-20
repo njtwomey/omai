@@ -11,9 +11,12 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type Chain,
+  cachedByData,
   encodeLabels,
   type LearnData,
+  type ModelProbeContext,
   matrixView,
+  type NoChannels,
   observable,
   type PredictChain,
   sampleWeightsOf,
@@ -40,6 +43,7 @@ import {
   channelSchema,
   defineContract,
   derived,
+  probe,
   type RunStatus,
   type StopReason,
   scalar,
@@ -70,6 +74,7 @@ import {
   type SvcFitChannels,
   type SvcPredictChannels,
   type SvmEstimator,
+  type SvmProbes,
   svcSolverChannels,
 } from './channels.ts'
 import { pairwiseCoupling } from './probability.ts'
@@ -217,6 +222,9 @@ function layoutOf(data: LearnData, h: SvcHyper): Layout {
   }
   return { n: m.n, d: m.d, x: m.data, classes, codes, pairs, kernel: resolveKernel(h as KernelChoice, data.x) }
 }
+
+/** The layout of a fit, made once per data and hyperparameters (the probes read it at every call). */
+const layoutOnce = cachedByData(layoutOf)
 
 function penalties(data: LearnData, h: SvcHyper, layout: Layout): Float64Array {
   const w = sampleWeightsOf(data.weights, layout.n, WHO)
@@ -570,9 +578,32 @@ function prepare(
  * ```
  */
 export const svc: EstimatorFactory<
-  SvmEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvcFitChannels, SvcPredictChannels, SvcAnswers, SvmPath>
+  SvmEstimator<
+    SvcHyper,
+    SvcState,
+    SvcParams,
+    SvcVerbs,
+    SvcFitChannels,
+    SvcPredictChannels,
+    SvcAnswers,
+    SvmPath,
+    SvmProbes<SvcState, SvcHyper>
+  >
 > = estimatorFactory(
-  observable<SvcHyper, SvcState, SvcParams, SvcVerbs, SvmPath, SvcAnswers, SvcFitChannels, SvcPredictChannels>({
+  observable<
+    SvcHyper,
+    SvcState,
+    SvcParams,
+    SvcVerbs,
+    SvmPath,
+    SvcAnswers,
+    SvcFitChannels,
+    SvcPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SvmProbes<SvcState, SvcHyper>
+  >({
     name: 'svm/svc',
     kind: 'classifier',
     defaults: {
@@ -720,9 +751,8 @@ export const svc: EstimatorFactory<
     channels: { fit: SVC_FIT, predict: SVC_PREDICT },
     chain: svcChain,
     verbs: verbsOf,
-    contract: (data, h): Contract<SvcState, SvmPath> => {
-      const layout = layoutOf(data, h)
-      return defineContract({
+    contract: (): Partial<Contract<SvcState, SvmPath>> =>
+      defineContract({
         'smo/alphaChanged': scalar({
           description: 'the change of the two dual variables updated in the step, |da_i| + |da_j|',
         }),
@@ -730,24 +760,25 @@ export const svc: EstimatorFactory<
           description: "libsvm's rho of the pair being solved",
           compute: (s) => s.live.rho,
         }),
-        'model/support-vectors': derived<SvcState>({
-          description:
-            'the support vectors, dual coefficients, intercept and margins of the pair being solved (the whole model for two classes)',
-          compute: (s) => {
-            const pair = layout.pairs[s.current] as Layout['pairs'][number]
-            const support: number[] = []
-            const dualCoefficients: number[] = []
-            pair.rows.forEach((row, t) => {
-              const c = s.live.coef[t] ?? 0
-              if (c !== 0) {
-                support.push(row)
-                dualCoefficients.push(c)
-              }
-            })
-            return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.margins })
-          },
-        }),
-      })
+      }),
+    probes: {
+      'model/support-vectors': probe({
+        description:
+          'the support vectors, dual coefficients, intercept and margins of the pair being solved (the whole model for two classes)',
+        compute: (s: SvcState, _args, ctx: ModelProbeContext<SvcState, SvcHyper>) => {
+          const pair = layoutOnce(ctx.data, ctx.hyper).pairs[s.current] as Layout['pairs'][number]
+          const support: number[] = []
+          const dualCoefficients: number[] = []
+          pair.rows.forEach((row, t) => {
+            const c = s.live.coef[t] ?? 0
+            if (c !== 0) {
+              support.push(row)
+              dualCoefficients.push(c)
+            }
+          })
+          return marginRecord({ support, dualCoefficients, intercept: -s.live.rho, margins: s.margins })
+        },
+      }),
     },
   }),
   {
@@ -781,7 +812,17 @@ export const svc: EstimatorFactory<
  * ```
  */
 export const nuSvc: EstimatorFactory<
-  SvmEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, SvcFitChannels, SvcPredictChannels, SvcAnswers, SvmPath>
+  SvmEstimator<
+    SvcHyper,
+    SvcState,
+    SvcParams,
+    SvcVerbs,
+    SvcFitChannels,
+    SvcPredictChannels,
+    SvcAnswers,
+    SvmPath,
+    SvmProbes<SvcState, SvcHyper>
+  >
 > = estimatorFactory(svc({ form: 'nu' }), {
   form: ['nu', 'c'],
   C: 'number',

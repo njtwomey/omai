@@ -289,8 +289,24 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   replaces what a session keeps by default, `learn` and `act` choices switch the agent's channels on; a name the run or
   the agent does not have is refused when the method is made. Every agent built on the base has them, the tabular agents
   and the deep ones alike; the run's contract and its defaults are unchanged, so no tape or run schema moved.
+- The SVM, GP and tree models declare their own probes as typed probe tables (`trace/probes.ts`), as the kind probes
+  are: `model/support-vectors` of the dual machines (svc, nuSvc, svr, nuSvr, one-class, SVDD, inv-cal) and
+  `model/relevance-vectors` of the RVM are margin records; `model/posterior` of GP regression, the GP classifier, the
+  sparse GP and SVGP is a posterior grid with `resolution` (2 to 400, default 100) checked against its range, and GP
+  regression's `model/samples` and `solver/surface` take `samples`, `seed` and `resolution` the same way;
+  `model/structure` (CART, the classic trees) is a tree record and `model/importances` (CART, Hoeffding) a list of
+  numbers. `estimator.probes` lists them with their arguments, and `session.probe` returns their types, so the casts
+  in the three examples and seven tests are gone (each test edit only drops a cast the new type makes a compile
+  error). What a probe shares across calls (a classifier's pair layout, a GP's prepared data) is made once per data and
+  hyperparameters by `cachedByData`, beside `cachedByParams`. Two decisions: a particular's `contract` is now
+  `Partial` (a path a probe gives is not listed twice; this also removed three `as unknown as Contract` casts in svm),
+  and the probes join the contract after it, so every tape header keeps its order and no example tape, figure or run
+  schema moved. `solver/rho` stays a derived path of the contract: it is the fit channel of that name (in the SVM
+  channel tables), not a probe; moving it would have replaced the channel's declared type.
 
 Still open:
+- Forest ensembles still declare `model/importances` as a plain derived path (`ensembles/forest.ts`); the same move
+  applies there.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.

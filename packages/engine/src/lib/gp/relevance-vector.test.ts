@@ -27,7 +27,7 @@ describe('relevanceVectorMachine', () => {
   it('runs as a session: the precisions diverge and basis functions are pruned, with the probe at an early step', () => {
     const s = est.session(data, { key: key(1), logs: 'all' })
     s.advance({ steps: 3 })
-    const record = s.probe(3, 'model/relevance-vectors') as { kind: string; support: number[]; margins: number[] }
+    const record = s.probe(3, 'model/relevance-vectors')
     expect(record.kind).toBe('margin')
     expect(record.margins).toHaveLength(30)
     expect(toFlat(s.fittedAt(3).predict([[0]])).length).toBe(1)

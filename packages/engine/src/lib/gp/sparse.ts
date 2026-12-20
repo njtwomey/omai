@@ -10,8 +10,11 @@
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import {
   type Chain,
+  cachedByData,
   type LearnData,
+  type ModelProbeContext,
   matrixView,
+  type NoChannels,
   type ObservableEstimator,
   observable,
   type PredictChain,
@@ -65,11 +68,13 @@ import {
   type Contract,
   channelSchema,
   defineContract,
-  derived,
+  type ProbeDecl,
+  probe,
   scalar,
   steps,
   tensor,
 } from '../trace/index.ts'
+import { RESOLUTION_ARG } from './_grid.ts'
 import {
   currentOf,
   defaultSearchSolver,
@@ -180,6 +185,9 @@ function prepare(data: LearnData, h: SparseGpHyper): Prepared {
     m,
   }
 }
+
+/** What a fit prepares from its data, made once per data and hyperparameters (the probes read it at every call). */
+const prepareOnce = cachedByData(prepare)
 
 interface Pieces {
   /** log N(y | 0, Q + Lambda). */
@@ -427,6 +435,16 @@ export function sparseBound(
  */
 export type SparseGpPath = 'gp/bound' | 'gp/hyper' | 'gp/inducing' | 'model/posterior'
 
+/** The probe of a sparse GP: the posterior over the first feature, with the training data. */
+export type SparseGpProbes = {
+  readonly 'model/posterior': ProbeDecl<
+    SparseState,
+    { readonly resolution: number },
+    PosteriorGrid,
+    ModelProbeContext<SparseState, SparseGpHyper>
+  >
+}
+
 /**
  * Sparse Gaussian-process regression with inducing points. `approximation` picks the model: `sor`, `dtc` (the same
  * likelihood, different predictive variance), `fitc` (a diagonal correction of the training covariance) or `vfe` (the
@@ -460,7 +478,11 @@ export const sparseGp: EstimatorFactory<
     SparseGpPath,
     RegressorAnswers,
     SparseGpFitChannels,
-    SparseGpPredictChannels
+    SparseGpPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SparseGpProbes
   >
 > = estimatorFactory(
   observable<
@@ -471,7 +493,11 @@ export const sparseGp: EstimatorFactory<
     SparseGpPath,
     RegressorAnswers,
     SparseGpFitChannels,
-    SparseGpPredictChannels
+    SparseGpPredictChannels,
+    NoChannels,
+    NoChannels,
+    never,
+    SparseGpProbes
   >({
     name: 'gp/sparse',
     kind: 'regressor',
@@ -575,8 +601,7 @@ export const sparseGp: EstimatorFactory<
     channels: { fit: SPARSE_GP_FIT, predict: SPARSE_GP_PREDICT },
     chain: sparseChain,
     verbs: verbsOf,
-    contract: (data, h): Contract<SparseState, SparseGpPath> => {
-      const p = prepare(data, h)
+    contract: (): Partial<Contract<SparseState, SparseGpPath>> => {
       return defineContract({
         'gp/bound': scalar({
           description: 'the bound (or approximate log marginal likelihood) being maximised',
@@ -593,12 +618,16 @@ export const sparseGp: EstimatorFactory<
           description: 'the inducing inputs [m, d]',
           shape: ['inducing', 'features'],
         }),
-        'model/posterior': derived<SparseState>({
-          description: 'the posterior over the first feature with the training data (args: resolution)',
-          cost: 'dear',
-          compute: (s, args) => gridOf(h, p, s, (args as { resolution?: number } | undefined)?.resolution ?? 100),
-        }),
       })
+    },
+    probes: {
+      'model/posterior': probe({
+        description: 'the posterior over the first feature with the training data',
+        cost: 'dear',
+        args: RESOLUTION_ARG,
+        compute: (s: SparseState, { resolution }, ctx: ModelProbeContext<SparseState, SparseGpHyper>) =>
+          gridOf(ctx.hyper, prepareOnce(ctx.data, ctx.hyper), s, resolution),
+      }),
     },
   }),
   {
