@@ -10523,7 +10523,7 @@ programme, design in `docs/design/figure-spec.md`)
   operating point, and the `ContingencyTable` at the threshold, one threshold driving all of them. Headless panels in
   `views/thresholds.ts` (`thresholdScoresPanel`, `thresholdCostPanel`, `thresholdRocPanel`, `thresholdPrPanel`,
   `thresholdSweepView`); `ThresholdSweepView` is the record's standard view and `GroupThresholds` (react/views/fairness)
-  gives each group of a `groupReport` its own explorer. The gallery's `evaluation/threshold` and `evaluation/costs` and
+  gives each group of a `groupReport` its own explorer. The gallery's `panels/threshold` and `panels/costs` and
   the group report are built on it. Built.
 - `FigureFrame.tsx`: the fixed-size figure area with its expand-to-modal button and export menu; one frame per figure
   (a grid of panels is one figure), exporting the whole figure (charts, scenes, overlay cells) as SVG or PNG, and given
@@ -10645,7 +10645,7 @@ programme, design in `docs/design/figure-spec.md`)
   `trajectorySpec`, `tensorSpec`: cells, or labelled with marks over them, fixed and probed at the step, `tensorMarked`),
   played as clocks; `families.ts` keeps their options; and `slots.ts` is the comparison over a
   slot (`variantsOfSlot`: one `Variant` per option of a union of a method's configuration, each with its knobs, for
-  `useSessions`). The gallery's `pages/linear-classifier` is the template of a method page (a dataset picker, the
+  `useSessions`). The gallery's `panels/linear-classifier` is the template of a method page (a dataset picker, the
   objective's controls with validity greying, `SlotVariants` for the solvers, one player, curves overlaid and the
   decision surface of each solver side by side).
 - `theme.tsx`: `ThemeProvider`, `useColourMode`, `useTokens`: the mode comes from the page (the `dark` class on the root
@@ -10761,19 +10761,21 @@ and a thumbnail of one recipe of each gallery section (`Thumbnail`, from `public
 - `registry.ts`: the recipes from their `recipe` metadata alone (an eager glob with `?recipe`, which
   `plugins/recipe-meta.ts` serves as just the file's `recipe` literal), each with a loader for its code and source (lazy
   globs) that its page calls (`shell/LazyRecipe.tsx`), so the index and section pages import no recipe.
-- `recipes/<section>/NN-name.tsx`, gathered by `import.meta.glob`: charts, layouts (grids, shared axes, marginals,
-  aspects, limit policies), colour and themes, statistical, fields (smooth grids, contours, regions), text and maths
-  (macros, live equations), controls (number fields, cycling selects, control panels), interaction (adding and
-  dragging points, probes, brushes, linked hover), animation (the player, live and precomputed), diagrams and
-  structures, multivariate (parallel coordinates, radar, scatter matrices), tuning studies, environments and worlds
-  (maps, mazes, the ray-cast view), three-d, evaluation (contingency tables, ROC, precision-recall and PR-gain,
-  reliability, confusion matrices), hierarchies and flows (treemaps, sunbursts, Sankey), time (calendars, candles),
-  parts of a whole (pies, funnels, gauges), and panels (`panels/`: one recipe per record kind of the generic panels on
-  a toy method of a few dozen lines, shown with the session panel that draws it: vector field, strip, table, images,
-  graph, matrix with marks, scene, accumulating points, complex plane, simplex, reachability) and `specialised/` (the
-  specialised panels, each on a toy method: zoomable picture, orbiting cloud, loss landscape, stability region, equation
-  against the truth, audio in sync, transcript, samples over training, small multiples, inner session). Every figure has one frame (expand, export) and a live control. Toy data
-  only, no model training: model demonstrations are the encyclopedia's.
+- `recipes/<section>/NN-name.tsx`, gathered by `import.meta.glob`, in eleven sections that follow omai-render's own
+  structure (the render reference; until 2026-12-20 there were 27 sections by topic, and the recipes moved, renumbered
+  after the ones already there): `charts/` (lines, scatter, bars, areas, heatmaps and matrices, the statistical charts,
+  multivariate ones, hierarchies and flows, parts of a whole, calendars and candles, and fields: smooth grids, contours,
+  regions, vector fields), `panels/` (the session panels and the views of exposition records: `panels/01` to `12` one
+  per record kind of the generic panels on a toy method, then the specialised panels, explanations, trust and fairness,
+  selection, steps, evaluation, tuning, and the method-page template `panels/linear-classifier`), `layouts/` (grids,
+  shared axes, marginals, aspects, small multiples), `axes/` (limit policies, log and time axes, twin axes),
+  `interaction/` (adding and dragging points, probes, brushes, linked hover), `animation/` (the player, live and
+  precomputed), `controls/` (number fields, cycling selects, control panels, controls from spaces and datasets),
+  `scenes/` (scenes and diagrams: graph layouts, graphical models, computation graphs, architectures, automata, search
+  trees; grid worlds, mazes and ray casting; three-d), `maths/` (TeX and macros, live equations, calculus figures),
+  `theme/` (palettes, colour vision, ramps) and `export/` (sessions in a Web Worker, export of a page as an image, a
+  recording or a tape, and narratives). Every figure has one frame (expand, export) and a live control. Toy data only,
+  no model training: model demonstrations are the encyclopedia's.
 
   Coverage: every exposition record kind and every view component has a gallery page, and a test keeps it so. A recipe
   lists what it really draws in an optional `shows` field of its `recipe` (`readonly string[]`: record kinds such as
@@ -10784,20 +10786,19 @@ and a thumbnail of one recipe of each gallery section (`Thumbnail`, from `public
   `packages/render/src/react/views`, and fails for any not named by some recipe's `shows` (a view is also covered when it
   is the standard component of a shown kind). Its two short exemption tables (kinds, views) start from one entry, each
   with its reason. The record recipes build their records on made-up data with the engine's constructors and library
-  functions (`apps/site/src/gallery/toys/synthetic.ts` holds the shared generators) and live in four sections:
-  `explanations/` (attributions in every variant, dependence, importances, concepts, rules, prototypes,
-  counterfactuals, explanation quality), `trust/` (calibration, conformal, threshold sweep, group and subgroup reports,
-  bias in data, Pareto fronts, anomaly scores), `selection/` (paths, tables, curves, trees, searches, surfaces,
-  posteriors, margins, neighbours, components, likelihoods) and `steps/` (clustering, mixture, embedding, population,
-  board, agent, ensemble, pipeline, epicycle, state, value, curve, diagram and episode records); the older records
-  keep their recipes in `panels/`, `specialised/`, `evaluation/` and `animation/`.
+  functions (`apps/site/src/gallery/toys/synthetic.ts` holds the shared generators) and live in `panels/` (attributions
+  in every variant, dependence, importances, concepts, rules, prototypes, counterfactuals, explanation quality;
+  calibration, conformal, threshold sweep, group and subgroup reports, bias in data, Pareto fronts, anomaly scores;
+  paths, tables, curves, trees, searches, surfaces, posteriors, margins, neighbours, components, likelihoods; and the
+  clustering, mixture, embedding, population, board, agent, ensemble, pipeline, epicycle, state, value, curve, diagram
+  and episode records) and `animation/`.
 
-  The model-graph pieces have one recipe, `diagrams/16-model-inference` (`modelRun` and `chainDiagnostics` records made on
+  The model-graph pieces have one recipe, `scenes/16-model-inference` (`modelRun` and `chainDiagnostics` records made on
   toy data: a plate diagram with beliefs, messages and convergence, and the chain charts (trace, rank, ECDF difference,
   autocorrelation, ESS, energy, pairs and the R-hat table); it shows `modelGraph`, `ModelRunPlayer` and `ChainDiagnosticsView`, with
-  thumbnails). The records of probabilistic inference have one recipe each, on toy data: `trust/09-simulation-calibration`
-  (`sbcRun`, `SbcRunView`: three quantities, one exact, one whose posterior has the wrong width, one shifted), `steps/15-variational-run` (`elboRun`,
-  `ElboRunView`: a normal fitted to a skewed target, with the steps so far as a control) and `statistical/11-posterior-comparison`
+  thumbnails). The records of probabilistic inference have one recipe each, on toy data: `panels/41-simulation-calibration`
+  (`sbcRun`, `SbcRunView`: three quantities, one exact, one whose posterior has the wrong width, one shifted), `panels/70-variational-run` (`elboRun`,
+  `ElboRunView`: a normal fitted to a skewed target, with the steps so far as a control) and `charts/29-posterior-comparison`
   (`posteriorComparison`, `PosteriorComparisonView`: an exact sampler, a normal that is too narrow and a chain to one side).
 
   The gallery is for general visualisation types only; on 2026-10-25 its model demonstrations (the `exposition/`,

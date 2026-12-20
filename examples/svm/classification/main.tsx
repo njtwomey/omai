@@ -22,7 +22,7 @@ export const meta: ExampleModule['meta'] = {
     'A kernel support vector classifier with a small and a large C: the score, the boundary, the margins and the support vectors.',
   readme: true,
   task: 'classification',
-  render: ['fields/decision-regions', 'layouts/figure-panels'],
+  render: ['charts/decision-regions', 'layouts/figure-panels'],
   alt: 'Two support vector classifiers on the two-moons data: the score as a heat map with the boundary and margins as contours, and the support vectors ringed',
 }
 

@@ -20,7 +20,7 @@ export const meta: ExampleModule['meta'] = {
     'A one-class support vector machine with a small and a large nu on blobs with outliers: its region, its edge and the rows it flags.',
   readme: false,
   task: 'anomaly',
-  render: ['fields/decision-regions', 'layouts/figure-panels'],
+  render: ['charts/decision-regions', 'layouts/figure-panels'],
   alt: 'Two one-class support vector machines on blobs with scattered outliers: the score as a heat map with the edge of the region as a contour, and the flagged rows ringed',
 }
 

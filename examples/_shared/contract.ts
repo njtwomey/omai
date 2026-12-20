@@ -30,7 +30,7 @@ export interface Meta {
   /** What it does, in a word (`classification`, `regression`, `anomaly`, ...): the index lists across families by it. */
   readonly task?: string
   /**
-   * The render parts its figure uses, as recipes of the render reference (`fields/decision-regions`): the site links
+   * The render parts its figure uses, as recipes of the render reference (`charts/decision-regions`): the site links
    * each, from the figure to how it is built.
    */
   readonly render?: readonly string[]

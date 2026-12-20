@@ -18,7 +18,7 @@ export const meta: ExampleModule['meta'] = {
     'Breadth-first, greedy best-first and A* on one generated maze: the cells each search reached, in order, and the path it found.',
   readme: false,
   task: 'search',
-  render: ['worlds/grid-worlds', 'worlds/maze-generation', 'animation/player'],
+  render: ['scenes/grid-worlds', 'scenes/maze-generation', 'animation/player'],
   alt: 'A maze searched three ways, breadth-first, greedy best-first and A*, with the cells each search reached tinted and its path drawn',
 }
 
