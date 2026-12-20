@@ -41,7 +41,7 @@ Part of [pgm](../pgm.md).
 - estimator `hmmTagger`: Counting HMM tagger, with the most-frequent-tag baseline as a setting. `src/lib/pgm/structured/hmm-tagger.ts:543` `omai-engine/pgm`
 - estimator `wordAligner`: Word alignment of parallel sentences by IBM Models 1 and 2. `src/lib/pgm/structured/word-aligner.ts:384` `omai-engine/pgm`
 
-- algorithm `crfTrainAlgorithm`: Linear-chain CRF training. `src/lib/pgm/structured/crf-training.ts:166` `omai-engine/pgm`
+- algorithm `crfTrainAlgorithm`: Linear-chain CRF training. `src/lib/pgm/structured/crf-training.ts:168` `omai-engine/pgm`
 - algorithm `crfTrainingAlgorithm`: Linear-chain CRF training, stepped by solver. `src/lib/pgm/structured/crf.ts:658` `omai-engine/pgm`
 - algorithm `structuredSvmAlgorithm`: Structured SVM training. `src/lib/pgm/structured/structured-svm.ts:773` `omai-engine/pgm`
 - algorithm `structuredTrainAlgorithm`: Structured prediction training. `src/lib/pgm/structured/solvers.ts:397` `omai-engine/pgm`

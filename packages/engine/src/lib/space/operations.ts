@@ -316,6 +316,45 @@ export function defaults(space: Space): SpaceValue {
 }
 
 /**
+ * A value with what it leaves out at the space's defaults: the missing active keys of a dict, and the knobs a union's
+ * value leaves out of the option it names (a solver named by its kind alone), at every depth. What it gives is kept
+ * as it is, so a value outside the space stays outside.
+ *
+ * @param space - The space.
+ * @param value - A value, possibly partial.
+ * @returns The value completed.
+ * @example
+ * ```ts
+ * import { complete, dict, int, union } from 'omai-engine/space'
+ * const solver = union({ newton: dict({ steps: int(1, 9, { default: 5 }) }), cd: dict({ sweeps: int(1, 9, { default: 2 }) }) })
+ * complete(dict({ solver }), { solver: { kind: 'cd' } }) // => { solver: { kind: 'cd', sweeps: 2 } }
+ * ```
+ */
+export function complete(space: Space, value: SpaceValue): SpaceValue {
+  const isRecord = typeof value === 'object' && value !== null && !Array.isArray(value)
+  switch (space.kind) {
+    case 'dict': {
+      if (!isRecord) return value
+      const record = value as Rec
+      const filled = resolveDict(space, (k, s) => (k in record ? complete(s, record[k] as SpaceValue) : defaults(s)))
+      return { ...record, ...filled }
+    }
+    case 'union': {
+      const name = isRecord ? (value as Rec)[tagOf(space)] : undefined
+      if (typeof name !== 'string' || !Object.hasOwn(space.options, name)) return value
+      const { option, rest } = splitUnion(space, value)
+      return joinUnion(space, name, complete(option, rest) as Rec)
+    }
+    case 'tuple':
+      return Array.isArray(value) && value.length === space.spaces.length
+        ? space.spaces.map((s, i) => complete(s, (value as SpaceValue[])[i] as SpaceValue))
+        : value
+    default:
+      return value
+  }
+}
+
+/**
  * The number of numbers a flattened value of the space has (choices and discrete values count as one index).
  *
  * @param space - The space.

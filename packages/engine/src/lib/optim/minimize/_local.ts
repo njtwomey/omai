@@ -20,7 +20,7 @@ export function localSearch(
   x: Float64Array,
   options: VectorMethodOptions & { readonly bounds?: Bounds },
   ctx: StepContext | undefined,
-): { readonly x: Float64Array; readonly fun: number; readonly nfev: number; readonly ok: boolean } {
+): { readonly x: Float64Array; readonly fun: number; readonly nfev: number } {
   const r = method((v) => obj.ofValue(v as Value), fromStorage(Float64Array.from(x), [x.length], 'float64'), {
     ...options,
     ...(ctx === undefined ? {} : { parent: ctx.run, key: ctx.key }),
@@ -30,6 +30,5 @@ export function localSearch(
     x: xs,
     fun: r.fun,
     nfev: r.nfev,
-    ok: r.status !== 'failed' && r.status !== 'stopped' && r.status !== 'diverged',
   }
 }

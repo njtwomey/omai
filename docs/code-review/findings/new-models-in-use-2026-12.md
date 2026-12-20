@@ -7,18 +7,18 @@ One small bug was fixed in the library (section 5); everything else is listed fo
 
 ## Ranked summary
 
-| Rank | Model | Weak spot | Category | Done |
-| --- | --- | --- | --- | --- |
-| 1 | `semiSupervisedClassifier`, FixMatch | With its default views it ends far below the supervised baseline on two moons (held-out 0.657 against 0.858) while reporting 0.92 confidence | wrong result (by default) | listed |
-| 2 | every estimator session | A session keeps about 100 checkpoints of the whole state whatever its size: the BART session tape was 141 MB, a 1000-step network session 15 MB; the estimator session cannot set the interval | slow / large | listed |
-| 3 | `bart` | One chain of the default length under-covers: 90% intervals hold the true function on 0.74 of fresh rows; a second chain's mean is 1.45 (rms) away, more than the posterior sd of 1.06. No multi-chain run or R-hat on the estimator | missing observables | listed |
-| 4 | `coxRegression`, `tobit` (and others) | `solver: { kind: 'lbfgs' }` throws "outside the method's space" | crash on reasonable input | fixed in `coxRegression`; pattern listed |
-| 5 | `bart` | The run event declares `solver/sigma`, `solver/leaves`, `solver/fitted`, `solver/splitShare`, but the tape holds `bart/sigma` and the rest; `splitShare` is declared role `state` and written `output` | wrong observables | listed |
-| 6 | `coxRegression` | `params.iterations` is the count of objective evaluations (5), `coxPh` reports solver steps (4) for the same fit | wrong number | listed |
-| 7 | `rrtAlgorithm` | Ends `converged` when the tree first touches the goal, with a path 13 to 43% longer than the shortest | dishonest end status | listed |
-| 8 | dataset truth | `truth.latents` and `truth.extra` are `Record<string, unknown>`; a series' `values` is `[n, 1]` while its latents are `[n]`, and subtracting one from the other broadcast to `[48, 48]` and gave a silently wrong error (1.717 instead of 0.404) | awkward / untyped API | listed |
-| 9 | datasets | No survival generator with a truth (late entry had to be simulated in the example); no helper that keeps k labels a class for semi-supervised learning | missing | listed |
-| 10 | example runner | Two runs of the same example took 11 and 4 minutes; every other run took 4 to 6 seconds. Not reproduced | slow (unexplained) | listed |
+| Rank | Model                                 | Weak spot                                                                                                                                                                                                                                        | Category                  | Done                                     |
+| ---- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | ---------------------------------------- |
+| 1    | `semiSupervisedClassifier`, FixMatch  | With its default views it ends far below the supervised baseline on two moons (held-out 0.657 against 0.858) while reporting 0.92 confidence                                                                                                     | wrong result (by default) | listed                                   |
+| 2    | every estimator session               | A session keeps about 100 checkpoints of the whole state whatever its size: the BART session tape was 141 MB, a 1000-step network session 15 MB; the estimator session cannot set the interval                                                   | slow / large              | listed                                   |
+| 3    | `bart`                                | One chain of the default length under-covers: 90% intervals hold the true function on 0.74 of fresh rows; a second chain's mean is 1.45 (rms) away, more than the posterior sd of 1.06. No multi-chain run or R-hat on the estimator             | missing observables       | listed                                   |
+| 4    | `coxRegression`, `tobit` (and others) | `solver: { kind: 'lbfgs' }` throws "outside the method's space"                                                                                                                                                                                  | crash on reasonable input | fixed in `coxRegression`; pattern listed |
+| 5    | `bart`                                | The run event declares `solver/sigma`, `solver/leaves`, `solver/fitted`, `solver/splitShare`, but the tape holds `bart/sigma` and the rest; `splitShare` is declared role `state` and written `output`                                           | wrong observables         | listed                                   |
+| 6    | `coxRegression`                       | `params.iterations` is the count of objective evaluations (5), `coxPh` reports solver steps (4) for the same fit                                                                                                                                 | wrong number              | listed                                   |
+| 7    | `rrtAlgorithm`                        | Ends `converged` when the tree first touches the goal, with a path 13 to 43% longer than the shortest                                                                                                                                            | dishonest end status      | listed                                   |
+| 8    | dataset truth                         | `truth.latents` and `truth.extra` are `Record<string, unknown>`; a series' `values` is `[n, 1]` while its latents are `[n]`, and subtracting one from the other broadcast to `[48, 48]` and gave a silently wrong error (1.717 instead of 0.404) | awkward / untyped API     | listed                                   |
+| 9    | datasets                              | No survival generator with a truth (late entry had to be simulated in the example); no helper that keeps k labels a class for semi-supervised learning                                                                                           | missing                   | listed                                   |
+| 10   | example runner                        | Two runs of the same example took 11 and 4 minutes; every other run took 4 to 6 seconds. Not reproduced                                                                                                                                          | slow (unexplained)        | listed                                   |
 
 ## 1. Time series: automatic ARIMA and the stepped backtest (`examples/forecast-search`)
 
@@ -33,7 +33,6 @@ and the AR coefficient 0.529 (true 0.5). The backtest ranked ARIMA first (MAE 0.
 the seasonal naive forecast 0.867. The noise-free signal scores 0.404 on the same rows, a sensible floor.
 
 Weak spots:
-
 - The seasonal MA coefficient is -0.9997, on the edge of invertibility (deterministic seasonality, seasonally
   differenced). Nothing in the params or the exposition says so. This is common to auto ARIMA tools and minor.
 - The default search (`maxP`, `maxQ` 5, seasonal 2) took about 6 s for one fit of 120 values the first time in a
@@ -83,7 +82,6 @@ are on the five relevant features; the error against the true function on 300 fr
 random forest of 100 trees.
 
 Weak spots:
-
 - Intervals that are too narrow, with nothing to warn of it. The 90% credible interval holds the true function on
   0.74 of the fresh rows (0.67 with 100 draws). A second chain from another key ends with a posterior mean 1.45 (rms)
   away from the first, more than the posterior sd of 1.06: the chain has not mixed, and its spread is the spread of one
@@ -109,7 +107,6 @@ RRT* is right: its paths end at 94.14, 92.53 and 93.06, at most 4.5% above the o
 with 5000 samples four seeds ended between 90.61 and 91.05. The rewiring count rises steadily (2304 in seed 0).
 
 Weak spots:
-
 - RRT's run ends `converged` when the tree first touches the goal (`packages/engine/src/lib/search/rrt.ts:423`),
   after 147, 54 and 64 samples with paths 129.09, 102.43 and 117.78: 13 to 43% above the optimum. Nothing has converged;
   the planner stopped at its first success, which `rrt()` itself calls `solved`. Category: dishonest end status (a
@@ -132,7 +129,6 @@ holding the truth, and a baseline cumulative hazard of 0.966 at t = 10 (true 1.0
 -0.584 (one interval misses) and a baseline of 0.615.
 
 Weak spots:
-
 - `coxRegression({ solver: { kind: 'lbfgs' } })` threw "solver = {"kind":"lbfgs"} is outside the method's space",
   though the docs say any smooth solver can be chosen. The partial option was never completed, so the session's check
   of the configuration refused it. **Fixed** (commit "survival: coxRegression takes a solver named by its kind alone"):

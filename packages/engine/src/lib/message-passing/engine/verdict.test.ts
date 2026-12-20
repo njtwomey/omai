@@ -1,5 +1,6 @@
 // What a message-passing run reports when it stops: `converged` only at a real fixed point. A run whose beliefs stopped moving
-// because some updates cannot be computed is `stopped` with the reason `stalled`, a fixed point with a belief that has no density
+// because some updates cannot be computed is `completed` with the reason `stalled` (the end-status rule: `stopped` is only for a
+// run stopped from outside), a fixed point with a belief that has no density
 // is `failed` as `degenerate`, an automatic damped restart can recover a stall, and the tape says which and why.
 
 import { describe, expect, it } from 'vitest'
@@ -34,10 +35,10 @@ const graphWith = (op: FactorOperator): M.CompiledGraph =>
   )
 
 describe('a run that cannot compute an update does not converge', () => {
-  it('is stopped as stalled, with the reason and the unresolved count, when its beliefs stop moving only for want of updates', () => {
+  it('is completed as stalled, with the reason and the unresolved count, when its beliefs stop moving only for want of updates', () => {
     const g = graphWith(reluctant(Number.POSITIVE_INFINITY))
     const r = runAlgorithm(M.epAlgorithm(g, { restarts: 0 }), { maxSteps: 50 })
-    expect(r.status).toBe('stopped')
+    expect(r.status).toBe('completed')
     expect(r.state.unresolved).toBe(1)
     const verdict = M.mpVerdict(g, r.state, {
       tol: 1e-8,
@@ -45,7 +46,7 @@ describe('a run that cannot compute an update does not converge', () => {
       schedule: 'serial',
       projection: M.momentProjection,
     })
-    expect(verdict.status).toBe('stopped')
+    expect(verdict.status).toBe('completed')
     expect(verdict.reason).toMatch(/^stalled: 1 message update could not be computed/)
   })
 
@@ -58,14 +59,14 @@ describe('a run that cannot compute an update does not converge', () => {
     expect(unresolved).toMatchObject({ value: 1 })
     const verdict = events.filter((e) => e.type === 'message' && e.kind === 'verdict').at(-1)
     expect(JSON.stringify(verdict)).toMatch(/stalled/)
-    expect(JSON.stringify(verdict)).toMatch(/"stopped"/)
+    expect(JSON.stringify(verdict)).toMatch(/"completed"/)
   })
 
   it('a restart from the start messages recovers a stall that was only for a while, and is counted on the tape', () => {
     // The operator fails twice: sweeps one and two compute nothing, the beliefs stop moving, and the run is restarted damped.
     const g = graphWith(reluctant(2))
     const stalled = runAlgorithm(M.epAlgorithm(g, { restarts: 0 }), { maxSteps: 50 })
-    expect(stalled.status).toBe('stopped')
+    expect(stalled.status).toBe('completed')
     const g2 = graphWith(reluctant(2))
     const r = runAlgorithm(M.epAlgorithm(g2, { restarts: 1, tol: 1e-10 }), { maxSteps: 200 })
     expect(r.status).toBe('converged')

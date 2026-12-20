@@ -40,13 +40,14 @@ import {
   smoothSolvers,
   solverRecordOf,
   solverRecordSchema,
-  stallCompletes,
   type VectorParams,
 } from './solvers.ts'
 
 /** What a slotted model's state holds besides its own fields: the state of the solver. */
 export interface SlotState {
   readonly solver: unknown
+  /** The solver's steps so far (its iterations: a line search's trial evaluations are not steps). */
+  readonly steps: number
 }
 
 /**
@@ -174,7 +175,7 @@ export interface SlotSpec<S extends SlotState, Problem = SmoothProblem, V = unkn
    */
   readonly records?: boolean
   /** The model's state fields from the solver's channels; `evaluations` counts the solver's function evaluations. */
-  view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver'>
+  view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver' | 'steps'>
   /** The model's observation of its state. */
   observe(s: S): unknown extends V ? Observation : ObservationOf<V>
 }
@@ -208,8 +209,8 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
 ): Algorithm<S, SlotPath<V>> {
   const own = ownSchema(spec.name, spec)
   const table = (spec.table ?? smoothSolvers) as unknown as ModeTable<Problem, VectorParams>
-  // A stall of the line search short of the gradient test ends the fit completed, with the solver's message.
-  const inner = stallCompletes(table.make(spec.problem, spec.solver, resolveKey(spec, 'slotAlgorithm')))
+  // A stall of the line search short of the gradient test ends the minimiser completed, with its message.
+  const inner = table.make(spec.problem, spec.solver, resolveKey(spec, 'slotAlgorithm'))
   const reached = (s: SlotState): SolverReached => s.solver as SolverReached
   // The stochastic mode steps at a learning rate, which no other solver has: only its runs declare and report one.
   const rate = table.modeOf(spec.solver).name === 'gradient'
@@ -229,13 +230,13 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
         .map((kind) => ({ kind, payload: record[kind] as Json })),
     }
   }
-  const wrap = (solver: unknown): S => {
+  const wrap = (solver: unknown, steps: number): S => {
     const r = solver as SolverReached & {
       readonly nfev?: number
       readonly stop?: { readonly status: string; readonly stalled?: true }
     }
     const stalled = r.stop?.stalled === true || r.stop?.status === 'failed'
-    return { ...spec.view(r, r.nfev ?? 0, stalled), solver } as S
+    return { ...spec.view(r, r.nfev ?? 0, stalled), solver, steps } as S
   }
   return {
     name: spec.name,
@@ -255,8 +256,8 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem, V = 
       tensors: own.tensors,
       ...(records === undefined ? {} : { messages: records.messages }),
     }),
-    init: (k) => wrap(inner.init(k)),
-    step: (s, ctx) => wrap(inner.step(s.solver, ctx)),
+    init: (k) => wrap(inner.init(k), 0),
+    step: (s, ctx) => wrap(inner.step(s.solver, ctx), s.steps + 1),
     done: (s, t) => {
       if (!Number.isFinite(reached(s).value)) return 'diverged'
       const status = inner.done?.(s.solver, t)
@@ -325,7 +326,7 @@ export function problemOf(f: Smooth, x0: TensorLike): SmoothProblem {
 }
 
 /** What {@link slotted} takes: a model's problem, solver choice and views of the point reached. */
-export interface SlottedSpec<S extends { readonly solver: unknown }, V = unknown> extends Declared<V> {
+export interface SlottedSpec<S extends SlotState, V = unknown> extends Declared<V> {
   readonly name: string
   readonly config: Json
   readonly problem: SmoothProblem
@@ -337,7 +338,7 @@ export interface SlottedSpec<S extends { readonly solver: unknown }, V = unknown
   readonly tol: number
   /** As {@link SlotSpec.records}, for the solver modes; a direct step has no minimiser to record. */
   readonly records?: boolean
-  view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver'>
+  view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver' | 'steps'>
   observe(s: S): unknown extends V ? Observation : ObservationOf<V>
 }
 
@@ -366,9 +367,7 @@ export interface SlottedSpec<S extends { readonly solver: unknown }, V = unknown
  * runAlgorithm(algorithm, { seed: 0, maxSteps: 5 }).status // => 'converged'
  * ```
  */
-export function slotted<S extends { readonly solver: unknown }, V = unknown>(
-  spec: SlottedSpec<S, V>,
-): Algorithm<S, SlotPath<V>> {
+export function slotted<S extends SlotState, V = unknown>(spec: SlottedSpec<S, V>): Algorithm<S, SlotPath<V>> {
   const common = {
     name: spec.name,
     config: spec.config,
@@ -394,17 +393,17 @@ export function slotted<S extends { readonly solver: unknown }, V = unknown>(
     grad: Float64Array.from(spec.smooth.gradient(x)),
     step,
   })
-  const wrap = (r: SolverReached): S => ({ ...spec.view(r, 1, false), solver: r }) as S
+  const wrap = (r: SolverReached, steps: number): S => ({ ...spec.view(r, 1, false), solver: r, steps }) as S
   return {
     ...base,
     config: { ...(spec.config as object), solver: mode } as Json,
-    init: () => wrap(reachedAt(spec.problem.x0 as ArrayLike<number>, 0)),
+    init: () => wrap(reachedAt(spec.problem.x0 as ArrayLike<number>, 0), 0),
     step: (s) => {
       const r = s.solver as SolverReached
       const next = direct(r.x)
       let moved = 0
       for (let i = 0; i < next.length; i++) moved += ((next[i] ?? 0) - (r.x[i] ?? 0)) ** 2
-      return wrap(reachedAt(next, Math.sqrt(moved)))
+      return wrap(reachedAt(next, Math.sqrt(moved)), s.steps + 1)
     },
     done: (s, t) =>
       divergedIfNotFinite((s.solver as SolverReached).value) ??

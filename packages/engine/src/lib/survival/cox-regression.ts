@@ -22,7 +22,7 @@ import {
 } from '../estimator/index.ts'
 import { checkOptions } from '../estimator/options.ts'
 import { coefficientTable, type Exposition } from '../exposition/index.ts'
-import { newtonAt, type SlotState, slotAlgorithm, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
+import { newtonAt, type SlotState, slotAlgorithm, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, type SpaceValue } from '../space/index.ts'
 import {
@@ -326,7 +326,7 @@ function paramsOf(s: CoxRegressionState, data: LearnData, h: CoxRegressionHyper)
     nEvents: fit.nEvents,
     level: h.level,
     ties: h.ties,
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }
@@ -462,8 +462,6 @@ export function coxRegression(hyper: Partial<CoxRegressionHyper> = {}): CoxRegre
           },
         }
       },
-      // a solver given by its kind alone takes that solver's defaults for the rest
-      update: (h, changes) => ({ ...h, ...changes, solver: smoothSolverConfig(changes.solver ?? h.solver) }),
       records: (s, data, h): readonly Exposition[] => {
         const par = paramsOf(s, data, h)
         if (par.standardError.some((v) => !Number.isFinite(v))) return []
@@ -479,6 +477,6 @@ export function coxRegression(hyper: Partial<CoxRegressionHyper> = {}): CoxRegre
         ]
       },
     },
-    { ...DEFAULTS, ...hyper, solver: smoothSolverConfig(hyper.solver ?? DEFAULTS.solver) },
+    { ...DEFAULTS, ...hyper },
   ) as unknown as CoxRegressionEstimator
 }

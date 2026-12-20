@@ -11,10 +11,10 @@
       "config": {
         "ties": "efron",
         "solver": {
+          "kind": "newton",
           "modification": "cholesky",
           "beta": 0.001,
-          "gradTol": 1e-10,
-          "kind": "newton"
+          "gradTol": 1e-10
         }
       },
       "data": {

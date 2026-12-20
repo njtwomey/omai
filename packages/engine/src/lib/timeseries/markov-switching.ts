@@ -419,6 +419,8 @@ export type MarkovSwitchingState = {
   readonly objective: number
   readonly gradient: number
   readonly solver: unknown
+  /** The solver's steps so far. */
+  readonly steps: number
 }
 
 /** What {@link markovSwitchingAlgorithm} writes. */

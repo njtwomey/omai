@@ -448,6 +448,8 @@ export type DecomposableState = {
   /** The largest entry of the (pseudo-)gradient. */
   readonly gradient: number
   readonly solver: unknown
+  /** The solver's steps so far. */
+  readonly steps: number
 }
 
 /** What {@link decomposableAlgorithm} writes. */

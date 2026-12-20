@@ -3,7 +3,7 @@ import { generate } from '../data/index.ts'
 import { friedman1 } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { type RunEvent, runAlgorithm } from '../trace/index.ts'
 import { type BartSplit, bart, bartAlgorithm } from './bart.ts'
 
 // Two binary features, so every tree there can be is written down and weighed exactly.
@@ -94,5 +94,29 @@ describe('the channels of the sampler (P3-17)', () => {
     expect(observed['bart/splitShare'].values.at(-1)?.shape).toEqual([5])
     expect(toFlat(observed['solver/rmse'].values).length).toBe(8)
     expect(Object.keys(observed).some((path) => path === 'solver/sigma')).toBe(false)
+  })
+
+  it('declares in its run event the channels it writes, with the roles it writes them', () => {
+    const { data } = generate(friedman1, { key: key(3), knobs: { n: 40, noise: 1, nFeatures: 5 } })
+    const run = bart({ trees: 5, burn: 3, draws: 4 }).withObservables({ fit: 'all' }).fit(data).run
+    const header = run.events.find((e) => e.type === 'run') as RunEvent
+    const declared = header.channels as {
+      readonly metrics: Readonly<Record<string, object>>
+      readonly tensors: Readonly<Record<string, { readonly role: string }>>
+    }
+    const written = new Map<string, string>()
+    for (const e of run.events) {
+      if (e.type === 'metric') written.set(e.name, 'metric')
+      if (e.type === 'tensor') written.set(e.name, e.role)
+    }
+    for (const path of ['bart/sigma', 'bart/leaves', 'solver/rmse', 'solver/acceptance'])
+      expect([path, written.get(path), path in declared.metrics]).toEqual([path, 'metric', true])
+    for (const path of ['bart/fitted', 'bart/splitShare'])
+      expect([path, written.get(path), declared.tensors[path]?.role]).toEqual([path, 'state', 'state'])
+    // The model's quantities are not declared a second time under the sampler's prefix.
+    for (const path of ['solver/sigma', 'solver/leaves', 'solver/fitted', 'solver/splitShare']) {
+      expect(path in declared.metrics || path in declared.tensors, path).toBe(false)
+      expect(written.has(path), path).toBe(false)
+    }
   })
 })

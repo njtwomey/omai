@@ -178,8 +178,8 @@ export const cases: readonly ObservableCase[] = [
     failure: failureFixture(() => mp.epAlgorithm(probit(nan))),
   }),
   bayesianCase('bpAlgorithm', () => mp.bpAlgorithm(table(1), once), {
-    // A table of zeros is no distribution: no message can be computed, and the run says it stalled.
-    failure: failureFixture(() => mp.bpAlgorithm(table(0)), ['stopped']),
+    // A table of zeros is no distribution: no message can be computed, and the run ends completed, saying it stalled.
+    failure: failureFixture(() => mp.bpAlgorithm(table(0)), ['completed']),
   }),
   bayesianCase('vmpAlgorithm', () => mp.vmpAlgorithm(hierarchy(-1.5), once), {
     failure: failureFixture(() => mp.vmpAlgorithm(hierarchy(nan))),

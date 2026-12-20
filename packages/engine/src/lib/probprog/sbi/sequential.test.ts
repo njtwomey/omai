@@ -19,34 +19,38 @@ const x = [7, 7.5, 6.5, 7, 7]
 const precision = 1 / 9 + 5
 const exact = { mean: 35 / precision, sd: Math.sqrt(1 / precision) }
 
-// How well two rounds of 1000 simulations recover the posterior varies with the seed and the platform (over seeds 1 to
-// 5 on macOS the mean is off by 0.02 to 0.27, the sd by up to 0.72 of itself, the second round's acceptance 0.04 to
-// 0.89; on the Linux CI runner seed 1 was off by 0.5 in the mean): the tests below check what every run does, with
-// bounds that hold across them. Its accuracy at small budgets is an open defect (docs/code-review/periodic-2026-12.md).
+// Four rounds of 500 simulations, each round trained on every pair so far: over seeds 1 to 10 the posterior mean is off
+// by at most 0.11 (a quarter of the sd) and the sd by at most 18% of itself, and the last truncation keeps 2.5 to 5.4% of
+// the prior. Trained on its own round's pairs alone (as before), the same runs were off by up to 0.52 in the mean and
+// 62% in the sd, the truncation keeping 8 to 42% of the prior in the last round.
 describe('truncated sequential neural posterior estimation', () => {
   const problem = five()
   const run = session(sequentialNeuralPosteriorMethod(problem, { observed: x }), {
     mode: 'eager',
     steps: 10,
     seed: 1,
-    config: { rounds: 2, simulations: 1000 },
+    config: { rounds: 4, simulations: 500 },
   })
   const tape = run.run()
 
-  it('draws the second round from the region of the first posterior, and ends completed', () => {
+  it('draws each later round from the region of the last posterior, and ends completed', () => {
     expect(run.status).toBe('completed')
-    expect(run.state.round).toBe(2)
+    expect(run.state.round).toBe(4)
     expect(run.state.simulations).toBe(2000)
+    expect(run.state.pairs?.theta.shape).toEqual([2000, 1])
     const acceptance = metricSeries(tape, 'tsnpe/acceptance').values
     expect(acceptance[0]).toBe(1)
-    expect(acceptance[1]).toBeLessThan(0.95)
+    // The region narrows as the rounds learn from all the pairs.
+    expect(acceptance[3]).toBeLessThan(0.1)
     const banks = tensorSeries(tape, 'tsnpe/bank/theta')
     expect(banks.map((e) => e.shape)).toEqual([
       [256, 1],
       [256, 1],
+      [256, 1],
+      [256, 1],
     ])
-    // The first round's parameters spread over the prior; the second's sit in the region of the observation.
-    const [first, second] = banks.map((e) => e.values ?? [])
+    // The first round's parameters spread over the prior; the later ones sit in the region of the observation.
+    const [first, , , second] = banks.map((e) => e.values ?? [])
     const spread = (v: readonly number[]): number => toFlat(std(v))[0] as number
     expect(spread(first ?? [])).toBeGreaterThan(2.5)
     expect(spread(second ?? [])).toBeLessThan(spread(first ?? []))
@@ -56,9 +60,9 @@ describe('truncated sequential neural posterior estimation', () => {
 
   it('gives the posterior at the observation', () => {
     const draws = sequentialNeuralPosteriorOf(problem, run.state).sample(key(5), x, 4000)
-    expect(Math.abs((toFlat(mean(draws))[0] as number) - exact.mean)).toBeLessThan(1)
-    expect(Math.abs((toFlat(std(draws))[0] as number) / exact.sd - 1)).toBeLessThan(1)
-    expect(tensorSeries(tape, 'tsnpe/observed/sd')).toHaveLength(2)
+    expect(Math.abs((toFlat(mean(draws))[0] as number) - exact.mean)).toBeLessThan(0.25)
+    expect(Math.abs((toFlat(std(draws))[0] as number) / exact.sd - 1)).toBeLessThan(0.3)
+    expect(tensorSeries(tape, 'tsnpe/observed/sd')).toHaveLength(4)
   })
 
   it('ends diverged, with the round, when a round diverges', () => {

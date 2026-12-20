@@ -215,4 +215,16 @@ describe('the tape of neural posterior estimation', () => {
     expect(fit.status).toBe('diverged')
     expect(fit.at([0, 0, 0, 0, 0]).status).toBe('diverged')
   })
+  it('learns from pairs given in place of its own simulations', () => {
+    const pairs = simulatePairs(five, key(7), 300)
+    const given = session(neuralPosteriorMethod(five, { pairs }), {
+      mode: 'eager',
+      steps: 2,
+      config: { simulations: 50 },
+    })
+    expect(given.state.simulations).toBe(0)
+    const bank = tensorSeries(given.run(), 'npe/bank/theta')[0]
+    expect(bank?.shape).toEqual([256, 1])
+    expect(bank?.values?.slice(0, 3)).toEqual(toFlat(sliceAxis(pairs.theta, 0, 0, 3)))
+  })
 })

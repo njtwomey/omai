@@ -427,7 +427,7 @@ function paramsOf(
       covariance ??= covarianceOf()
       return covariance
     },
-    iterations: s.evaluations,
+    iterations: s.steps,
     converged: s.gradient <= h.tol,
   }
 }

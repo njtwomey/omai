@@ -63,11 +63,11 @@ describe('BFGS', () => {
 })
 
 describe('L-BFGS and L-BFGS-B', () => {
-  it('is stopped where the reduction of f is below ftol with a component of the gradient not yet down', () => {
+  it('ends completed where the reduction of f is below ftol with a component of the gradient not yet down', () => {
     // A large constant hides the reduction of the first step from 0, which leaves a gradient of 8 out of 10.
     const offset = (target: number) => (x: Value) => add(1e12, sum(square(sub(x, target))))
     const far = O.lbfgs(offset(5), [0])
-    expect([far.converged, far.steps]).toEqual([false, 1])
+    expect([far.converged, far.status, far.steps]).toEqual([false, 'completed', 1])
     expect(far.message).toMatch(/component of the gradient not yet down/)
     // From 1.05 the same first step leaves 0.1 out of 2.1: down, and the ftol stop stands.
     const near = O.lbfgs(offset(1.05), [0])
@@ -86,7 +86,7 @@ describe('L-BFGS and L-BFGS-B', () => {
     const alg = O.lbfgsAlgorithm((x: Value) => mul(5e9, sum(square(x))), [1e-3])
     const restarted = { ...alg, init: (k: Key) => ({ ...alg.init(k), step: 1 }) }
     const { state } = runAlgorithm(restarted, { maxSteps: 5 })
-    expect(state.stop?.status).toBe('stopped')
+    expect(state.stop?.status).toBe('completed')
     expect(state.stop?.message).toMatch(/line search failed/)
     expect(Array.from(state.x)).toEqual([1e-3])
   })

@@ -84,10 +84,11 @@ export interface LinearSvmState {
   /** The value of the solver's stop measure at the last step, when it has one. */
   readonly stationarity?: number
   /**
-   * The worst verdict of a problem so far (`diverged` over `failed`), which the run ends with once every problem has been
-   * solved, and the words of the solver that gave it (or of the solver that stopped last).
+   * The worst verdict of a problem short of converged so far (`diverged` over `failed` over `completed`, a solver that
+   * stalled short of its test), which the run ends with once every problem has been solved, and the words of the solver
+   * that gave it (or of the solver that ended last).
    */
-  readonly lost?: 'diverged' | 'failed' | 'stopped'
+  readonly lost?: 'diverged' | 'failed' | 'completed'
   readonly why?: string | StopReason
 }
 
@@ -104,10 +105,10 @@ interface InTurn<P> {
 
 /** How bad a problem's verdict is, to keep the worst of them. */
 const gravity = (status: RunStatus | undefined): number =>
-  status === 'diverged' ? 3 : status === 'failed' ? 2 : status === 'stopped' ? 1 : 0
+  status === 'diverged' ? 3 : status === 'failed' ? 2 : status === 'completed' ? 1 : 0
 
-/** Whether the fitted weights are settled: every problem was solved, none at its cap and none lost to non-finite numbers. */
-const settled = (s: LinearSvmState): boolean => s.finished && !s.capped && s.lost !== 'diverged'
+/** Whether every problem converged: all solved by their solvers' stop tests, none at its cap and none lost or stalled. */
+const settled = (s: LinearSvmState): boolean => s.finished && !s.capped && s.lost === undefined
 
 /** The problems solved one after another by the slot's solver, as one algorithm; each step is one step of the current solver. */
 function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
@@ -151,10 +152,10 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
       const steps = s.steps + 1
       const status = alg.done?.(inner, steps)
       const objective = spec.primal(problems[s.problem] as P, w)
-      // A solver that gives up (a line search at the limit of precision) or a lost objective ends its own problem. The
-      // problems do not depend on one another, so the rest are still solved and the run says it at its end.
+      // A solver that ends short of its test (a line search at the limit of precision) or a lost objective ends its own
+      // problem. The problems do not depend on one another, so the rest are still solved and the run says it at its end.
       const bad =
-        status === 'diverged' || status === 'failed' || status === 'stopped' ? status : divergedIfNotFinite(objective)
+        status === 'diverged' || status === 'failed' || status === 'completed' ? status : divergedIfNotFinite(objective)
       const solved = bad !== undefined || status !== undefined
       const capped = !solved && steps >= spec.maxIterations
       const stationarity = measureOf(alg, inner, steps)
@@ -177,17 +178,11 @@ function inTurn<P>(spec: InTurn<P>): Algorithm<LinearSvmState> {
         ...(words === undefined ? {} : { why: words }),
         ...(lost === undefined ? {} : { lost }),
         finished: last,
-        capped: s.capped || capped || status === 'completed',
+        capped: s.capped || capped,
       }
     },
-    // A problem whose solver stalled short of its test (its `stopped`) ends the run completed with the solver's words:
-    // nothing outside stopped it (the end-status rule).
-    done: (s) =>
-      s.finished
-        ? s.lost === 'stopped'
-          ? 'completed'
-          : (s.lost ?? (s.capped ? 'completed' : 'converged'))
-        : undefined,
+    // A problem whose solver stalled short of its test ends the run completed with the solver's words.
+    done: (s) => (s.finished ? (s.lost ?? (s.capped ? 'completed' : 'converged')) : undefined),
     reason: (s, _t, status) => {
       if (s.lost !== undefined) return s.why ?? 'the objective left the finite numbers'
       if (status === 'completed') return `a problem reached the cap of ${spec.maxIterations} steps`

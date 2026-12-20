@@ -304,8 +304,8 @@ splits, solvers, running estimators) rejects non-finite input at its boundary wi
 | `RunStatus` | means                                                                                                      | older words                                                                                                                |
 | ----------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `converged` | the convergence test was met, the optimum found                                                            | `optimal`, `converged`, `success: true` of a solver that iterates to a test                                                |
-| `completed` | the iteration, sweep, evaluation or node budget ran out with no verdict, or the run reached its own end    | `iteration limit`, `node limit`, `maximum iterations`, `completed`, ODE and PDE `success`, BVP status 1                    |
-| `stopped`   | the algorithm ended itself early by a rule: a stall, an event, an early exit                               | a dependent atom in matching pursuit, a pruned trial, ODE `event`                                                          |
+| `completed` | the budget ran out with no verdict, or the run reached its own end (a stall, with the reason)              | `iteration limit`, `node limit`, `maximum iterations`, `completed`, ODE and PDE `success`, BVP status 1                    |
+| `stopped`   | the run was stopped from outside, or ended early by an event or an early exit (never a stall)              | a dependent atom in matching pursuit, a pruned trial, ODE `event`                                                          |
 | `diverged`  | the iterates left the finite numbers                                                                       | `NaN encountered`                                                                                                          |
 | `failed`    | no answer exists or the method cannot continue                                                             | `infeasible`, `unbounded`, `numerical difficulties`, `derivative was zero`, `sign error`, ODE `failed`, BVP status 2 and 3 |
 
@@ -2308,9 +2308,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `SmoothProblem` (an objective that may take a batch index set, `batches`, a start); `loggedSolver` (logs
   `solver/objective`, `solver/gradNorm`, `solver/step` and, for `gradient`, `solver/lr`; serialises the state),
   `solverContract`, `gradientContract`, `solverDefaults`, `gradientDefaults`; `loggedSolverOf` logs by the same
-  convention for any table whose states carry `x`, `value`, `grad` and `step`; `stallCompletes`, a minimiser as a
-  model's fit (a stalled line search, the minimisers' `stopped`, ends `completed` with the solver's message, by the
-  end-status rule), used by `loggedSolverOf` and `slotAlgorithm`.
+  convention for any table whose states carry `x`, `value`, `grad` and `step`. A minimiser whose line search
+  stalls short of its gradient test ends `completed` with its message (the end-status rule; `stallStop` in
+  `minimize/_shared.ts`), so a model's fit on the slot ends that way with no wrapper.
 - `bounded-solvers.ts`: `boundedSolvers`, the solvers of a smooth objective on a box (`BoundedProblem`: an objective, a
   start, `lower`, `upper`) as one slot: `lbfgsb` (default), `slsqp`, and each first-order solver of `smoothSolvers` on a
   logistic/exponential reparametrisation of the box (`boxMap`), the state's `x` mapped back to the problem's own

@@ -42,7 +42,7 @@ export interface VectorState {
    * one (the end summary's `stopValue` and `stopTolerance`).
    */
   readonly stop?: {
-    readonly status: 'converged' | 'stopped' | 'failed' | 'diverged'
+    readonly status: 'converged' | 'completed' | 'failed' | 'diverged'
     readonly message: string
     readonly value?: number
     readonly tolerance?: number
@@ -109,8 +109,9 @@ export function componentLeft(
  * The stop of a method that can make no further step: its line search found nothing better, usually because the
  * objective cannot be told apart at this precision. An absolute gradient tolerance can be out of reach on a large
  * objective, so a gradient within the tolerance times max(1, the gradient norm at the start), with no component left
- * ({@link componentLeft}), is `converged`. Short of that the method has `stopped` at the point it reached, or
- * `failed` when it never left its start. The point is the same in all three.
+ * ({@link componentLeft}), is `converged`. Short of that the method has `completed` at the point it reached (its own
+ * end, not a stop from outside: the end-status rule keeps `stopped` for that), or `failed` when it never left its
+ * start. The point is the same in all three, and `stalled` marks the stop as a stall.
  *
  * @param s - The objective value at the iterate and the last accepted step (0 before the first).
  * @param gradNorm - The infinity norm of the gradient (the projected or pseudo-gradient where that is the stop test).
@@ -140,7 +141,7 @@ export function stallStop(
       stalled: true,
     }
   }
-  return { status: s.step > 0 ? 'stopped' : 'failed', message, stalled: true }
+  return { status: s.step > 0 ? 'completed' : 'failed', message, stalled: true }
 }
 
 /**
@@ -264,7 +265,7 @@ export function noParametersResult(obj: FlatObjective): MinimizeResult {
 }
 
 /** The `done` test shared by the vector methods: a decided stop, or a non-finite objective. */
-export function vectorDone(s: VectorState): 'converged' | 'stopped' | 'failed' | 'diverged' | undefined {
+export function vectorDone(s: VectorState): 'converged' | 'completed' | 'failed' | 'diverged' | undefined {
   if (s.stop !== undefined) return s.stop.status
   return Number.isFinite(s.value) ? undefined : 'diverged'
 }

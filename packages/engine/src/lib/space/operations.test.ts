@@ -6,6 +6,7 @@ import {
   box,
   choice,
   clip,
+  complete,
   contains,
   defaults,
   dict,
@@ -17,6 +18,7 @@ import {
   sample,
   tuple,
   unflatten,
+  union,
 } from './index.ts'
 
 const chained = dict({
@@ -62,5 +64,23 @@ describe('operations', () => {
   it('unflattens inactive vector dimensions as absent', () => {
     const s = dict({ on: bool(), v: box(0, 1, [2], { when: { key: 'on', in: [true] } }) })
     expect(unflatten(s, [0, Number.NaN, Number.NaN])).toEqual({ on: false })
+  })
+
+  it('completes a value given in part: a union option named alone, a nested option, a missing key', () => {
+    const inner = union({ fixed: dict({ rate: real(0, 1, { default: 0.1 }) }), none: dict({}) })
+    const solver = union({ gd: dict({ steps: int(1, 9, { default: 5 }), step: inner }), cd: dict({}) })
+    const s = dict({ solver, seed: int(0, 9, { default: 3 }) })
+    expect(complete(s, { solver: { kind: 'gd' } })).toEqual({
+      solver: { kind: 'gd', steps: 5, step: { kind: 'fixed', rate: 0.1 } },
+      seed: 3,
+    })
+    expect(complete(s, { solver: { kind: 'gd', step: { kind: 'none' } }, seed: 1 })).toEqual({
+      solver: { kind: 'gd', steps: 5, step: { kind: 'none' } },
+      seed: 1,
+    })
+    expect(contains(s, complete(s, { solver: { kind: 'gd' } }))).toBe(true)
+    // What it cannot complete stays as it was, outside the space.
+    expect(complete(s, { solver: { kind: 'sgd' } })).toEqual({ solver: { kind: 'sgd' }, seed: 3 })
+    expect(contains(s, complete(s, { solver: { kind: 'gd', steps: 99 } }))).toBe(false)
   })
 })
