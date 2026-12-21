@@ -480,6 +480,12 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   stochastic fits. With every move traced, the baseline was accepted. One verdict needed a gap: deterministic ADVI on
   the Cauchy location now fits a narrow hump (`deterministic-advi-one-hump`). On Node 24.24.0 the fast digest is
   bit-identical to the new baseline.
+- The Node Maglev wrong numbers (item 17) are fixed upstream in Node 24.23.0; the probe and the counts are in
+  `docs/observability/decisions.md`. Decision: pin Node 24.24.0 in `mise.toml` (CI reads it through mise) rather than
+  pass `--no-maglev`. For: the probe gives the right numbers on 24.23.0 and 24.24.0 in every run where 24.22.1 failed
+  in nearly all, a flag cannot reach the browser or a user's Node, and `NODE_OPTIONS` refuses it; the fast VI digest is
+  bit-identical on 24.24.0. Against: everyone runs `mise install` once, and which of the three V8 backports fixed it is
+  not known, so a later Node could bring a similar fault back (the probe in the decisions record is the check).
 
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does

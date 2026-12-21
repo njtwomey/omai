@@ -164,7 +164,7 @@ F1	Faults found	solver {kind: 'coordinateDescent'} silently runs IRLS	not built	
 F2	Faults found	mse broadcasts [n, 1] against [n] without saying	not built	in	S	losses	throws on the shape			lane report or commit	2E		
 F3	Faults found	A distribution fit gives NaN standard errors and no reason	not built	in	S	stats	reason on the result			lane report or commit	0		
 F4	Faults found	The classifier decision surface fails on graph input	not built	in	S	learn	works or refuses by name			lane report or commit	0		
-F5	Faults found	Node 24.22.1 gives wrong numbers with its mid-tier compiler	not built	in	S	tooling;docs	documented and pinned			lane report or commit	0		
+F5	Faults found	Node 24.22.1 gives wrong numbers with its mid-tier compiler	done, not joined	in	S	tooling;docs	documented and pinned			lane report or commit	0		
 F6	Faults found	validationCurve may drop a dotted parameter (not reproduced by me)	not built	in	S	learn/model-selection	test settles it			document only	0		
 F7	Faults found	Owner calls: status of fixed-draw NUTS runs; funnel Laplace start worse than random	not built	in	S	probprog	decision recorded			lane report or commit	owner		
 F8	Faults found	ctx.log outside a session ignores the trace policy's schedule	not built	in	S	trace	document it			lane report or commit	0		

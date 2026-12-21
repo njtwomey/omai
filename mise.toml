@@ -1,6 +1,6 @@
 # Tool versions for omai. `make setup` runs `mise install`.
 [tools]
-node = "24.22.1"
+node = "24.24.0"
 pnpm = "12.15.0"
 python = "3.13"
 uv = "0.12.15"
