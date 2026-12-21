@@ -7,6 +7,7 @@ import { cliffWalking } from 'omai-engine/environments'
 import { make, trainAgent } from 'omai-engine/rl'
 import { type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { episodeChart } from 'omai-render/trace'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel, panelFigure } from '../../_shared/figure.tsx'
 
@@ -33,13 +34,13 @@ export function run(): Outcome<Run> {
   return { result: tape.run(), tapes: { run: tape.run() }, notes }
 }
 
-export function View({ result }: { result: Run }) {
+export function View({ result, mode = 'light' }: { result: Run; at?: number; mode?: Mode }) {
   return (
-    <Figure width={640} height={340} title={meta.alt}>
+    <Figure mode={mode} width={640} height={340} title={meta.alt}>
       <Panel
         width={640}
         height={340}
-        still={episodeChart(result, { figure: panelFigure(640, 340), y: { limits: [-200, 0] } })}
+        still={episodeChart(result, { mode, figure: panelFigure(640, 340, mode), y: { limits: [-200, 0] } })}
       />
     </Figure>
   )

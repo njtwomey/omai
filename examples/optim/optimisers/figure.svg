@@ -154,9 +154,10 @@ cursor:pointer;
 </svg></svg><text x="780" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">loss against step</text><svg x="520" y="26" width="520" height="400" overflow="visible"><svg width="520" height="400" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 520 400">
 <rect width="520" height="400" x="0" y="0" fill="#ffffff"></rect>
 <path d="M74 359.5L508 359.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
-<path d="M74 310.5L508 310.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M74 285.5L508 285.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M74 212.5L508 212.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M74 138.5L508 138.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
 <path d="M74 64.5L508 64.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
-<path d="M74 40.5L508 40.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
 <path d="M74.5 40L74.5 359" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
 <path d="M161.5 40L161.5 359" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
 <path d="M247.5 40L247.5 359" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
@@ -168,9 +169,10 @@ cursor:pointer;
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(291 387)" fill="#525252">step</text>
 <path d="M74 359.5L508 359.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 359)" fill="#737373">10⁻¹²</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 309.9231)" fill="#737373">10⁻¹⁰</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 285.3846)" fill="#737373">10⁻⁹</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 211.7692)" fill="#737373">10⁻⁶</text>
+<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 138.1538)" fill="#737373">10⁻³</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 64.5385)" fill="#737373">1</text>
-<text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(66 40)" fill="#737373">10</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(74 367)" fill="#737373">0</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(160.8 367)" fill="#737373">50</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(247.6 367)" fill="#737373">100</text>

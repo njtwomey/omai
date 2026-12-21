@@ -21,7 +21,7 @@ import { toFlat } from 'omai-engine/tensor'
 import { precisionRecallChart, prGainChart, rocChart } from 'omai-render/charts'
 import { ContingencyTable, ThemeProvider } from 'omai-render/react'
 import { categoricalColour } from 'omai-render/theme'
-import { INK } from '../../_shared/colours.ts'
+import { inkOf, type Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel, panelFigure } from '../../_shared/figure.tsx'
 import { TABLE_STYLE } from '../../_shared/table-style.ts'
@@ -73,25 +73,32 @@ export function run(): Outcome<Result> {
   }
 }
 
-export function View({ result }: { result: Result }) {
-  const roc = rocChart([{ name: `AUC ${result.auc.toFixed(3)}`, curve: result.roc }], { figure: panelFigure(400, 330) })
-  const pr = precisionRecallChart([{ name: `AP ${result.ap.toFixed(3)}`, curve: result.pr }], {
-    prevalence: result.prevalence,
-    figure: panelFigure(400, 330),
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
+  const roc = rocChart([{ name: `AUC ${result.auc.toFixed(3)}`, curve: result.roc }], {
+    mode,
+    figure: panelFigure(400, 330, mode),
   })
-  const gain = prGainChart([{ name: 'precision-recall gain', curve: result.gain }], { figure: panelFigure(400, 330) })
+  const pr = precisionRecallChart([{ name: `AP ${result.ap.toFixed(3)}`, curve: result.pr }], {
+    mode,
+    prevalence: result.prevalence,
+    figure: panelFigure(400, 330, mode),
+  })
+  const gain = prGainChart([{ name: 'precision-recall gain', curve: result.gain }], {
+    mode,
+    figure: panelFigure(400, 330, mode),
+  })
   return (
-    <Figure width={1200} height={700} title={meta.alt}>
+    <Figure mode={mode} width={1200} height={700} title={meta.alt}>
       <Panel x={0} width={400} height={330} title="ROC curve" still={roc} />
       <Panel x={400} width={400} height={330} title="precision-recall curve" still={pr} />
       <Panel x={800} width={400} height={330} title="precision-recall gain curve" still={gain} />
-      <text x={20} y={392} fontFamily="sans-serif" fontSize={13} fontWeight={600} fill={INK}>
+      <text x={20} y={392} fontFamily="sans-serif" fontSize={13} fontWeight={600} fill={inkOf(mode)}>
         contingency table at decision threshold 0
       </text>
       <foreignObject x={20} y={402} width={900} height={290}>
         <div className="wb" {...{ xmlns: 'http://www.w3.org/1999/xhtml' }}>
           <style>{TABLE_STYLE}</style>
-          <ThemeProvider mode="light">
+          <ThemeProvider mode={mode}>
             <ContingencyTable
               table={result.table}
               classNames={['class 0', 'class 1']}

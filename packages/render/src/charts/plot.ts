@@ -18,7 +18,7 @@ import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
 import { headerLayout, legendRows, textWidth } from './_header.ts'
 import { atMode } from './_mode.ts'
 import { positiveExtent } from './_positive.ts'
-import { echartsNice, stepTicks, tickCount } from './_ticks.ts'
+import { echartsNice, logDecadeTicks, stepTicks, tickCount } from './_ticks.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
@@ -366,7 +366,14 @@ export function panelParts(
     const pixels = dim === 'x' ? rect.width : rect.height
     const ends = r !== undefined && scale === 'log' ? logEnds(r, pixels, dim, fontSize) : undefined
     const step = scale === 'linear' && typeof tick?.interval === 'number' ? tick.interval : undefined
-    const at = r === undefined || step === undefined ? undefined : stepTicks(r, step)
+    const at =
+      r === undefined
+        ? undefined
+        : step !== undefined
+          ? stepTicks(r, step)
+          : scale === 'log' && typeof tick?.interval !== 'number'
+            ? logDecadeTicks(r, pixels, dim, fontSize)
+            : undefined
     const colours = dim === 'x' ? labelColours.x : labelColours.y
     return {
       ...style,

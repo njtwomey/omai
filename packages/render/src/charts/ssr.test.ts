@@ -157,4 +157,11 @@ describe('server-side rendering', () => {
     expect(width * sx).toBeCloseTo(grid.width, 0)
     expect(height * sy).toBeCloseTo(grid.height, 0)
   })
+
+  it('labels a log axis of many decades at more than two of them', () => {
+    // ECharts' own log ticks go from every decade to every tenth one at ten decades: 1e-12 to 1 was labelled 1 and 1e-10.
+    const svg = render(cartesian([lines([{ x: [1, 2, 3], y: [1, 1e-6, 1e-12] }])], { y: { scale: 'log' } }))
+    const labels = [...svg.matchAll(/<text[^>]*>(10[^<]*)</g)].map((m) => m[1])
+    expect(labels).toEqual(expect.arrayContaining(['10⁻¹²', '10⁻⁶', '10⁻²']))
+  })
 })

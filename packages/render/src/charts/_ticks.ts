@@ -24,6 +24,20 @@ export function stepTicks(r: Range, step: number): number[] | undefined {
   return Array.from({ length: count }, (_, i) => Number(((first + i) * step).toPrecision(12)))
 }
 
+// The labelled decades of a log axis that spans many: every k-th decade (powers of ten whose exponent is a multiple of k,
+// so 1 is one of them when it is in range), k the decades over the ticks the axis has room for, rounded up. ECharts'
+// own log ticks are every decade or every tenth one, and with its default of five ticks it goes to every tenth from ten
+// decades on, so it labels two or three of them (twelve decades: 1 and 1e-10). Undefined below ten decades, where
+// ECharts labels every one.
+export function logDecadeTicks(r: Range, pixels: number, dim: 'x' | 'y', fontSize: number): number[] | undefined {
+  if (!(r[0] > 0 && r[1] > r[0])) return undefined
+  const span = Math.log10(r[1]) - Math.log10(r[0])
+  const count = tickCount(pixels, dim, fontSize)
+  if (span < 10 - 1e-9) return undefined
+  const step = Math.ceil(span / count - 1e-9)
+  return stepTicks([Math.log10(r[0]), Math.log10(r[1])], step)?.map((e) => 10 ** e)
+}
+
 // How many ticks a linear axis asks for: about one per 70 px across and 50 px up, more room per tick for bigger type
 // (the spacing is for the default 11 px), between 2 and 10.
 export function tickCount(pixels: number, dim: 'x' | 'y', fontSize: number): number {

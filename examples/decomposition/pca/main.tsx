@@ -14,7 +14,7 @@ import { toFlat } from 'omai-engine/tensor'
 import { figure } from 'omai-render/figure'
 import { categoricalColour } from 'omai-render/theme'
 import { stillOf } from 'omai-render/views'
-import { INK } from '../../_shared/colours.ts'
+import { inkOf, type Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 
@@ -48,19 +48,19 @@ export function run(): Outcome<Exposition> {
 
 const SPECIES = ['setosa', 'versicolor', 'virginica']
 
-export function View({ result }: { result: Exposition }) {
+export function View({ result, mode = 'light' }: { result: Exposition; at?: number; mode?: Mode }) {
   return (
-    <Figure width={1000} height={476} title={meta.alt}>
+    <Figure mode={mode} width={1000} height={476} title={meta.alt}>
       <Panel
         width={1000}
         height={420}
         title="Four measurements of 150 iris flowers, reduced to the two directions that keep most of the variance"
-        still={stillOf(result, { mode: 'light', figure: figure({ width: 1000, height: 420 }) })}
+        still={stillOf(result, { mode, figure: figure({ mode, width: 1000, height: 420 }) })}
       />
       {SPECIES.map((name, i) => (
         <g key={name} transform={`translate(${60 + i * 120}, 462)`}>
           <circle r={5} fill={categoricalColour(i)} />
-          <text x={10} y={4} fontSize={12} fontFamily="system-ui, sans-serif" fill={INK}>
+          <text x={10} y={4} fontSize={12} fontFamily="system-ui, sans-serif" fill={inkOf(mode)}>
             {name}
           </text>
         </g>

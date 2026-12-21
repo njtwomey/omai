@@ -27,6 +27,7 @@ import { eye, matmul, mul, neg, tensor, toArray, toFlat, type Value } from 'omai
 import { recorder, tracePolicy } from 'omai-engine/trace'
 import { cartesian, contours, lines, points } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 import { axesOf, classMap, gridOfValues, gridRows, windowOf } from '../../_shared/maps.ts'
@@ -151,7 +152,7 @@ function ellipse(draws: number[][]): { x: number[]; y: number[] } {
   }
 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const thin = result.nuts.filter((_, i) => i % 16 === 0)
   const curves = result.ellipses.map((e) => ({ ...ellipse(e.sample), name: e.name, colour: e.colour, width: 2 }))
   const window = windowOf(
@@ -160,21 +161,25 @@ export function View({ result }: { result: Result }) {
   )
   const left = cartesian(
     [
-      points([
-        {
-          x: thin.map((r) => r[1] ?? 0),
-          y: thin.map((r) => r[2] ?? 0),
-          name: 'NUTS draws',
-          colour: 'muted',
-          size: 3,
-          opacity: 0.4,
-          outline: false,
-        },
-      ]),
-      lines(curves),
+      points(
+        [
+          {
+            x: thin.map((r) => r[1] ?? 0),
+            y: thin.map((r) => r[2] ?? 0),
+            name: 'NUTS draws',
+            colour: 'muted',
+            size: 3,
+            opacity: 0.4,
+            outline: false,
+          },
+        ],
+        { mode },
+      ),
+      lines(curves, { mode }),
     ],
     {
-      figure: figure({ width: 470, height: 400, padding: { top: 30, right: 12, bottom: 38, left: 46 } }),
+      mode,
+      figure: figure({ mode, width: 470, height: 400, padding: { top: 30, right: 12, bottom: 38, left: 46 } }),
       x: { label: 'weight of feature 1', limits: [...window.x] },
       y: { label: 'weight of feature 2', limits: [...window.y] },
       legend: true,
@@ -193,6 +198,7 @@ export function View({ result }: { result: Result }) {
     dashed: [0.05, 0.25, 0.75, 0.95],
     extra: [
       contours(result.trueProbability, {
+        mode,
         x: axes.x,
         y: axes.y,
         levels: [0.5],
@@ -210,9 +216,10 @@ export function View({ result }: { result: Result }) {
     height: 400,
     xLabel: 'feature 1',
     yLabel: 'feature 2',
+    mode,
   })
   return (
-    <Figure width={1000} height={426} title={meta.alt}>
+    <Figure mode={mode} width={1000} height={426} title={meta.alt}>
       <Panel x={0} width={470} height={400} title="posterior of the two slope weights: 95% regions" still={left} />
       <Panel
         x={470}

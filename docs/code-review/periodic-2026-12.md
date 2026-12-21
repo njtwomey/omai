@@ -379,8 +379,19 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   `examples/_shared/figure.tsx` now renames them by a hash of the chart's own text; eight figures changed where they
   had been cut (bijectors, BART, the Gaussian mixture, the two-moons network, the logistic model, motion planning, the
   one-class SVM, change points). A scene larger than its panel is shrunk to fit it.
+- Every Guide page and every example was rendered headlessly in both colour modes and looked at (the Guide's `figure`
+  or `scene` as `GuideView` draws it, page 7's clock at a late step; each example's `View` with its default run, as the
+  site's example page draws it). Fixed: sixteen examples ignored the colour mode (`View` took no `mode`, so on the dark
+  site they were white pages, and their charts were built in the dark default, so the README figures had pale text and
+  black grid lines); they now take `mode` and pass it to the figure, the charts and their layers. Two Guide texts did not
+  match their figures (page 24: friendships are the bright cells; page 32: the cells A* reached are the shaded ones in
+  either mode). A log axis over ten decades or more is labelled every k-th decade (`logDecadeTicks`): ECharts' own log
+  ticks jump from every decade to every tenth one, so page 9 and `optim/optimisers` showed two labels over twelve
+  decades.
 
 Still open:
+- `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
+  not draw; it shows in a browser.
 - No option table yet for `cannyAlgorithm`, `labelPropagationAlgorithm`, `causalForestAlgorithm` and
   `exponentiatedGradientAlgorithm` (see the examples above, whose controls are the dataset's knobs meanwhile).
 - `leidenAlgorithm` splits a clear block model into dozens of communities where Louvain and label propagation recover it:

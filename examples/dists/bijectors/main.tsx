@@ -12,7 +12,7 @@ import { key } from 'omai-engine/random'
 import { item, mul, square, sub, tensor, toArray, toFlat } from 'omai-engine/tensor'
 import { cartesian, histogram, lines, points } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
-import { mix, PAPER, tab } from '../../_shared/colours.ts'
+import { type Mode, mix, PAPER, tab } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 import { fieldLayers } from '../../_shared/maps.ts'
@@ -84,7 +84,7 @@ export function run(): Outcome<Result> {
 const area = (x: readonly number[], y: readonly number[]): number =>
   x.reduce((acc, xi, i) => (i === 0 ? 0 : acc + ((xi - (x[i - 1] ?? 0)) * ((y[i] ?? 0) + (y[i - 1] ?? 0))) / 2), 0)
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const grid = Array.from({ length: 121 }, (_, i) => -3.5 + (i * 7) / 120)
   const normalDensity = (x: number): number => Math.exp(-(x * x) / 2) / Math.sqrt(2 * Math.PI)
   const { logNormal, banana } = result
@@ -94,35 +94,41 @@ export function View({ result }: { result: Result }) {
   const share = (draws: readonly number[], lo: number, hi: number): number =>
     draws.filter((d) => d >= lo && d <= hi).length / draws.length
   const two = (v: number): string => v.toFixed(2)
-  const frame = figure({ width: 440, height: 340, padding: { top: 30, right: 14, bottom: 38, left: 50 } })
-  const wide = figure({ width: 520, height: 340, padding: { top: 30, right: 14, bottom: 38, left: 50 } })
+  const frame = figure({ mode, width: 440, height: 340, padding: { top: 30, right: 14, bottom: 38, left: 50 } })
+  const wide = figure({ mode, width: 520, height: 340, padding: { top: 30, right: 14, bottom: 38, left: 50 } })
   const left = cartesian(
     [
       histogram(result.base, {
+        mode,
         bins: 28,
         range: [-3.5, 3.5],
         density: true,
         colour: tab0Tint,
         name: `draws, area ${two(share(result.base, -3.5, 3.5))}`,
       }),
-      lines([
-        {
-          x: grid,
-          y: grid.map(normalDensity),
-          colour: 'fg',
-          width: 2,
-          name: `p(x), area ${two(area(grid, grid.map(normalDensity)))}`,
-        },
-      ]),
+      lines(
+        [
+          {
+            x: grid,
+            y: grid.map(normalDensity),
+            colour: 'fg',
+            width: 2,
+            name: `p(x), area ${two(area(grid, grid.map(normalDensity)))}`,
+          },
+        ],
+        { mode },
+      ),
     ],
     {
+      mode,
       figure: frame,
       x: { label: 'x', limits: [-3.5, 3.5] },
       y: { label: 'density p(x)', limits: [0, 0.5] },
       legend: true,
     },
   )
-  const map = cartesian([lines([{ x: grid, y: grid.map(Math.exp), colour: 'tab3', width: 2 }])], {
+  const map = cartesian([lines([{ x: grid, y: grid.map(Math.exp), colour: 'tab3', width: 2 }], { mode })], {
+    mode,
     figure: wide,
     x: { label: 'x', limits: [-3.5, 3.5] },
     y: { label: 'y = exp(x)', limits: [0, 8] },
@@ -131,23 +137,28 @@ export function View({ result }: { result: Result }) {
   const right = cartesian(
     [
       histogram(logNormal.draws, {
+        mode,
         bins: 40,
         range: [0, 8],
         density: true,
         colour: tab0Tint,
         name: `draws, area ${two(share(logNormal.draws, 0, 8))}`,
       }),
-      lines([
-        {
-          x: logNormal.y,
-          y: lognormalDensity,
-          colour: 'fg',
-          width: 2,
-          name: `p(y), area ${two(area(logNormal.y, lognormalDensity))}`,
-        },
-      ]),
+      lines(
+        [
+          {
+            x: logNormal.y,
+            y: lognormalDensity,
+            colour: 'fg',
+            width: 2,
+            name: `p(y), area ${two(area(logNormal.y, lognormalDensity))}`,
+          },
+        ],
+        { mode },
+      ),
     ],
     {
+      mode,
       figure: frame,
       x: { label: 'y = exp(x)', limits: [0, 8] },
       y: { label: 'density p(y)', limits: [0, 0.8] },
@@ -158,33 +169,38 @@ export function View({ result }: { result: Result }) {
   const bent = cartesian(
     [
       ...fieldLayers({
+        mode,
         window,
         field: banana.density,
         label: 'density',
         levels: 8,
         range: [0, Math.max(...banana.density.flat())],
       }),
-      points([
-        {
-          x: banana.cloud.map((r) => r[0] ?? 0),
-          y: banana.cloud.map((r) => r[1] ?? 0),
-          name: '250 samples',
-          colour: 'tab3',
-          size: 3,
-          opacity: 0.6,
-          outline: false,
-        },
-      ]),
+      points(
+        [
+          {
+            x: banana.cloud.map((r) => r[0] ?? 0),
+            y: banana.cloud.map((r) => r[1] ?? 0),
+            name: '250 samples',
+            colour: 'tab3',
+            size: 3,
+            opacity: 0.6,
+            outline: false,
+          },
+        ],
+        { mode },
+      ),
     ],
     {
-      figure: figure({ width: 520, height: 340, padding: { top: 30, right: 40, bottom: 38, left: 50 } }),
+      mode,
+      figure: figure({ mode, width: 520, height: 340, padding: { top: 30, right: 40, bottom: 38, left: 50 } }),
       x: { label: 'y1', limits: [...window.x] },
       y: { label: 'y2', limits: [...window.y] },
       legend: true,
     },
   )
   return (
-    <Figure width={960} height={732} title={meta.alt}>
+    <Figure mode={mode} width={960} height={732} title={meta.alt}>
       <Panel x={0} width={440} height={340} title="x ~ Normal(0, 1): the density p(x)" still={left} />
       <Panel x={440} width={520} height={340} title="the map y = exp(x), with dy/dx = exp(x)" still={map} />
       <g transform="translate(0 366)">

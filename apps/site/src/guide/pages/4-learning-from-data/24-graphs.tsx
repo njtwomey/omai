@@ -15,7 +15,7 @@ export const recipe: GuidePage = {
     'Below, the karate club network (34 members, 78 friendships) is split into communities by Louvain, and its adjacency matrix is drawn with the members ordered by community.',
   ],
   reading: [
-    'Each dark cell is a friendship. Ordered by community, the matrix shows dense blocks on the diagonal: most friendships fall inside a community, which is what Louvain maximises (modularity).',
+    'Each bright cell is a friendship. Ordered by community, the matrix shows dense blocks on the diagonal: most friendships fall inside a community, which is what Louvain maximises (modularity).',
   ],
   api: ['graph', 'embedding'],
   examples: ['graph/communities'],

@@ -10,6 +10,7 @@ import { moons } from 'omai-engine/datasets'
 import { key } from 'omai-engine/random'
 import { svc } from 'omai-engine/svm'
 import { toArray, toFlat } from 'omai-engine/tensor'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome, Tape, Values } from '../../_shared/contract.ts'
 import { Row } from '../../_shared/figure.tsx'
 import { axesOf, classMap, gridOfValues, gridRows, windowOf } from '../../_shared/maps.ts'
@@ -79,11 +80,12 @@ export function run(values: Values = {}): Outcome<Result> {
   return { result: { panels }, tapes, notes }
 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const window = windowOf(result.panels[0]?.rows ?? [])
   return (
     <Row
       alt={meta.alt}
+      mode={mode}
       width={440}
       height={380}
       panels={result.panels.map((p) => ({
@@ -105,6 +107,7 @@ export function View({ result }: { result: Result }) {
           height: 380,
           xLabel: 'x0',
           yLabel: 'x1',
+          mode,
         }),
       }))}
     />

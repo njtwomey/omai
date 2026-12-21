@@ -15,7 +15,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `calendarHeatmap`: Calendar heatmap of daily values. `src/charts/time.ts:26` `omai-render/charts`
 - function `calibrationChart`: Calibration (reliability) chart. `src/charts/evaluation.ts:180` `omai-render/charts`
 - function `candlestickChart`: Candlestick chart. `src/charts/time.ts:97` `omai-render/charts`
-- function `cartesian`: Draw layers on one pair of axes: `cartesian([lines(curves), points(sets)])`. `src/charts/plot.ts:778` `omai-render/charts`
+- function `cartesian`: Draw layers on one pair of axes: `cartesian([lines(curves), points(sets)])`. `src/charts/plot.ts:785` `omai-render/charts`
 - function `columns`: A layer of bars of precomputed heights at numeric positions. `src/charts/bars.ts:370` `omai-render/charts`
 - function `confusionMatrixChart`: A labelled confusion matrix: `confusionMatrixChart(counts, ['cat', 'dog'])›. `src/charts/evaluation.ts:378` `omai-render/charts`
 - function `contourChart`: Contour of a study's objective over two parameters. `src/charts/tuning.ts:284` `omai-render/charts`
@@ -58,7 +58,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `pareto`: Pareto bar and cumulative-share layers. `src/charts/bars.ts:432` `omai-render/charts`
 - function `paretoChart`: Pareto chart. `src/charts/bars.ts:481` `omai-render/charts`
 - function `pieChart`: Pie or donut chart. `src/charts/parts.ts:33` `omai-render/charts`
-- function `plotRectOf`: The pixel rectangle and ranges of a cartesian plot: `plotRectOf(layers, options)`. `src/charts/plot.ts:754` `omai-render/charts`
+- function `plotRectOf`: The pixel rectangle and ranges of a cartesian plot: `plotRectOf(layers, options)`. `src/charts/plot.ts:761` `omai-render/charts`
 - function `pmf`: The probability mass function of a discrete distribution as stems with markers. `src/charts/distributions.ts:199` `omai-render/charts`
 - function `points`: Scatter layer with group colours and bubble sizes. `src/charts/points.ts:105` `omai-render/charts`
 - function `polar`: A polar curve r(θ) drawn in cartesian coordinates. `src/charts/functions.ts:140` `omai-render/charts`

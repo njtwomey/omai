@@ -14,7 +14,7 @@ import { session } from 'omai-engine/trace'
 import { cartesian, points } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
 import { categoricalColour } from 'omai-render/theme'
-import { INK } from '../../_shared/colours.ts'
+import { inkOf, type Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 
@@ -99,25 +99,29 @@ const DIGIT_NAMES = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 const PANEL = { width: 380, height: 360 }
 const PAD = { top: 12, right: 12, bottom: 38, left: 48 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const scatter = (layout: Layout): unknown =>
     cartesian(
       Array.from({ length: 10 }, (_, c) => {
         const idx = result.labels.flatMap((l, i) => (l === c ? [i] : []))
-        return points([
-          {
-            x: idx.map((i) => layout.rows[i]?.[0] ?? 0),
-            y: idx.map((i) => layout.rows[i]?.[1] ?? 0),
-            name: String(c),
-            colour: `tab${c}`,
-            size: 7,
-            opacity: 0.85,
-            outline: false,
-          },
-        ])
+        return points(
+          [
+            {
+              x: idx.map((i) => layout.rows[i]?.[0] ?? 0),
+              y: idx.map((i) => layout.rows[i]?.[1] ?? 0),
+              name: String(c),
+              colour: `tab${c}`,
+              size: 7,
+              opacity: 0.85,
+              outline: false,
+            },
+          ],
+          { mode },
+        )
       }),
       {
-        figure: figure({ ...PANEL, padding: PAD }),
+        mode,
+        figure: figure({ mode, ...PANEL, padding: PAD }),
         x: { label: 'first coordinate' },
         y: { label: 'second coordinate' },
         legend: false,
@@ -125,8 +129,8 @@ export function View({ result }: { result: Result }) {
     )
   const heading = 56
   return (
-    <Figure width={3 * PANEL.width} height={heading + PANEL.height + 60} title={meta.alt}>
-      <text x={14} y={22} fontFamily="system-ui, sans-serif" fontSize={14} fontWeight={600} fill={INK}>
+    <Figure mode={mode} width={3 * PANEL.width} height={heading + PANEL.height + 60} title={meta.alt}>
+      <text x={14} y={22} fontFamily="system-ui, sans-serif" fontSize={14} fontWeight={600} fill={inkOf(mode)}>
         The same 600 handwritten digits (64 pixels each) on a plane, three ways, coloured by the digit
       </text>
       <g transform="translate(0, 30)">
@@ -144,7 +148,7 @@ export function View({ result }: { result: Result }) {
       {DIGIT_NAMES.map((name, c) => (
         <g key={name} transform={`translate(${160 + c * 85}, ${heading + PANEL.height + 46})`}>
           <circle r={6} fill={categoricalColour(c)} />
-          <text x={12} y={5} fontSize={13} fontFamily="system-ui, sans-serif" fill={INK}>
+          <text x={12} y={5} fontSize={13} fontFamily="system-ui, sans-serif" fill={inkOf(mode)}>
             digit {name}
           </text>
         </g>

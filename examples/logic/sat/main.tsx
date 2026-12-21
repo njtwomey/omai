@@ -6,7 +6,7 @@
 import { type Cnf, cdcl, cnf, dpll } from 'omai-engine/logic'
 import { type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { runsChart } from 'omai-render/trace'
-import { INK } from '../../_shared/colours.ts'
+import { inkOf, type Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel, panelFigure } from '../../_shared/figure.tsx'
 
@@ -50,14 +50,14 @@ export function run(): Outcome<Result> {
   return { result: { runs }, tapes: runs, notes }
 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const both = [
     { name: 'DPLL', run: result.runs.dpll },
     { name: 'CDCL', run: result.runs.cdcl },
   ]
   return (
-    <Figure width={900} height={420} title={meta.alt}>
-      <text x={12} y={22} fontFamily="system-ui, sans-serif" fontSize={14} fontWeight={600} fill={INK}>
+    <Figure mode={mode} width={900} height={420} title={meta.alt}>
+      <text x={12} y={22} fontFamily="system-ui, sans-serif" fontSize={14} fontWeight={600} fill={inkOf(mode)}>
         Can 6 pigeons each have their own hole among 5 holes? No: two SAT solvers prove it, one step at a time
       </text>
       <g transform="translate(0, 30)">
@@ -66,17 +66,17 @@ export function View({ result }: { result: Result }) {
           width={450}
           height={320}
           title="conflicts found so far"
-          still={runsChart(both, 'conflicts', { figure: panelFigure(450, 320) })}
+          still={runsChart(both, 'conflicts', { mode, figure: panelFigure(450, 320, mode) })}
         />
         <Panel
           x={450}
           width={450}
           height={320}
           title="decision level (how deep the search is)"
-          still={runsChart(both, 'level', { figure: panelFigure(450, 320) })}
+          still={runsChart(both, 'level', { mode, figure: panelFigure(450, 320, mode) })}
         />
       </g>
-      <text x={450} y={410} textAnchor="middle" fontFamily="system-ui, sans-serif" fontSize={12} fill={INK}>
+      <text x={450} y={410} textAnchor="middle" fontFamily="system-ui, sans-serif" fontSize={12} fill={inkOf(mode)}>
         A conflict is a dead end: the choices made so far cannot all be right. DPLL backs up and tries again; CDCL also
         learns a rule from each dead end.
       </text>
