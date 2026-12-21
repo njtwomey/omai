@@ -125,4 +125,27 @@ def cases() -> list[Case]:
     t = np.arange(72)
     y = np.asarray(50 + 0.5 * t + 6 * np.sin(2 * np.pi * t / 4) + g.normal(0, 1.5, 72))
     out.append(case("ets/seasonal", "etsCriteria", [y], ets_aicc(y, 4), rtol=0.0, atol=0.0, period=4))
+    # An ARMA(1,1) about a level that KPSS keeps undifferenced (its p-value is above 0.05), so the forecaster, which
+    # chooses d itself, searches the same grid; on the ARMA(2,1) above KPSS rejects at p = 0.037 and asks for d = 1.
+    e = g.normal(size=200)
+    x = np.zeros(200)
+    for i in range(1, 200):
+        x[i] = 0.5 * x[i - 1] + e[i] + 0.3 * e[i - 1]
+    x = x + 2.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        level_p = float(kpss(x, regression="c", nlags=int(3 * np.sqrt(len(x)) / 13))[1])
+        grid = arma_order_select_ic(x, max_ar=2, max_ma=2, ic="aic", trend="c")
+    if level_p < 0.05:
+        raise ValueError("the level series needs a difference by KPSS")
+    out.append(
+        case(
+            "grid/arma11-level",
+            "armaGridLevel",
+            [x],
+            np.asarray(grid.aic, dtype=np.float64).reshape(-1),
+            rtol=1e-5,
+            atol=1e-3,
+        )
+    )
     return out

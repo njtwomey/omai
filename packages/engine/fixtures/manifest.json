@@ -6733,7 +6733,7 @@
         "statsmodels": "0.15.0",
         "numpy": "2.5.4"
       },
-      "cases": 8
+      "cases": 9
     },
     {
       "fixture": "timeseries/bocpd_detector.json",
@@ -6803,6 +6803,14 @@
       "source": "oracle/cases/timeseries/intermittent.py",
       "reference": {
         "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "timeseries/lag_forecaster.json",
+      "source": "oracle/cases/timeseries/lag_forecaster.py",
+      "reference": {
+        "statsmodels": "0.15.0"
       },
       "cases": 3
     },
