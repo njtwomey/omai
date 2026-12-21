@@ -2579,6 +2579,14 @@
       "cases": 4
     },
     {
+      "fixture": "linear/s_mm.json",
+      "source": "oracle/cases/linear/s_mm.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "linear/sgd.json",
       "source": "oracle/cases/linear/sgd.py",
       "reference": {
