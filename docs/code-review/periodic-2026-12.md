@@ -487,6 +487,21 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   bit-identical on 24.24.0. Against: everyone runs `mise install` once, and which of the three V8 backports fixed it is
   not known, so a later Node could bring a similar fault back (the probe in the decisions record is the check).
 
+## The last engine items on agent-lo1-engine (2026-12-21)
+
+- EP cache key (the recommendation of `docs/probprog/ep.md` section 6). `memoKey` in `message-passing/core/_messages.ts`
+  writes an operator's inputs to 12 significant digits (`keyOf(value, digits)`), and every operator that cached under the
+  exact `keyOf` uses it: the pair row, the triple, the GPLVM row, the multiclass site and row, the Gaussian chain and the
+  precision tilt. The cavities of one factor's ports differ only in their last bits, so the exact key computed the same
+  integral again: `student-t-full-learned` 1.56 s to 1.11 s, `ordinal-probit-cuts-learned` 0.121 s to 0.103 s
+  (`ep-perf --only`). Scoped EP digest of the 31 items whose graphs use these operators: the evidence moved in the last
+  digits in five (relative 4e-14 or less), and in `circular-data` and `circular-means` the count of updates skipped on an
+  improper cavity moved with the posteriors identical to the bit; those lines of the baseline were replaced by the
+  recomputed ones and the scoped check passes at `--bits`. Decision: one rule for every operator, in the shared key, not
+  a precision per operator. For: one place, and the measured saving needs no tuning. Against: the two covariance groups
+  keep their own rounding (`tiltKey`, relative to the largest entry of each argument, which also merges a zero that comes
+  back as 1e-17); folding them in would move their digests for no measured gain.
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
