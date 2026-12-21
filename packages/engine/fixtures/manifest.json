@@ -2563,6 +2563,14 @@
       "cases": 4
     },
     {
+      "fixture": "linear/ransac.json",
+      "source": "oracle/cases/linear/ransac.py",
+      "reference": {
+        "sklearn": "1.9.1"
+      },
+      "cases": 1
+    },
+    {
       "fixture": "linear/robust.json",
       "source": "oracle/cases/linear/robust.py",
       "reference": {
