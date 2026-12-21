@@ -6,7 +6,7 @@
       "runId": "cross-validate:1",
       "name": "cross-validate",
       "seed": 1,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "estimator": "mlp-classifier",
         "splitter": "stratified-k-fold",
@@ -55,7 +55,7 @@
       "name": "fold",
       "seed": null,
       "key": [3188886339,2451296621],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "fold": 0,
         "train": 160,
@@ -80,7 +80,7 @@
       "name": "mlp-classifier",
       "seed": null,
       "key": [3274592242,2482186185],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "activation": "relu",
         "solver": "gradient",
@@ -1044,7 +1044,7 @@
       "name": "fold",
       "seed": null,
       "key": [2210328348,1417177116],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "fold": 1,
         "train": 160,
@@ -1069,7 +1069,7 @@
       "name": "mlp-classifier",
       "seed": null,
       "key": [2100027214,433582198],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "activation": "relu",
         "solver": "gradient",
@@ -2033,7 +2033,7 @@
       "name": "fold",
       "seed": null,
       "key": [2267324671,3126278077],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "fold": 2,
         "train": 160,
@@ -2058,7 +2058,7 @@
       "name": "mlp-classifier",
       "seed": null,
       "key": [1241984134,2869261978],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "activation": "relu",
         "solver": "gradient",
@@ -3022,7 +3022,7 @@
       "name": "fold",
       "seed": null,
       "key": [1523627335,1455549933],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "fold": 3,
         "train": 160,
@@ -3047,7 +3047,7 @@
       "name": "mlp-classifier",
       "seed": null,
       "key": [1340460800,969422694],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "activation": "relu",
         "solver": "gradient",
@@ -4011,7 +4011,7 @@
       "name": "fold",
       "seed": null,
       "key": [3268268384,957899293],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "fold": 4,
         "train": 160,
@@ -4036,7 +4036,7 @@
       "name": "mlp-classifier",
       "seed": null,
       "key": [1353385018,4079259121],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "activation": "relu",
         "solver": "gradient",

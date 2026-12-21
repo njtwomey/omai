@@ -7,7 +7,7 @@
       "name": "cox-regression",
       "seed": null,
       "key": [2415299947,3053613947],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "ties": "efron",
         "solver": {

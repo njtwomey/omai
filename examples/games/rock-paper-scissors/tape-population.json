@@ -6,7 +6,7 @@
       "runId": "replicator-dynamics:0",
       "name": "replicator-dynamics",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "maxStep": 0.1,
         "points": 301,

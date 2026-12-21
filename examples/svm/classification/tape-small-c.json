@@ -27,7 +27,7 @@
             "runId": "svm/svc:1",
             "name": "svm/svc",
             "seed": 1,
-            "version": "0.1.19",
+            "version": "0.1.20",
             "config": {
               "loss": "hinge",
               "solver": {

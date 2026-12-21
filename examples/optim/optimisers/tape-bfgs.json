@@ -6,7 +6,7 @@
       "runId": "bfgs:none",
       "name": "bfgs",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "gradTol": 0.00001,
         "xrtol": 0,

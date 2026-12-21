@@ -6,7 +6,7 @@
       "runId": "label-propagation:0",
       "name": "label-propagation",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "weighted": false
       },

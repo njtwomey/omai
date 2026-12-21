@@ -6,7 +6,7 @@
       "runId": "bandit:thompsonBernoulli:2",
       "name": "bandit:thompsonBernoulli",
       "seed": 2,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "env": "BernoulliBandit-v0",
         "agent": {

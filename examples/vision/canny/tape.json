@@ -6,7 +6,7 @@
       "runId": "cannyStages:0",
       "name": "cannyStages",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "sigma": 1.4,
         "low": 0.1,

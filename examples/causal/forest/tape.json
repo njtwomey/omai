@@ -6,7 +6,7 @@
       "runId": "causal-forest:0",
       "name": "causal-forest",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "trees": 100,
         "subsample": 0.5,

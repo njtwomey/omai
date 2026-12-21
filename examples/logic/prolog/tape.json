@@ -6,7 +6,7 @@
       "runId": "sld-resolution:none",
       "name": "sld-resolution",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "maxDepth": 100000,
         "occursCheck": false,

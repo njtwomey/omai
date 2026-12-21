@@ -23,7 +23,7 @@
             "runId": "recommenders/implicit-als-recommender:0",
             "name": "recommenders/implicit-als-recommender",
             "seed": 0,
-            "version": "0.1.19",
+            "version": "0.1.20",
             "config": {
               "rank": 8,
               "lambda": 10,

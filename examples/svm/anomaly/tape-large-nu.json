@@ -23,7 +23,7 @@
             "runId": "svm/one-class:1",
             "name": "svm/one-class",
             "seed": 1,
-            "version": "0.1.19",
+            "version": "0.1.20",
             "config": {
               "nu": 0.3,
               "kernel": "rbf",

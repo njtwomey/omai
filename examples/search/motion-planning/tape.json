@@ -6,7 +6,7 @@
       "runId": "rrt-star:0",
       "name": "rrt-star",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "maxSamples": 2000,
         "stepSize": 7.0710678118654755,

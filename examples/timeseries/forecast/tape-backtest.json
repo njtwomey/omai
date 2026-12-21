@@ -6,7 +6,7 @@
       "runId": "timeseries/backtest:none",
       "name": "timeseries/backtest",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "forecasters": ["arima","ets","theta","naive"],
         "splitter": "time-series-split",
@@ -79,7 +79,7 @@
       "name": "timeseries/auto-arima-forecaster",
       "seed": null,
       "key": [508209898,2145298711],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "maxP": 2,
@@ -143,7 +143,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3720839344,1303419480],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,2],
         "seasonal": {
@@ -224,7 +224,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1515146634,465232775],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -305,7 +305,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2755357473,2963913456],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -386,7 +386,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3801184769,2111985728],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,1],
         "seasonal": {
@@ -467,7 +467,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [818453050,1216025966],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -548,7 +548,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1031582234,539685423],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -629,7 +629,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1609163490,3117920590],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -710,7 +710,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [4291928965,894577102],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -791,7 +791,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1558800016,212764381],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,0],
         "seasonal": {
@@ -872,7 +872,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2236410396,634028234],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,1],
         "seasonal": {
@@ -953,7 +953,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2466577155,3430308303],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,1],
         "seasonal": {
@@ -1034,7 +1034,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1427530057,786936431],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -1153,7 +1153,7 @@
       "name": "timeseries/auto-ets-forecaster",
       "seed": null,
       "key": [508209898,2145298711],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "criterion": "aicc",
@@ -1213,7 +1213,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3720839344,1303419480],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -1291,7 +1291,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1515146634,465232775],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -1370,7 +1370,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2755357473,2963913456],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -1448,7 +1448,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3801184769,2111985728],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -1527,7 +1527,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [818453050,1216025966],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -1605,7 +1605,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1031582234,539685423],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -1684,7 +1684,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1609163490,3117920590],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -1762,7 +1762,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [4291928965,894577102],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -1841,7 +1841,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1558800016,212764381],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -1920,7 +1920,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2236410396,634028234],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -1998,7 +1998,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2466577155,3430308303],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -2077,7 +2077,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1427530057,786936431],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -2156,7 +2156,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2605075190,3816763330],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -2234,7 +2234,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1868733724,1599101382],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -2313,7 +2313,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [4236183271,639007545],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -2430,7 +2430,7 @@
       "name": "timeseries/theta-forecaster",
       "seed": null,
       "key": [508209898,2145298711],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "deseasonalise": "test",
@@ -2546,7 +2546,7 @@
       "runId": "timeseries/backtest:none/timeseries/seasonal-naive/fit#4",
       "name": "timeseries/seasonal-naive/fit",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {},
       "channels": {
         "metrics": {},
@@ -2607,7 +2607,7 @@
       "name": "timeseries/auto-arima-forecaster",
       "seed": null,
       "key": [441343492,3629188576],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "maxP": 2,
@@ -2671,7 +2671,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2975375557,1942581029],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,2],
         "seasonal": {
@@ -2752,7 +2752,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [429322310,2263168094],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -2833,7 +2833,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [896030257,177612619],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -2914,7 +2914,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1425117778,1626439326],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,1],
         "seasonal": {
@@ -2995,7 +2995,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [552644862,1755722746],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -3076,7 +3076,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3900466702,4101103524],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -3157,7 +3157,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1236383720,4097934492],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -3238,7 +3238,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [4048259452,3860889575],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -3319,7 +3319,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [4272181060,470621159],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -3400,7 +3400,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2525882883,1515265430],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,0],
         "seasonal": {
@@ -3481,7 +3481,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3824160275,3748515650],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,1],
         "seasonal": {
@@ -3562,7 +3562,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3872618799,708884534],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,1],
         "seasonal": {
@@ -3643,7 +3643,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [675801310,2142349671],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -3762,7 +3762,7 @@
       "name": "timeseries/auto-ets-forecaster",
       "seed": null,
       "key": [441343492,3629188576],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "criterion": "aicc",
@@ -3822,7 +3822,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2975375557,1942581029],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -3900,7 +3900,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [429322310,2263168094],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -3979,7 +3979,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [896030257,177612619],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -4057,7 +4057,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1425117778,1626439326],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -4136,7 +4136,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [552644862,1755722746],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -4214,7 +4214,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3900466702,4101103524],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -4293,7 +4293,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1236383720,4097934492],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -4371,7 +4371,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [4048259452,3860889575],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -4450,7 +4450,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [4272181060,470621159],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -4529,7 +4529,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2525882883,1515265430],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -4607,7 +4607,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3824160275,3748515650],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -4686,7 +4686,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3872618799,708884534],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -4765,7 +4765,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [675801310,2142349671],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -4843,7 +4843,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [204160532,3199446751],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -4922,7 +4922,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3547864715,2872652392],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -5039,7 +5039,7 @@
       "name": "timeseries/theta-forecaster",
       "seed": null,
       "key": [441343492,3629188576],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "deseasonalise": "test",
@@ -5155,7 +5155,7 @@
       "runId": "timeseries/backtest:none/timeseries/seasonal-naive/fit#8",
       "name": "timeseries/seasonal-naive/fit",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {},
       "channels": {
         "metrics": {},
@@ -5216,7 +5216,7 @@
       "name": "timeseries/auto-arima-forecaster",
       "seed": null,
       "key": [1348577196,1637829336],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "maxP": 2,
@@ -5280,7 +5280,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3627061853,3002839293],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,2],
         "seasonal": {
@@ -5361,7 +5361,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2907997895,4123565365],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -5442,7 +5442,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3148451100,1252258908],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -5523,7 +5523,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2873710566,1953050784],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,1],
         "seasonal": {
@@ -5604,7 +5604,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [546057292,2949372305],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -5685,7 +5685,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1831877865,121272320],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,2],
         "seasonal": {
@@ -5766,7 +5766,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [715355487,1549627510],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,2],
         "seasonal": {
@@ -5847,7 +5847,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [811466190,607093659],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,2],
         "seasonal": {
@@ -5928,7 +5928,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [4079697363,3983696017],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,2],
         "seasonal": {
@@ -6009,7 +6009,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2916429455,709466904],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,2],
         "seasonal": {
@@ -6090,7 +6090,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3420393105,3025840208],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,2],
         "seasonal": {
@@ -6171,7 +6171,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1092991895,2910168929],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,2],
         "seasonal": {
@@ -6252,7 +6252,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2964463147,666251281],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,2],
         "seasonal": {
@@ -6333,7 +6333,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1379508325,2271699244],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,2],
         "seasonal": {
@@ -6452,7 +6452,7 @@
       "name": "timeseries/auto-ets-forecaster",
       "seed": null,
       "key": [1348577196,1637829336],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "criterion": "aicc",
@@ -6512,7 +6512,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3627061853,3002839293],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -6590,7 +6590,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2907997895,4123565365],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -6669,7 +6669,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3148451100,1252258908],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -6747,7 +6747,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2873710566,1953050784],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -6826,7 +6826,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [546057292,2949372305],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -6904,7 +6904,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1831877865,121272320],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -6983,7 +6983,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [715355487,1549627510],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -7061,7 +7061,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [811466190,607093659],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -7140,7 +7140,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [4079697363,3983696017],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -7219,7 +7219,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2916429455,709466904],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -7297,7 +7297,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3420393105,3025840208],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -7376,7 +7376,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1092991895,2910168929],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -7455,7 +7455,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2964463147,666251281],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -7533,7 +7533,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1379508325,2271699244],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -7612,7 +7612,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3540419407,3390546082],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -7729,7 +7729,7 @@
       "name": "timeseries/theta-forecaster",
       "seed": null,
       "key": [1348577196,1637829336],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "deseasonalise": "test",
@@ -7845,7 +7845,7 @@
       "runId": "timeseries/backtest:none/timeseries/seasonal-naive/fit#12",
       "name": "timeseries/seasonal-naive/fit",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {},
       "channels": {
         "metrics": {},
@@ -7906,7 +7906,7 @@
       "name": "timeseries/auto-arima-forecaster",
       "seed": null,
       "key": [2311708255,1747316909],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "maxP": 2,
@@ -7970,7 +7970,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3412372006,31966037],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,2],
         "seasonal": {
@@ -8051,7 +8051,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [42981983,3393203961],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -8132,7 +8132,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [190256927,3330228017],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -8213,7 +8213,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1612511650,3071838530],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,1],
         "seasonal": {
@@ -8294,7 +8294,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1875829133,3645053781],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -8375,7 +8375,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1252872407,3783786279],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,1],
         "seasonal": {
@@ -8456,7 +8456,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [784645984,2896376940],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,1],
         "seasonal": {
@@ -8537,7 +8537,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2573376916,4043653050],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [0,0,0],
         "seasonal": {
@@ -8618,7 +8618,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2416125129,2093304567],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,1],
         "seasonal": {
@@ -8699,7 +8699,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1297664824,2204331042],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,1],
         "seasonal": {
@@ -8780,7 +8780,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [222509765,4218604465],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,1],
         "seasonal": {
@@ -8861,7 +8861,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [166465896,3477438153],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -8942,7 +8942,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [1808191492,628694055],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -9023,7 +9023,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2076001941,3320433370],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -9104,7 +9104,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [2823661915,687923311],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,0],
         "seasonal": {
@@ -9185,7 +9185,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [3681173855,1614753705],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [2,0,1],
         "seasonal": {
@@ -9266,7 +9266,7 @@
       "name": "arima-mle",
       "seed": null,
       "key": [4229249188,3669385677],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "order": [1,0,0],
         "seasonal": {
@@ -9385,7 +9385,7 @@
       "name": "timeseries/auto-ets-forecaster",
       "seed": null,
       "key": [2311708255,1747316909],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "criterion": "aicc",
@@ -9445,7 +9445,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [3412372006,31966037],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -9523,7 +9523,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [42981983,3393203961],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "none",
@@ -9602,7 +9602,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [190256927,3330228017],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -9680,7 +9680,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1612511650,3071838530],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -9759,7 +9759,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1875829133,3645053781],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -9837,7 +9837,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1252872407,3783786279],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "add",
         "trend": "add",
@@ -9916,7 +9916,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [784645984,2896376940],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -9994,7 +9994,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2573376916,4043653050],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -10073,7 +10073,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2416125129,2093304567],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "none",
@@ -10152,7 +10152,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1297664824,2204331042],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -10230,7 +10230,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [222509765,4218604465],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -10309,7 +10309,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [166465896,3477438153],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -10388,7 +10388,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [1808191492,628694055],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -10466,7 +10466,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2076001941,3320433370],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -10545,7 +10545,7 @@
       "name": "ets-fit",
       "seed": null,
       "key": [2823661915,687923311],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "error": "mul",
         "trend": "add",
@@ -10662,7 +10662,7 @@
       "name": "timeseries/theta-forecaster",
       "seed": null,
       "key": [2311708255,1747316909],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "period": 12,
         "deseasonalise": "test",
@@ -10778,7 +10778,7 @@
       "runId": "timeseries/backtest:none/timeseries/seasonal-naive/fit#16",
       "name": "timeseries/seasonal-naive/fit",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {},
       "channels": {
         "metrics": {},

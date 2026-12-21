@@ -6,7 +6,7 @@
       "runId": "exponentiated-gradient-reduction:0",
       "name": "exponentiated-gradient-reduction",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "constraint": "demographicParity",
         "epsilon": 0.01,

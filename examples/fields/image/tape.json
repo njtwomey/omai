@@ -43,7 +43,7 @@
             "runId": "fit-field:0",
             "name": "fit-field",
             "seed": 0,
-            "version": "0.1.19",
+            "version": "0.1.20",
             "config": {
               "signal": "image",
               "resolution": 24,

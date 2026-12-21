@@ -6,7 +6,7 @@
       "runId": "semiSupervisedClassifier:1",
       "name": "semiSupervisedClassifier",
       "seed": 1,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "method": {
           "kind": "vat",

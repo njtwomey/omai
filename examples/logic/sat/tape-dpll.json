@@ -6,7 +6,7 @@
       "runId": "dpll:none",
       "name": "dpll",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "branching": "first",
         "pureLiterals": true

@@ -6,7 +6,7 @@
       "runId": "information/lz77:0",
       "name": "information/lz77",
       "seed": 0,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "window": 4096,
         "maxLength": 255,

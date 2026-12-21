@@ -6,7 +6,7 @@
       "runId": "sampleChains:none",
       "name": "sampleChains",
       "seed": null,
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "sampler": "windowAdaptation",
         "numChains": 4,
@@ -21,7 +21,7 @@
       "name": "sampling/window-adaptation",
       "seed": null,
       "key": [3602251321,2016972572],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "dense": false,
@@ -789,7 +789,7 @@
       "name": "nuts",
       "seed": null,
       "key": [1386403332,1214548062],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "stepSize": 0.48578580954556705,
@@ -1269,7 +1269,7 @@
       "name": "sampling/window-adaptation",
       "seed": null,
       "key": [2268190861,2123948787],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "dense": false,
@@ -2037,7 +2037,7 @@
       "name": "nuts",
       "seed": null,
       "key": [1210582786,3318089075],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "stepSize": 0.4496981348014903,
@@ -2517,7 +2517,7 @@
       "name": "sampling/window-adaptation",
       "seed": null,
       "key": [1281519277,1306067500],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "dense": false,
@@ -3285,7 +3285,7 @@
       "name": "nuts",
       "seed": null,
       "key": [3280677825,3203820362],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "stepSize": 0.4981890234298403,
@@ -3765,7 +3765,7 @@
       "name": "sampling/window-adaptation",
       "seed": null,
       "key": [3436712060,3274704694],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "dense": false,
@@ -4533,7 +4533,7 @@
       "name": "nuts",
       "seed": null,
       "key": [3115439479,3774096892],
-      "version": "0.1.19",
+      "version": "0.1.20",
       "config": {
         "dim": 2,
         "stepSize": 0.452540340277995,
