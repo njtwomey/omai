@@ -96,14 +96,10 @@ export function compact(labels: Int32Array): { labels: Int32Array; count: number
 export interface Quality {
   readonly weight: Float64Array
   readonly gamma: number
-  /** Divide a gain by this to express it in quality units (m for modularity, 1 for CPM). */
-  readonly unit: number
 }
 
 export function quality(l: LevelGraph, kind: 'modularity' | 'cpm', resolution: number, m: number): Quality {
-  return kind === 'cpm'
-    ? { weight: l.size, gamma: resolution, unit: 1 }
-    : { weight: l.k, gamma: resolution / (2 * m || 1), unit: m || 1 }
+  return kind === 'cpm' ? { weight: l.size, gamma: resolution } : { weight: l.k, gamma: resolution / (2 * m || 1) }
 }
 
 /**
@@ -278,7 +274,9 @@ export function fastMoves(
 /**
  * Leiden refinement: inside each community, start from singletons and merge each well-connected singleton node into a
  * well-connected sub-community chosen at random with probability proportional to exp(gain / theta) over the
- * non-negative gains (staying alone has gain 0). Returns refined labels (unique across communities).
+ * non-negative gains (staying alone has gain 0). The gain is in edge weight, e - gamma w W, as igraph's and NetworkX's
+ * are: for modularity it is m times the change of modularity, so theta does not grow with the graph. Returns refined
+ * labels (unique across communities).
  */
 export function refine(
   l: LevelGraph,
@@ -327,7 +325,7 @@ export function refine(
       const ws = subWeight[s] ?? 0
       if ((subExternal[s] ?? 0) < q.gamma * ws * (W - ws) - EPS) continue
       const gain = e - q.gamma * wv * ws
-      if (gain >= 0) candidates.push([s, gain / q.unit])
+      if (gain >= 0) candidates.push([s, gain])
     }
     const top = maxOf(candidates.map(([, g]) => g))
     const scores = candidates.map(([, g]) => Math.exp((g - top) / theta))

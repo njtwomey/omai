@@ -414,14 +414,33 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   learners, UMAP, TriMAP and PaCMAP, EBM, k-modes, ML-kNN, the label model and the other weak and semi-supervised
   learners (no package installed), and the robust high-breakdown fits (LTS, LMS, S and MM, random subsets).
 
+- `leidenAlgorithm` on a clear block model (the open item of batch 3). Three causes, compared with the paper (Traag,
+  Waltman and van Eck 2019) and with igraph's `leiden.c`, NetworkX's `leiden.py` and libleidenalg's `Optimiser.cpp`.
+  (1) The 53 and 54 "communities" were not the partition: the state's `labels` held the refined parts (the nodes of
+  the level graph) and the `communities` channel counted `level.n`; the partition was those parts mapped through
+  `levelLabels`, which `leiden` (the function) did, so it always returned 3 communities with an adjusted Rand index of
+  1 on keys 5 and 6. Now `labels` is the partition, as its doc says, the parts are a new field `nodes`, and the channel
+  counts the communities. (2) The refinement drew its merges from exp(gain / theta) with the gain divided by the total
+  weight m, so theta acted m times larger (900 on these graphs) and a singleton stayed alone about as often as it
+  merged; igraph and NetworkX take the gain in edge weight (m times the change of modularity) and libleidenalg merges
+  greedily. The gain is now in edge weight: the refined parts fall from 54 and 53 to 43 and 37. (3) A level after the
+  first stopped when no node moved, before the refined parts had merged; the paper (and igraph, NetworkX) go on while
+  the partition has fewer communities than the level graph has nodes. Without that stop, lambda 6 and degree 15 (key
+  5) gives 3 communities and an adjusted Rand index of 0.88 against Louvain's 3 and 0.86, where it gave 5 and 0.78.
+  Test: `graph/community.test.ts`. Decision: follow igraph and NetworkX on the scale of theta. For: the two references
+  that sample agree, and theta then means the same on every graph. Against: the old scale explored more on small
+  graphs; on the karate club the optimum (0.41979) is reached on 40 of 100 seeds against 45 before (NetworkX: 44), and
+  seeds 0 to 9 all miss it, so the golden test's Leiden check now takes the best of 30 seeds instead of 10 (the
+  evidence is NetworkX's own rate; ten seeds at 40% miss once in about 170 runs). The observability case of
+  `leidenAlgorithm` runs on an eight-block model, since on the karate club the run now ends after two levels and the
+  steps after its middle no longer depend on the seed. Not adopted: igraph's and leidenalg's repeated passes from the
+  found partition (tried; no change on the karate club over 100 seeds).
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
 - No option table yet for `cannyAlgorithm`, `labelPropagationAlgorithm`, `causalForestAlgorithm` and
   `exponentiatedGradientAlgorithm` (see the examples above, whose controls are the dataset's knobs meanwhile).
-- `leidenAlgorithm` splits a clear block model into dozens of communities where Louvain and label propagation recover it:
-  `contextualSbm` with 150 nodes, 3 blocks, lambda 10, degree 12 (key 5 and 6) gives Leiden 53 and 54 communities
-  (adjusted Rand index 0.07) and Louvain 3 (1.00); lambda 6, degree 15 gives Leiden 56 and 62. Not looked into (engine).
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.

@@ -1,16 +1,20 @@
 /**
  * The table of the observability test of graph: one row per indexed algorithm, and one for each function that runs one
- * of them in a single call. The graphs are the karate club, small grids, paths and bipartite graphs and a four-node flow
- * network; the failures are numbers that are not finite where the graph itself cannot hold one (a start vector, initial
+ * of them in a single call. The graphs are the karate club, small grids, paths and bipartite graphs, a four-node flow
+ * network and a block model of eight communities (where Leiden runs enough levels for its random steps to show); the failures are numbers that are not finite where the graph itself cannot hold one (a start vector, initial
  * opinions), a negative cycle and a cycle where an order is asked for. Not part of the public API: `lib/graph/observables.test.ts` reads it, with the
  * exemptions beside it.
  */
 
 import * as graph from '../lib/graph/index.ts'
 import { key } from '../lib/random/index.ts'
+import { add, eye, full, mul, toFlat } from '../lib/tensor/index.ts'
 import { failureFixture, type ObservableCase, pathCase, simulationCase, solverCase } from '../lib/trace/index.ts'
 
 const club = () => graph.karateClubGraph()
+// Eight communities of 30 nodes, edges four times likelier inside one than across.
+const blocks = () =>
+  graph.stochasticBlockModel(key(3), toFlat(full([8], 30)), add(full([8, 8], 0.03), mul(eye(8), 0.09)))
 const grid = () => graph.gridGraph(4, 4)
 const path = () => graph.pathGraph(5)
 const roads = () =>
@@ -130,7 +134,7 @@ const algorithms: ObservableCase[] = [
   }),
   solverCase('kosarajuAlgorithm', () => graph.kosarajuAlgorithm(cycles()), { steps: 60, skip: finite }),
   solverCase('kruskalAlgorithm', () => graph.kruskalAlgorithm(roads()), { skip: finite }),
-  solverCase('leidenAlgorithm', () => graph.leidenAlgorithm(club()), {
+  solverCase('leidenAlgorithm', () => graph.leidenAlgorithm(blocks()), {
     randomSteps: true,
     skip: { 'R3.stop': 'it stops when no node moves' },
   }),
