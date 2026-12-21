@@ -46,7 +46,7 @@ describe('cutting and stitching tiles', () => {
     const cut = cutTiles(image, { size: [10, 10], overlap: [0, 2], edge: 'pad', fill: -1 })
     // starts every 8 pixels: 0, 8, 16 (16 + 10 passes 25 by one column, which is the fill)
     expect(cut.offsets.map((o) => o[1])).toEqual([0, 8, 16])
-    const last = toArray(cut.tiles)[2] as number[][]
+    const last = (toArray(cut.tiles) as number[][][])[2] ?? []
     expect(last.every((row) => row[9] === -1)).toBe(true)
     const back = stitchTiles(cut.tiles, cut.offsets, cut.size, { blend: 'mean' })
     expect(largestGap(flat(back), flat(image))).toBeLessThan(1e-12)
