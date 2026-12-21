@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { asGenerated, images } from '../data/index.ts'
 import { type Tensor, tensor, toArray, toFlat } from '../tensor/index.ts'
 import { warpBoxes } from './affine.ts'
-import { coverCrop, cropToShape, letterbox, withImageShape } from './letterbox.ts'
+import { coverCrop, cropToShape, letterbox, resizeShorterSide, withImageShape } from './letterbox.ts'
 
 /** A dark picture with one bright rectangle, its box and its mask. */
 function planted(h: number, w: number, box: readonly [number, number, number, number]) {
@@ -105,6 +105,38 @@ describe('pictures brought to a shape', () => {
       [0, 3, 0],
       [0, 0, 1],
     ])
+  })
+
+  it('resizes the shorter side as torchvision does, the longer one rounded down and held under maxSize', () => {
+    // torchvision 0.29.1: F.resize(torch.zeros(1, h, w), side, max_size=m, antialias=True).shape
+    const cases: [number, number, number, number | undefined, number[]][] = [
+      [4, 6, 2, undefined, [2, 3]],
+      [6, 4, 3, undefined, [4, 3]],
+      [5, 7, 3, undefined, [3, 4]],
+      [4, 6, 2, 3, [2, 3]],
+      [4, 12, 2, 5, [1, 5]],
+      [3, 9, 4, 8, [2, 8]],
+    ]
+    for (const [h, w, side, maxSize, shape] of cases) {
+      const out = resizeShorterSide(tensor(Array.from({ length: h }, () => Array.from({ length: w }, () => 0))), side, {
+        ...(maxSize === undefined ? {} : { maxSize }),
+      })
+      expect(out.image.shape).toEqual(shape)
+      expect(out.content).toEqual([0, 0, ...shape])
+    }
+    // the pixels of torchvision's antialiased bilinear resize of arange(24) as 4 by 6, to side 2
+    const ramp = tensor(Array.from({ length: 4 }, (_, r) => Array.from({ length: 6 }, (_, c) => 6 * r + c)))
+    const out = resizeShorterSide(ramp, 2)
+    const want = [5, 6.785714285714286, 8.571428571428571, 14.428571428571427, 16.21428571428571, 18]
+    const got = Array.from(toFlat(out.image) as ArrayLike<number>)
+    expect(Math.max(...got.map((v, i) => Math.abs(v - (want[i] as number))))).toBeLessThan(1e-12)
+    expect(toArray(out.matrix)).toEqual([
+      [0.5, 0, 0],
+      [0, 0.5, 0],
+      [0, 0, 1],
+    ])
+    expect(() => resizeShorterSide(ramp, 0)).toThrow(/side/)
+    expect(() => resizeShorterSide(ramp, 2, { maxSize: 2 })).toThrow(/maxSize/)
   })
 
   it('rejects a bad shape, size, centering or mode', () => {

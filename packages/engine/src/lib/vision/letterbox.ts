@@ -204,6 +204,56 @@ export function cropToShape(x: TensorLike, size: readonly [number, number], opti
   }
 }
 
+/** Options of {@link resizeShorterSide}. */
+export interface ShorterSideOptions {
+  /** How the picture is resized (default 'bilinear'). */
+  readonly method?: imageOps.ResampleMethod
+  /** The most the longer side may be: past it, the shorter side gives way (torchvision's `max_size`). */
+  readonly maxSize?: number
+}
+
+/**
+ * Resize a picture so that its shorter side has a given length and its proportions stay (torchvision's `Resize` with one
+ * number): the longer side is the same multiple of the shorter, rounded down. With `maxSize` the longer side is held to
+ * it and the shorter shrinks in proportion.
+ *
+ * @param x - Image `[h, w]` or `[h, w, c]`.
+ * @param side - The length of the shorter side after resizing.
+ * @param options - The resize method and the most the longer side may be.
+ * @returns The resized picture, the matrix that moves points with it and where it lies (all of the output).
+ * @throws OmaiError with code `shape` for a wrong rank, `value` for a side that is not a positive whole number or a
+ *   `maxSize` that is not larger than it.
+ * @concept image-resizing
+ * @index function Resize a picture so its shorter side has a given length.
+ * @example
+ * ```ts
+ * import { zeros } from 'omai-engine/tensor'
+ * import { resizeShorterSide } from 'omai-engine/vision'
+ * resizeShorterSide(zeros([4, 6]), 2).image.shape // => [2, 3]
+ * resizeShorterSide(zeros([4, 12]), 2, { maxSize: 5 }).image.shape // => [1, 5]
+ * ```
+ */
+export function resizeShorterSide(x: TensorLike, side: number, options: ShorterSideOptions = {}): ShapedImage {
+  const image = concrete((promoteFloat(x) as [Value])[0])
+  if (image.shape.length !== 2 && image.shape.length !== 3)
+    throw new OmaiError('shape', 'resizeShorterSide: images are [h, w] or [h, w, c]')
+  const [h = 0, w = 0] = image.shape
+  if (!(Number.isInteger(side) && side > 0 && h > 0 && w > 0))
+    throw new OmaiError('value', `resizeShorterSide: the side must be a positive whole number, got ${side}`)
+  const most = options.maxSize
+  if (most !== undefined && !(Number.isInteger(most) && most > side))
+    throw new OmaiError('value', `resizeShorterSide: maxSize must be a whole number above the side, got ${most}`)
+  const [short, long] = w <= h ? [w, h] : [h, w]
+  let [newShort, newLong] = [side, Math.trunc((side * long) / short)]
+  if (most !== undefined && newLong > most) [newShort, newLong] = [Math.trunc((most * newShort) / newLong), most]
+  const [oh, ow] = w <= h ? [newLong, newShort] : [newShort, newLong]
+  return {
+    image: imageOps.resample(image, [oh, ow], { method: options.method ?? 'bilinear' }),
+    matrix: scaled(ow / w, oh / h, 0, 0),
+    content: [0, 0, oh, ow],
+  }
+}
+
 /** Options of {@link withImageShape}. */
 export interface ImageShapeOptions extends LetterboxOptions {
   /** The `[height, width]` every picture gets. */

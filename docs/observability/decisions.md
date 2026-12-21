@@ -213,10 +213,21 @@ Fixed:
 - `attributeClassifier` wrote several events of one path at one step; its inner fits are child runs now.
 - `probabilisticPca`, `factorAnalysis`, `sparsePca` and `fastIca` threw with a message that named no data.
 - `selectKBest`, `selectPercentile` and `selectByPValue` declared a knob that changed nothing.
+- Node 24.22.1 returned wrong numbers from the reference loop of `bivariate-group.test.ts` when a 64-cell run was
+  followed by a 24-cell one in the same process; with `--no-maglev` the numbers were right. It is V8's Maglev compiler,
+  and Node 24.23.0 fixes it; `mise.toml` now pins Node 24.24.0. Checked on 2026-12-21 with the recorded probe (the
+  test's flow in one plain process: EP, the reference at 64 cells, EP, the reference at 24; wrong when rho's sd comes
+  out as tau1's) and a variant with the moments in a module-level helper (library code of that shape). Wrong runs of
+  the helper variant: Node 24.22.1 (V8 13.6.233.17-node.58) 8 of 8, 24.22.2 (node.63) 7 of 8, 24.23.0 (node.66) 0 of
+  8, 24.24.0 (node.66) 0 of 12; the first probe 3 of 5 on 24.22.1 and 0 of 4 on 24.24.0. `--no-maglev` on 24.22.1: 0
+  of 8 (both probes); Node 22.23.2: 0 of 4. Node 24.23.0 adds three V8 backports (7d5eb1df2a72 from the Maglev team among them);
+  which one fixes it was not narrowed. Node 26 cannot run the engine source directly (strip-only types refuse
+  parameter properties) and the probe under `tsx` or a bundle does not reproduce even on 24.22.1, so Node 26 was not
+  judged. The repository set no flag before: no `--no-maglev` in the Makefile, `package.json` or CI (and
+  `NODE_OPTIONS` refuses the V8 flags), and the review probes added it by hand. On 24.24.0 the fast VI digest is
+  bit-identical to the accepted baseline (926 cells).
 
 Not fixed:
-- Node 24.22.1 returned wrong numbers from the reference loop of `bivariate-group.test.ts` when a 64-cell run was
-  followed by a 24-cell one in the same process; with `--no-maglev` the numbers were right.
 - `abcRejection` takes a tracer and records nothing.
 - `targetEncoder`, `linearModel` and `sparseCoder` have a default (`'auto'`, or `null`) that their declared space
   cannot express.

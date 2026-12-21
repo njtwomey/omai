@@ -6,7 +6,11 @@ import type { lines } from 'omai-render/charts'
 
 type LineSpec = Parameters<typeof lines>[0][number]
 
-/** The pieces of a fading trail: one line per piece, the oldest faintest. Each carries the same `name`, so a legend shows it once. */
+/**
+ * The pieces of a fading trail: one line per piece, the oldest faintest. The newest piece carries `name`; the older ones
+ * carry names that start with `__`, which a chart leaves out of its legend, so the legend shows the trail once, drawn as
+ * its newest piece.
+ */
 export function fadingTrail(
   x: readonly number[],
   y: readonly number[],
@@ -30,11 +34,12 @@ export function fadingTrail(
     out.push({
       x: x.slice(start, end),
       y: y.slice(start, end),
-      name: p === pieces - 1 ? o.name : `${o.name} ${p}`,
+      name: `__${o.name} ${p}`,
       width: o.width ?? 2,
       opacity: 0.08 + (0.92 * (p + 1)) / pieces,
       ...(o.colour === undefined ? {} : { colour: o.colour }),
     })
   }
-  return out
+  // The newest piece drawn (fewer than `pieces` when the path is short) is the one the legend names.
+  return out.map((piece, i) => (i === out.length - 1 ? { ...piece, name: o.name } : piece))
 }
