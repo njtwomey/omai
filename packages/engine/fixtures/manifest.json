@@ -2192,6 +2192,14 @@
       "cases": 9
     },
     {
+      "fixture": "learn/link_prediction.json",
+      "source": "oracle/cases/learn/link_prediction.py",
+      "reference": {
+        "networkx": "3.7"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "learn/mean_map.json",
       "source": "oracle/cases/learn/mean_map.py",
       "reference": {
@@ -2346,7 +2354,7 @@
       "reference": {
         "pandas": "3.1.0"
       },
-      "cases": 3
+      "cases": 4
     },
     {
       "fixture": "learn/privacy.json",

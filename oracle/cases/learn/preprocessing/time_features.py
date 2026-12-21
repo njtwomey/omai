@@ -1,5 +1,6 @@
 """Date parts and cyclical features against pandas' ``dt`` accessor: times in seconds on both sides of 1970, ISO texts
-with offsets, and the sine and cosine of each periodic part."""
+with offsets, and the sine and cosine of each periodic part; and the cyclical encoder of plain periodic columns against
+numpy's sine and cosine."""
 
 import numpy as np
 import pandas as pd
@@ -86,4 +87,24 @@ def cases() -> list[Case]:
         case("parts/all", "parts", [x], {"transform": parts[PARTS].to_numpy(dtype=np.float64)}),
         case("parts/cyclical", "cyclical_parts", [x], {"transform": np.column_stack(cycle)}, atol=1e-12),
         case("iso/days", "iso", [], {"days": days}, texts=";".join(texts)),
+        cyclical_columns(g),
     ]
+
+
+def cyclical_columns(g: np.random.Generator) -> Case:
+    """The cyclical encoder on plain columns: an hour (period 24), a weekday (7), a bearing (360) and a column left as
+    it is; each periodic value goes to numpy's sine and cosine of 2 pi v / P, its two columns in place of its one."""
+    x = np.column_stack(
+        [g.uniform(0, 48, 20), g.integers(0, 7, 20).astype(np.float64), g.uniform(-360, 720, 20), g.normal(size=20)]
+    )
+    periods: list[float | None] = [24.0, 7.0, 360.0, None]
+    columns: list[FloatArray] = []
+    for j, period in enumerate(periods):
+        if period is None:
+            columns.append(x[:, j])
+        else:
+            angle = 2 * np.pi * x[:, j] / period
+            columns.extend([np.sin(angle), np.cos(angle)])
+    return case(
+        "cyclical/columns", "cyclical", [x], {"transform": np.column_stack(columns)}, atol=1e-12, periods=periods
+    )
