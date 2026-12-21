@@ -14,7 +14,7 @@ import { circle, line, path, rect, type Scene, type SceneNode, scene, timeline }
 import { asTensor, fromStorage, toFlat } from 'omai-engine/tensor'
 import { Log, metricSeries } from 'omai-engine/trace'
 import { cartesian, lines, points } from 'omai-render/charts'
-import { MUTED, mix, PAPER, tab } from '../../_shared/colours.ts'
+import { type Mode, MUTED, mix, PAPER, tab } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel, panelFigure } from '../../_shared/figure.tsx'
 import { pixelText, pixelTextWidth } from '../../_shared/pixel-text.ts'
@@ -233,7 +233,7 @@ function frame(r: Result, i: number): Scene {
   return scene(W, H, nodes)
 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const last = result.steps.length - 1
   const yLo = Math.min(...result.y, ...result.truth) - 0.12
   const yHi = Math.max(...result.y, ...result.truth) + 0.12
@@ -241,58 +241,83 @@ export function View({ result }: { result: Result }) {
   const hi = result.grid.at(-1) ?? 1
   const main = cartesian(
     [
-      points([{ x: [...result.x], y: [...result.y], name: 'data', colour: POINT, opacity: 0.55 }]),
-      lines([{ x: [...result.grid], y: [...result.truth], name: 'truth', colour: TRUTH, width: 2, dash: 'dashed' }]),
+      points([{ x: [...result.x], y: [...result.y], name: 'data', colour: POINT, opacity: 0.55 }], { mode }),
+      lines([{ x: [...result.grid], y: [...result.truth], name: 'truth', colour: TRUTH, width: 2, dash: 'dashed' }], {
+        mode,
+      }),
       ...(result.bases[last] ?? []).map((basis, k) =>
-        lines([
+        lines(
+          [
+            {
+              x: [...result.grid],
+              y: [...basis],
+              name: k === 0 ? 'weighted basis' : '',
+              colour: FIT,
+              width: 1.2,
+              dash: 'dotted',
+              opacity: 0.55,
+            },
+          ],
+          { mode },
+        ),
+      ),
+      lines(
+        [
           {
             x: [...result.grid],
-            y: [...basis],
-            name: k === 0 ? 'weighted basis' : '',
-            colour: FIT,
-            width: 1.2,
+            y: [...result.classic],
+            name: 'classic GAM (REML)',
+            colour: CLASSIC,
+            width: 1.6,
             dash: 'dotted',
-            opacity: 0.55,
           },
-        ]),
+        ],
+        { mode },
       ),
-      lines([
-        {
-          x: [...result.grid],
-          y: [...result.classic],
-          name: 'classic GAM (REML)',
-          colour: CLASSIC,
-          width: 1.6,
-          dash: 'dotted',
-        },
-      ]),
-      lines([
-        { x: [...result.grid], y: [...(result.curves[last] ?? [])], name: 'spline, no penalty', colour: FIT, width: 3 },
-      ]),
-      points([
-        {
-          x: [...(result.knots[last] ?? [])],
-          y: (result.knots[last] ?? []).map(() => yLo + 0.05),
-          name: 'knots',
-          colour: FIT,
-        },
-      ]),
+      lines(
+        [
+          {
+            x: [...result.grid],
+            y: [...(result.curves[last] ?? [])],
+            name: 'spline, no penalty',
+            colour: FIT,
+            width: 3,
+          },
+        ],
+        { mode },
+      ),
+      points(
+        [
+          {
+            x: [...(result.knots[last] ?? [])],
+            y: (result.knots[last] ?? []).map(() => yLo + 0.05),
+            name: 'knots',
+            colour: FIT,
+          },
+        ],
+        { mode },
+      ),
     ],
     {
-      figure: panelFigure(710, 420),
+      mode,
+      figure: panelFigure(710, 420, mode),
       x: { label: 'x', limits: [lo, hi] },
       y: { label: 'effect', limits: [yLo, yHi] },
       legend: true,
     },
   )
-  const loss = cartesian([lines([{ y: [...result.loss], name: 'training loss', colour: 'tab0', width: 2 }])], {
-    figure: panelFigure(320, 420),
-    x: { label: 'step' },
-    y: { label: 'loss', scale: 'log' },
-    legend: false,
-  })
+  const loss = cartesian(
+    [lines([{ y: [...result.loss], name: 'training loss', colour: 'tab0', width: 2 }], { mode })],
+    {
+      mode,
+      figure: panelFigure(320, 420, mode),
+      x: { label: 'step' },
+      y: { label: 'loss', scale: 'log' },
+      legend: false,
+    },
+  )
   return (
-    <Figure width={1040} height={430} title={meta.alt}>
+    <Figure mode={mode} width={1040} height={430} title={meta.alt}>
       <Panel x={0} width={710} height={420} still={main} />
       <Panel x={720} width={320} height={420} still={loss} />
     </Figure>

@@ -10,6 +10,7 @@ import { key } from 'omai-engine/random'
 import { metricSeries, type Run, recorder, runAlgorithm, tracePolicy } from 'omai-engine/trace'
 import { barChart } from 'omai-render/charts'
 import { runsChart } from 'omai-render/trace'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { panelFigure, Row } from '../../_shared/figure.tsx'
 
@@ -73,11 +74,12 @@ function countArms(tape: Run): number[] {
   return counts
 }
 
-export function View({ result }: { result: Record<Strategy, Run> }) {
+export function View({ result, mode = 'light' }: { result: Record<Strategy, Run>; at?: number; mode?: Mode }) {
   const names = Object.keys(result) as Strategy[]
   return (
     <Row
       alt={meta.alt}
+      mode={mode}
       width={470}
       height={320}
       panels={[
@@ -86,7 +88,7 @@ export function View({ result }: { result: Record<Strategy, Run> }) {
           still: runsChart(
             names.map((name) => ({ name, run: result[name] })),
             'bandit/regret',
-            { figure: panelFigure(470, 320), y: { label: 'regret' } },
+            { mode, figure: panelFigure(470, 320, mode), y: { label: 'regret' } },
           ),
         },
         {
@@ -94,7 +96,7 @@ export function View({ result }: { result: Record<Strategy, Run> }) {
           still: barChart(
             probabilities.map((p) => `p = ${p}`),
             names.map((name) => ({ name, values: countArms(result[name]) })),
-            { figure: panelFigure(470, 320), legend: true, y: { label: 'pulls' } },
+            { mode, figure: panelFigure(470, 320, mode), legend: true, y: { label: 'pulls' } },
           ),
         },
       ]}

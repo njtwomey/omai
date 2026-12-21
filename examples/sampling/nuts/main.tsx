@@ -10,6 +10,7 @@ import { banana, type Chains, nuts, parameterDraws, summary, thin } from 'omai-e
 import { toFlat } from 'omai-engine/tensor'
 import { filtered, type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { cartesian, contours, lines, points } from 'omai-render/charts'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { panelFigure, Row } from '../../_shared/figure.tsx'
 
@@ -70,7 +71,7 @@ const padded = (values: ArrayLike<number>): [number, number] => {
 const coordinate = (c: Chains, chain: number, dim: number): number[] =>
   toFlat(parameterDraws(c, dim)).slice(chain * c.numDraws, (chain + 1) * c.numDraws)
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const { chains } = result
   const X = padded(toFlat(parameterDraws(chains, 0)))
   const Y = padded(toFlat(parameterDraws(chains, 1)))
@@ -81,6 +82,7 @@ export function View({ result }: { result: Result }) {
   const sparse = thin(chains, 10) // a tenth of the draws, so the scatter stays readable
   const chainIds = Array.from({ length: chains.numChains }, (_, i) => i)
   const surface = contours(density, {
+    mode,
     x: xs,
     y: ys,
     levels: [0.011, 0.135, 0.607].map((r) => r * peak), // where a Gaussian's density is 3, 2 and 1 sd out
@@ -94,18 +96,24 @@ export function View({ result }: { result: Result }) {
       name: `chain ${i + 1}`,
       size: 5,
     })),
+    { mode },
   )
-  const trace = lines(chainIds.map((i) => ({ y: coordinate(chains, i, 0), name: `chain ${i + 1}`, width: 1 })))
+  const trace = lines(
+    chainIds.map((i) => ({ y: coordinate(chains, i, 0), name: `chain ${i + 1}`, width: 1 })),
+    { mode },
+  )
   return (
     <Row
       alt={meta.alt}
+      mode={mode}
       width={470}
       height={340}
       panels={[
         {
           title: 'draws over the true density',
           still: cartesian([surface, samples], {
-            figure: panelFigure(470, 340),
+            mode,
+            figure: panelFigure(470, 340, mode),
             x: { label: 'x[0]', limits: X },
             y: { label: 'x[1]', limits: Y },
             legend: true,
@@ -114,7 +122,8 @@ export function View({ result }: { result: Result }) {
         {
           title: `trace of x[0]: R-hat ${result.rhat.toFixed(3)}, effective sample size ${result.ess.toFixed(0)}`,
           still: cartesian([trace], {
-            figure: panelFigure(470, 340),
+            mode,
+            figure: panelFigure(470, 340, mode),
             x: { label: 'draw' },
             y: { label: 'x[0]' },
             legend: true,

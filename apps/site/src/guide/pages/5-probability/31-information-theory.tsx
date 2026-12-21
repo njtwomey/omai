@@ -17,7 +17,7 @@ export const recipe: GuidePage = {
     'The estimates follow the exact curve closely. Mutual information grows slowly at small correlations and without bound as the correlation goes to 1, where one variable fixes the other.',
   ],
   api: ['information'],
-  examples: [],
+  examples: ['information/lz77'],
   next: [
     'Use 100 samples instead of 500 and see the estimates scatter.',
     'Make y = x² + noise: the correlation is near zero, but the mutual information is not.',

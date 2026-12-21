@@ -98,7 +98,10 @@ describe('heatmap', () => {
     const s = opt(l.series[0])
     const el = s.renderItem({}, api)
     expect(el.style.image.startsWith('data:image/png;base64,')).toBe(true)
-    expect(el.style).toMatchObject({ x: -1, y: 1, width: 2, height: -1 })
+    // Drawn at its own size in pixels and scaled onto the data rectangle (x from -1 to 1, y from 1 down to 0).
+    expect(el).toMatchObject({ x: -1, y: 1 })
+    expect(el.scaleX * el.style.width).toBeCloseTo(2)
+    expect(el.scaleY * el.style.height).toBeCloseTo(-1)
     expect(l.colourBar).toMatchObject({ min: 0, max: 3, target: 1, label: 'p' })
   })
   it('makes blocky cells, filled contours and diverging ramps on request', () => {

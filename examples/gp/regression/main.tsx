@@ -14,6 +14,7 @@ import { key } from 'omai-engine/random'
 import { tensor, toFlat } from 'omai-engine/tensor'
 import { Log } from 'omai-engine/trace'
 import { stillOf } from 'omai-render/views'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel, panelFigure } from '../../_shared/figure.tsx'
 
@@ -82,22 +83,22 @@ export function run(): Outcome<Result> {
   }
 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   return (
-    <Figure width={1160} height={436} title={meta.alt}>
+    <Figure mode={mode} width={1160} height={436} title={meta.alt}>
       <Panel
         x={0}
         width={580}
         height={400}
         title={result.initialTitle}
-        still={stillOf(result.initial, { mode: 'light', figure: panelFigure(580, 400) })}
+        still={stillOf(result.initial, { mode, figure: panelFigure(580, 400, mode) })}
       />
       <Panel
         x={580}
         width={580}
         height={400}
         title={result.learnedTitle}
-        still={stillOf(result.learned, { mode: 'light', figure: panelFigure(580, 400) })}
+        still={stillOf(result.learned, { mode, figure: panelFigure(580, 400, mode) })}
       />
     </Figure>
   )

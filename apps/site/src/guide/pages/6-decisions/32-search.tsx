@@ -15,7 +15,7 @@ export const recipe: GuidePage = {
     'Below, a maze is carved by the recursive backtracker and A* finds the shortest way from the start (S) to the far corner, guided by the distance left to the goal.',
   ],
   reading: [
-    'The lighter cells are the ones A* reached; the line is the path it returned. A* leaves a large part of the maze unexplored, because the heuristic tells it those cells cannot lead to a shorter path.',
+    'The shaded cells are the ones A* reached; the line is the path it returned. A* leaves a large part of the maze unexplored, because the heuristic tells it those cells cannot lead to a shorter path.',
   ],
   api: ['search', 'problems', 'worlds'],
   examples: ['search/maze', 'search/motion-planning'],

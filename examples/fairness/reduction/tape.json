@@ -1,0 +1,222 @@
+{
+  "schema": "omai.run/1",
+  "events": [
+    {
+      "type": "run",
+      "runId": "exponentiated-gradient-reduction:0",
+      "name": "exponentiated-gradient-reduction",
+      "seed": 0,
+      "version": "0.1.19",
+      "config": {
+        "constraint": "demographicParity",
+        "epsilon": 0.01,
+        "iterations": 50,
+        "rows": 1000
+      },
+      "channels": {
+        "metrics": {
+          "eg/classifier": {
+            "description": "the index of the best response used this iteration (a new one when the learner found a better)"
+          },
+          "eg/error": {
+            "description": "the error of the mixture (the randomised classifier) this iteration",
+            "direction": "lower",
+            "quantity": "objective"
+          },
+          "eg/violation": {
+            "description": "the largest constraint violation of the mixture this iteration",
+            "direction": "lower"
+          },
+          "eg/lambda": {
+            "description": "the largest net price on a constraint"
+          },
+          "eg/gap": {
+            "description": "the duality gap of the mixture this iteration",
+            "direction": "lower",
+            "quantity": "gap"
+          },
+          "eg/mixture": {
+            "description": "classifiers kept so far (the mixture draws from these)"
+          }
+        },
+        "tensors": {},
+        "messages": {},
+        "episodes": false,
+        "frames": false
+      }
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":0,"name":"eg/classifier","value":0},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":0,"name":"eg/error","value":0.24},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 0,
+      "name": "eg/violation",
+      "value": 0.1446107382550335
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":0,"name":"eg/lambda","value":0},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 0,
+      "name": "eg/gap",
+      "value": 13.46107382550335
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":0,"name":"eg/mixture","value":1},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":1,"name":"eg/classifier","value":1},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":1,"name":"eg/error","value":0.2355},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 1,
+      "name": "eg/violation",
+      "value": 0.11341946308724826
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 1,
+      "name": "eg/lambda",
+      "value": 0.11568389566009785
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 1,
+      "name": "eg/gap",
+      "value": 10.334886364667653
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":1,"name":"eg/mixture","value":3},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":2,"name":"eg/classifier","value":3},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 2,
+      "name": "eg/error",
+      "value": 0.2658827518588132
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 2,
+      "name": "eg/violation",
+      "value": 0.010000000000000675
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 2,
+      "name": "eg/lambda",
+      "value": 0.18145636248030073
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 2,
+      "name": "eg/gap",
+      "value": 0.09037993300106295
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":2,"name":"eg/mixture","value":5},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":3,"name":"eg/classifier","value":5},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 3,
+      "name": "eg/error",
+      "value": 0.2401348135656735
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 3,
+      "name": "eg/violation",
+      "value": 0.009999999999999731
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 3,
+      "name": "eg/lambda",
+      "value": 0.2370931100952447
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 3,
+      "name": "eg/gap",
+      "value": 1.1379786002407855e-15
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":3,"name":"eg/mixture","value":8},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":4,"name":"eg/classifier","value":3},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 4,
+      "name": "eg/error",
+      "value": 0.2401348135656735
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 4,
+      "name": "eg/violation",
+      "value": 0.009999999999999731
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 4,
+      "name": "eg/lambda",
+      "value": 0.17812426382058533
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 4,
+      "name": "eg/gap",
+      "value": 1.1379786002407855e-15
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":4,"name":"eg/mixture","value":8},
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":5,"name":"eg/classifier","value":8},
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 5,
+      "name": "eg/error",
+      "value": 0.23975569117504614
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 5,
+      "name": "eg/violation",
+      "value": 0.009999999999999787
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 5,
+      "name": "eg/lambda",
+      "value": 0.23375669834788937
+    },
+    {
+      "type": "metric",
+      "runId": "exponentiated-gradient-reduction:0",
+      "step": 5,
+      "name": "eg/gap",
+      "value": 5.273559366969494e-16
+    },
+    {"type":"metric","runId":"exponentiated-gradient-reduction:0","step":5,"name":"eg/mixture","value":9},
+    {
+      "type": "end",
+      "runId": "exponentiated-gradient-reduction:0",
+      "status": "converged",
+      "steps": 6,
+      "summary": {
+        "stopValue": 5.273559366969494e-16,
+        "stopTolerance": 0.006756156129460427
+      },
+      "reason": "duality gap below nu (5.27e-16 against 0.00676)"
+    }
+  ]
+}

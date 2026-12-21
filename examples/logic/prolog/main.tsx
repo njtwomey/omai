@@ -8,7 +8,7 @@ import { consult, type SolveResult, sldTree, solve } from 'omai-engine/logic'
 import type { Structure } from 'omai-engine/scene'
 import { policies, type Run, recorder } from 'omai-engine/trace'
 import { diagram } from 'omai-render/structures'
-import { INK } from '../../_shared/colours.ts'
+import { inkOf, type Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 
@@ -72,7 +72,7 @@ function clauseLines(): string[] {
     })
 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const scene = diagram(result.tree, { layout: 'layered', direction: 'down', rankSep: 90, nodeSep: 60 })
   const left = 400
   const lines: { text: string; bold?: boolean; gap?: number }[] = [
@@ -100,8 +100,8 @@ export function View({ result }: { result: Result }) {
   })
   const height = Math.max(scene.height + 30, y + 20)
   return (
-    <Figure width={left + scene.width + 40} height={height} title={meta.alt}>
-      <text x={20} y={22} fontFamily="system-ui, sans-serif" fontSize={14} fontWeight={600} fill={INK}>
+    <Figure mode={mode} width={left + scene.width + 40} height={height} title={meta.alt}>
+      <text x={20} y={22} fontFamily="system-ui, sans-serif" fontSize={14} fontWeight={600} fill={inkOf(mode)}>
         A Prolog program and the search that answers one question
       </text>
       {placed.map((l) => (
@@ -112,7 +112,7 @@ export function View({ result }: { result: Result }) {
           fontFamily={l.bold ? 'system-ui, sans-serif' : 'ui-monospace, Menlo, monospace'}
           fontSize={l.bold ? 13 : 12}
           fontWeight={l.bold ? 600 : 400}
-          fill={INK}
+          fill={inkOf(mode)}
         >
           {l.text}
         </text>

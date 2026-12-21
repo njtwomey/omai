@@ -15,10 +15,10 @@ export const recipe: GuidePage = {
     'Below, the karate club network (34 members, 78 friendships) is split into communities by Louvain, and its adjacency matrix is drawn with the members ordered by community.',
   ],
   reading: [
-    'Each dark cell is a friendship. Ordered by community, the matrix shows dense blocks on the diagonal: most friendships fall inside a community, which is what Louvain maximises (modularity).',
+    'Each bright cell is a friendship. Ordered by community, the matrix shows dense blocks on the diagonal: most friendships fall inside a community, which is what Louvain maximises (modularity).',
   ],
   api: ['graph', 'embedding'],
-  examples: [],
+  examples: ['graph/communities'],
   next: [
     "Rank the members with `pagerank` and compare the top two with the club's two leaders, members 0 and 33.",
     'Run `girvanNewmanAlgorithm` step by step and watch the club split.',

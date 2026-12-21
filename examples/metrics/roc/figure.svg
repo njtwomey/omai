@@ -59,22 +59,22 @@ cursor:pointer;
 </style>
 </svg></svg><text x="600" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">precision-recall curve</text><svg x="400" y="26" width="400" height="330" overflow="visible"><svg width="400" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 330">
 <rect width="400" height="330" x="0" y="0" fill="#ffffff"></rect>
-<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 235.5L380 235.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 185.5L380 185.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 134.5L380 134.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 83.5L380 83.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 33.5L380 33.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 235.5L380 235.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 185.5L380 185.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 134.5L380 134.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 83.5L380 83.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56 33.5L380 33.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
+<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">precision</text>
-<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5.5" transform="translate(218 314)" fill="#525252">recall</text>
-<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr1-cls-0"></path>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 235.4118)" fill="#737373">0.2</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 184.8235)" fill="#737373">0.4</text>
@@ -87,29 +87,29 @@ cursor:pointer;
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(250.4 294)" fill="#737373">0.6</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(315.2 294)" fill="#737373">0.8</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(380 294)" fill="#737373">1</text>
-<g clip-path="url(#zr0-c0)">
-<path d="M56 159.5L380 159.5" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<g clip-path="url(#zr1-c0)">
+<path d="M56 159.5L380 159.5" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
 </g>
-<g clip-path="url(#zr0-c1)">
-<path d="M380 159.5L380 158.7L380 157.8L380 156.9L380 156.1L380 155.2L380 154.3L380 153.3L380 152.4L380 151.5L380 150.5L380 149.5L380 148.5L380 147.5L380 146.5L380 145.5L380 144.4L380 143.4L380 142.3L380 141.2L380 140.1L380 138.9L380 137.8L380 136.6L380 135.4L380 134.2L380 133L380 131.8L380 130.5L380 129.2L380 127.9L380 126.6L380 125.2L380 123.9L380 122.5L380 121.8L380 121L380 120.3L380 119.6L380 118.9L380 118.1L380 117.4L380 116.6L380 115.9L380 115.1L380 114.3L380 113.5L380 112.8L377.8 113.1L377.8 112.3L377.8 111.5L377.8 110.7L377.8 109.9L377.8 109.1L375.7 109.4L375.7 108.6L375.7 107.7L375.7 106.9L375.7 106L375.7 105.2L375.7 104.3L375.7 103.4L375.7 102.5L375.7 101.6L375.7 100.7L375.7 99.8L375.7 98.8L375.7 97.9L375.7 96.9L375.7 96L375.7 95L375.7 94L375.7 93L375.7 92L375.7 91L375.7 90L375.7 89L375.7 87.9L375.7 86.9L375.7 85.8L375.7 84.7L375.7 83.6L375.7 82.5L375.7 81.4L373.5 81.7L373.5 80.6L373.5 79.4L371.4 79.7L371.4 78.5L371.4 77.4L371.4 76.2L371.4 75L369.2 75.2L369.2 74L369.2 72.8L369.2 71.5L369.2 70.3L369.2 69L369.2 67.7L369.2 66.4L369.2 65.1L367 65.3L364.9 65.4L362.7 65.6L362.7 64.3L360.6 64.5L358.4 64.7L358.4 63.3L356.2 63.5L356.2 62.1L356.2 60.6L354.1 60.8L351.9 61L349.8 61.2L349.8 59.7L349.8 58.2L349.8 56.7L347.6 56.8L347.6 55.3L345.4 55.4L345.4 53.8L345.4 52.2L343.3 52.4L343.3 50.7L341.1 50.9L341.1 49.2L341.1 47.5L339 47.6L336.8 47.7L334.6 47.8L332.5 47.9L330.3 48L330.3 46.3L328.2 46.4L328.2 44.6L326 44.6L323.8 44.7L321.7 44.8L319.5 44.9L317.4 45L315.2 45.1L313 45.2L313 43.3L310.9 43.3L308.7 43.4L308.7 41.4L306.6 41.5L304.4 41.6L302.2 41.6L300.1 41.7L297.9 41.8L295.8 41.9L293.6 41.9L293.6 39.8L291.4 39.8L291.4 37.6L289.3 37.7L287.1 37.7L285 37.7L282.8 37.8L280.6 37.8L278.5 37.9L278.5 35.5L276.3 35.5L274.2 35.5L272 35.6L269.8 35.6L267.7 35.6L265.5 35.6L263.4 35.7L261.2 35.7L259 35.7L256.9 35.7L254.7 35.8L252.6 35.8L252.6 33.1L250.4 33.1L248.2 33.1L246.1 33.1L243.9 33.1L241.8 33.1L239.6 33.1L237.4 33.1L235.3 33.1L233.1 33.1L231 33.1L228.8 33.1L226.6 33.1L224.5 33.1L222.3 33.1L220.2 33.1L218 33.1L215.8 33.1L213.7 33.1L211.5 33.1L209.4 33.1L207.2 33.1L205 33.1L202.9 33.1L200.7 33.1L198.6 33.1L196.4 33.1L194.2 33.1L192.1 33.1L189.9 33.1L187.8 33.1L185.6 33.1L183.4 33.1L181.3 33.1L179.1 33.1L177 33.1L174.8 33.1L172.6 33.1L170.5 33.1L168.3 33.1L166.2 33.1L164 33.1L161.8 33.1L159.7 33.1L157.5 33.1L155.4 33.1L153.2 33.1L151 33.1L148.9 33.1L146.7 33.1L144.6 33.1L142.4 33.1L140.2 33.1L138.1 33.1L135.9 33.1L133.8 33.1L131.6 33.1L129.4 33.1L127.3 33.1L125.1 33.1L123 33.1L120.8 33.1L118.6 33.1L116.5 33.1L114.3 33.1L112.2 33.1L110 33.1L107.8 33.1L105.7 33.1L103.5 33.1L101.4 33.1L99.2 33.1L97 33.1L94.9 33.1L92.7 33.1L90.6 33.1L88.4 33.1L86.2 33.1L84.1 33.1L81.9 33.1L79.8 33.1L77.6 33.1L75.4 33.1L73.3 33.1L71.1 33.1L69 33.1L66.8 33.1L64.6 33.1L62.5 33.1L60.3 33.1L58.2 33.1L56 33.1" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<g clip-path="url(#zr1-c1)">
+<path d="M380 159.5L380 158.7L380 157.8L380 156.9L380 156.1L380 155.2L380 154.3L380 153.3L380 152.4L380 151.5L380 150.5L380 149.5L380 148.5L380 147.5L380 146.5L380 145.5L380 144.4L380 143.4L380 142.3L380 141.2L380 140.1L380 138.9L380 137.8L380 136.6L380 135.4L380 134.2L380 133L380 131.8L380 130.5L380 129.2L380 127.9L380 126.6L380 125.2L380 123.9L380 122.5L380 121.8L380 121L380 120.3L380 119.6L380 118.9L380 118.1L380 117.4L380 116.6L380 115.9L380 115.1L380 114.3L380 113.5L380 112.8L377.8 113.1L377.8 112.3L377.8 111.5L377.8 110.7L377.8 109.9L377.8 109.1L375.7 109.4L375.7 108.6L375.7 107.7L375.7 106.9L375.7 106L375.7 105.2L375.7 104.3L375.7 103.4L375.7 102.5L375.7 101.6L375.7 100.7L375.7 99.8L375.7 98.8L375.7 97.9L375.7 96.9L375.7 96L375.7 95L375.7 94L375.7 93L375.7 92L375.7 91L375.7 90L375.7 89L375.7 87.9L375.7 86.9L375.7 85.8L375.7 84.7L375.7 83.6L375.7 82.5L375.7 81.4L373.5 81.7L373.5 80.6L373.5 79.4L371.4 79.7L371.4 78.5L371.4 77.4L371.4 76.2L371.4 75L369.2 75.2L369.2 74L369.2 72.8L369.2 71.5L369.2 70.3L369.2 69L369.2 67.7L369.2 66.4L369.2 65.1L367 65.3L364.9 65.4L362.7 65.6L362.7 64.3L360.6 64.5L358.4 64.7L358.4 63.3L356.2 63.5L356.2 62.1L356.2 60.6L354.1 60.8L351.9 61L349.8 61.2L349.8 59.7L349.8 58.2L349.8 56.7L347.6 56.8L347.6 55.3L345.4 55.4L345.4 53.8L345.4 52.2L343.3 52.4L343.3 50.7L341.1 50.9L341.1 49.2L341.1 47.5L339 47.6L336.8 47.7L334.6 47.8L332.5 47.9L330.3 48L330.3 46.3L328.2 46.4L328.2 44.6L326 44.6L323.8 44.7L321.7 44.8L319.5 44.9L317.4 45L315.2 45.1L313 45.2L313 43.3L310.9 43.3L308.7 43.4L308.7 41.4L306.6 41.5L304.4 41.6L302.2 41.6L300.1 41.7L297.9 41.8L295.8 41.9L293.6 41.9L293.6 39.8L291.4 39.8L291.4 37.6L289.3 37.7L287.1 37.7L285 37.7L282.8 37.8L280.6 37.8L278.5 37.9L278.5 35.5L276.3 35.5L274.2 35.5L272 35.6L269.8 35.6L267.7 35.6L265.5 35.6L263.4 35.7L261.2 35.7L259 35.7L256.9 35.7L254.7 35.8L252.6 35.8L252.6 33.1L250.4 33.1L248.2 33.1L246.1 33.1L243.9 33.1L241.8 33.1L239.6 33.1L237.4 33.1L235.3 33.1L233.1 33.1L231 33.1L228.8 33.1L226.6 33.1L224.5 33.1L222.3 33.1L220.2 33.1L218 33.1L215.8 33.1L213.7 33.1L211.5 33.1L209.4 33.1L207.2 33.1L205 33.1L202.9 33.1L200.7 33.1L198.6 33.1L196.4 33.1L194.2 33.1L192.1 33.1L189.9 33.1L187.8 33.1L185.6 33.1L183.4 33.1L181.3 33.1L179.1 33.1L177 33.1L174.8 33.1L172.6 33.1L170.5 33.1L168.3 33.1L166.2 33.1L164 33.1L161.8 33.1L159.7 33.1L157.5 33.1L155.4 33.1L153.2 33.1L151 33.1L148.9 33.1L146.7 33.1L144.6 33.1L142.4 33.1L140.2 33.1L138.1 33.1L135.9 33.1L133.8 33.1L131.6 33.1L129.4 33.1L127.3 33.1L125.1 33.1L123 33.1L120.8 33.1L118.6 33.1L116.5 33.1L114.3 33.1L112.2 33.1L110 33.1L107.8 33.1L105.7 33.1L103.5 33.1L101.4 33.1L99.2 33.1L97 33.1L94.9 33.1L92.7 33.1L90.6 33.1L88.4 33.1L86.2 33.1L84.1 33.1L81.9 33.1L79.8 33.1L77.6 33.1L75.4 33.1L73.3 33.1L71.1 33.1L69 33.1L66.8 33.1L64.6 33.1L62.5 33.1L60.3 33.1L58.2 33.1L56 33.1" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
 </g>
 <defs >
-<clipPath id="zr0-c0">
-<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr0-cls-2"></path>
+<clipPath id="zr1-c0">
+<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr1-cls-2"></path>
 </clipPath>
-<clipPath id="zr0-c1">
-<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr0-cls-2"></path>
+<clipPath id="zr1-c1">
+<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr1-cls-2"></path>
 </clipPath>
 </defs>
 <style ><![CDATA[
-.zr0-cls-0:hover {
+.zr1-cls-0:hover {
 pointer-events:none;
 }
-.zr0-cls-2:hover {
+.zr1-cls-2:hover {
 cursor:pointer;
 fill:rgba(0,0,0,1);
 }
-.zr0-cls-1:hover {
+.zr1-cls-1:hover {
 cursor:pointer;
 }
 
@@ -118,22 +118,22 @@ cursor:pointer;
 </style>
 </svg></svg><text x="1000" y="19" text-anchor="middle" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a">precision-recall gain curve</text><svg x="800" y="26" width="400" height="330" overflow="visible"><svg width="400" height="330" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" viewBox="0 0 400 330">
 <rect width="400" height="330" x="0" y="0" fill="#ffffff"></rect>
-<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 234.5L380 234.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 183.5L380 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 131.5L380 131.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 79.5L380 79.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56 28.5L380 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
-<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr0-cls-0"></path>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M56 234.5L380 234.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M56 183.5L380 183.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M56 131.5L380 131.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M56 79.5L380 79.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M56 28.5L380 28.5" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M56.5 28L56.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M121.5 28L121.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M185.5 28L185.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M250.5 28L250.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M315.5 28L315.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
+<path d="M380.5 28L380.5 286" fill="none" pointer-events="visible" stroke="#e5e5e5" class="zr2-cls-0"></path>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="-5.5" transform="matrix(0,-1,1,0,14,157)" fill="#525252">precision gain</text>
-<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M56.5 286L56.5 28" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr2-cls-0"></path>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" y="5.5" transform="translate(218 314)" fill="#525252">recall gain</text>
-<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr0-cls-0"></path>
+<path d="M56 286.5L380 286.5" fill="none" pointer-events="visible" stroke="#d4d4d4" stroke-linecap="round" class="zr2-cls-0"></path>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 286)" fill="#737373">0</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 234.4)" fill="#737373">0.2</text>
 <text dominant-baseline="central" text-anchor="end" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" transform="translate(48 182.8)" fill="#737373">0.4</text>
@@ -146,29 +146,29 @@ cursor:pointer;
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(250.4 294)" fill="#737373">0.6</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(315.2 294)" fill="#737373">0.8</text>
 <text dominant-baseline="central" text-anchor="middle" style="font-size:10px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" y="5" transform="translate(380 294)" fill="#737373">1</text>
-<g clip-path="url(#zr0-c0)">
-<path d="M56 28L380 286" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<g clip-path="url(#zr2-c0)">
+<path d="M56 28L380 286" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" stroke-linejoin="bevel" class="zr2-cls-1"></path>
 </g>
-<g clip-path="url(#zr0-c1)">
-<path d="M56 28L64.5 28L72.8 28L80.9 28L88.8 28L96.5 28L104 28L111.3 28L118.5 28L125.4 28L132.2 28L138.9 28L145.4 28L151.7 28L157.9 28L164 28L169.9 28L169.9 30.8L175.7 30.8L181.4 30.8L187 30.7L192.4 30.7L197.8 30.7L203 30.7L208.1 30.6L213.1 30.6L218 30.6L222.8 30.6L227.5 30.5L232.2 30.5L232.2 33L236.7 33L241.1 32.9L245.5 32.9L249.8 32.8L254 32.8L258.1 32.7L258.1 35.1L262.2 35L262.2 37.4L266.2 37.3L270.1 37.2L273.9 37.1L277.7 37.1L281.4 37L285 36.9L288.6 36.8L288.6 39L292.1 38.9L295.6 38.8L295.6 41L299 40.9L302.3 40.8L305.6 40.7L308.9 40.6L312.1 40.5L315.2 40.4L318.3 40.3L318.3 42.3L321.3 42.2L321.3 44.3L324.3 44.1L327.3 44L330.2 43.9L333 43.8L335.8 43.6L335.8 45.6L335.8 47.5L338.6 47.4L338.6 49.3L341.3 49.2L341.3 51.1L341.3 53L344 52.8L344 54.8L346.6 54.6L346.6 56.5L346.6 58.4L346.6 60.3L349.3 60L351.8 59.8L354.4 59.6L354.4 61.4L354.4 63.3L356.9 63L356.9 64.9L359.3 64.6L361.7 64.3L361.7 66.2L364.1 65.9L366.5 65.6L368.8 65.4L368.8 67.1L368.8 68.9L368.8 70.7L368.8 72.5L368.8 74.3L368.8 76L368.8 77.8L368.8 79.6L371.1 79.2L371.1 81L371.1 82.8L371.1 84.5L371.1 86.3L373.4 85.9L373.4 87.7L373.4 89.4L375.6 89L375.6 90.8L375.6 92.5L375.6 94.2L375.6 96L375.6 97.7L375.6 99.5L375.6 101.2L375.6 103L375.6 104.7L375.6 106.4L375.6 108.2L375.6 109.9L375.6 111.7L375.6 113.4L375.6 115.2L375.6 116.9L375.6 118.6L375.6 120.4L375.6 122.1L375.6 123.9L375.6 125.6L375.6 127.4L375.6 129.1L375.6 130.9L375.6 132.6L375.6 134.3L375.6 136.1L375.6 137.8L375.6 139.6L377.8 138.8L377.8 140.6L377.8 142.3L377.8 144L377.8 145.7L377.8 147.5L380 146.7L380 148.4L380 150.1L380 151.8L380 153.6L380 155.3L380 157L380 158.7L380 160.4L380 162.2L380 163.9L380 165.6L380 167.3L380 169L380 170.8L380 172.5L380 174.2L380 175.9L380 177.6L380 179.4L380 181.1L380 182.8L380 184.5L380 186.2L380 188L380 189.7L380 191.4L380 193.1L380 194.8L380 196.6L380 198.3L380 200L380 201.7L380 203.4L380 205.2L380 206.9L380 208.6L380 210.3L380 212L380 213.8L380 215.5L380 217.2L380 218.9L380 220.6L380 222.4L380 224.1L380 225.8L380 227.5L380 229.2L380 231L380 232.7L380 234.4L380 236.1L380 237.8L380 239.6L380 241.3L380 243L380 244.7L380 246.4L380 248.2L380 249.9L380 251.6L380 253.3L380 255L380 256.8L380 258.5L380 260.2L380 261.9L380 263.6L380 265.4L380 267.1L380 268.8L380 270.5L380 272.2L380 274L380 275.7L380 277.4L380 279.1L380 280.8L380 282.6L380 284.3L380 286" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-1"></path>
+<g clip-path="url(#zr2-c1)">
+<path d="M56 28L64.5 28L72.8 28L80.9 28L88.8 28L96.5 28L104 28L111.3 28L118.5 28L125.4 28L132.2 28L138.9 28L145.4 28L151.7 28L157.9 28L164 28L169.9 28L169.9 30.8L175.7 30.8L181.4 30.8L187 30.7L192.4 30.7L197.8 30.7L203 30.7L208.1 30.6L213.1 30.6L218 30.6L222.8 30.6L227.5 30.5L232.2 30.5L232.2 33L236.7 33L241.1 32.9L245.5 32.9L249.8 32.8L254 32.8L258.1 32.7L258.1 35.1L262.2 35L262.2 37.4L266.2 37.3L270.1 37.2L273.9 37.1L277.7 37.1L281.4 37L285 36.9L288.6 36.8L288.6 39L292.1 38.9L295.6 38.8L295.6 41L299 40.9L302.3 40.8L305.6 40.7L308.9 40.6L312.1 40.5L315.2 40.4L318.3 40.3L318.3 42.3L321.3 42.2L321.3 44.3L324.3 44.1L327.3 44L330.2 43.9L333 43.8L335.8 43.6L335.8 45.6L335.8 47.5L338.6 47.4L338.6 49.3L341.3 49.2L341.3 51.1L341.3 53L344 52.8L344 54.8L346.6 54.6L346.6 56.5L346.6 58.4L346.6 60.3L349.3 60L351.8 59.8L354.4 59.6L354.4 61.4L354.4 63.3L356.9 63L356.9 64.9L359.3 64.6L361.7 64.3L361.7 66.2L364.1 65.9L366.5 65.6L368.8 65.4L368.8 67.1L368.8 68.9L368.8 70.7L368.8 72.5L368.8 74.3L368.8 76L368.8 77.8L368.8 79.6L371.1 79.2L371.1 81L371.1 82.8L371.1 84.5L371.1 86.3L373.4 85.9L373.4 87.7L373.4 89.4L375.6 89L375.6 90.8L375.6 92.5L375.6 94.2L375.6 96L375.6 97.7L375.6 99.5L375.6 101.2L375.6 103L375.6 104.7L375.6 106.4L375.6 108.2L375.6 109.9L375.6 111.7L375.6 113.4L375.6 115.2L375.6 116.9L375.6 118.6L375.6 120.4L375.6 122.1L375.6 123.9L375.6 125.6L375.6 127.4L375.6 129.1L375.6 130.9L375.6 132.6L375.6 134.3L375.6 136.1L375.6 137.8L375.6 139.6L377.8 138.8L377.8 140.6L377.8 142.3L377.8 144L377.8 145.7L377.8 147.5L380 146.7L380 148.4L380 150.1L380 151.8L380 153.6L380 155.3L380 157L380 158.7L380 160.4L380 162.2L380 163.9L380 165.6L380 167.3L380 169L380 170.8L380 172.5L380 174.2L380 175.9L380 177.6L380 179.4L380 181.1L380 182.8L380 184.5L380 186.2L380 188L380 189.7L380 191.4L380 193.1L380 194.8L380 196.6L380 198.3L380 200L380 201.7L380 203.4L380 205.2L380 206.9L380 208.6L380 210.3L380 212L380 213.8L380 215.5L380 217.2L380 218.9L380 220.6L380 222.4L380 224.1L380 225.8L380 227.5L380 229.2L380 231L380 232.7L380 234.4L380 236.1L380 237.8L380 239.6L380 241.3L380 243L380 244.7L380 246.4L380 248.2L380 249.9L380 251.6L380 253.3L380 255L380 256.8L380 258.5L380 260.2L380 261.9L380 263.6L380 265.4L380 267.1L380 268.8L380 270.5L380 272.2L380 274L380 275.7L380 277.4L380 279.1L380 280.8L380 282.6L380 284.3L380 286" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr2-cls-1"></path>
 </g>
 <defs >
-<clipPath id="zr0-c0">
-<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr0-cls-2"></path>
+<clipPath id="zr2-c0">
+<path d="M55 27.5l326 0l0 259l-326 0Z" fill="#000" class="zr2-cls-2"></path>
 </clipPath>
-<clipPath id="zr0-c1">
-<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr0-cls-2"></path>
+<clipPath id="zr2-c1">
+<path d="M55 27l326 0l0 260l-326 0Z" fill="#000" class="zr2-cls-2"></path>
 </clipPath>
 </defs>
 <style ><![CDATA[
-.zr0-cls-0:hover {
+.zr2-cls-0:hover {
 pointer-events:none;
 }
-.zr0-cls-2:hover {
+.zr2-cls-2:hover {
 cursor:pointer;
 fill:rgba(0,0,0,1);
 }
-.zr0-cls-1:hover {
+.zr2-cls-1:hover {
 cursor:pointer;
 }
 

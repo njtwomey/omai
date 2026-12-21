@@ -116,6 +116,21 @@
     "tapes": ["tape-newton.json","tape-gradient-descent.json"]
   },
   {
+    "name": "causal/forest",
+    "family": "causal",
+    "title": "Effects that differ from unit to unit",
+    "summary": "A causal forest grown tree by tree on confounded data: the effect along a covariate, and the average effect it gives.",
+    "alt": "The treatment effect a causal forest estimates along the first covariate against the true effect, and its average effect as the trees arrive against the naive difference and the truth",
+    "readme": false,
+    "task": "causal",
+    "render": [],
+    "controls": ["heterogeneity","confounding"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
     "name": "decomposition/pca",
     "family": "decomposition",
     "title": "Principal components of the iris data",
@@ -214,6 +229,36 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "fairness/reduction",
+    "family": "fairness",
+    "title": "Approving fairly, step by step",
+    "summary": "Exponentiated gradient makes a tree approve two groups at nearly the same rate: the rates, the error and the gap.",
+    "alt": "The share of each group approved by an unconstrained tree and by the fair mixture, and the mixture’s error and largest gap between the groups over the rounds of the reduction",
+    "readme": false,
+    "task": "fairness",
+    "render": [],
+    "controls": ["labelBias","baseRateGap"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
+    "name": "fields/image",
+    "family": "fields",
+    "title": "A picture stored in a network",
+    "summary": "A neural field fitted to a small picture: the picture, the field decoded at each stage of the fit, and its PSNR.",
+    "alt": "A 24 by 24 picture, the neural field fitted to it decoded on the same grid, and the peak signal-to-noise ratio rising over the steps",
+    "readme": false,
+    "task": "regression",
+    "render": [],
+    "controls": ["encoding","learningRate"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
     "name": "gam/neural",
     "family": "gam",
     "title": "A neural additive model, from its spline bases",
@@ -229,6 +274,21 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "games/rock-paper-scissors",
+    "family": "games",
+    "title": "Rock, paper, scissors, two ways",
+    "summary": "Replicator dynamics and fictitious play from the same start: their paths on the simplex, and NashConv.",
+    "alt": "The paths of the replicator dynamics and of fictitious play on the simplex of rock, paper and scissors, and their distance from the equilibrium over the steps",
+    "readme": false,
+    "task": "games",
+    "render": [],
+    "controls": ["integrator"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape-population.json","tape-learners.json"]
+  },
+  {
     "name": "gp/regression",
     "family": "gp",
     "title": "A Gaussian process, tuned by a gradient",
@@ -239,6 +299,36 @@
     "render": [],
     "controls": [],
     "hasReadme": true,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
+    "name": "graph/communities",
+    "family": "graph",
+    "title": "Communities spreading through a graph",
+    "summary": "Label propagation on a planted block model: the labels spreading sweep by sweep, and how well they match.",
+    "alt": "A graph of planted communities coloured by the labels label propagation gives it, and the adjusted Rand index against the planted communities rising over the sweeps",
+    "readme": false,
+    "task": "clustering",
+    "render": [],
+    "controls": ["blocks","lambda","degree"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
+    "name": "information/lz77",
+    "family": "information",
+    "title": "Compressing a text by pointing back",
+    "summary": "LZ77 one token a step on a rhyme: the bits written against plain bytes and the entropy, and the matches.",
+    "alt": "The bits LZ77 writes for a rhyme against plain bytes and the order-0 entropy, and the length of each match along the text",
+    "readme": false,
+    "task": "compression",
+    "render": [],
+    "controls": ["window"],
+    "hasReadme": false,
     "animation": false,
     "home": null,
     "tapes": ["tape.json"]
@@ -370,6 +460,21 @@
     "tapes": ["tape.json"]
   },
   {
+    "name": "pgm/likelihood-weighting",
+    "family": "pgm",
+    "title": "Weighing samples against the evidence",
+    "summary": "Likelihood weighting in a textbook Bayesian network: the estimates closing in on the exact posterior as samples arrive.",
+    "alt": "A Bayesian network with one variable observed, the posterior of the others exact and estimated by likelihood weighting, and the largest error falling as samples arrive",
+    "readme": false,
+    "task": "inference",
+    "render": [],
+    "controls": ["network"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
     "name": "probprog/logistic",
     "family": "probprog",
     "title": "Bayesian logistic regression, approximated four ways",
@@ -380,6 +485,21 @@
     "render": [],
     "controls": [],
     "hasReadme": true,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
+  },
+  {
+    "name": "recommenders/implicit-als",
+    "family": "recommenders",
+    "title": "Recommending from what people used",
+    "summary": "Implicit ALS on consumption counts: the scores it learns, and how often a held-out item is in its top ten.",
+    "alt": "What forty users used, the scores implicit ALS gives them, and recall at ten on held-out items rising over the sweeps above recommending the most popular items",
+    "readme": false,
+    "task": "recommendation",
+    "render": [],
+    "controls": ["rank","lambda","alpha"],
+    "hasReadme": false,
     "animation": false,
     "home": null,
     "tapes": ["tape.json"]
@@ -560,5 +680,20 @@
     "animation": false,
     "home": null,
     "tapes": ["tape-search.json","tape-backtest.json"]
+  },
+  {
+    "name": "vision/canny",
+    "family": "vision",
+    "title": "Finding edges, stage by stage",
+    "summary": "The Canny detector one stage a step: smoothing, gradient, thinning, thresholds and the edges growing.",
+    "alt": "An image of shapes, the image of each Canny stage in turn, and the edge pixels found drawn over the image",
+    "readme": false,
+    "task": "vision",
+    "render": [],
+    "controls": ["noise","perImage"],
+    "hasReadme": false,
+    "animation": false,
+    "home": null,
+    "tapes": ["tape.json"]
   }
 ]

@@ -71,6 +71,16 @@ grad(grad(f)), hessian and hvp; Newton reaches the minimum in 12 steps where gra
 
 [autodiff/newton/main.tsx](autodiff/newton/main.tsx), [autodiff/newton/README.md](autodiff/newton/README.md), tape: [tape-newton.json](autodiff/newton/tape-newton.json), tape: [tape-gradient-descent.json](autodiff/newton/tape-gradient-descent.json)
 
+## causal
+
+### Effects that differ from unit to unit
+
+A causal forest grown tree by tree on confounded data: the effect along a covariate, and the average effect it gives.
+
+![The treatment effect a causal forest estimates along the first covariate against the true effect, and its average effect as the trees arrive against the naive difference and the truth](causal/forest/figure.svg)
+
+[causal/forest/main.tsx](causal/forest/main.tsx), tape: [tape.json](causal/forest/tape.json)
+
 ## decomposition
 
 ### Principal components of the iris data
@@ -137,6 +147,26 @@ Huber regression written from scratch: its algorithm, channels, probe and estima
 
 [estimator/custom-model/main.tsx](estimator/custom-model/main.tsx), tape: [tape.json](estimator/custom-model/tape.json)
 
+## fairness
+
+### Approving fairly, step by step
+
+Exponentiated gradient makes a tree approve two groups at nearly the same rate: the rates, the error and the gap.
+
+![The share of each group approved by an unconstrained tree and by the fair mixture, and the mixture’s error and largest gap between the groups over the rounds of the reduction](fairness/reduction/figure.svg)
+
+[fairness/reduction/main.tsx](fairness/reduction/main.tsx), tape: [tape.json](fairness/reduction/tape.json)
+
+## fields
+
+### A picture stored in a network
+
+A neural field fitted to a small picture: the picture, the field decoded at each stage of the fit, and its PSNR.
+
+![A 24 by 24 picture, the neural field fitted to it decoded on the same grid, and the peak signal-to-noise ratio rising over the steps](fields/image/figure.svg)
+
+[fields/image/main.tsx](fields/image/main.tsx), tape: [tape.json](fields/image/tape.json)
+
 ## gam
 
 ### A neural additive model, from its spline bases
@@ -147,6 +177,16 @@ A learnable spline with no smoothness penalty: the weighted basis functions and 
 
 [gam/neural/main.tsx](gam/neural/main.tsx), [gam/neural/README.md](gam/neural/README.md), animation: [learning.gif](gam/neural/learning.gif), tape: [tape.json](gam/neural/tape.json)
 
+## games
+
+### Rock, paper, scissors, two ways
+
+Replicator dynamics and fictitious play from the same start: their paths on the simplex, and NashConv.
+
+![The paths of the replicator dynamics and of fictitious play on the simplex of rock, paper and scissors, and their distance from the equilibrium over the steps](games/rock-paper-scissors/figure.svg)
+
+[games/rock-paper-scissors/main.tsx](games/rock-paper-scissors/main.tsx), tape: [tape-population.json](games/rock-paper-scissors/tape-population.json), tape: [tape-learners.json](games/rock-paper-scissors/tape-learners.json)
+
 ## gp
 
 ### A Gaussian process, tuned by a gradient
@@ -156,6 +196,26 @@ grad of the marginal likelihood written as a plain function, and a Gaussian proc
 ![A Gaussian process on noisy sine data, before and after its hyperparameters are learned, each with its uncertainty band](gp/regression/figure.svg)
 
 [gp/regression/main.tsx](gp/regression/main.tsx), [gp/regression/README.md](gp/regression/README.md), tape: [tape.json](gp/regression/tape.json)
+
+## graph
+
+### Communities spreading through a graph
+
+Label propagation on a planted block model: the labels spreading sweep by sweep, and how well they match.
+
+![A graph of planted communities coloured by the labels label propagation gives it, and the adjusted Rand index against the planted communities rising over the sweeps](graph/communities/figure.svg)
+
+[graph/communities/main.tsx](graph/communities/main.tsx), tape: [tape.json](graph/communities/tape.json)
+
+## information
+
+### Compressing a text by pointing back
+
+LZ77 one token a step on a rhyme: the bits written against plain bytes and the entropy, and the matches.
+
+![The bits LZ77 writes for a rhyme against plain bytes and the order-0 entropy, and the length of each match along the text](information/lz77/figure.svg)
+
+[information/lz77/main.tsx](information/lz77/main.tsx), tape: [tape.json](information/lz77/tape.json)
 
 ## learn
 
@@ -243,6 +303,16 @@ Gradient descent, momentum and Adam against BFGS, L-BFGS and Newton on the Rosen
 
 [optim/optimisers/main.tsx](optim/optimisers/main.tsx), [optim/optimisers/README.md](optim/optimisers/README.md), tape: [tape-gradient-descent.json](optim/optimisers/tape-gradient-descent.json), tape: [tape-momentum.json](optim/optimisers/tape-momentum.json), tape: [tape-adam.json](optim/optimisers/tape-adam.json), tape: [tape-bfgs.json](optim/optimisers/tape-bfgs.json), tape: [tape-lbfgs.json](optim/optimisers/tape-lbfgs.json), tape: [tape-newton.json](optim/optimisers/tape-newton.json)
 
+## pgm
+
+### Weighing samples against the evidence
+
+Likelihood weighting in a textbook Bayesian network: the estimates closing in on the exact posterior as samples arrive.
+
+![A Bayesian network with one variable observed, the posterior of the others exact and estimated by likelihood weighting, and the largest error falling as samples arrive](pgm/likelihood-weighting/figure.svg)
+
+[pgm/likelihood-weighting/main.tsx](pgm/likelihood-weighting/main.tsx), tape: [tape.json](pgm/likelihood-weighting/tape.json)
+
 ## probprog
 
 ### Bayesian logistic regression, approximated four ways
@@ -252,6 +322,16 @@ The weight posterior by NUTS, Laplace and two variational fits, and the predicte
 ![The weight posterior of a Bayesian logistic regression by NUTS, Laplace and two variational fits, and the predicted probability with the true boundary](probprog/logistic/figure.svg)
 
 [probprog/logistic/main.tsx](probprog/logistic/main.tsx), [probprog/logistic/README.md](probprog/logistic/README.md), tape: [tape.json](probprog/logistic/tape.json)
+
+## recommenders
+
+### Recommending from what people used
+
+Implicit ALS on consumption counts: the scores it learns, and how often a held-out item is in its top ten.
+
+![What forty users used, the scores implicit ALS gives them, and recall at ten on held-out items rising over the sweeps above recommending the most popular items](recommenders/implicit-als/figure.svg)
+
+[recommenders/implicit-als/main.tsx](recommenders/implicit-als/main.tsx), tape: [tape.json](recommenders/implicit-als/tape.json)
 
 ## rl
 
@@ -382,4 +462,14 @@ A classification tree on two iris measurements, drawn by the library as its spli
 ![A decision tree on iris petal length and width, drawn as a tree of splits beside the regions of the plane it makes](trees/classification/figure.svg)
 
 [trees/classification/main.tsx](trees/classification/main.tsx), [trees/classification/README.md](trees/classification/README.md), tape: [tape.json](trees/classification/tape.json)
+
+## vision
+
+### Finding edges, stage by stage
+
+The Canny detector one stage a step: smoothing, gradient, thinning, thresholds and the edges growing.
+
+![An image of shapes, the image of each Canny stage in turn, and the edge pixels found drawn over the image](vision/canny/figure.svg)
+
+[vision/canny/main.tsx](vision/canny/main.tsx), tape: [tape.json](vision/canny/tape.json)
 

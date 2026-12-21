@@ -31,15 +31,28 @@ const KNOWN: readonly { readonly id: string; readonly title: string; readonly bl
   { id: 'anomaly', title: 'Anomaly detection', blurb: 'Rows that do not belong.' },
   { id: 'timeseries', title: 'Time series', blurb: 'Forecasts, backtests and change points.' },
   { id: 'survival', title: 'Survival', blurb: 'Time to an event, with censoring and late entry.' },
+  { id: 'vision', title: 'Vision', blurb: 'Images as tensors: edges found stage by stage.' },
+  { id: 'graph', title: 'Graphs', blurb: 'Communities found in a graph, sweep by sweep.' },
+  { id: 'recommenders', title: 'Recommenders', blurb: 'What to suggest from what people used.' },
   { id: 'dists', title: 'Distributions', blurb: 'Densities, and maps between them that keep them exact.' },
   { id: 'sampling', title: 'Sampling', blurb: 'Markov chain Monte Carlo on hard densities.' },
   { id: 'probprog', title: 'Probabilistic programs', blurb: 'Models written as programs, and their posteriors.' },
+  { id: 'pgm', title: 'Bayesian networks', blurb: 'Inference in a network of tables, exact and by sampling.' },
+  { id: 'information', title: 'Information', blurb: 'Entropy, and the codes that approach it.' },
   { id: 'search', title: 'Search', blurb: 'Mazes, A* and motion planning.' },
   { id: 'rl', title: 'Reinforcement learning', blurb: 'Agents that learn from reward.' },
   { id: 'agents', title: 'Bandits and agents', blurb: 'Which arm to pull, and how regret grows.' },
+  { id: 'games', title: 'Games', blurb: 'Several players learning, and how far they are from equilibrium.' },
   { id: 'dynamics', title: 'Dynamics', blurb: 'Differential equations, chaos and filtering.' },
   { id: 'logic', title: 'Logic', blurb: 'Satisfiability and logic programs, with their search traced.' },
+  {
+    id: 'causal',
+    title: 'Causal inference',
+    blurb: 'Effects of a treatment from data where it was not assigned at random.',
+  },
+  { id: 'fairness', title: 'Fairness', blurb: 'How a model treats groups, and how to make it treat them alike.' },
   { id: 'signal', title: 'Signals', blurb: 'Frequencies, filters and transforms.' },
+  { id: 'fields', title: 'Neural fields', blurb: 'Signals stored in the weights of a network.' },
 ]
 
 /** A family of examples. */

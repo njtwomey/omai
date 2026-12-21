@@ -18,7 +18,7 @@ export const recipe: GuidePage = {
     'The naive difference overstates the effect, because the treated units would have had higher outcomes anyway. Each adjusted estimate is close to the true 1; they differ by their sampling error and by what each assumes about the outcome and the treatment.',
   ],
   api: ['causal'],
-  examples: [],
+  examples: ['causal/forest'],
   next: [
     "Raise the dataset's `confounding` and see the naive difference move further away.",
     'Fit a `causalForest` and draw the effect against x0, which drives its heterogeneity.',

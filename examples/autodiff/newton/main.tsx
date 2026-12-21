@@ -11,6 +11,7 @@ import { policies, type Run, recorder } from 'omai-engine/trace'
 import { cartesian, lines } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
 import { parameterPath } from 'omai-render/trace'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 import { axesOf, fieldLayers, gridOfValues, gridRows, windowOf } from '../../_shared/maps.ts'
@@ -82,7 +83,7 @@ function ellipse(p: [number, number], h: number[][], reach: number) {
 
 const REACH = 0.35
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const steps = parameterPath(result.tapes['newton'] as Run, 'x')
   const descent = parameterPath(result.tapes['gradient-descent'] as Run, 'params.x')
   const shapes = result.curvature.map((c) => ellipse(c.at, c.hessian, REACH))
@@ -96,33 +97,44 @@ export function View({ result }: { result: Result }) {
   )
   const colours = ['tab3', 'tab2']
   const layers = [
-    ...fieldLayers({ window, field, label: 'log10(1 + f)', colourBar: false, levels: 10 }),
-    lines([
-      {
-        x: descent.map((p) => p[0]),
-        y: descent.map((p) => p[1]),
-        name: 'gradient descent',
-        colour: 'tab0',
-        width: 1.8,
-        dash: 'dashed',
-      },
-      { x: steps.map((p) => p[0]), y: steps.map((p) => p[1]), name: 'Newton', colour: 'tab1', width: 2, markers: true },
-      ...result.curvature.map((c, i) => ({
-        ...(shapes[i] as { x: number[]; y: number[] }),
-        name: c.name,
-        colour: colours[i] ?? 'fg',
-        width: 2,
-      })),
-    ]),
+    ...fieldLayers({ mode, window, field, label: 'log10(1 + f)', colourBar: false, levels: 10 }),
+    lines(
+      [
+        {
+          x: descent.map((p) => p[0]),
+          y: descent.map((p) => p[1]),
+          name: 'gradient descent',
+          colour: 'tab0',
+          width: 1.8,
+          dash: 'dashed',
+        },
+        {
+          x: steps.map((p) => p[0]),
+          y: steps.map((p) => p[1]),
+          name: 'Newton',
+          colour: 'tab1',
+          width: 2,
+          markers: true,
+        },
+        ...result.curvature.map((c, i) => ({
+          ...(shapes[i] as { x: number[]; y: number[] }),
+          name: c.name,
+          colour: colours[i] ?? 'fg',
+          width: 2,
+        })),
+      ],
+      { mode },
+    ),
   ]
   const plot = cartesian(layers, {
-    figure: figure({ width: 680, height: 420, padding: { top: 30, right: 12, bottom: 38, left: 42 } }),
+    mode,
+    figure: figure({ mode, width: 680, height: 420, padding: { top: 30, right: 12, bottom: 38, left: 42 } }),
     x: { label: 'x', limits: [...window.x] },
     y: { label: 'y', limits: [...window.y] },
     legend: true,
   })
   return (
-    <Figure width={680} height={420} title={meta.alt}>
+    <Figure mode={mode} width={680} height={420} title={meta.alt}>
       <Panel width={680} height={420} still={plot} />
     </Figure>
   )

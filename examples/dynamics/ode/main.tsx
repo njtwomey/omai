@@ -10,6 +10,7 @@ import { tensor, toFlat } from 'omai-engine/tensor'
 import { metricSeries, type Run, recorder, tracePolicy } from 'omai-engine/trace'
 import { cartesian, lines, points } from 'omai-render/charts'
 import { figure } from 'omai-render/figure'
+import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Outcome } from '../../_shared/contract.ts'
 import { Figure, Panel } from '../../_shared/figure.tsx'
 
@@ -79,16 +80,20 @@ export function run(): Outcome<Result> {
 
 const PAD = { top: 12, right: 14, bottom: 40, left: 52 }
 
-export function View({ result }: { result: Result }) {
+export function View({ result, mode = 'light' }: { result: Result; at?: number; mode?: Mode }) {
   const populations = cartesian(
     [
-      lines([
-        { x: result.t, y: result.prey, name: 'prey', colour: 'tab0', width: 2 },
-        { x: result.t, y: result.predators, name: 'predators', colour: 'tab1', width: 2 },
-      ]),
+      lines(
+        [
+          { x: result.t, y: result.prey, name: 'prey', colour: 'tab0', width: 2 },
+          { x: result.t, y: result.predators, name: 'predators', colour: 'tab1', width: 2 },
+        ],
+        { mode },
+      ),
     ],
     {
-      figure: figure({ width: 400, height: 340, padding: PAD }),
+      mode,
+      figure: figure({ mode, width: 400, height: 340, padding: PAD }),
       x: { label: 'time' },
       y: { label: 'population' },
       legend: true,
@@ -96,36 +101,45 @@ export function View({ result }: { result: Result }) {
   )
   const loop = cartesian(
     [
-      lines([{ x: result.prey, y: result.predators, name: 'solution', colour: 'tab0', width: 2 }]),
-      points([
-        {
-          x: [result.equilibrium[0]],
-          y: [result.equilibrium[1]],
-          name: 'balance point',
-          colour: 'tab3',
-          size: 11,
-          opacity: 1,
-        },
-      ]),
+      lines([{ x: result.prey, y: result.predators, name: 'solution', colour: 'tab0', width: 2 }], { mode }),
+      points(
+        [
+          {
+            x: [result.equilibrium[0]],
+            y: [result.equilibrium[1]],
+            name: 'balance point',
+            colour: 'tab3',
+            size: 11,
+            opacity: 1,
+          },
+        ],
+        { mode },
+      ),
     ],
     {
-      figure: figure({ width: 360, height: 340, padding: PAD }),
+      mode,
+      figure: figure({ mode, width: 360, height: 340, padding: PAD }),
       x: { label: 'prey' },
       y: { label: 'predators' },
       legend: true,
     },
   )
   const steps = cartesian(
-    [lines([{ x: result.stepTime, y: result.stepSize, name: 'step size', colour: 'tab2', width: 2, markers: true }])],
+    [
+      lines([{ x: result.stepTime, y: result.stepSize, name: 'step size', colour: 'tab2', width: 2, markers: true }], {
+        mode,
+      }),
+    ],
     {
-      figure: figure({ width: 340, height: 340, padding: PAD }),
+      mode,
+      figure: figure({ mode, width: 340, height: 340, padding: PAD }),
       x: { label: 'time' },
       y: { label: 'step size' },
       legend: false,
     },
   )
   return (
-    <Figure width={1100} height={366} title={meta.alt}>
+    <Figure mode={mode} width={1100} height={366} title={meta.alt}>
       <Panel x={0} width={400} height={340} title="the two populations over time" still={populations} />
       <Panel x={400} width={360} height={340} title="the same solution as a path" still={loop} />
       <Panel x={760} width={340} height={340} title="the step size the solver chose" still={steps} />

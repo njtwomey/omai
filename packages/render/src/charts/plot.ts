@@ -15,10 +15,10 @@ import { builtIn } from '../theme/_built.ts'
 import { axisStyle, baseOption } from '../theme/echarts.ts'
 import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, defaultMode, tokens } from '../theme/tokens.ts'
-import { headerLayout, legendRows } from './_header.ts'
+import { headerLayout, legendRows, textWidth } from './_header.ts'
 import { atMode } from './_mode.ts'
 import { positiveExtent } from './_positive.ts'
-import { echartsNice, stepTicks, tickCount } from './_ticks.ts'
+import { echartsNice, logDecadeTicks, stepTicks, tickCount } from './_ticks.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
@@ -366,7 +366,14 @@ export function panelParts(
     const pixels = dim === 'x' ? rect.width : rect.height
     const ends = r !== undefined && scale === 'log' ? logEnds(r, pixels, dim, fontSize) : undefined
     const step = scale === 'linear' && typeof tick?.interval === 'number' ? tick.interval : undefined
-    const at = r === undefined || step === undefined ? undefined : stepTicks(r, step)
+    const at =
+      r === undefined
+        ? undefined
+        : step !== undefined
+          ? stepTicks(r, step)
+          : scale === 'log' && typeof tick?.interval !== 'number'
+            ? logDecadeTicks(r, pixels, dim, fontSize)
+            : undefined
     const colours = dim === 'x' ? labelColours.x : labelColours.y
     return {
       ...style,
@@ -620,8 +627,75 @@ export function colourBarWidth(layers: readonly Layer[], fontSize: number): numb
   return width
 }
 
+// The width of a tick label as ECharts measures it where it has no canvas (in Node, for an exported or server-rendered
+// SVG): a character outside ASCII, such as the superscripts of `10⁻¹⁰`, counts a whole em. A browser measures them
+// narrower, so this is an upper bound there too.
+function tickLabelWidth(text: string, size: number): number {
+  let width = 0
+  for (const c of text) width += (c.codePointAt(0) ?? 0) > 127 ? size : textWidth(c, size)
+  return width
+}
+
+// The values a value or log axis labels over a range: the multiples of ECharts' tick step, or every decade of a log
+// axis with the ends it shows (a superset of what ECharts draws, which may skip decades).
+function tickValues(
+  scale: AxisScale,
+  spec: AxisSpec | undefined,
+  r: Range,
+  pixels: number,
+  dim: 'x' | 'y',
+  fontSize: number,
+): readonly number[] {
+  if (scale === 'log') {
+    const decades = stepTicks([Math.log10(r[0]), Math.log10(r[1])], 1) ?? []
+    const ends = logEnds(r, pixels, dim, fontSize)
+    return [...decades.map((e) => 10 ** e), ...(ends.showMinLabel ? [r[0]] : []), ...(ends.showMaxLabel ? [r[1]] : [])]
+  }
+  const interval = spec?.ticks?.interval
+  const step = typeof interval === 'number' ? interval : echartsNice((r[1] - r[0]) / tickCount(pixels, dim, fontSize))
+  return stepTicks(r, step) ?? [r[0], r[1]]
+}
+
+/**
+ * The room in pixels an axis needs outside the plotting box (left of it for the y axis, below it for the x axis), so
+ * that its title stays inside the figure. A title is drawn its name gap from the axis line, and ECharts moves a y title
+ * further out past the tick labels, a line of type clear of them (`nameMoveOverlap`): so a y axis needs its widest tick
+ * label 8 pixels from the line (ECharts' label margin), then the gap and the title. Labels are counted on value and log
+ * axes; zero for an axis that is hidden or, on the x axis, has no title.
+ *
+ * @param spec - The axis.
+ * @param scale - Its scale.
+ * @param r - Its range.
+ * @param pixels - The plotting box's length along the axis.
+ * @param fontSize - The figure's type size.
+ * @param dim - Which axis.
+ * @returns The room, in whole pixels.
+ */
+function axisRoom(
+  spec: AxisSpec | undefined,
+  scale: AxisScale,
+  r: Range | undefined,
+  pixels: number,
+  fontSize: number,
+  dim: 'x' | 'y',
+): number {
+  if (spec?.show === false) return 0
+  const named = spec?.label !== undefined
+  const gap = axisStyle(defaultMode, fontSize).nameGap
+  if (dim === 'x') return named ? gap + fontSize + 2 : 0
+  const title = named ? Math.round(gap * 1.5) + fontSize + 2 : 0
+  if (r === undefined || (scale !== 'linear' && scale !== 'log')) return title
+  const format = formatter(spec, scale)
+  const size = spec?.ticks?.fontSize ?? fontSize - 1
+  const widest = Math.max(
+    0,
+    ...tickValues(scale, spec, r, pixels, 'y', fontSize).map((v) => tickLabelWidth(format(v), size)),
+  )
+  return Math.max(title, Math.ceil(8 + widest + (named ? 2 * fontSize : 0) + 2))
+}
+
 // What `cartesian` and `plotRectOf` share: the figure (its top padding grown for a legend that wraps or that goes below
-// the title) and the parts.
+// the title, its left padding for the y axis's tick labels and title) and the parts.
 function layout(
   layers: readonly Layer[],
   options: PlotOptions,
@@ -647,6 +721,21 @@ function layout(
       fig = { ...fig, padding: { ...fig.padding, top } }
       parts = panelParts(layers, { ...options, mode, fontSize: fig.fontSize }, rectOf(fig), 0, 0, 0)
     }
+  }
+  // A padding too small for an axis title, or wide tick labels (the powers of ten of a log axis) that push the y title
+  // out, put the title past the figure's edge, where an exported SVG cuts it off: the padding grows to hold it.
+  const xScale = layers.some((l) => l.xCategories !== undefined) ? 'category' : (options.x?.scale ?? 'linear')
+  const yScale = layers.some((l) => l.yCategories !== undefined) ? 'category' : (options.y?.scale ?? 'linear')
+  const left = axisRoom(options.y, yScale, parts.ranges.y, parts.rect.height, fig.fontSize, 'y')
+  const bottom = axisRoom(options.x, xScale, parts.ranges.x, parts.rect.width, fig.fontSize, 'x')
+  if (left > fig.padding.left || bottom > fig.padding.bottom) {
+    const padding = {
+      ...fig.padding,
+      left: Math.max(fig.padding.left, left),
+      bottom: Math.max(fig.padding.bottom, bottom),
+    }
+    fig = { ...fig, padding }
+    parts = panelParts(layers, { ...options, mode, fontSize: fig.fontSize }, rectOf(fig), 0, 0, 0)
   }
   return { fig, mode, parts }
 }
