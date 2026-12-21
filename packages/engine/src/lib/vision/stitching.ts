@@ -22,6 +22,7 @@ import {
   square,
   stack,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
   tensor,
@@ -65,18 +66,23 @@ export interface CutTilesOptions {
   readonly size: number | readonly [number, number]
   /** How many pixels neighbouring tiles share (default 0). */
   readonly overlap?: number | readonly [number, number]
-  /** The value of padding where a tile is larger than the picture (default 0). */
+  /** The value of padding where a tile runs past the picture (default 0). */
   readonly fill?: number
+  /**
+   * The last tile of a row or column: `shift` moves it back to end at the edge (default, as SAHI's slices), `pad` keeps the
+   * stride and pads what runs past the edge (as whole-slide pipelines do, so every tile is on one grid).
+   */
+  readonly edge?: 'shift' | 'pad'
 }
 
 const pair = (v: number | readonly [number, number]): readonly [number, number] => (typeof v === 'number' ? [v, v] : v)
 
-/** Where the tiles start along an axis: every stride from 0, and a last one flush with the far edge. */
-function starts(length: number, tile: number, overlap: number): number[] {
+/** Where the tiles start along an axis: every stride from 0, the last one flush with the far edge or (`pad`) on the stride. */
+function starts(length: number, tile: number, overlap: number, edge: 'shift' | 'pad'): number[] {
   const out = [0]
   const stride = tile - overlap
   for (let at = 0; at + tile < length; ) {
-    at = Math.min(at + stride, length - tile)
+    at = edge === 'pad' ? at + stride : Math.min(at + stride, length - tile)
     out.push(at)
   }
   return out
@@ -85,10 +91,10 @@ function starts(length: number, tile: number, overlap: number): number[] {
 /**
  * Cut a picture into tiles of one size that overlap. Tiles advance by the size less the overlap; the last of a row or
  * column is moved back to end at the picture's edge, so every pixel is in some tile and none runs past the edge (only a
- * picture smaller than a tile is padded).
+ * picture smaller than a tile is padded), or with `edge: 'pad'` stays on the stride and is padded past the edge.
  *
  * @param x - Image `[h, w]` or `[h, w, c]`.
- * @param options - The tile's size, the overlap and the padding value.
+ * @param options - The tile's size, the overlap, the padding value and what the last tile does at the edge.
  * @returns The tiles, their corners and the picture's size.
  * @throws OmaiError with code `shape` for a wrong rank, `value` for a size that is not a positive whole number or an
  *   overlap that is not less than it.
@@ -115,7 +121,11 @@ export function cutTiles(x: TensorLike, options: CutTilesOptions): Tiles {
     throw new OmaiError('value', `cutTiles: sizes must be positive whole numbers, got tiles of ${th} by ${tw}`)
   if (!(whole(oh) && whole(ow) && oh < th && ow < tw))
     throw new OmaiError('value', `cutTiles: the overlap must be less than the tile, got ${oh} and ${ow}`)
-  const offsets = starts(h, th, oh).flatMap((top) => starts(w, tw, ow).map((left): [number, number] => [top, left]))
+  const edge = options.edge ?? 'shift'
+  if (edge !== 'shift' && edge !== 'pad') throw new OmaiError('value', `cutTiles: no edge ${String(edge)}`)
+  const offsets = starts(h, th, oh, edge).flatMap((top) =>
+    starts(w, tw, ow, edge).map((left): [number, number] => [top, left]),
+  )
   const tiles = offsets.map(([top, left]) => {
     const [kh, kw] = [Math.min(th, h - top), Math.min(tw, w - left)]
     const cut = concrete(sliceAxis(sliceAxis(image, 0, top, top + kh), 1, left, left + kw))
@@ -127,6 +137,39 @@ export function cutTiles(x: TensorLike, options: CutTilesOptions): Tiles {
     return pad(cut, widths, options.fill ?? 0)
   })
   return { tiles: concrete(stack(tiles, 0)), offsets, size: [h, w] }
+}
+
+/**
+ * How many tiles cover each pixel of the picture: 1 where tiles do not overlap, more in the shared margins (the count a
+ * plain average of the tiles divides by).
+ *
+ * @param cut - Tiles as {@link cutTiles} gives them.
+ * @returns `[h, w]`, the number of tiles over each pixel.
+ * @throws OmaiError with code `shape` for tiles of a wrong rank or not as many as the offsets.
+ * @concept tiling
+ * @index function How many overlapping tiles cover each pixel.
+ * @example
+ * ```ts
+ * import { toArray } from 'omai-engine/tensor'
+ * import { cutTiles, tileCoverage } from 'omai-engine/vision'
+ * toArray(tileCoverage(cutTiles([[1, 2, 3, 4, 5]], { size: [1, 3], overlap: [0, 1] }))) // => [[1, 1, 2, 1, 1]]
+ * ```
+ */
+export function tileCoverage(cut: Tiles): Tensor {
+  const [n = 0, th = 0, tw = 0] = cut.tiles.shape
+  if (cut.tiles.shape.length !== 3 && cut.tiles.shape.length !== 4)
+    throw new OmaiError('shape', 'tileCoverage: tiles are [n, th, tw] or [n, th, tw, c]')
+  if (cut.offsets.length !== n)
+    throw new OmaiError('shape', `tileCoverage: ${n} tiles and ${cut.offsets.length} offsets`)
+  const [h, w] = cut.size
+  const each = cut.offsets.map(([top, left]) => {
+    const [kh, kw] = [Math.max(0, Math.min(th, h - top)), Math.max(0, Math.min(tw, w - left))]
+    return pad(full([kh, kw], 1), [
+      [top, h - top - kh],
+      [left, w - left - kw],
+    ])
+  })
+  return concrete(sum(stack(each, 0), 0))
 }
 
 /** How tiles are mixed where they overlap. */

@@ -3,7 +3,15 @@ import { key, uniform } from '../random/index.ts'
 import { add, stack, type Tensor, tensor, toArray, toFlat } from '../tensor/index.ts'
 import { encodeState, observedRun, runAlgorithm } from '../trace/index.ts'
 import { reconstructFromPatches2d } from './patches.ts'
-import { cutTiles, stitchAlgorithm, stitchChannels, stitchTiles, type TileBlend, tileWindow } from './stitching.ts'
+import {
+  cutTiles,
+  stitchAlgorithm,
+  stitchChannels,
+  stitchTiles,
+  type TileBlend,
+  tileCoverage,
+  tileWindow,
+} from './stitching.ts'
 
 const BLENDS: readonly TileBlend[] = ['linear', 'hann', 'mean']
 const flat = (x: Parameters<typeof toFlat>[0]): number[] => Array.from(toFlat(x) as ArrayLike<number>)
@@ -31,6 +39,28 @@ describe('cutting and stitching tiles', () => {
     const cut = cutTiles(uniform(key(2), [10, 25]), { size: [10, 10], overlap: [0, 2] })
     expect(cut.offsets.map((o) => o[1])).toEqual([0, 8, 15])
     expect(cut.tiles.shape).toEqual([3, 10, 10])
+  })
+
+  it('keeps the stride with edge pad, pads past the edge and stitches the picture back', () => {
+    const image = uniform(key(3), [10, 25])
+    const cut = cutTiles(image, { size: [10, 10], overlap: [0, 2], edge: 'pad', fill: -1 })
+    // starts every 8 pixels: 0, 8, 16 (16 + 10 passes 25 by one column, which is the fill)
+    expect(cut.offsets.map((o) => o[1])).toEqual([0, 8, 16])
+    const last = toArray(cut.tiles)[2] as number[][]
+    expect(last.every((row) => row[9] === -1)).toBe(true)
+    const back = stitchTiles(cut.tiles, cut.offsets, cut.size, { blend: 'mean' })
+    expect(largestGap(flat(back), flat(image))).toBeLessThan(1e-12)
+    expect(() => cutTiles(image, { size: 4, edge: 'wrap' as never })).toThrow(/edge/)
+  })
+
+  it('counts the tiles over each pixel', () => {
+    const shifted = cutTiles(uniform(key(4), [1, 25]), { size: [1, 10], overlap: [0, 2] })
+    // tiles at 0, 8 and 15: columns 8 and 9 are in two, 15 to 17 in two
+    const count = flat(tileCoverage(shifted))
+    expect(count.map((v, i) => (v === 2 ? i : -1)).filter((i) => i >= 0)).toEqual([8, 9, 15, 16, 17])
+    expect(count.every((v) => v === 1 || v === 2)).toBe(true)
+    const padded = cutTiles(uniform(key(4), [1, 25]), { size: [1, 10], overlap: [0, 2], edge: 'pad' })
+    expect(flat(tileCoverage(padded)).filter((v) => v === 2)).toHaveLength(4)
   })
 
   it('averages as the mean of all patches does when the tiles advance by one pixel', () => {

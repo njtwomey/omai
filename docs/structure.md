@@ -7004,9 +7004,10 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
   thumbnail view). Geometry only; no pixels are resampled.
 - `letterbox.ts`: pictures of any size brought to one shape, each with the matrix that moves boxes: `letterbox` (Pillow's
-  `ImageOps.pad`), `coverCrop` (`ImageOps.fit`), `cropToShape` (torchvision's `center_crop`) and `withImageShape` over a
-  dataset with its boxes and masks. oracle: `vision/letterbox` (Pillow, torchvision).
-- `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge), `tileWindow` (linear, hann, mean),
+  `ImageOps.pad`), `coverCrop` (`ImageOps.fit`), `cropToShape` (torchvision's `center_crop`), `resizeShorterSide`
+  (torchvision's `Resize` with one number, and its `max_size`) and `withImageShape` over a dataset with its boxes and masks. oracle: `vision/letterbox` (Pillow, torchvision).
+- `stitching.ts`: `cutTiles` (overlapping tiles, the last flush with the edge or, `edge: 'pad'`, on the stride and
+  padded), `tileCoverage` (the tiles over each pixel), `tileWindow` (linear, hann, mean),
   `stitchAlgorithm` (a tile per step, `stitch/` channels: the tile, its corner, the weights, the picture so far) and
   `stitchTiles`.
 - `_moves.ts` (private): an affine map applied to pixels, masks and boxes; `withRandomResizedCrop` of

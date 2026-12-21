@@ -35,7 +35,7 @@ Part of [vision](../vision.md).
 - function `convexHull`: The convex hull of planar points as OpenCV computes it. `src/lib/vision/hull.ts:106` `omai-engine/vision`
 - function `coverCrop`: Fill a shape with a picture, cutting the excess. `src/lib/vision/letterbox.ts:157` `omai-engine/vision`
 - function `cropToShape`: Crop or pad a picture to a shape at its own resolution. `src/lib/vision/letterbox.ts:190` `omai-engine/vision`
-- function `cutTiles`: Cut a picture into overlapping tiles. `src/lib/vision/stitching.ts:106` `omai-engine/vision`
+- function `cutTiles`: Cut a picture into overlapping tiles. `src/lib/vision/stitching.ts:112` `omai-engine/vision`
 - function `cvtColor`: Convert between colour spaces, like cv2.cvtColor. `src/lib/vision/colour.ts:364` `omai-engine/vision`
 - function `denoiseTvChambolle`: Total-variation denoising by Chambolle's projection algorithm. `src/lib/vision/denoise.ts:253` `omai-engine/vision`
 - function `detectMultiScale`: Detect objects with a cascade at every position and scale. `src/lib/vision/haar.ts:496` `omai-engine/vision`
@@ -78,6 +78,7 @@ Part of [vision](../vision.md).
 - function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:140` `omai-engine/vision`
 - function `recoverPose`: Recover the relative pose from an essential matrix. `src/lib/vision/epipolar.ts:234` `omai-engine/vision`
 - function `regionGrowing`: Seeded region growing. `src/lib/vision/segmentation.ts:471` `omai-engine/vision`
+- function `resizeShorterSide`: Resize a picture so its shorter side has a given length. `src/lib/vision/letterbox.ts:236` `omai-engine/vision`
 - function `rgbToGrey`: Grey from RGB. `src/lib/vision/colour.ts:54` `omai-engine/vision`
 - function `rgbToHsv`: HSV from RGB. `src/lib/vision/colour.ts:98` `omai-engine/vision`
 - function `rgbToLab`: CIE L*a*b* from sRGB. `src/lib/vision/colour.ts:228` `omai-engine/vision`
@@ -91,10 +92,11 @@ Part of [vision](../vision.md).
 - function `solvePnPRansac`: Robust pose estimation. `src/lib/vision/camera.ts:621` `omai-engine/vision`
 - function `sortTrack`: Track boxes through frames with SORT (sortAlgorithm, run over every frame). `src/lib/vision/tracking.ts:240` `omai-engine/vision`
 - function `stereoRectify`: Rectify a calibrated stereo pair. `src/lib/vision/calibration.ts:342` `omai-engine/vision`
-- function `stitchTiles`: Blend overlapping tiles back into one picture. `src/lib/vision/stitching.ts:312` `omai-engine/vision`
+- function `stitchTiles`: Blend overlapping tiles back into one picture. `src/lib/vision/stitching.ts:355` `omai-engine/vision`
 - function `threshold`: Global thresholding: binary, truncate, to-zero and inverse variants. `src/lib/vision/thresholds.ts:40` `omai-engine/vision`
 - function `thresholdMultiOtsu`: Multi-level Otsu thresholds. `src/lib/vision/thresholds.ts:211` `omai-engine/vision`
-- function `tileWindow`: The blending window of a tile. `src/lib/vision/stitching.ts:153` `omai-engine/vision`
+- function `tileCoverage`: How many overlapping tiles cover each pixel. `src/lib/vision/stitching.ts:158` `omai-engine/vision`
+- function `tileWindow`: The blending window of a tile. `src/lib/vision/stitching.ts:196` `omai-engine/vision`
 - function `trainCascade`: Train an attentional cascade. `src/lib/vision/haar.ts:392` `omai-engine/vision`
 - function `triangulatePoints`: Triangulate points seen by two cameras. `src/lib/vision/epipolar.ts:189` `omai-engine/vision`
 - function `undistortImage`: Undistort an image: the undistortion maps of the camera, then bilinear resampling. `src/lib/vision/camera.ts:439` `omai-engine/vision`
@@ -102,7 +104,7 @@ Part of [vision](../vision.md).
 - function `warpImage`: Warp an image by an affine matrix. `src/lib/vision/affine.ts:114` `omai-engine/vision`
 - function `withColourJitter`: Colour jitter augmentation. `src/lib/vision/augmentations.ts:167` `omai-engine/vision`
 - function `withGaussianBlur`: Random Gaussian blur augmentation. `src/lib/vision/augmentations.ts:288` `omai-engine/vision`
-- function `withImageShape`: Bring a dataset of images and their boxes to one shape. `src/lib/vision/letterbox.ts:239` `omai-engine/vision`
+- function `withImageShape`: Bring a dataset of images and their boxes to one shape. `src/lib/vision/letterbox.ts:289` `omai-engine/vision`
 - function `withRandAugment`: RandAugment with two knobs, moving boxes and masks. `src/lib/vision/rand-augment.ts:446` `omai-engine/vision`
 - function `withRandomAffine`: Random affine augmentation that moves boxes and masks. `src/lib/vision/random-affine.ts:75` `omai-engine/vision`
 - function `withRandomGreyscale`: Random greyscale augmentation. `src/lib/vision/augmentations.ts:245` `omai-engine/vision`
@@ -138,7 +140,7 @@ Part of [vision](../vision.md).
 - algorithm `slicAlgorithm`: SLIC superpixels. `src/lib/vision/segmentation.ts:103` `omai-engine/vision`
 - algorithm `softNmsAlgorithm`: Soft non-maximum suppression. `src/lib/vision/boxes.ts:324` `omai-engine/vision`
 - algorithm `sortAlgorithm`: SORT multi-object tracking. `src/lib/vision/tracking.ts:140` `omai-engine/vision`
-- algorithm `stitchAlgorithm`: Stitch overlapping tiles, one per step. `src/lib/vision/stitching.ts:236` `omai-engine/vision`
+- algorithm `stitchAlgorithm`: Stitch overlapping tiles, one per step. `src/lib/vision/stitching.ts:279` `omai-engine/vision`
 
 - table `augmentOperations`: The operations of RandAugment and their strengths. `src/lib/vision/rand-augment.ts:103` `omai-engine/vision`
 - table `cannyKnobs`: The options of the Canny detector as a space. `src/lib/vision/edges.ts:105` `omai-engine/vision`

@@ -4,7 +4,7 @@
 
 Classical computer vision, OpenCV-shaped, available as `omai-engine/vision`: colour spaces and balance, histograms and equalisation, thresholds, contours and shape descriptors, drawing, keypoints and descriptors with matching, multi-view geometry and camera models, stereo disparity, boxes and non-maximum suppression, tracking, denoising, segmentation, pyramids and sliding-window features. Images are `[H, W]` or `[H, W, C]` tensors (channels last, RGB) in [0, 1]; points are (x, y). It builds on the scipy.ndimage-style operators of `signal/image`.
 
-134 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+136 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## vision
@@ -37,7 +37,7 @@ Files in `src/lib/vision/`; import from `omai-engine/vision`. One line per name:
 - `histograms.ts`: `clahe`, `equalizeHist`, `matchHistograms`
 - `hog-detector.ts`: `hogFeatures`
 - `hull.ts`: `convexHull`
-- `letterbox.ts`: `coverCrop`, `cropToShape`, `letterbox`, `withImageShape`
+- `letterbox.ts`: `coverCrop`, `cropToShape`, `letterbox`, `resizeShorterSide`, `withImageShape`
 - `matching.ts`: `matchDescriptors`
 - `moments.ts`: `matchShapes`, `moments`
 - `patches.ts`: `extractPatches2d`, `imgToGraph`, `reconstructFromPatches2d`, `patchExtractor`
@@ -49,6 +49,6 @@ Files in `src/lib/vision/`; import from `omai-engine/vision`. One line per name:
 - `segmentation.ts`: `kmeansQuantise`, `regionGrowing`, `slic`, `meanShiftSegmentationAlgorithm`, `regionGrowingAlgorithm`, `slicAlgorithm`
 - `snakes.ts`: `activeContourAlgorithm`
 - `stereo.ts`: `blockMatching`, `semiGlobalMatching`
-- `stitching.ts`: `cutTiles`, `stitchTiles`, `tileWindow`, `stitchAlgorithm`
+- `stitching.ts`: `cutTiles`, `stitchTiles`, `tileCoverage`, `tileWindow`, `stitchAlgorithm`
 - `thresholds.ts`: `adaptiveThreshold`, `threshold`, `thresholdMultiOtsu`
 - `tiling.ts`: `anyResolutionGrid`
