@@ -44,6 +44,11 @@ export interface DatasetGenerator<D extends Dataset = Dataset, T extends Truth =
  */
 export type TruthOf<G> = G extends DatasetGenerator<Dataset, infer T> ? T : Truth
 
+/**
+ * The data type of a generator: `DataOf<typeof seasonalSeries>` is `TimeSeriesData`.
+ */
+export type DataOf<G> = G extends DatasetGenerator<infer D, Truth> ? D : Dataset
+
 /** Options of {@link generate}. */
 export interface GenerateOptions {
   /** Knob values; missing knobs take the space's defaults. */
@@ -70,10 +75,10 @@ export interface GenerateOptions {
  * generate(friedman1, { knobs: { n: 50 } }).data.x.shape // => [50, 10]
  * ```
  */
-export function generate<D extends Dataset, T extends Truth = Truth>(
-  generator: DatasetGenerator<D, T>,
+export function generate<G extends DatasetGenerator<Dataset, Truth>>(
+  generator: G,
   options: GenerateOptions = {},
-): Generated<D, T> {
+): Generated<DataOf<G>, TruthOf<G>> {
   const given = options.knobs ?? {}
   for (const [name, value] of Object.entries(given)) {
     const space = generator.knobs.spaces[name]
@@ -91,7 +96,7 @@ export function generate<D extends Dataset, T extends Truth = Truth>(
       meta: { ...meta, key: k.words, recipe: meta.recipe ?? { generator: generator.name, knobs } },
     },
     truth: out.truth,
-  }
+  } as Generated<DataOf<G>, TruthOf<G>>
 }
 
 /** One knob of a generator, flattened for display. */
