@@ -2,6 +2,7 @@ import type { DictSpace } from 'omai-engine/space'
 import { ControlPanel, SpaceControls } from 'omai-render/react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import type { ExampleModule, Values } from '../../../../examples/_shared/contract.ts'
+import { valuesOf } from '../../../../examples/_shared/options.ts'
 import { ENTRIES } from '../gallery/registry.ts'
 import { Link } from '../shell/Link.tsx'
 import { type ExampleEntry, ExampleLinks, LiveExample, stillOf } from './live.tsx'
@@ -85,7 +86,7 @@ export function ExampleView(props: { readonly entry: ExampleEntry }): ReactNode 
         </p>
         {options === undefined ? null : (
           <ControlPanel columns={3}>
-            <SpaceControls space={options} value={values} onChange={(v) => setValues(v as Values)} />
+            <SpaceControls space={options} value={valuesOf(options, values)} onChange={(v) => setValues(v as Values)} />
           </ControlPanel>
         )}
         <LiveExample entry={entry} values={values} links={false} onProgram={loaded} />

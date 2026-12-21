@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { lines } from '../charts/lines.ts'
+import { cartesian } from '../charts/plot.ts'
 import { boxForAspect, fitDataAspect } from './aspect.ts'
-import { figure, MEDIA, parseAspect, plotArea, scaleFigure, squarePlot } from './figure.ts'
+import { figure, MEDIA, optionSize, parseAspect, plotArea, scaleFigure, squarePlot } from './figure.ts'
 import { bento, gridSpec, layoutGrid, linkedGroups, sharedGroups, withMarginals } from './grid.ts'
 import { extentOf, fitRange, niceRange, padRange, resolveLimits, unionRange } from './limits.ts'
 import { brushSelection, linkStore, toggleSelection } from './linking.ts'
@@ -20,6 +22,14 @@ describe('figure', () => {
     const f = scaleFigure(figure(), 320)
     expect(f.padding.left).toBe(28)
     expect(plotArea(f).height).toBe(f.height - f.padding.top - f.padding.bottom)
+  })
+  it('reads the size a chart option was laid out for', () => {
+    const curve = lines([{ x: [0, 1], y: [0, 1] }])
+    expect(optionSize(cartesian([curve], { figure: figure({ width: 520, height: 440 }) }))).toEqual({
+      width: 520,
+      height: 440,
+    })
+    expect(optionSize({ series: [] })).toBeUndefined()
   })
 })
 

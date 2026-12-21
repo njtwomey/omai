@@ -2,6 +2,7 @@
  * A Guide page's body: the text, the figure its code draws (loaded when the page opens), the code that ran, and where to
  * go next: what to try, the examples that go further and the API docs of the folders it used.
  */
+import { optionSize } from 'omai-render/figure'
 import { Chart, FigureFrame, SceneView, useColourMode } from 'omai-render/react'
 import { Fragment, lazy, type ReactNode, Suspense, useMemo } from 'react'
 import { StillThumb } from '../examples/ExampleView.tsx'
@@ -47,8 +48,10 @@ function Paragraphs(props: { readonly items: readonly string[] }): ReactNode {
 function OptionFigure(props: { readonly figure: NonNullable<PageModule['figure']>; readonly name: string }): ReactNode {
   const mode = useColourMode()
   const option = useMemo(() => props.figure(mode), [props.figure, mode])
+  // An option laid out for a figure of its own size (`figure: sized(...)`) is framed at that size, not the default.
+  const size = optionSize(option)
   return (
-    <FigureFrame filename={props.name}>
+    <FigureFrame filename={props.name} {...size}>
       <Chart option={option} />
     </FigureFrame>
   )

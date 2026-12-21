@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from 'omai-engine/base'
+import { builtSize } from '../theme/_built.ts'
 import type { ColourMode } from '../theme/tokens.ts'
 import { defaultMode } from '../theme/tokens.ts'
 
@@ -210,4 +211,26 @@ export function squarePlot(fig: Figure): Figure {
   if (!(width > 0)) return fig
   const height = Math.round(width + fig.padding.top + fig.padding.bottom)
   return { ...fig, height, aspect: fig.width / height }
+}
+
+/**
+ * The size an ECharts option was laid out for, when its builder pinned the plotting boxes in pixels for a figure
+ * (`cartesian`, `subplots`, a figure spec): whatever draws the option (a `FigureFrame` and its `Chart`) should be
+ * given this size, or the axes run off the picture. A page that receives an option without its figure reads the size
+ * here.
+ *
+ * @param option - The option.
+ * @returns The width and height in pixels, or undefined for an option that fills whatever box it is drawn in.
+ * @index function The size a built chart option was laid out for: `optionSize(option)`.
+ * @example
+ * ```ts
+ * import { cartesian, lines } from 'omai-render/charts'
+ * import { figure, optionSize } from 'omai-render/figure'
+ * const option = cartesian([lines([{ x: [0, 1], y: [0, 1] }])], { figure: figure({ width: 520, height: 440 }) })
+ * optionSize(option) // => { width: 520, height: 440 }
+ * optionSize({ series: [] }) // => undefined
+ * ```
+ */
+export function optionSize(option: object): { readonly width: number; readonly height: number } | undefined {
+  return builtSize(option)
 }

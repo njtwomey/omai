@@ -10991,6 +10991,17 @@ library for the same computation. They do not set a higher bar than that library
   It only makes what is missing (`--force` redoes all; `--only <section | section/slug>` limits it). A figure that is
   moving is captured a few seconds in, and a player waiting at step 0 is started first. Needs Chrome; the images are
   committed.
+- `scripts/site-smoke.ts` (`make site-smoke`): the site's pages in a real browser. Visits every page of the Guide, the
+  Examples and the gallery in headless Chrome (three tabs, dark mode unless `--theme light`), waits for each to settle
+  (a placeholder that runs when it comes on screen is scrolled into view), and records uncaught errors, console
+  errors, failed requests, error panels, broken images, the figures drawn and their sizes, and on a page with a player
+  or controls whether pressing Play or moving one control changes the figure (a session that holds a change until Play
+  gets Play too). Writes `report.json` and a screenshot per page into `--out` (default a temporary folder); exits 1
+  when a page has an error. `--url` reuses a running server, otherwise it builds and previews the site as
+  `thumbs.ts` does; `--only guide gallery/axes` narrows it to path prefixes.
+- `scripts/headless.ts`: what `thumbs.ts` and `site-smoke.ts` share: Chrome started on a temporary profile, a
+  DevTools connection per tab (commands, evaluation and events), and the site built and served with `vite preview`;
+  all of it stopped and removed when the process exits.
 - `scripts/probprog-validate.ts` (`make probprog-validate`, run niced): the periodic heavy validation of the
   probabilistic-programming code (simulation-based calibration, agreement with the grid posterior, Geweke tests, the
   benchmark, evidence, variational and structure campaigns of `lib/probprog/validation` and `lib/probprog/models`); writes
