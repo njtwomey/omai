@@ -63,7 +63,10 @@ export interface SgdOptions {
   /** Stop when the epoch loss has not improved by more than this for `nIterNoChange` epochs (default 1e-3; 0 never stops). */
   readonly tol?: number
   readonly nIterNoChange?: number
-  /** Report the running mean of every example's iterate (scikit-learn's `average=True`; default false). */
+  /**
+   * Report the running mean of every example's iterate (scikit-learn's `average=True`; default false). With an L1 part
+   * this is the exact mean, which scikit-learn's lazily kept average is not.
+   */
   readonly average?: boolean
   /** The L1 step (default `'cumulative'`; `'subgradient'` adds `eta alpha l1Ratio sign(w)` and never truncates). */
   readonly l1?: SgdL1
@@ -91,8 +94,8 @@ export type SgdState = {
 
 /**
  * The learning rate of a schedule after `t` examples (`t` counted from 1): `eta0` (constant), `eta0 / t^powerT`
- * (inverse scaling) or `1 / (alpha (t0 + t))` (the "optimal" schedule, with `t0` from the heuristic of Bottou, as
- * scikit-learn).
+ * (inverse scaling) or `1 / (alpha (t0 + t - 1))` (the "optimal" schedule, with `t0` from the heuristic of Bottou, as
+ * scikit-learn, so the first example's rate is Bottou's initial one).
  *
  * @param schedule - The schedule.
  * @param t - The example count, from 1.
@@ -113,7 +116,7 @@ export function sgdLearningRate(
 ): number {
   if (schedule === 'constant') return o.eta0
   if (schedule === 'invscaling') return o.eta0 / t ** o.powerT
-  return 1 / (o.alpha * (o.t0 + t))
+  return 1 / (o.alpha * (o.t0 + t - 1))
 }
 
 /** The derivative of the loss in the prediction, for the residual `r = prediction - target`. */
@@ -247,6 +250,9 @@ export function sgdAlgorithm(
             applied[j] = (applied[j] ?? 0) + ((w[j] ?? 0) - z)
           }
         }
+        // The exact mean of the iterates, each after its L1 step. scikit-learn keeps its average lazily, which is exact
+        // only for the gradient step and the L2 scaling: its L1 truncation writes the weights directly, so with an L1 part
+        // and `average` the two differ (the coefficients by about 1% on the reference case).
         if (mean !== undefined) {
           for (let j = 0; j < d; j++) mean[j] = (mean[j] ?? 0) + ((w[j] ?? 0) - (mean[j] ?? 0)) / t
           meanIntercept += (b - meanIntercept) / t

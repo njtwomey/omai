@@ -15,7 +15,9 @@ describe('sgdLearningRate', () => {
     const o = { eta0: 0.1, powerT: 0.5, alpha: 0.01, t0: 4 }
     expect(sgdLearningRate('constant', 7, o)).toBe(0.1)
     expect(sgdLearningRate('invscaling', 4, o)).toBeCloseTo(0.05, 12)
-    expect(sgdLearningRate('optimal', 6, o)).toBeCloseTo(1 / (0.01 * 10), 12)
+    // scikit-learn's `_sgd_fast`: eta = 1 / (alpha (optimal_init + t - 1)), so the first example gets 1 / (alpha t0).
+    expect(sgdLearningRate('optimal', 6, o)).toBeCloseTo(1 / (0.01 * 9), 12)
+    expect(sgdLearningRate('optimal', 1, o)).toBeCloseTo(1 / (0.01 * 4), 12)
   })
 })
 

@@ -2416,6 +2416,14 @@
       "cases": 6
     },
     {
+      "fixture": "linear/bayesian_logistic.json",
+      "source": "oracle/cases/linear/bayesian_logistic.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "linear/diagnostics.json",
       "source": "oracle/cases/linear/diagnostics.py",
       "reference": {
@@ -2489,6 +2497,14 @@
       "cases": 4
     },
     {
+      "fixture": "linear/multi_task_ridge.json",
+      "source": "oracle/cases/linear/multi_task_ridge.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "linear/multinomial.json",
       "source": "oracle/cases/linear/multinomial.py",
       "reference": {
@@ -2544,6 +2560,14 @@
         "statsmodels": "0.15.0"
       },
       "cases": 4
+    },
+    {
+      "fixture": "linear/sgd.json",
+      "source": "oracle/cases/linear/sgd.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
     },
     {
       "fixture": "linear/subset.json",
