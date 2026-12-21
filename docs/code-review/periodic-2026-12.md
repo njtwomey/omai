@@ -554,6 +554,15 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   test files and `testing/rules.ts` were changed for that (annotating such a record as `TruthRecord`, or reading the
   typed field), with no change to what they check. Engine, render, meta, site, pocs and root tsc pass; the 52 test files
   of the touched code pass (447 tests), and the 268 examples of the changed files.
+- Node 26 and the Maglev fault. The probe was rebuilt from the decisions record (it had not been kept) and run three
+  ways. Plain process with `--experimental-transform-types`: 24.22.1 wrong in 7 of 10. Vitest, the way the tests run:
+  24.22.1 right in 10 of 10, so the fault cannot be observed there and Node 26.15.1's 10 of 10 right runs prove nothing.
+  JavaScript emitted by `tsc`: 24.22.1 wrong in 1 of 20 (right with `--no-maglev`), 26.15.1 right in 28 of 28, too weak
+  a control to call it safe. Node 26 also cannot run the repository's scripts (no `--experimental-transform-types`).
+  Decision: keep the pin on Node 24.24.0. For: no path both reproduces the fault reliably and runs on Node 26, and the
+  repository does not support 26 anyway. Against: Node 26 stays unjudged until either the engine source runs under its
+  type stripping (no parameter properties) or a path that reproduces the fault on 24.22.1 runs on 26; the record in
+  `docs/observability/decisions.md` says how to rebuild the probe.
 
 Still open:
 - The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,

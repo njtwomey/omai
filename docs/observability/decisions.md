@@ -221,9 +221,17 @@ Fixed:
   the helper variant: Node 24.22.1 (V8 13.6.233.17-node.58) 8 of 8, 24.22.2 (node.63) 7 of 8, 24.23.0 (node.66) 0 of
   8, 24.24.0 (node.66) 0 of 12; the first probe 3 of 5 on 24.22.1 and 0 of 4 on 24.24.0. `--no-maglev` on 24.22.1: 0
   of 8 (both probes); Node 22.23.2: 0 of 4. Node 24.23.0 adds three V8 backports (7d5eb1df2a72 from the Maglev team among them);
-  which one fixes it was not narrowed. Node 26 cannot run the engine source directly (strip-only types refuse
-  parameter properties) and the probe under `tsx` or a bundle does not reproduce even on 24.22.1, so Node 26 was not
-  judged. The repository set no flag before: no `--no-maglev` in the Makefile, `package.json` or CI (and
+  which one fixes it was not narrowed. Node 26 (checked on 2026-12-21, 26.15.1, V8 14.6.202.34-node.59, the newest
+  that mise lists): it cannot run the engine source directly (it has no `--experimental-transform-types`, which the
+  Makefile's scripts use, and strip-only types refuse parameter properties), so the repository does not support it yet.
+  The probe was rebuilt from this record (the reference of `bivariate-group.test.ts` with the grid size as a parameter,
+  the moments in a module-level helper; local copy in `.cache/maglev/`). As a plain process with
+  `--experimental-transform-types` it is wrong on 24.22.1 in 7 of 10 runs (rho's sd comes out as tau1's). Run the way
+  the tests run (a Vitest test file, one worker) the positive control does not reproduce: 24.22.1 0 of 6 with the helper
+  and 0 of 4 without, so the fault cannot be observed through Vitest and Vitest cannot judge Node 26 (26.15.1 gave 0 of
+  10 there, which says nothing). Emitted by `tsc` to plain JavaScript and run by Node, 24.22.1 was wrong in 1 of 20 runs
+  (0 of 6 with `--no-maglev`) and 26.15.1 in 0 of 28: too weak a control to call 26 safe (with a 1 in 20 rate, 28 right
+  runs in a row happen about a quarter of the time). The pin stays on 24.24.0. The repository set no flag before: no `--no-maglev` in the Makefile, `package.json` or CI (and
   `NODE_OPTIONS` refuses the V8 flags), and the review probes added it by hand. On 24.24.0 the fast VI digest is
   bit-identical to the accepted baseline (926 cells).
 
