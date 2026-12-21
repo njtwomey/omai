@@ -232,7 +232,7 @@ export function toScene(w: World, options: WorldSceneOptions = {}): Scene {
     nodes.push(
       path(
         options.path.map((c) => at(cellCentre(w, c))),
-        { stroke: 'accent', strokeWidth: 3, id: 'path' },
+        { stroke: 'tab1', strokeWidth: 3, id: 'path' },
       ),
     )
   }

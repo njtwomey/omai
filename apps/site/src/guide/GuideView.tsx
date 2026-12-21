@@ -61,7 +61,7 @@ function SceneFigure(props: { readonly scene: NonNullable<PageModule['scene']>; 
   const mode = useColourMode()
   const scene = useMemo(() => props.scene(mode), [props.scene, mode])
   return (
-    <FigureFrame filename={props.name}>
+    <FigureFrame filename={props.name} width={scene.width} height={scene.height}>
       <SceneView scene={scene} mode={mode} />
     </FigureFrame>
   )
