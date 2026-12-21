@@ -517,6 +517,26 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   passing over weak pivots (no change in the count). One test edit, with its evidence: the simplex's duals on the
   `mixed-bounds` fixture now differ from HiGHS's, and the fixture is already listed as degenerate (duals not unique), so
   the simplex is held to the same check as the interior point there (stationarity and strong duality, which they pass).
+- svi-cubo from a narrow start (`initScale` 0.1, seed 3 on the normal-mean model completed with a mean of -0.94 against
+  0.44 and a tenth of the posterior's spread). Why the earlier fix missed it: the step scaled by the weights cures the
+  batch's own normalisation, not an infinite bound; a guide that starts narrower than the posterior gets no signal to widen
+  (the K-sample estimate of an infinite bound is finite and biased low), it kept its scale (so the floor did not fire), and it
+  drifted slowly, so its smoothed bound fell below the run's best ELBO by 0.37 nats in 1000 steps, inside the sandwich's
+  margin of 0.5. Fixed in the method: `cuboRunaway` reads 256 fresh draws of the guide every 100 steps (the runaway hook
+  of `VariationalSpec` now gets a `RunawayProbe` with the step and the draws) and ends the run `diverged` when the Pareto
+  k-hat of the importance ratios is above the larger of 1/n and 0.7 and the smoothed weights spread some coordinate more
+  than n/(n - 1) times as widely as the guide does; for a normal guide and posterior both say the bound is infinite. On the
+  normal mean from a scale of 0.1 all five seeds end `diverged` at step 100 (k-hat 0.81 to 0.99, spread ratio 2.3 to 4.3);
+  the defaults, a rate of 0.05, four particles and two particles complete on five seeds each, as before. The scoped VI
+  digest of the 35 `svi-cubo` cells: the clutter problem (wrong) and the banana (differs as declared, its guide 0.3 to 0.6
+  of the target's spread) now end diverged, three cells that already ended diverged end sooner, the rest are identical to
+  the bit; their lines of `vi-digest.json` were replaced by the recomputed ones and `vi-status.md` regenerated (every
+  diverged cell is claimed by a gap). Decision: two readings that must agree. For: k-hat alone also fired on four cells
+  that agree with the reference (the beta-Bernoulli coin, the label mixture, the stick-breaking mixture, the Student-t
+  density), whose ratios have a heavy tail under any Gaussian guide however wide, and the spread ratio is what separates a
+  guide narrower than the posterior from one that is wide but light-tailed. Against: a check costs 256 more particles every
+  100 steps (about a sixth of a 16-particle run), it waits for step 100, and a fit that is wide but wrong (two particles,
+  seed 1: mean 1.6, spread 1.5 times) still completes; the existing sandwich test passes, its run now ended by this test.
 
 Still open:
 - The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,

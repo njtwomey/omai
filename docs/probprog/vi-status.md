@@ -194,7 +194,7 @@ The default grid has **79** settings and the `all` grid **298** (every pair of a
 
 ## The matrix
 
-**2697** cells (35 targets by 79 settings), budgets small and fixed, seeds fixed. 1268 agrees, 561 differs as declared, 268 refused, 58 diverged, 254 unconverged, 288 wrong. 42 cells agree with the reference although a declared difference covers their setting.
+**2697** cells (35 targets by 79 settings), budgets small and fixed, seeds fixed. 1268 agrees, 560 differs as declared, 268 refused, 60 diverged, 254 unconverged, 287 wrong. 42 cells agree with the reference although a declared difference covers their setting.
 
 Each entry is the count of cells with a verdict: `a` agrees, `d` differs as declared, `r` refused, `x` diverged, `u` unconverged, `w` wrong.
 
@@ -203,11 +203,11 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 | difficulty | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | conjugate | 84a 28d 16r 2x 2u 9w | 27a | 3a | 3d | 8a 2r 1u 4w | 12a 6d 3r | 10a 2d 3w | 3a | 3a | - | - | 150a 39d 21r 2x 3u 16w |
-| correlated | 34a 104d 28r 2x 7u 13w | 24a 9d 1u 2w | 3a 1d | 4d | 4a 5u 11w | 14a 6d 4r 3u 1w | 5a 10d 5w | 3a 1d | 3a 1d | - | - | 90a 136d 32r 2x 16u 32w |
+| correlated | 34a 103d 28r 3x 7u 13w | 24a 9d 1u 2w | 3a 1d | 4d | 4a 5u 11w | 14a 6d 4r 3u 1w | 5a 10d 5w | 3a 1d | 3a 1d | - | - | 90a 135d 32r 3x 16u 32w |
 | funnel | 65a 74d 28r 6x 3u 12w | 15a 16d 1x 3u 1w | 2a 2d | 4d | 7a 9d 1x 2u 1w | 11a 14d 3w | 9a 10d 1w | 1a 2d 1w | 1a 3d | - | - | 111a 134d 28r 8x 8u 19w |
 | heavy-tails | 113a 23r 1x 2u 2w | 26a 1w | 3a | 3d | 10a 3r 1u 1w | 18a 3r | 14a 1w | 3a | 2a 1d | - | - | 189a 4d 29r 1x 3u 5w |
 | multimodal | 31a 38d 13r 2x 1u 9w | 9a 9d | 1a 1d | 2d | 5a 4d 1w | 6a 6d 2r | 7a 1d 2w | 2a | 1a 1d | - | - | 62a 62d 15r 2x 1u 12w |
-| discrete-latent | 107a 39d 20r 7u 15w | 28a 8d | 2a 1d 1w | 4d | 11a 4d 2r 3u | 17a 6d 4r 1w | 14a 4d 2w | 4a | 3a 1d | - | - | 186a 67d 26r 10u 19w |
+| discrete-latent | 107a 39d 20r 1x 7u 14w | 28a 8d | 2a 1d 1w | 4d | 11a 4d 2r 3u | 17a 6d 4r 1w | 14a 4d 2w | 4a | 3a 1d | - | - | 186a 67d 26r 1x 10u 18w |
 | non-conjugate | 70a 21d 19r 5x 13u 13w | 24a 1u 2w | 3a | 3d | 10a 4u 1w | 18a 3r | 9a 3d 3w | 3a | 3a | - | - | 140a 27d 22r 5x 18u 19w |
 | constrained | 118a 17r 1x 2u 3w | 27a | 3a | 3d | 12a 2r 1u | 18a 3r | 13a 2w | 3a | 3a | - | - | 197a 3d 22r 1x 3u 5w |
 | high-dimensional | 38a 64d 20r 6x 6u 7w | 18a 4u 5w | 3a | 3d | 3a 4x 4u 4w | 12a 3r 5u 1w | 3a 9d 1u 2w | 3a | 2a 1d | - | - | 82a 77d 23r 10x 20u 19w |
@@ -282,7 +282,7 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 | `method:svi-relaxed` | mean-field | 0 | 0 | 35 | 0 | 0 | 0 |
 | `method:svi-straight-through` | mean-field | 0 | 1 | 33 | 0 | 0 | 1 |
 | `method:svi-forward-kl` | mean-field | 14 | 6 | 0 | 0 | 0 | 15 |
-| `method:svi-cubo` | mean-field | 5 | 1 | 0 | 24 | 0 | 5 |
+| `method:svi-cubo` | mean-field | 5 | 0 | 0 | 26 | 0 | 4 |
 | `method:svi-f-divergence` | mean-field | 18 | 7 | 0 | 8 | 0 | 2 |
 | `method:svi-tail-adaptive` | mean-field | 16 | 10 | 0 | 0 | 0 | 9 |
 | `method:svi-natural[meanField]` | mean-field | 20 | 8 | 0 | 0 | 0 | 7 |
@@ -314,7 +314,7 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gaussian-2d-correlated` | 4a 33d 7r 1u 2w | 9a | 1a | 1d | 2a 1u 2w | 6a 1r | 2a 2d 1w | 1a | 1a | - | - | 26a 36d 8r 2u 5w |
 | `gaussian-10d-correlated` | 2a 35d 7r 1x 1u 1w | 8a 1w | 1a | 1d | 1u 4w | 3a 1r 2u 1w | 4d 1w | 1a | 1a | - | - | 16a 40d 8r 1x 4u 8w |
-| `banana` | 2a 36d 7r 1u 1w | 9d | 1d | 1d | 2u 3w | 6d 1r | 1a 4d | 1d | 1d | - | - | 3a 59d 8r 3u 4w |
+| `banana` | 2a 35d 7r 1x 1u 1w | 9d | 1d | 1d | 2u 3w | 6d 1r | 1a 4d | 1d | 1d | - | - | 3a 58d 8r 1x 3u 4w |
 | `ar1-state-space` | 26a 7r 1x 4u 9w | 7a 1u 1w | 1a | 1d | 2a 1u 2w | 5a 1r 1u | 2a 3w | 1a | 1a | - | - | 45a 1d 8r 1x 7u 15w |
 
 ### funnel
@@ -346,7 +346,7 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `gaussian-mixture-ordered` | 22a 1d 8r 5u 11w | 9a | 1w | 1d | 2a 3u | 5a 1r 1w | 3a 2w | 1a | 1a | - | - | 43a 2d 9r 8u 15w |
-| `clutter-problem` | 3a 38d 3r 3w | 1a 8d | 1d | 1d | 4d 1r | 6d 1r | 1a 4d | 1a | 1d | - | - | 6a 63d 5r 3w |
+| `clutter-problem` | 3a 38d 3r 1x 2w | 1a 8d | 1d | 1d | 4d 1r | 6d 1r | 1a 4d | 1a | 1d | - | - | 6a 63d 5r 1x 2w |
 | `stick-breaking-mixture` | 40a 6r 1u | 9a | 1a | 1d | 5a | 6a 1r | 5a | 1a | 1a | - | - | 68a 1d 7r 1u |
 | `mixture-labels` | 42a 3r 1u 1w | 9a | 1a | 1d | 4a 1r | 6a 1r | 5a | 1a | 1a | - | - | 69a 1d 5r 1u 1w |
 
@@ -404,7 +404,7 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 
 Of the 30 gaps of the audit 19 are closed, 10 partly, 1 being investigated, 0 queued and 0 open; with the 24 found since, 22 of 54 are closed, 10 partly, 1 being investigated, 0 queued and 21 open.
 
-346 cells are `wrong` or `diverged`; every one is claimed by at least one gap. 254 more are `unconverged` (the run says it did not settle), and a gap claims them where it applies. A gap claims the cells its markers match (`vi-gaps.ts`); a cell may be claimed by more than one.
+347 cells are `wrong` or `diverged`; every one is claimed by at least one gap. 254 more are `unconverged` (the run says it did not settle), and a gap claims them where it applies. A gap claims the cells its markers match (`vi-gaps.ts`); a cell may be claimed by more than one.
 
 | gap | audit | kind | status | size | cells |
 | --- | --- | --- | --- | --- | --- |
@@ -442,7 +442,7 @@ Of the 30 gaps of the audit 19 are closed, 10 partly, 1 being investigated, 0 qu
 | laplace-degenerate-mode: A point fit (MAP, Laplace) ends in the neck of a funnel, where the density is unbounded | - | quality | closed | small | 1 |
 | pathfinder-quality: Pathfinder is too narrow or off in the mean where the posterior has many strongly dependent coordinates | - | quality | closed | medium | 2 |
 | high-dimension-budget: The plain estimators are not converged at a fixed small budget on thirty and fifty coordinates | - | quality | open | medium | 39 |
-| mass-covering-fits-unstable: The mass-covering objectives (CUBO, f-divergences, forward KL, tail-adaptive weights) are unstable on many targets | - | quality | open | large | 122 |
+| mass-covering-fits-unstable: The mass-covering objectives (CUBO, f-divergences, forward KL, tail-adaptive weights) are unstable on many targets | - | quality | open | large | 123 |
 | svi-graph-no-local-edge: The check of svi-graph accepts a model whose graph has no local edge, and the run throws | - | quality | closed | small | - |
 | semi-implicit-blowup-singular-kernel: The semi-implicit guide is flagged diverged on the centred Gaussian process regression | - | quality | open | small | 2 |
 | collapsed-vi-has-no-target: The suite has no target on which collapsed variational inference applies | - | infrastructure | open | small | - |
@@ -491,7 +491,7 @@ Of the 30 gaps of the audit 19 are closed, 10 partly, 1 being investigated, 0 qu
 
 **high-dimension-budget** (39): gaussian-50d-autoregressive / autoFlowNormal[planar]/stl; gaussian-50d-autoregressive / autoMafNormal/stl; gaussian-50d-autoregressive / autoMultivariateNormal/stl; gaussian-50d-autoregressive / autoNormal/cubo; gaussian-50d-autoregressive / autoNormal/forwardKl; gaussian-50d-autoregressive / autoSplineFlowNormal/stl; gaussian-50d-autoregressive / autoStructured/stl; gaussian-50d-autoregressive / autoStructured/stl~average; gaussian-50d-autoregressive / autoStructured/stl~clip; gaussian-50d-autoregressive / autoStructured/stl~restarts; gaussian-50d-autoregressive / autoStructured/stl~warmup; gaussian-50d-autoregressive / method:svi-forward-kl; and 27 more
 
-**mass-covering-fits-unstable** (122): ar1-state-space / autoNormal/cubo; ar1-state-space / autoNormal/fDivergence; ar1-state-space / autoNormal/forwardKl; ar1-state-space / method:svi-cubo; ar1-state-space / method:svi-forward-kl; banana / autoNormal/cubo; bayesian-neural-network / autoNormal/cubo; bayesian-neural-network / autoNormal/fDivergence; bayesian-neural-network / autoNormal/forwardKl; bayesian-neural-network / autoNormal/tailAdaptive; bayesian-neural-network / method:svi-cubo; bayesian-neural-network / method:svi-f-divergence; and 110 more
+**mass-covering-fits-unstable** (123): ar1-state-space / autoNormal/cubo; ar1-state-space / autoNormal/fDivergence; ar1-state-space / autoNormal/forwardKl; ar1-state-space / method:svi-cubo; ar1-state-space / method:svi-forward-kl; banana / autoNormal/cubo; banana / method:svi-cubo; bayesian-neural-network / autoNormal/cubo; bayesian-neural-network / autoNormal/fDivergence; bayesian-neural-network / autoNormal/forwardKl; bayesian-neural-network / autoNormal/tailAdaptive; bayesian-neural-network / method:svi-cubo; and 111 more
 
 **semi-implicit-blowup-singular-kernel** (2): gaussian-process-regression / autoSemiImplicit/trace; gaussian-process-regression / method:svi-semi-implicit
 
