@@ -190,9 +190,9 @@ export function monteCarloBayesError(
  * A copy of a truth whose Bayes error is computed on first access (and cached), since Monte Carlo estimates cost more
  * than generating the data.
  */
-export function withLazyBayesError(truth: Truth, compute: () => number): Truth {
+export function withLazyBayesError<T extends Truth>(truth: T, compute: () => number): T {
   let cached: number | undefined
-  const out: Record<string, unknown> = { ...truth }
+  const out: Record<string, unknown> = { ...(truth as Truth) }
   delete out['bayesError']
   Object.defineProperty(out, 'bayesError', {
     enumerable: true,
@@ -201,5 +201,5 @@ export function withLazyBayesError(truth: Truth, compute: () => number): Truth {
       return cached
     },
   })
-  return out as Truth
+  return out as T
 }

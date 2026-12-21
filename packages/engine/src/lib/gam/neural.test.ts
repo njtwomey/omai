@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { additiveInteraction, additiveModel, heteroscedastic, moons, stepCurve } from '../datasets/index.ts'
 import { interactionTerm, netTerm, splineTerm } from '../nn/index.ts'
 import { key } from '../random/index.ts'
@@ -199,7 +199,7 @@ describe('interactions', { timeout: 30000 }, () => {
     expect(net.score?.(data)).toBeGreaterThan(base0 + 0.05)
     // The terms are only identified together (an unpenalised tensor product can absorb a main effect), so the planted
     // surface f0(x0) + f1(x1) + interaction(x0, x1) is compared with the sum of the three fitted terms.
-    const truth = g.truth.extra ?? {}
+    const truth: TruthRecord = g.truth.extra ?? {}
     const parts = [
       ...(truth['components'] as { feature: number; f: (v: Value) => Value }[]).slice(0, 2),
       ...(truth['interactions'] as { f: (v: Value) => Value }[]),

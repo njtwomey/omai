@@ -9,7 +9,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { cholesky, inv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, key as makeKey, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -120,6 +120,20 @@ export function makeGaussianGraph(key: Key, p: number, options: GaussianGraphOpt
 /** How the latent Gaussian variables are observed: unchanged, or through a monotone marginal transform. */
 export type GraphMarginal = 'gaussian' | 'cubic' | 'exp'
 
+/** The truth of {@link gaussianGraph}. */
+export type GaussianGraphTruth = Truth<
+  NoTruthFields,
+  {
+    readonly precision: number[][]
+    readonly covariance: number[][]
+    readonly partialCorrelations: number[][]
+    readonly adjacency: boolean[][]
+    readonly edges: readonly (readonly [number, number])[]
+    readonly structure: string
+    readonly marginal: GraphMarginal
+  }
+>
+
 /**
  * Samples from a Gaussian graphical model with a planted sparse precision matrix (see {@link makeGaussianGraph}),
  * optionally observed through a monotone marginal transform per variable (`cubic`: heavy tails; `exp`: log-normal): a
@@ -137,7 +151,7 @@ export type GraphMarginal = 'gaussian' | 'cubic' | 'exp'
  * [data.x.shape, (truth.extra?.['edges'] as unknown[]).length] // => [[30, 4], 3]
  * ```
  */
-export const gaussianGraph: DatasetGenerator<RegressionData> = {
+export const gaussianGraph: DatasetGenerator<RegressionData, GaussianGraphTruth> = {
   name: 'gaussianGraph',
   kind: 'regression',
   description:
@@ -205,7 +219,7 @@ export const gaussianGraph: DatasetGenerator<RegressionData> = {
           partialCorrelations: graph.partialCorrelations,
           adjacency: graph.adjacency,
           edges: graph.edges,
-          structure: knobs['structure'],
+          structure: knobs['structure'] as GraphStructure,
           marginal,
         },
       },

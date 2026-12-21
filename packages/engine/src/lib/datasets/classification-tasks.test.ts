@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { type ClassificationData, type Generated, generate } from '../data/index.ts'
 import { key } from '../random/index.ts'
-import { arange, toArray, toFlat } from '../tensor/index.ts'
+import { arange, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { feasibilityTask, lineThresholdProblem, twoViewClasses } from './classification-tasks.ts'
 
-type Rule = (x: never) => never
+type Rule = (x: Value) => Value
 const rows = (x: never): number[][] => toArray(x) as number[][]
 const accuracy = (predicted: readonly number[], y: readonly number[]): number =>
   predicted.filter((p, i) => p === y[i]).length / y.length
@@ -28,7 +28,7 @@ describe('lineThresholdProblem', () => {
 
   it('has a version space holding the threshold, inside which every threshold fits the data and outside none does', () => {
     const { data, truth } = generate(lineThresholdProblem, { knobs: { n: 40, threshold: 0.4 }, key: key(2) })
-    const [lo, hi] = (truth.extra as { versionSpace: [number, number] }).versionSpace
+    const [lo = Number.NaN, hi = Number.NaN] = truth.extra?.versionSpace ?? []
     expect(lo).toBeLessThanOrEqual(0.4)
     expect(hi).toBeGreaterThan(0.4)
     const x = toFlat(data.x)
@@ -44,7 +44,7 @@ describe('lineThresholdProblem', () => {
   it('has a version space that shrinks as points come in', () => {
     const width = (n: number): number => {
       const { truth } = generate(lineThresholdProblem, { knobs: { n }, key: key(3) })
-      const [lo, hi] = (truth.extra as { versionSpace: [number, number] }).versionSpace
+      const [lo = Number.NaN, hi = Number.NaN] = truth.extra?.versionSpace ?? []
       return hi - lo
     }
     expect(width(2000)).toBeLessThan(width(20))
@@ -106,7 +106,7 @@ describe('feasibilityTask', () => {
       knobs: { n: 10, shape: 'polytope', constraints: 6, radius: 0.7 },
       key: key(4),
     })
-    const normals = toArray((poly.truth.extra as { normals: never }).normals) as number[][]
+    const normals = toArray(poly.truth.extra?.normals as never) as number[][]
     expect(normals).toHaveLength(6)
     for (const row of normals) expect(Math.hypot(...row)).toBeCloseTo(1, 12)
     const inBall = ball.data.x
@@ -147,7 +147,7 @@ describe('twoViewClasses', () => {
     expect(1 - accuracy(joint, y)).toBeCloseTo(truth.bayesError as number, 1)
     const extra = truth.extra as { viewPosteriors: Rule[]; viewBayesErrors: number[] }
     for (const [v, f] of extra.viewPosteriors.entries()) {
-      const alone = argmaxRows(rows(f(data.x as never)))
+      const alone = argmaxRows(rows(f(data.x) as never))
       expect(1 - accuracy(alone, y), String(v)).toBeCloseTo(extra.viewBayesErrors[v] as number, 1)
       expect(extra.viewBayesErrors[v] as number).toBeGreaterThan(truth.bayesError as number)
     }

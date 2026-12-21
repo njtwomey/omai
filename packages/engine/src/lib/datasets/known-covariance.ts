@@ -9,11 +9,11 @@
 
 import { OmaiError } from '../base/index.ts'
 import { bbpThreshold, spikedEigenvalueLimit, spikedEigenvectorOverlap } from '../covariance/index.ts'
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { cholesky, dgemm, eigvalsh, haarOrthogonal, inv, pinv } from '../numerics/linalg/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type Tensor, toFlat } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
 
 /** The truth every generator shares: covariance, correlation, precision, eigenvalues and condition number. */
@@ -46,6 +46,18 @@ function gram(a: ArrayLike<number>, w: ArrayLike<number>, p: number, r: number):
 
 const names = (p: number): string[] => Array.from({ length: p }, (_, i) => `x${i}`)
 
+/** The truth of {@link factorCovarianceData}. */
+export type FactorCovarianceDataTruth = Truth<
+  {
+    readonly factors: Tensor
+  },
+  {
+    readonly loadings: Tensor
+    readonly uniquenesses: number[]
+    readonly aspectRatio: number
+  }
+>
+
 /**
  * Data from a factor model `x = Lambda f + e`: `factors` latent factors `f ~ N(0, I)` with Gaussian loadings and
  * per-variable uniquenesses (the variances of `e`), so the covariance is `Lambda Lambda^T + Psi`. The targets are the
@@ -59,7 +71,7 @@ const names = (p: number): string[] => Array.from({ length: p }, (_, i) => `x${i
  * generate(factorCovarianceData, { knobs: { n: 20, p: 6, factors: 2 } }).data.x.shape // => [20, 6]
  * ```
  */
-export const factorCovarianceData: DatasetGenerator<RegressionData> = {
+export const factorCovarianceData: DatasetGenerator<RegressionData, FactorCovarianceDataTruth> = {
   name: 'factorCovarianceData',
   kind: 'regression',
   description: 'Gaussian data from a factor model, with the loadings, uniquenesses and covariance as truth.',
@@ -114,6 +126,23 @@ export const factorCovarianceData: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link spikedCovarianceData}. */
+export type SpikedCovarianceDataTruth = Truth<
+  {
+    readonly scores: Tensor
+  },
+  {
+    readonly spikes: number[]
+    readonly directions: Tensor
+    readonly noiseVariance: number
+    readonly aspectRatio: number
+    readonly bbpThreshold: number
+    readonly detectable: boolean[]
+    readonly limitingEigenvalues: number[]
+    readonly limitingOverlaps: number[]
+  }
+>
+
 /**
  * Data from a spiked covariance: isotropic noise of variance `variance` plus `spikes` strong directions (Haar-random
  * orthonormal), the population eigenvalues `variance (1 + (strength - 1) spread^k)` for `k = 0, 1, ...`. The targets are
@@ -128,7 +157,7 @@ export const factorCovarianceData: DatasetGenerator<RegressionData> = {
  * generate(spikedCovarianceData, { knobs: { n: 50, p: 10, spikes: 2 } }).truth.extra?.['spikes'] // => [6, 4]
  * ```
  */
-export const spikedCovarianceData: DatasetGenerator<RegressionData> = {
+export const spikedCovarianceData: DatasetGenerator<RegressionData, SpikedCovarianceDataTruth> = {
   name: 'spikedCovarianceData',
   kind: 'regression',
   description: 'Gaussian data from a spiked covariance, with the spikes and the phase-transition limits as truth.',
@@ -208,6 +237,18 @@ export const spikedCovarianceData: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link blockCovarianceData}. */
+export type BlockCovarianceDataTruth = Truth<
+  {
+    readonly blockFactors: Tensor
+    readonly global: number[]
+  },
+  {
+    readonly blockOf: number[]
+    readonly aspectRatio: number
+  }
+>
+
 /**
  * Data from correlated blocks of variables with unit variances: the variables are split into `blocks` near-equal groups,
  * correlated `within` inside a group and `between` across groups (a global factor of loading `sqrt(between)`, a factor
@@ -221,7 +262,7 @@ export const spikedCovarianceData: DatasetGenerator<RegressionData> = {
  * generate(blockCovarianceData, { knobs: { n: 20, p: 8, blocks: 2 } }).truth.extra?.['blockOf'] // => [0, 0, 0, 0, 1, 1, 1, 1]
  * ```
  */
-export const blockCovarianceData: DatasetGenerator<RegressionData> = {
+export const blockCovarianceData: DatasetGenerator<RegressionData, BlockCovarianceDataTruth> = {
   name: 'blockCovarianceData',
   kind: 'regression',
   description: 'Gaussian data from correlated blocks of variables, with the block structure and covariance as truth.',
@@ -283,6 +324,17 @@ export const blockCovarianceData: DatasetGenerator<RegressionData> = {
 /** The autocovariance profile of {@link toeplitzCovarianceData}. */
 export type ToeplitzProfile = 'ar1' | 'moving-average' | 'long-memory'
 
+/** The truth of {@link toeplitzCovarianceData}. */
+export type ToeplitzCovarianceDataTruth = Truth<
+  {
+    readonly white: Tensor
+  },
+  {
+    readonly autocorrelation: number[]
+    readonly aspectRatio: number
+  }
+>
+
 /**
  * Data whose covariance is a Toeplitz matrix of unit variance, `Sigma_ij = r(|i - j|)`: the autocorrelation of an
  * autoregressive process of order one (`rho^k`), of a moving average of order one with coefficient `rho` (only lag one,
@@ -297,7 +349,7 @@ export type ToeplitzProfile = 'ar1' | 'moving-average' | 'long-memory'
  * generate(toeplitzCovarianceData, { knobs: { n: 20, p: 5, rho: 0.5 } }).truth.extra?.['autocorrelation'] // => [1, 0.5, 0.25, 0.125, 0.0625]
  * ```
  */
-export const toeplitzCovarianceData: DatasetGenerator<RegressionData> = {
+export const toeplitzCovarianceData: DatasetGenerator<RegressionData, ToeplitzCovarianceDataTruth> = {
   name: 'toeplitzCovarianceData',
   kind: 'regression',
   description: 'Gaussian data with an autoregressive, moving-average or long-memory Toeplitz covariance as truth.',
@@ -354,6 +406,18 @@ export const toeplitzCovarianceData: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link wishartCovarianceData}. */
+export type WishartCovarianceDataTruth = Truth<
+  {
+    readonly white: Tensor
+  },
+  {
+    readonly df: number
+    readonly aspectRatio: number
+    readonly populationRatio: number
+  }
+>
+
 /**
  * Data whose population covariance is itself a Wishart draw: `Sigma = G G^T / df` for a Gaussian `G` of `p x df`, the
  * covariance of a random cloud of `df` points, so its eigenvalues follow the Marchenko-Pastur law of the ratio `p / df`
@@ -368,7 +432,7 @@ export const toeplitzCovarianceData: DatasetGenerator<RegressionData> = {
  * generate(wishartCovarianceData, { knobs: { n: 20, p: 5, df: 15 } }).truth.extra?.['df'] // => 15
  * ```
  */
-export const wishartCovarianceData: DatasetGenerator<RegressionData> = {
+export const wishartCovarianceData: DatasetGenerator<RegressionData, WishartCovarianceDataTruth> = {
   name: 'wishartCovarianceData',
   kind: 'regression',
   description:

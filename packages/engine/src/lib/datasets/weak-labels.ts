@@ -14,6 +14,8 @@ import {
   type Generated,
   type InteractionData,
   interactions,
+  type NoTruthFields,
+  type Truth,
   xyClasses,
 } from '../data/index.ts'
 import { categorical, dirichlet, foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
@@ -56,6 +58,20 @@ function gaussianClasses(
   return { x, y }
 }
 
+/** The truth of {@link labellingFunctions}. */
+export type LabellingFunctionsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly accuracy: number[]
+    readonly coverage: number[]
+    readonly posterior: (row: readonly number[]) => number[]
+    readonly abstain: number
+    readonly duplicateOf: number[]
+    readonly realisedCoverage: Tensor
+    readonly realisedAccuracy: Tensor
+  }
+>
+
 /**
  * Programmatic weak supervision (data programming): `m` labelling functions vote on every row or abstain (`-1`), each
  * with its own coverage and accuracy, and wrong votes uniform over the other classes; `duplicates` copies of the first
@@ -71,7 +87,7 @@ function gaussianClasses(
  * generate(labellingFunctions, { knobs: { functions: 4 } }).data.featureNames // => ['lf0', 'lf1', 'lf2', 'lf3']
  * ```
  */
-export const labellingFunctions: DatasetGenerator<ClassificationData> = {
+export const labellingFunctions: DatasetGenerator<ClassificationData, LabellingFunctionsTruth> = {
   name: 'labellingFunctions',
   kind: 'classification',
   description: 'Votes of labelling functions with known coverages and accuracies, and the hidden labels.',
@@ -254,6 +270,23 @@ export function labellingVotes(options: LabellingVotesOptions): Generated<Classi
   })
 }
 
+/** The truth of {@link crowdLabels}. */
+export type CrowdLabelsTruth = Truth<
+  {
+    readonly trueLabels: number[]
+  },
+  {
+    readonly confusion: number[][][]
+    readonly posterior: (
+      answers: readonly {
+        readonly worker: number
+        readonly label: number
+      }[],
+    ) => number[]
+    readonly workerKinds: ('adversary' | 'honest' | 'spammer')[]
+  }
+>
+
 /**
  * Crowdsourced labels (the Dawid-Skene setting): items with hidden classes, workers with their own confusion
  * matrices (rows drawn from Dirichlets concentrated on the diagonal by `skill`), and each item labelled by `perItem`
@@ -268,7 +301,7 @@ export function labellingVotes(options: LabellingVotesOptions): Generated<Classi
  * generate(crowdLabels, { knobs: { items: 10, perItem: 3 } }).data.values.shape // => [30]
  * ```
  */
-export const crowdLabels: DatasetGenerator<InteractionData> = {
+export const crowdLabels: DatasetGenerator<InteractionData, CrowdLabelsTruth> = {
   name: 'crowdLabels',
   kind: 'interactions',
   description: 'Labels given by workers with known confusion matrices to items with hidden classes.',
@@ -363,6 +396,19 @@ export const crowdLabels: DatasetGenerator<InteractionData> = {
   },
 }
 
+/** The truth of {@link positiveUnlabelled}. */
+export type PositiveUnlabelledTruth = Truth<
+  {
+    readonly trueLabels: Tensor<'int32'>
+  },
+  {
+    readonly labelFrequency: number
+    readonly classPrior: number
+    readonly propensity: (row: ArrayLike<number>) => number
+    readonly mechanism: string
+  }
+>
+
 /**
  * Positive-unlabelled data: two Gaussian classes, of which a positive is labelled with probability `labelFrequency`
  * completely at random (SCAR) or with a probability that rises with its first feature (SAR); unlabelled rows include
@@ -377,7 +423,7 @@ export const crowdLabels: DatasetGenerator<InteractionData> = {
  * generate(positiveUnlabelled).data.classes // => ['unlabelled', 'labelled']
  * ```
  */
-export const positiveUnlabelled: DatasetGenerator<ClassificationData> = {
+export const positiveUnlabelled: DatasetGenerator<ClassificationData, PositiveUnlabelledTruth> = {
   name: 'positiveUnlabelled',
   kind: 'classification',
   description: 'Positive and unlabelled data: some positives labelled, everything else unlabelled.',
@@ -433,6 +479,18 @@ export const positiveUnlabelled: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link labelProportionBags}. */
+export type LabelProportionBagsTruth = Truth<
+  {
+    readonly trueLabels: Tensor<'int32'>
+  },
+  {
+    readonly bags: number[]
+    readonly proportions: number[][]
+    readonly bagSizes: number[]
+  }
+>
+
 /**
  * Learning from label proportions: Gaussian-class rows grouped into bags (at random, or by sorting on the first
  * feature so bags are more homogeneous), where only each bag's class proportions are observed. The labels in the
@@ -446,7 +504,7 @@ export const positiveUnlabelled: DatasetGenerator<ClassificationData> = {
  * (generate(labelProportionBags, { knobs: { n: 100, bagSize: 10 } }).truth.extra?.['proportions'] as number[][]).length // => 10
  * ```
  */
-export const labelProportionBags: DatasetGenerator<ClassificationData> = {
+export const labelProportionBags: DatasetGenerator<ClassificationData, LabelProportionBagsTruth> = {
   name: 'labelProportionBags',
   kind: 'classification',
   description: 'Rows in bags with only the class proportions of each bag observed.',
@@ -498,6 +556,18 @@ export const labelProportionBags: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link multipleInstanceBags}. */
+export type MultipleInstanceBagsTruth = Truth<
+  {
+    readonly instanceLabels: Tensor<'int32'>
+  },
+  {
+    readonly bags: number[]
+    readonly bagLabels: number[]
+    readonly bagSize: number
+  }
+>
+
 /**
  * Multiple-instance bags: rows grouped into bags of instances, where a bag is positive when it holds at least one
  * witness (a positive instance) and negative when it holds none. The dataset's target is the bag's label, repeated for
@@ -511,7 +581,7 @@ export const labelProportionBags: DatasetGenerator<ClassificationData> = {
  * generate(multipleInstanceBags, { knobs: { bags: 6, bagSize: 4 } }).data.x.shape // => [24, 2]
  * ```
  */
-export const multipleInstanceBags: DatasetGenerator<ClassificationData> = {
+export const multipleInstanceBags: DatasetGenerator<ClassificationData, MultipleInstanceBagsTruth> = {
   name: 'multipleInstanceBags',
   kind: 'classification',
   description: 'Bags of instances, positive when they hold a witness; only the bag label is observed.',
@@ -568,6 +638,17 @@ export const multipleInstanceBags: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link clusterAssumption}. */
+export type ClusterAssumptionTruth = Truth<
+  NoTruthFields,
+  {
+    readonly clusterClass: number[]
+    readonly centres: number[][]
+    readonly purity: number
+    readonly posterior: (row: readonly number[]) => number[]
+  }
+>
+
 /**
  * Clusters and classes for semi-supervised learning: equal isotropic Gaussian clusters on a ring, each assigned a class,
  * and each point's label follows its cluster's class with probability `purity` and is uniform over the classes
@@ -582,7 +663,7 @@ export const multipleInstanceBags: DatasetGenerator<ClassificationData> = {
  * generate(clusterAssumption, { knobs: { n: 20 } }).data.x.shape // => [20, 2]
  * ```
  */
-export const clusterAssumption: DatasetGenerator<ClassificationData> = {
+export const clusterAssumption: DatasetGenerator<ClassificationData, ClusterAssumptionTruth> = {
   name: 'clusterAssumption',
   kind: 'classification',
   description: 'Gaussian clusters on a ring with classes that follow the clusters, up to a planted breakage.',

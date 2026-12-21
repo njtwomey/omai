@@ -4,7 +4,7 @@
  * checking GLMs, and counts with structural zeros (a switch per row that forces a zero) with the switches in the truth.
  */
 
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type RegressionData, type Truth, xy } from '../data/index.ts'
 import {
   type Distribution,
   gamma as gammaDist,
@@ -57,6 +57,19 @@ function draws(k: Key, family: string, mu: readonly number[], dispersion: number
   }
 }
 
+/** The truth of {@link glmCurve}. */
+export type GlmCurveTruth = Truth<
+  NoTruthFields,
+  {
+    readonly family: string
+    readonly intercept: number
+    readonly slope: number
+    readonly dispersion: number
+    readonly power?: number
+    readonly link: string
+  }
+>
+
 /**
  * A one-dimensional response of a generalised linear model with the log link: x uniform on [0, 3], mean
  * `mu = exp(intercept + slope x)`, and y drawn from the family with that mean. `dispersion` is the negative binomial's
@@ -73,7 +86,7 @@ function draws(k: Key, family: string, mu: readonly number[], dispersion: number
  * Array.from(data.y.data).every((v) => Number.isInteger(v) && v >= 0) // => true
  * ```
  */
-export const glmCurve: DatasetGenerator<RegressionData> = {
+export const glmCurve: DatasetGenerator<RegressionData, GlmCurveTruth> = {
   name: 'glmCurve',
   kind: 'regression',
   description: 'Counts or positive skewed targets whose mean is exp(intercept + slope x), for GLM regressors.',
@@ -131,6 +144,20 @@ export const glmCurve: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link zeroInflatedCounts}. */
+export type ZeroInflatedCountsTruth = Truth<
+  {
+    readonly structural: Value
+    readonly rate: Value
+  },
+  {
+    readonly inflation: number
+    readonly intercept: number
+    readonly slope: number
+    readonly link: string
+  }
+>
+
 /**
  * Counts with structural zeros, a zero-inflated Poisson regression: x uniform on [-1.5, 1.5], a rate
  * `exp(intercept + slope x)`, and for each row a hidden switch that is on with probability `inflation`. A row whose switch is
@@ -151,7 +178,7 @@ export const glmCurve: DatasetGenerator<RegressionData> = {
  * ```
  * @index dataset Zero-inflated Poisson counts; the truth keeps each row's switch.
  */
-export const zeroInflatedCounts: DatasetGenerator<RegressionData> = {
+export const zeroInflatedCounts: DatasetGenerator<RegressionData, ZeroInflatedCountsTruth> = {
   name: 'zeroInflatedCounts',
   kind: 'regression',
   description: 'Poisson counts with a log-linear rate in which a hidden switch makes some rows zero whatever the rate.',

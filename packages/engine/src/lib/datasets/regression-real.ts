@@ -12,6 +12,7 @@ import {
   parseCsv,
   type RegressionData,
   type TableData,
+  type Truth,
   table,
   untar,
   xy,
@@ -355,6 +356,16 @@ export function growthValue(chart: GrowthChart, ageMonths: number, z: number): n
   return Math.abs(l) < 1e-12 ? m * Math.exp(s * z) : m * (1 + l * s * z) ** (1 / l)
 }
 
+/** The truth of {@link growthCurves}. */
+export type GrowthCurvesTruth = Truth<
+  {
+    readonly z: Tensor
+  },
+  {
+    readonly chart: GrowthChart
+  }
+>
+
 /**
  * Children's measurements drawn from a CDC growth chart: ages uniform from 2 to 20 years and each measurement the
  * chart's LMS distribution at that age, so the conditional quantiles are known exactly (`truth.quantile`) and the
@@ -368,7 +379,7 @@ export function growthValue(chart: GrowthChart, ageMonths: number, z: number): n
  * generate(growthCurves, { knobs: { n: 20, measure: 'stature' } }).data.targetNames // => ['stature (cm)']
  * ```
  */
-export const growthCurves: DatasetGenerator<RegressionData> = {
+export const growthCurves: DatasetGenerator<RegressionData, GrowthCurvesTruth> = {
   name: 'growthCurves',
   kind: 'regression',
   description: 'Weights or statures of children aged 2 to 20 drawn from the CDC 2000 growth charts.',

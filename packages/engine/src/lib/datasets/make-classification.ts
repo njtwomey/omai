@@ -8,6 +8,7 @@ import {
   type ClassificationData,
   type DatasetGenerator,
   type MultilabelData,
+  type NoTruthFields,
   type Truth,
   take,
   xyClasses,
@@ -62,6 +63,21 @@ function clusterCounts(n: number, weights: readonly number[], perClass: number):
   return counts
 }
 
+/** The truth of {@link makeClassification}. */
+export type MakeClassificationTruth = Truth<
+  {
+    readonly cleanLabels: Tensor<'int32'>
+  },
+  {
+    readonly informative: number[]
+    readonly redundant: number[]
+    readonly repeated: number[]
+    readonly noise: number[]
+    readonly centroids: number[][]
+    readonly priors: number[]
+  }
+>
+
 /**
  * A random classification problem (sklearn.datasets.make_classification): Gaussian clusters at vertices of a
  * hypercube of side `2 classSep` in the informative subspace, each with a random linear covariance, then redundant
@@ -78,7 +94,7 @@ function clusterCounts(n: number, weights: readonly number[], perClass: number):
  * generate(makeClassification, { knobs: { nFeatures: 6, nInformative: 3, nRedundant: 1 } }).truth.relevantFeatures?.length // => 4
  * ```
  */
-export const makeClassification: DatasetGenerator<ClassificationData> = {
+export const makeClassification: DatasetGenerator<ClassificationData, MakeClassificationTruth> = {
   name: 'makeClassification',
   kind: 'classification',
   description:
@@ -242,7 +258,7 @@ export const makeClassification: DatasetGenerator<ClassificationData> = {
       }
       return matrix(out, m, d)
     }
-    const truth: Truth = {
+    const truth = {
       logProb: exact.logProb,
       posterior,
       clusters: labels(Array.from({ length: n }, (_, i) => clusterOf(counts, i))),
@@ -256,7 +272,7 @@ export const makeClassification: DatasetGenerator<ClassificationData> = {
         centroids,
         priors: weights,
       },
-    }
+    } satisfies Truth
     const data = xyClasses(x, labels(noisy), stamp('makeClassification', makeClassification.description, knobs))
     const bayes = () => monteCarloBayesError(posterior, draw, foldIn(k, 20), centroids.length)
     if (knobs['shuffle'] === false) return { data, truth: withLazyBayesError(truth, bayes) }
@@ -285,6 +301,15 @@ function clusterOf(counts: readonly number[], i: number): number {
   return counts.length - 1
 }
 
+/** The truth of {@link makeMultilabelClassification}. */
+export type MakeMultilabelClassificationTruth = Truth<
+  {
+    readonly classProbabilities: number[]
+    readonly wordProbabilities: number[][]
+  },
+  NoTruthFields
+>
+
 /**
  * A random multilabel problem (sklearn.datasets.make_multilabel_classification): each row draws a number of labels
  * from a Poisson, the labels from class probabilities, a document length from a Poisson, and word counts from the
@@ -298,7 +323,7 @@ function clusterOf(counts: readonly number[], i: number): number {
  * generate(makeMultilabelClassification, { knobs: { n: 20, nClasses: 4 } }).data.y.shape // => [20, 4]
  * ```
  */
-export const makeMultilabelClassification: DatasetGenerator<MultilabelData> = {
+export const makeMultilabelClassification: DatasetGenerator<MultilabelData, MakeMultilabelClassificationTruth> = {
   name: 'makeMultilabelClassification',
   kind: 'multilabel',
   description:
@@ -376,7 +401,7 @@ export const makeMultilabelClassification: DatasetGenerator<MultilabelData> = {
       }
       for (const c of chosen) y[i * nc + c] = 1
     }
-    const truth: Truth = { latents: { classProbabilities: classProbs, wordProbabilities: wordProbs } }
+    const truth = { latents: { classProbabilities: classProbs, wordProbabilities: wordProbs } } satisfies Truth
     return {
       data: xyMultilabel(fromStorage(x, [n, d], 'float64'), fromStorage(y, [n, nc], 'int32'), {
         ...stamp('makeMultilabelClassification', makeMultilabelClassification.description, knobs),

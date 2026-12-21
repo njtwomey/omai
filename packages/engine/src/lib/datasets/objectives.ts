@@ -7,7 +7,7 @@
 
 import { grad, hessian } from '../autodiff/index.ts'
 import { argminOf, OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { qr } from '../numerics/linalg/index.ts'
 import { fminbound } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
@@ -599,6 +599,16 @@ export const tuningSurfaces: Readonly<
   learningCurve: learningCurveSurface,
 }
 
+/** The truth of {@link tuningTable}. */
+export type TuningTableTruth = Truth<
+  NoTruthFields,
+  {
+    readonly surface: string
+    readonly optimum: Readonly<Record<string, number>>
+    readonly optimalValue: number
+  }
+>
+
 /**
  * A tuning surface evaluated on a grid, as a table of what a tuner would have seen: each row is a configuration (a
  * point of the grid, log-spaced for a log axis), the target is the validation loss of one noisy evaluation. The truth
@@ -612,7 +622,7 @@ export const tuningSurfaces: Readonly<
  * generate(tuningTable, { knobs: { surface: 'svm', points: 5 } }).data.x.shape // => [25, 2]
  * ```
  */
-export const tuningTable: DatasetGenerator<RegressionData> = {
+export const tuningTable: DatasetGenerator<RegressionData, TuningTableTruth> = {
   name: 'tuningTable',
   kind: 'regression',
   description: 'A synthetic hyperparameter surface evaluated on a grid, with noisy losses and the optimum known.',

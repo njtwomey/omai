@@ -4,7 +4,15 @@
  * intrinsic coordinates are exported too.
  */
 
-import { type DatasetGenerator, type Generated, type GeneratorKnobs, type RegressionData, xy } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type GeneratorKnobs,
+  type NoTruthFields,
+  type RegressionData,
+  type Truth,
+  type TruthRecord,
+  xy,
+} from '../data/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import { bool, dict, int, real } from '../space/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -54,7 +62,7 @@ export function sCurveEmbedding(t: TensorLike, height: TensorLike): Tensor {
   )
 }
 
-function manifoldData(
+function manifoldData<N extends string, E extends TruthRecord = NoTruthFields>(
   name: string,
   description: string,
   knobs: GeneratorKnobs,
@@ -62,9 +70,9 @@ function manifoldData(
   clean: Tensor,
   colour: readonly number[],
   coordinates: readonly (readonly number[])[],
-  latentNames: readonly string[],
-  extra: Readonly<Record<string, unknown>> = {},
-): Generated<RegressionData> {
+  latentNames: readonly N[],
+  extra: E = {} as E,
+) {
   const noise = knobs['noise'] as number
   const [n = 0, d = 3] = clean.shape
   const z = normal(foldIn(k, 50), [n, d]).data
@@ -73,11 +81,13 @@ function manifoldData(
     n,
     d,
   )
-  const latents: Record<string, unknown> = {
+  const named: Record<string, Tensor> = {}
+  for (const [j, nm] of latentNames.entries()) named[nm] = vector(coordinates.map((c) => c[j] ?? 0))
+  const latents = {
     coordinates: matrix(coordinates.flat(), n, coordinates[0]?.length ?? 0),
     clean,
+    ...(named as Record<N, Tensor>),
   }
-  for (const [j, nm] of latentNames.entries()) latents[nm] = vector(coordinates.map((c) => c[j] ?? 0))
   return {
     data: xy(x, vector(colour), {
       ...stamp(name, description, knobs),
@@ -106,6 +116,19 @@ const noise = real(0, 5, {
   label: 'noise standard deviation',
 })
 
+/** The truth of {@link swissRoll}. */
+export type SwissRollTruth = Truth<
+  {
+    readonly coordinates: Tensor
+    readonly clean: Tensor
+    readonly t: Tensor
+    readonly height: Tensor
+  },
+  {
+    readonly intrinsicDimension: number
+  }
+>
+
 /**
  * The Swiss roll (sklearn.datasets.make_swiss_roll), optionally with a hole: a rolled-up rectangle in 3-D with the
  * rectangle coordinates `t` (also the target, sklearn's colour) and `height` as `truth.latents`. With `dimension: 2` the rows are the
@@ -120,7 +143,7 @@ const noise = real(0, 5, {
  * generate(swissRoll, { knobs: { n: 10, dimension: 2 } }).data.x.shape // => [10, 2]
  * ```
  */
-export const swissRoll: DatasetGenerator<RegressionData> = {
+export const swissRoll: DatasetGenerator<RegressionData, SwissRollTruth> = {
   name: 'swissRoll',
   kind: 'regression',
   description: 'A rolled-up rectangle in three dimensions (sklearn make_swiss_roll), optionally with a hole.',
@@ -167,6 +190,19 @@ export const swissRoll: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link sCurve}. */
+export type SCurveTruth = Truth<
+  {
+    readonly coordinates: Tensor
+    readonly clean: Tensor
+    readonly t: Tensor
+    readonly height: Tensor
+  },
+  {
+    readonly intrinsicDimension: number
+  }
+>
+
 /**
  * The S-curve (sklearn.datasets.make_s_curve) with its intrinsic coordinates `t` (the target) and `height`.
  *
@@ -178,7 +214,7 @@ export const swissRoll: DatasetGenerator<RegressionData> = {
  * generate(sCurve).truth.extra?.['intrinsicDimension'] // => 2
  * ```
  */
-export const sCurve: DatasetGenerator<RegressionData> = {
+export const sCurve: DatasetGenerator<RegressionData, SCurveTruth> = {
   name: 'sCurve',
   kind: 'regression',
   description: 'An S-shaped surface in three dimensions (sklearn make_s_curve).',
@@ -200,6 +236,19 @@ export const sCurve: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link severedSphere}. */
+export type SeveredSphereTruth = Truth<
+  {
+    readonly coordinates: Tensor
+    readonly clean: Tensor
+    readonly phi: Tensor
+    readonly theta: Tensor
+  },
+  {
+    readonly intrinsicDimension: number
+  }
+>
+
 /**
  * The severed sphere of scikit-learn's manifold-learning comparison: points on the unit sphere with the poles and a
  * slice removed, so it can be unrolled; latents are the polar angle `theta` and the azimuth `phi` (the target).
@@ -213,7 +262,7 @@ export const sCurve: DatasetGenerator<RegressionData> = {
  * generate(severedSphere, { knobs: { n: 50 } }).data.x.shape // => [50, 3]
  * ```
  */
-export const severedSphere: DatasetGenerator<RegressionData> = {
+export const severedSphere: DatasetGenerator<RegressionData, SeveredSphereTruth> = {
   name: 'severedSphere',
   kind: 'regression',
   description: 'The unit sphere without its poles and with a slice removed.',
@@ -252,6 +301,21 @@ export const severedSphere: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link torus}. */
+export type TorusTruth = Truth<
+  {
+    readonly coordinates: Tensor
+    readonly clean: Tensor
+    readonly u: Tensor
+    readonly v: Tensor
+  },
+  {
+    readonly intrinsicDimension: number
+    readonly majorRadius: number
+    readonly minorRadius: number
+  }
+>
+
 /**
  * A torus with major radius `R` and minor radius `r`: angles `u` (around the hole, the target) and `v` (around the
  * tube) uniform, `((R + r cos v) cos u, (R + r cos v) sin u, r sin v)`. The angles are `truth.latents`.
@@ -264,7 +328,7 @@ export const severedSphere: DatasetGenerator<RegressionData> = {
  * generate(torus, { knobs: { n: 20 } }).data.featureNames // => ['x', 'y', 'z']
  * ```
  */
-export const torus: DatasetGenerator<RegressionData> = {
+export const torus: DatasetGenerator<RegressionData, TorusTruth> = {
   name: 'torus',
   kind: 'regression',
   description: 'Points on a torus with uniform angles.',

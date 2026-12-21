@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { DatasetGenerator, RegressionData, Truth } from '../data/index.ts'
+import type { DatasetGenerator, NoTruthFields, RegressionData, Truth } from '../data/index.ts'
 import { xy } from '../data/index.ts'
 import { poisson } from '../dists/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
@@ -59,6 +59,15 @@ function meanOf(family: string, eta: Value): Value {
   return eta
 }
 
+/** The truth of {@link additiveData}. */
+export type AdditiveDataTruth = Truth<
+  {
+    readonly components: Tensor
+    readonly eta: Tensor
+  },
+  NoTruthFields
+>
+
 /**
  * Additive data on the unit cube with known components: `eta = f1(x0) + f2(x1) + f3(x2)` with `x3` irrelevant, and the
  * response Gaussian about `eta`, Poisson with mean `exp(eta / 5)` or Bernoulli with probability
@@ -76,7 +85,7 @@ function meanOf(family: string, eta: Value): Value {
  * ;[data.x.shape, truth.relevantFeatures] // => [[20, 4], [0, 1, 2]]
  * ```
  */
-export const additiveData: DatasetGenerator<RegressionData> = {
+export const additiveData: DatasetGenerator<RegressionData, AdditiveDataTruth> = {
   name: 'additiveData',
   kind: 'regression',
   description: 'Gu and Wahba additive example: three smooth effects and one null one, Gaussian, Poisson or Bernoulli.',
@@ -110,12 +119,12 @@ export const additiveData: DatasetGenerator<RegressionData> = {
         : family === 'poisson'
           ? (poisson(mean).sample(foldIn(k, 1)) as Tensor)
           : (where(less(uniform(foldIn(k, 1), [n]), mean) as Tensor, 1, 0) as Tensor)
-    const truth: Truth = {
+    const truth = {
       regressionFunction: (v) => meanOf(family, sum(additiveComponents(v), 1)),
       ...(family === 'gaussian' ? { noiseScale: noise, bayesError: noise ** 2 } : {}),
       relevantFeatures: [0, 1, 2],
       latents: { components, eta },
-    }
+    } satisfies Truth
     return { data: xy(x, y, stamp('additiveData', additiveData.description, knobValues)), truth }
   },
 }

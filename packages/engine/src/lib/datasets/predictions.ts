@@ -48,10 +48,25 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { labels, matrix, numbered, stamp, vector } from './_util.ts'
+import { labels, matrix, numbered, stamp } from './_util.ts'
 
 /** The calibration distortions of {@link miscalibratedPredictions}. */
 export type Distortion = 'calibrated' | 'overconfident' | 'underconfident' | 'shifted'
+
+/** The truth of {@link miscalibratedPredictions}. */
+export type MiscalibratedPredictionsTruth = Truth<
+  {
+    readonly trueProbabilities: Tensor
+  },
+  {
+    readonly distortion: Distortion
+    readonly strength: number
+    readonly expectedCalibrationError: () => number
+    readonly distort: (p: readonly number[]) => number[]
+    readonly output: string
+    readonly temperature: number | undefined
+  }
+>
 
 /**
  * Model outputs with known miscalibration, for calibration metrics and recalibration methods: true class
@@ -70,7 +85,7 @@ export type Distortion = 'calibrated' | 'overconfident' | 'underconfident' | 'sh
  * generate(miscalibratedPredictions, { knobs: { classes: 3, n: 10 } }).data.x.shape // => [10, 3]
  * ```
  */
-export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
+export const miscalibratedPredictions: DatasetGenerator<ClassificationData, MiscalibratedPredictionsTruth> = {
   name: 'miscalibratedPredictions',
   kind: 'classification',
   description: 'Reported class probabilities that distort the true ones, with the labels drawn from the truth.',
@@ -177,7 +192,14 @@ export const miscalibratedPredictions: DatasetGenerator<ClassificationData> = {
       }),
       truth: {
         latents: { trueProbabilities: matrix(sample.truth, n, kc) },
-        extra: { distortion, strength, expectedCalibrationError, distort, output: knobs['output'], temperature },
+        extra: {
+          distortion,
+          strength,
+          expectedCalibrationError,
+          distort,
+          output: knobs['output'] as string,
+          temperature,
+        },
       },
     }
   },

@@ -7,7 +7,14 @@
  */
 
 import { maxOf, minOf } from '../base/index.ts'
-import { type DatasetGenerator, type GeneratorKnobs, type RegressionData, type Truth, xy } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type GeneratorKnobs,
+  type NoTruthFields,
+  type RegressionData,
+  type Truth,
+  xy,
+} from '../data/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type TensorLike, toFlat, toVector, type Value } from '../tensor/index.ts'
@@ -113,6 +120,17 @@ function pointwise(points: Value, k: number, f: (p: number[]) => readonly number
   return fromStorage(out, k === 1 ? [m] : [m, k], 'float64')
 }
 
+/** The truth of {@link signedDistance}. */
+export type SignedDistanceTruth = Truth<
+  NoTruthFields,
+  {
+    readonly shape: string
+    readonly dim: number
+    readonly bounds: number[]
+    readonly eikonal: boolean
+  }
+>
+
 /**
  * Samples of the signed distance field of a sphere, box, torus or a sphere-and-box union in two or three dimensions
  * (a ring in place of the torus in two), inside `[-1, 1]^d`. A share of the points is placed near the surface (the
@@ -129,7 +147,7 @@ function pointwise(points: Value, k: number, f: (p: number[]) => readonly number
  * [g.data.x.shape, g.data.y.shape] // => [[64, 2], [64]]
  * ```
  */
-export const signedDistance: DatasetGenerator<RegressionData> = {
+export const signedDistance: DatasetGenerator<RegressionData, SignedDistanceTruth> = {
   name: 'signedDistance',
   kind: 'regression',
   description:
@@ -168,12 +186,12 @@ export const signedDistance: DatasetGenerator<RegressionData> = {
     const points = [...closest, ...draw(foldIn(k, 1), n - near)]
     const x = fromStorage(Float64Array.from(points.flat()), [n, dim], 'float64')
     const sdf = (v: Value): Value => pointwise(v, 1, (p) => [shape(p)])
-    const truth: Truth = {
+    const truth = {
       regressionFunction: sdf,
       noiseScale: 0,
       bayesError: 0,
       extra: { shape: knobs['shape'] as string, dim, bounds: [-1, 1], eikonal: true },
-    }
+    } satisfies Truth
     return { data: xy(x, sdf(x), stamp('signedDistance', signedDistance.description, knobs)), truth }
   },
 }
@@ -215,6 +233,17 @@ function paint(pattern: string, u: number, v: number, texture: number, frequency
   }
 }
 
+/** The truth of {@link fieldImage}. */
+export type FieldImageTruth = Truth<
+  NoTruthFields,
+  {
+    readonly side: number
+    readonly pattern: string
+    readonly bounds: number[]
+    readonly channels: number
+  }
+>
+
 /**
  * A procedural colour image as coordinate-to-colour regression data: the pixel centres of a `side` by `side` grid over
  * `[-1, 1]^2` (u to the right, v downwards, row by row) with the colour there, in `[0, 1]`. Its patterns have sharp
@@ -232,7 +261,7 @@ function paint(pattern: string, u: number, v: number, texture: number, frequency
  * [g.data.x.shape, g.data.y.shape] // => [[64, 2], [64, 3]]
  * ```
  */
-export const fieldImage: DatasetGenerator<RegressionData> = {
+export const fieldImage: DatasetGenerator<RegressionData, FieldImageTruth> = {
   name: 'fieldImage',
   kind: 'regression',
   description: 'A procedural image with sharp edges and fine texture, as coordinates and colours, for neural fields.',
@@ -268,12 +297,12 @@ export const fieldImage: DatasetGenerator<RegressionData> = {
         coords[2 * (j * side + i) + 1] = -1 + (2 * j + 1) / side
       }
     const x = fromStorage(coords, [side * side, 2], 'float64')
-    const truth: Truth = {
+    const truth = {
       regressionFunction: image,
       noiseScale: 0,
       bayesError: 0,
       extra: { side, pattern, bounds: [-1, 1], channels: 3 },
-    }
+    } satisfies Truth
     return { data: xy(x, image(x), stamp('fieldImage', fieldImage.description, knobs)), truth }
   },
 }

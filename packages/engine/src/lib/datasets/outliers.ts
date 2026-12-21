@@ -7,15 +7,15 @@
 import {
   type ClassificationData,
   type DatasetGenerator,
-  type Generated,
   type GeneratorKnobs,
   type RegressionData,
+  type Truth,
   xy,
   xyClasses,
 } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { add, arange, mul, sliceAxis, squeeze, toFlat, type Value } from '../tensor/index.ts'
+import { add, arange, mul, sliceAxis, squeeze, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import { labels, matrix, stamp, vector } from './_util.ts'
 import { moonPoints } from './classification.ts'
 
@@ -57,7 +57,7 @@ function withUniformOutliers(
   inliers: Float64Array,
   nOutliers: number,
   halfWidth: number,
-): Generated<ClassificationData> {
+) {
   const nIn = inliers.length / 2
   const n = nIn + nOutliers
   const out = uniform(foldIn(k, 2), [nOutliers, 2], { low: -halfWidth, high: halfWidth }).data
@@ -85,6 +85,18 @@ function withUniformOutliers(
   }
 }
 
+/** The truth of {@link blobsWithOutliers}. */
+export type BlobsWithOutliersTruth = Truth<
+  {
+    readonly outlier: Tensor<'int32'>
+  },
+  {
+    readonly contamination: number
+    readonly nOutliers: number
+    readonly outlierBox: number[]
+  }
+>
+
 /**
  * Gaussian blobs with uniformly scattered outliers, labelled (0 inlier, 1 outlier) so detectors can be scored against
  * the truth: `centers` blobs of standard deviation `clusterStd` evenly spaced on a circle of radius 2.5 (one blob sits
@@ -101,7 +113,7 @@ function withUniformOutliers(
  * Array.from(data.y.data).filter((v) => v === 1).length // => 20
  * ```
  */
-export const blobsWithOutliers: DatasetGenerator<ClassificationData> = {
+export const blobsWithOutliers: DatasetGenerator<ClassificationData, BlobsWithOutliersTruth> = {
   name: 'blobsWithOutliers',
   kind: 'classification',
   description: 'Gaussian blobs contaminated by outliers scattered uniformly in a square, labelled inlier or outlier.',
@@ -139,6 +151,18 @@ export const blobsWithOutliers: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link moonsWithOutliers}. */
+export type MoonsWithOutliersTruth = Truth<
+  {
+    readonly outlier: Tensor<'int32'>
+  },
+  {
+    readonly contamination: number
+    readonly nOutliers: number
+    readonly outlierBox: number[]
+  }
+>
+
 /**
  * Two moons with uniformly scattered outliers, labelled (0 inlier, 1 outlier): sklearn's `make_moons` points with
  * Gaussian noise, scaled to `4 (x - [0.5, 0.25])` as in its anomaly detection comparison, and a `contamination`
@@ -152,7 +176,7 @@ export const blobsWithOutliers: DatasetGenerator<ClassificationData> = {
  * generate(moonsWithOutliers, { knobs: { n: 50 } }).data.x.shape // => [50, 2]
  * ```
  */
-export const moonsWithOutliers: DatasetGenerator<ClassificationData> = {
+export const moonsWithOutliers: DatasetGenerator<ClassificationData, MoonsWithOutliersTruth> = {
   name: 'moonsWithOutliers',
   kind: 'classification',
   description:
@@ -182,6 +206,20 @@ export const moonsWithOutliers: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link linearOutliers}. */
+export type LinearOutliersTruth = Truth<
+  {
+    readonly outlier: Tensor<'int32'>
+  },
+  {
+    readonly slope: number
+    readonly intercept: number
+    readonly contamination: number
+    readonly nOutliers: number
+    readonly outliers: string
+  }
+>
+
 /**
  * A straight line with Gaussian noise and a `contamination` fraction of outliers, for robust regression (Huber,
  * RANSAC, Theil-Sen, quantile regression). Inliers are `y = intercept + slope x + noise e` with x uniform on [0, 10].
@@ -199,7 +237,7 @@ export const moonsWithOutliers: DatasetGenerator<ClassificationData> = {
  * toFlat(truth.regressionFunction?.(tensor([[0], [1]])) ?? tensor([])) // => [1, 3]
  * ```
  */
-export const linearOutliers: DatasetGenerator<RegressionData> = {
+export const linearOutliers: DatasetGenerator<RegressionData, LinearOutliersTruth> = {
   name: 'linearOutliers',
   kind: 'regression',
   description: 'A noisy straight line contaminated by outliers in y or at high leverage in x.',

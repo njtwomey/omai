@@ -1,5 +1,5 @@
 // Shared inputs of the rule-learning tests: the contact lenses table of Cendrowska (1987) and a planted rule list.
-import { type ClassificationData, generate } from '../lib/data/index.ts'
+import { type ClassificationData, generate, type TruthRecord } from '../lib/data/index.ts'
 import { plantedRuleList } from '../lib/datasets/index.ts'
 import { key } from '../lib/random/index.ts'
 
@@ -51,7 +51,7 @@ export function plantedRules(
     key: key(seed),
     knobs: { n, rules: 3, features: 6, levels: 3, classes: 2, noise },
   })
-  const extra = truth.extra ?? {}
+  const extra: TruthRecord = truth.extra ?? {}
   return {
     data: data,
     nominal: [0, 1, 2, 3, 4, 5],
