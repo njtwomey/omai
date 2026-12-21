@@ -30,7 +30,7 @@ Part of [linear](../linear.md).
 - function `overdispersionTest`: Cameron-Trivedi test for overdispersion of a count fit. `src/lib/linear/negative-binomial.ts:288` `omai-engine/linear`
 - function `ridgeLoo`: Ridge leave-one-out and GCV over a penalty grid from one SVD. `src/lib/linear/paths.ts:280` `omai-engine/linear`
 - function `robustWeight`: IRLS weight of a robust norm at a scaled residual. `src/lib/linear/robust-m.ts:72` `omai-engine/linear`
-- function `sgdLearningRate`: Learning rate of an SGD schedule after t examples. `src/lib/linear/sgd.ts:109` `omai-engine/linear`
+- function `sgdLearningRate`: Learning rate of an SGD schedule after t examples. `src/lib/linear/sgd.ts:112` `omai-engine/linear`
 - function `shortestHalf`: Shortest window holding h of the values, and its midpoint. `src/lib/linear/lms.ts:60` `omai-engine/linear`
 - function `taskData`: Data of several tasks in one table. `src/lib/linear/multi-task-ridge.ts:87` `omai-engine/linear`
 
@@ -68,7 +68,7 @@ Part of [linear](../linear.md).
 - estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:282` `omai-engine/linear`
 - estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:404` `omai-engine/linear`
 - estimator `sEstimator`: S estimator of regression: minimum M-scale, breakdown up to 0.5, fast-S search. `src/lib/linear/mm.ts:430` `omai-engine/linear`
-- estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:369` `omai-engine/linear`
+- estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:375` `omai-engine/linear`
 - estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:347` `omai-engine/linear`
 - estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:293` `omai-engine/linear`
 - estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:282` `omai-engine/linear`

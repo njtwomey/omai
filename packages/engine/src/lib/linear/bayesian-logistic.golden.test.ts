@@ -16,7 +16,7 @@ learnGolden('Bayesian logistic regression by Laplace against scikit-learn and nu
       logLikelihood: f.params.logLikelihood,
       logEvidence: f.params.logEvidence,
       latentVariance: f.latentMoments(q).variance,
-      proba: reshape(sliceAxis(f.predictProba(q), 1, 1), [-1]),
+      proba: reshape(sliceAxis(f.predictProba(q), 1, 1, 2), [-1]),
     }
   },
 })
