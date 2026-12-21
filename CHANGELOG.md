@@ -3,6 +3,36 @@
 Versions are released in lockstep for omai-engine, omai-render and omai-meta. Up to 0.1.3 the packages were published as
 mdml-engine, mdml-render and mdml-meta.
 
+## 0.1.20
+
+The last open items of the December review: the parked loose ends and weak spots, typed truth for every generator,
+session options passed through every base, a headless check of every site page, and reference fixtures or a recorded
+check for every estimator.
+- Changed in omai-engine: every base's session options are the trace session's options less what the base owns, so
+  `checkpointEvery`, `start` and `past` reach every model's `.session`; the checkpoint interval follows the steps
+  asked for. A type test fails when the trace session gains an option a base neither passes nor owns.
+- Added in omai-engine: typed truth for all 167 dataset generators (`<Name>Truth`, `BareTruth`, `DataOf`);
+  `generate` takes the generator as its type parameter. `survivalData` has late entry.
+- Added in omai-engine: BART runs four chains and logs `bart/rhat` and `bart/ess`; agent methods take `channels` and
+  `withObservables`; typed probes for SVMs, GPs, trees and forests; a run records which message kinds it kept and
+  `messages(run, kind)` refuses one it did not.
+- Added in omai-engine: `resizeShorterSide` (matches torchvision), `cutTiles` with `edge: 'pad'`, `tileCoverage`;
+  option tables for Canny, label propagation, the causal forest and exponentiated gradient.
+- Changed behaviour in omai-engine: `svi-cubo` scales its step by its weights and ends `diverged` when its guide is
+  narrower than the posterior; matching pursuit and grid EP at their node budget end `completed`; Leiden reports the
+  communities and refines in edge weight; FixMatch's strong view is gentler by default.
+- Fixed in omai-engine: the simplex on near-tied ratio tests (largest pivot, no false "infeasible"); SGD's "optimal"
+  learning rate matches scikit-learn; the grid EP operators' cache key rounds to 12 digits (about 30% faster on the
+  slow cases, posteriors unchanged).
+- Fixed in omai-render: log-axis titles stay inside the figure; heatmaps fill their box; exported text is measured as it
+  is laid out; strip and contingency-table values fit their cells; `optionSize` gives a built chart's size.
+- Changed in the worlds drawing: a path is drawn in `tab1`, not the accent the walls share in dark mode.
+- Site: `make site-smoke` visits every page in headless Chrome; example controls start from their defaults; the Guide
+  frames figures and scenes at their own size; a live example that fails says so; nine new examples.
+- Tests: 32 more reference fixtures; the other 161 estimators are listed with the reason no reference exists and the
+  test that checks them. The full VI digest has a new baseline, every move traced to its commit.
+- Tooling: Node 24.24.0, which no longer gives the Maglev wrong numbers of 24.22.
+
 ## 0.1.19
 
 Composites that keep their members' observables, a typed probe table, the open defects of the December review, and a
