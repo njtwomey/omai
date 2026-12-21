@@ -467,7 +467,7 @@ export function simplexAlgorithm(
         return ray ? finish(clean, 'unbounded') : ongoing({ ...clean, path: s.path })
       }
       // The leaving row's value is taken as the zero it is to rounding, so the pivot moves the vertex by the ratio chosen.
-      const zeroed = (s.tableau[r * width + s.cols] ?? 0) < 0 ? Float64Array.from(s.tableau) : s.tableau
+      const zeroed = (s.tableau[r * width + s.cols] ?? 0) < 0 ? s.tableau.slice() : s.tableau
       zeroed[r * width + s.cols] = valueAt(r)
       const tableau = pivotOn(zeroed, s.rows, width, r, e)
       const basis = Int32Array.from(s.basis)
