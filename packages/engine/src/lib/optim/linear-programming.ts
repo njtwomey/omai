@@ -371,9 +371,9 @@ export function linprogInteriorPoint(problem: LinearProgram, options: LinprogOpt
  * verdict: a method's optimal answer is a feasible point and is taken, and an infeasible or unbounded verdict, which
  * rounding on near-tied coefficients can fake, is returned only when two methods agree. The methods are tried in
  * order, each only when the rule is not yet met: the simplex (an iteration limit set in the options is returned as it
- * is), the simplex in its most conservative form, Bland's rule throughout and no pivot floor (which rescues some
- * near-tied programs the default path loses), then
- * {@link linprogInteriorPoint}. When both simplex variants find the program infeasible they agree, and the first one's
+ * is), the simplex by Bland's rule throughout, then in its most conservative form, Bland's rule and no pivot floor (the
+ * three walk different paths, and on near-tied programs one often reaches the optimum where another loses it), then
+ * {@link linprogInteriorPoint}. When two simplex variants find the program infeasible they agree, and the first one's
  * answer is returned without the interior point. Where nothing is optimal and the interior point does not agree with
  * the simplex the status is `numerical difficulties`.
  *
@@ -398,19 +398,23 @@ export function linprog(problem: LinearProgram, options: LinprogOptions = {}): L
   const simplex = linprogSimplex(problem, options)
   if (simplex.status === 'optimal' || (simplex.status === 'iteration limit' && options.maxIterations !== undefined))
     return simplex
+  const bland = options.pivotRule === 'bland' ? simplex : linprogSimplex(problem, { ...options, pivotRule: 'bland' })
+  if (bland.status === 'optimal') return bland
   const plain = linprogSimplex(problem, { ...options, pivotRule: 'bland', pivotFloor: 0 })
   if (plain.status === 'optimal') return plain
-  if (simplex.status === 'infeasible' && plain.status === 'infeasible') return simplex
+  const tries = bland === simplex ? [simplex, plain] : [simplex, bland, plain]
+  if (tries.filter((t) => t.status === 'infeasible').length >= 2)
+    return simplex.status === 'infeasible' ? simplex : bland
   const ip = linprogInteriorPoint(problem, options)
   const agrees = (other: LinprogResult): boolean =>
     other.status === ip.status && other.status !== 'numerical difficulties'
-  if (ip.status === 'optimal' || agrees(simplex) || agrees(plain)) return ip
+  if (ip.status === 'optimal' || tries.some(agrees)) return ip
   return {
     ...ip,
     status: 'numerical difficulties',
     success: false,
     converged: false,
     runStatus: 'failed',
-    message: `numerical difficulties: the simplex (${simplex.status}, then ${plain.status}) and the interior point (${ip.status}) disagree`,
+    message: `numerical difficulties: the simplex (${tries.map((t) => t.status).join(', then ')}) and the interior point (${ip.status}) disagree`,
   }
 }

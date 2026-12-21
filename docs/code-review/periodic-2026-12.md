@@ -501,8 +501,28 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   a precision per operator. For: one place, and the measured saving needs no tuning. Against: the two covariance groups
   keep their own rounding (`tiltKey`, relative to the largest entry of each argument, which also merges a zero that comes
   back as 1e-17); folding them in would move their digests for no measured gain.
+- The flaky property "reports a feasible optimum on random near-tied games" (optim). A search of 50,000 cases (ten seeds)
+  found 25 where `linprog` failed, most of them returning `infeasible` for a feasible program (every correlated
+  equilibrium program is feasible): about 3% of the test's runs of 60 cases. Three causes in `lp-simplex.ts`: the ratio
+  test broke ties of 0 on a degenerate vertex by the basis index, so it pivoted on entries of 1e-6 beside entries of 1 and
+  reached bases whose clean tableau had reduced costs of 1e11; a basic value of -1e-17 (rounding) won the ratio test with
+  its negative ratio and the pivot stepped backwards, pushing other basic values to -2e-5; and a row with a negative value
+  and no negative entry was taken as a proof of infeasibility, though the system of either phase is feasible by
+  construction. Fixed: ties go to the largest pivot under Dantzig's rule (Bland's rule keeps the smallest index, its
+  guarantee against cycling), a value within the tolerance below zero counts as zero, and that row now ends the run with
+  `numerical difficulties`. `linprog` tries Bland's rule with the pivot floor before Bland's rule without it, and takes
+  `infeasible` when two of the three simplex runs agree. The same search now fails once in 50,000 (all four methods give
+  up on that program and `linprog` says `numerical difficulties`, not a wrong verdict), so the test's runs fail about
+  once in 800. The two found programs are pinned as a plain test. Tried and dropped: Harris's two-pass ratio test and
+  passing over weak pivots (no change in the count). One test edit, with its evidence: the simplex's duals on the
+  `mixed-bounds` fixture now differ from HiGHS's, and the fixture is already listed as degenerate (duals not unique), so
+  the simplex is held to the same check as the interior point there (stationarity and strong duality, which they pass).
 
 Still open:
+- The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,
+  jitter `[-4,-5,-5,-3,-4,0,5,-4,-3,-2,-2,-1,-2,2,4,-2,-1,3]` in the property's terms): the interior point calls it
+  unbounded, which its feasible set (a simplex) cannot be; the interior point's verdict reads only the sign of b'y, as
+  scipy's legacy method does, and has no check of the ray.
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
