@@ -14,12 +14,12 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - function `balancedWeights`: Inverse-frequency weights per row, n /, for class-balanced sampling or weighting. `src/lib/data/samplers.ts:150` `omai-engine/data`
 - function `batchGraphs`: Batch graphs as their disjoint union, with the graph of every node. `src/lib/data/graph-batch.ts:142` `omai-engine/data`
 - function `batches`: Minibatches of a dataset, in order or shuffled by a key. `src/lib/data/batching.ts:45` `omai-engine/data`
-- function `bayesErrorEstimate`: A Monte Carlo estimate of the Bayes error rate. `src/lib/data/truth.ts:167` `omai-engine/data`
+- function `bayesErrorEstimate`: A Monte Carlo estimate of the Bayes error rate. `src/lib/data/truth.ts:173` `omai-engine/data`
 - function `bootstrap`: A bootstrap resample. `src/lib/data/rows.ts:317` `omai-engine/data`
 - function `dataLoader`: A reusable loader over a dataset. `src/lib/data/batching.ts:111` `omai-engine/data`
 - function `epochsPerSource`: Expected epochs over each source under mixture sampling weights. `src/lib/data/samplers.ts:234` `omai-engine/data`
-- function `excessRisk`: Excess risk of a function against the true regression. `src/lib/data/truth.ts:277` `omai-engine/data`
-- function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:73` `omai-engine/data`
+- function `excessRisk`: Excess risk of a function against the true regression. `src/lib/data/truth.ts:283` `omai-engine/data`
+- function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:78` `omai-engine/data`
 - function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:140` `omai-engine/data`
 - function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:254` `omai-engine/data`
 - function `mixupBatch`: Mixup of a feature matrix: mixed rows, soft targets, lambda and partners. `src/lib/data/mixup.ts:62` `omai-engine/data`

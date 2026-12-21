@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, generate, type ImageData, images } from '../data/index.ts'
+import { type DatasetGenerator, generate, type ImageData, images, type Truth } from '../data/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -25,6 +25,7 @@ import {
   sub,
   type Tensor,
   type TensorLike,
+  type Value,
   where,
 } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
@@ -96,6 +97,23 @@ export function corruptImages(
   return { noisy: where(hidden, 0, x) as Tensor, touched: cast(hidden, 'float64') as Tensor }
 }
 
+/** The truth of {@link noisyDigits}. */
+export type NoisyDigitsTruth = Truth<
+  {
+    readonly paths?: Tensor
+    readonly penWidth?: Tensor
+    readonly clean: Tensor
+    readonly corruption: Tensor
+    readonly touched: Tensor
+  },
+  {
+    readonly templates?: Value
+    readonly pointCounts?: number[]
+    readonly kind: 'gaussian' | 'occlusion' | 'saltPepper' | 'speckle'
+    readonly level: number
+  }
+>
+
 /**
  * Digits under corruption, with the clean images as truth. The digits are `strokeGlyphs` (`perClass` of each of
  * `classes`, drawn from jittered pen paths, without their own noise), corrupted by `kind` at `level` with
@@ -110,7 +128,7 @@ export function corruptImages(
  * generate(noisyDigits, { knobs: { perClass: 2, size: 16 } }).data.images.shape // => [20, 16, 16, 1]
  * ```
  */
-export const noisyDigits: DatasetGenerator<ImageData> = {
+export const noisyDigits: DatasetGenerator<ImageData, NoisyDigitsTruth> = {
   name: 'noisyDigits',
   kind: 'image',
   description:

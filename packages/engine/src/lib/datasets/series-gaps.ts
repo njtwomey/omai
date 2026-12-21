@@ -5,7 +5,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type Generated, type TimeSeriesData, timeSeries } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type Generated,
+  type NoTruthFields,
+  type TimeSeriesData,
+  type Truth,
+  timeSeries,
+} from '../data/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { lfilter } from '../signal/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -121,6 +128,17 @@ export function withGaps(data: TimeSeriesData, options: GapOptions): Generated<T
   }
 }
 
+/** The truth of {@link delayedPair}. */
+export type DelayedPairTruth = Truth<
+  NoTruthFields,
+  {
+    readonly lag: number
+    readonly gain: number
+    readonly phi: number
+    readonly crossCorrelation: (h: number) => number
+  }
+>
+
 /**
  * Two series where the second is the first delayed: `x` is a unit-variance AR(1) with coefficient `phi`, and `y_t = gain
  * x_{t - lag} + noise`. It is the case for cross-correlation, lag estimation, transfer entropy and Granger tests, with the
@@ -135,7 +153,7 @@ export function withGaps(data: TimeSeriesData, options: GapOptions): Generated<T
  * generate(delayedPair, { knobs: { n: 100, lag: 5 } }).data.values.shape // => [100, 2]
  * ```
  */
-export const delayedPair: DatasetGenerator<TimeSeriesData> = {
+export const delayedPair: DatasetGenerator<TimeSeriesData, DelayedPairTruth> = {
   name: 'delayedPair',
   kind: 'timeseries',
   description: 'A smooth series and a noisy, scaled copy of it delayed by a known number of steps.',

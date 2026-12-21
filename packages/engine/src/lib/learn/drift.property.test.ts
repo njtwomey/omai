@@ -18,8 +18,8 @@ function plantedMeans(seed: number, minJump: number): { series: number[]; change
     key: key(seed),
     knobs: { n: 420, kind: 'mean', hazard: 0.5, minSegment: 150, noise: 1, shift: 8 },
   })
-  const segments = (g.truth.extra as { segments: { parameters: { mean: number } }[] }).segments
-  const means = segments.map((s) => s.parameters.mean)
+  const segments = g.truth.extra?.segments ?? []
+  const means = segments.map((s) => s.parameters['mean'])
   for (let i = 1; i < means.length; i++) if (Math.abs((means[i] ?? 0) - (means[i - 1] ?? 0)) < minJump) return undefined
   return { series: Array.from(toFlat(g.data.values)), changepoints: [...(g.truth.changepoints ?? [])] }
 }

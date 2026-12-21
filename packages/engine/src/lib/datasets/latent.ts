@@ -7,15 +7,27 @@
  * coding must recover).
  */
 
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { inv, sqrtm, svdvals } from '../numerics/linalg/index.ts'
 import { foldIn, laplace, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { add, concat, eye, matmul, mul, tanh, toFlat, transpose, type Value } from '../tensor/index.ts'
+import { add, concat, eye, matmul, mul, type Tensor, tanh, toFlat, transpose, type Value } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
 
 /** The source signals of {@link mixedSources}. */
 export type SourceKind = 'laplace' | 'uniform' | 'sawtooth' | 'sine'
+
+/** The truth of {@link mixedSources}. */
+export type MixedSourcesTruth = Truth<
+  {
+    readonly sources: Tensor
+  },
+  {
+    readonly mixing: Tensor<'float64'>
+    readonly unmixing: Value
+    readonly kind: SourceKind
+  }
+>
 
 /**
  * Independent sources mixed linearly: `x = A s (+ noise)`, with unit-variance non-Gaussian sources (Laplace, uniform,
@@ -32,7 +44,7 @@ export type SourceKind = 'laplace' | 'uniform' | 'sawtooth' | 'sine'
  * generate(mixedSources, { knobs: { n: 20, sources: 3 } }).data.x.shape // => [20, 3]
  * ```
  */
-export const mixedSources: DatasetGenerator<RegressionData> = {
+export const mixedSources: DatasetGenerator<RegressionData, MixedSourcesTruth> = {
   name: 'mixedSources',
   kind: 'regression',
   description: 'Independent non-Gaussian sources mixed by a random matrix, the sources and the mixing as truth.',
@@ -97,6 +109,24 @@ export const mixedSources: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link twoViews}. */
+export type TwoViewsTruth = Truth<
+  {
+    readonly shared: Tensor<'float64'>
+    readonly privateA?: Value
+    readonly privateB?: Value
+  },
+  {
+    readonly loadingsA: Tensor<'float64'>
+    readonly loadingsB: Tensor<'float64'>
+    readonly privateLoadingsA?: Tensor<'float64'>
+    readonly privateLoadingsB?: Tensor<'float64'>
+    readonly canonicalCorrelations?: number[]
+    readonly noise: number
+    readonly privateScale: number
+  }
+>
+
 /**
  * Two views of shared latent signals: `z ~ N(0, I)` with `latent` dimensions, a view of `viewA` features and a view of
  * `viewB` features, each the shared signal mixed in plus its own private signal, the private parts independent between the
@@ -118,7 +148,7 @@ export const mixedSources: DatasetGenerator<RegressionData> = {
  * generate(twoViews, { knobs: { n: 10, privateA: 2, privateB: 1 } }).truth.latents?.['privateA']?.shape // => [10, 2]
  * ```
  */
-export const twoViews: DatasetGenerator<RegressionData> = {
+export const twoViews: DatasetGenerator<RegressionData, TwoViewsTruth> = {
   name: 'twoViews',
   kind: 'regression',
   description:
@@ -242,6 +272,18 @@ export const twoViews: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link toySuperposition}. */
+export type ToySuperpositionTruth = Truth<
+  NoTruthFields,
+  {
+    readonly importance: number[]
+    readonly sparsity: number
+    readonly activeProbability: number
+    readonly weightedLoss: (reconstruction: ArrayLike<number>) => number
+    readonly meanSquare: number
+  }
+>
+
 /**
  * The toy model of superposition: `features` independent sparse features, each zero with probability `sparsity` and
  * otherwise uniform on [0, 1], with importances that decay geometrically (feature `i` has weight `decay^i`). The
@@ -256,7 +298,7 @@ export const twoViews: DatasetGenerator<RegressionData> = {
  * (generate(toySuperposition, { knobs: { features: 4, decay: 0.5 } }).truth.extra?.['importance'] as number[]).slice(0, 3) // => [1, 0.5, 0.25]
  * ```
  */
-export const toySuperposition: DatasetGenerator<RegressionData> = {
+export const toySuperposition: DatasetGenerator<RegressionData, ToySuperpositionTruth> = {
   name: 'toySuperposition',
   kind: 'regression',
   description: 'Sparse features with importances for autoencoders squeezing more features than dimensions.',
@@ -298,6 +340,18 @@ export const toySuperposition: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link sparseDictionary}. */
+export type SparseDictionaryTruth = Truth<
+  {
+    readonly codes: Tensor
+  },
+  {
+    readonly dictionary: number[][]
+    readonly sparsity: number
+    readonly coherence: number
+  }
+>
+
 /**
  * Sparse codes through a dictionary: `features` unit-norm directions in `dim` dimensions (rows of the dictionary), and
  * vectors `x = sum_j c_j d_j (+ noise)` whose codes are zero with probability `sparsity` and otherwise uniform on
@@ -313,7 +367,7 @@ export const toySuperposition: DatasetGenerator<RegressionData> = {
  * generate(sparseDictionary, { knobs: { n: 5, features: 3, dim: 4 } }).data.x.shape // => [5, 4]
  * ```
  */
-export const sparseDictionary: DatasetGenerator<RegressionData> = {
+export const sparseDictionary: DatasetGenerator<RegressionData, SparseDictionaryTruth> = {
   name: 'sparseDictionary',
   kind: 'regression',
   description: 'Sparse non-negative codes written through a dictionary of unit directions, with the dictionary known.',
@@ -367,6 +421,19 @@ export const sparseDictionary: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link sparseCodedSignal}. */
+export type SparseCodedSignalTruth = Truth<
+  {
+    readonly codes: Tensor
+  },
+  {
+    readonly dictionary: number[][]
+    readonly supports: number[][]
+    readonly nonzeros: number
+    readonly coherence: number
+  }
+>
+
 /**
  * Sparse coded signals (the plant of dictionary learning, as scikit-learn's `make_sparse_coded_signal`): a dictionary
  * of `components` unit-norm atoms in `dim` dimensions (rows), and signals `x = sum_j c_j d_j (+ noise)` each built from
@@ -384,7 +451,7 @@ export const sparseDictionary: DatasetGenerator<RegressionData> = {
  * [g.data.x.shape, (g.truth.extra?.['supports'] as number[][])[0]?.length] // => [[5, 8], 2]
  * ```
  */
-export const sparseCodedSignal: DatasetGenerator<RegressionData> = {
+export const sparseCodedSignal: DatasetGenerator<RegressionData, SparseCodedSignalTruth> = {
   name: 'sparseCodedSignal',
   kind: 'regression',
   description: 'Signals of exactly k signed atoms each over a unit-norm dictionary, codes and dictionary as truth.',

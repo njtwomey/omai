@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { key } from '../random/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import { oscillatorRegimes } from './index.ts'
@@ -19,7 +19,7 @@ describe('oscillatorRegimes', () => {
   const { data, truth } = generate(oscillatorRegimes, { key: key(1), knobs })
   const x = flat(data.x)
   const y = flat(data.y)
-  const extra = truth.extra ?? {}
+  const extra: TruthRecord = truth.extra ?? {}
   const starts = extra['segmentStarts'] as number[]
   const lengths = extra['segmentLengths'] as number[]
   const regimes = extra['segmentRegimes'] as number[]

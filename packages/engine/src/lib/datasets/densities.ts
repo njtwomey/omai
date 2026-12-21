@@ -7,7 +7,13 @@
  */
 
 import { LOG_2PI, maxOf } from '../base/index.ts'
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import {
+  type ClassificationData,
+  type DatasetGenerator,
+  type NoTruthFields,
+  type Truth,
+  xyClasses,
+} from '../data/index.ts'
 import { erf } from '../numerics/special/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -440,6 +446,14 @@ const DENSITIES: Readonly<Record<string, () => Density>> = {
   checkerboard: () => checkerboardDensity(),
 }
 
+/** The truth of {@link densitySamples}. */
+export type DensitySamplesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly density: Density
+  }
+>
+
 /**
  * Samples from one of the two-dimensional densities, labelled by the component (ring, mode or arm) each came from,
  * with the exact log density as `truth.logProb` and the density object in `truth.extra.density`.
@@ -452,7 +466,7 @@ const DENSITIES: Readonly<Record<string, () => Density>> = {
  * generate(densitySamples, { knobs: { density: 'pinwheel', n: 50 } }).data.classes.length // => 5
  * ```
  */
-export const densitySamples: DatasetGenerator<ClassificationData> = {
+export const densitySamples: DatasetGenerator<ClassificationData, DensitySamplesTruth> = {
   name: 'densitySamples',
   kind: 'classification',
   description:

@@ -6,7 +6,13 @@
  */
 
 import { range } from '../base/index.ts'
-import { type ComparisonData, comparisons, type DatasetGenerator } from '../data/index.ts'
+import {
+  type ComparisonData,
+  comparisons,
+  type DatasetGenerator,
+  type NoTruthFields,
+  type Truth,
+} from '../data/index.ts'
 import { foldIn, gumbel, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -101,6 +107,16 @@ const STYLES: readonly (readonly [readonly number[], (t: Task) => string])[] = [
   [[0, 0, 1, 1, 0, 0], () => 'what a great question! truly a great one.'],
 ]
 
+/** The truth of {@link replyPreferences}. */
+export type ReplyPreferencesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly reward: number[][]
+    readonly weights: number[]
+    readonly temperature: number
+  }
+>
+
 /**
  * Preferences between replies to how-to requests. Each request offers `replies` of the ten kinds of reply (direct,
  * polite, correct but rambling, rambling, refusing, rude, correct but rude, wrong, politely wrong, flattering), drawn
@@ -119,7 +135,7 @@ const STYLES: readonly (readonly [readonly number[], (t: Task) => string])[] = [
  * data.features.shape // => [4, 3, 6]
  * ```
  */
-export const replyPreferences: DatasetGenerator<ReplyPreferences> = {
+export const replyPreferences: DatasetGenerator<ReplyPreferences, ReplyPreferencesTruth> = {
   name: 'replyPreferences',
   kind: 'comparisons',
   description: 'Rater preferences between replies to how-to requests, the reward of every reply known.',

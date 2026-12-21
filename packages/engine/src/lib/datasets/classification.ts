@@ -6,10 +6,12 @@
 
 import { largestRemainder, OmaiError } from '../base/index.ts'
 import {
+  type BareTruth,
   type ClassificationData,
   type DatasetGenerator,
   type Generated,
   type GeneratorKnobs,
+  type NoTruthFields,
   type Truth,
   take,
   xyClasses,
@@ -59,18 +61,18 @@ import { isotropicLogDensities, mixtureTruth, monteCarloBayesError, withLazyBaye
 import { column, evenSplit, labels, matrix, stamp, vector } from './_util.ts'
 
 /** Shuffle rows of a generated dataset (and its row-aligned latents) when asked. */
-function finish(
+function finish<T extends Truth, R extends Readonly<Record<string, Tensor>> = NoTruthFields>(
   name: string,
   description: string,
   knobs: GeneratorKnobs,
   k: Key,
   x: Tensor,
   y: readonly number[],
-  truth: Truth,
-  latentRows: Readonly<Record<string, Tensor>> = {},
+  truth: T,
+  latentRows: R = {} as R,
   classes?: readonly string[],
   bayes?: () => number,
-): Generated<ClassificationData> {
+): Generated<ClassificationData, T & Truth<R>> {
   const data = xyClasses(x, labels(y), {
     ...stamp(name, description, knobs),
     ...(classes === undefined ? {} : { classes }),
@@ -89,7 +91,7 @@ function finish(
       : order === undefined
         ? truth.clusters
         : labels(Array.from(order.data, (i) => truth.clusters?.data[i] ?? 0))
-  const out: Truth = { ...truth, ...(clusters === undefined ? {} : { clusters }), latents }
+  const out = { ...truth, ...(clusters === undefined ? {} : { clusters }), latents } as T & Truth<R>
   return { data: rows, truth: bayes === undefined ? out : withLazyBayesError(out, bayes) }
 }
 
@@ -124,7 +126,7 @@ function blobsAt(
   means: readonly (readonly number[])[],
   counts: readonly number[],
   sds: readonly number[],
-): Generated<ClassificationData> {
+) {
   const c = means.length
   const d = means[0]?.length ?? 0
   const n = counts.reduce((a, b) => a + b, 0)
@@ -159,12 +161,12 @@ function blobsAt(
       mul(reshape(takeRows(tensor(sds as number[]), at, 0), [m, 1]), e),
     )
   }
-  const truth: Truth = {
+  const truth = {
     ...exact,
     clusters: rows,
     latents: { centers: means.map((r) => [...r]) },
     extra: { priors: counts.map((m) => m / n), stds: [...sds] },
-  }
+  } satisfies Truth
   return finish(name, description, knobs, k, x, y, truth, {}, undefined, () =>
     monteCarloBayesError(exact.posterior, draw, foldIn(k, 2), c),
   )
@@ -254,6 +256,17 @@ export function makeBlobs(key: Key, options: BlobsOptions = {}): Generated<Class
   return blobsAt('blobs', blobs.description, knobs, key, means, counts, sds)
 }
 
+/** The truth of {@link blobs}. */
+export type BlobsTruth = Truth<
+  {
+    readonly centers: number[][]
+  },
+  {
+    readonly priors: number[]
+    readonly stds: number[]
+  }
+>
+
 /**
  * Isotropic Gaussian blobs (sklearn.datasets.make_blobs): centres uniform in a box or on a regular polygon, an even
  * split of rows between centres, and the exact class posterior of the mixture (with priors from the split), its log
@@ -268,7 +281,7 @@ export function makeBlobs(key: Key, options: BlobsOptions = {}): Generated<Class
  * generate(blobs, { knobs: { n: 30, centers: 3 } }).data.classes // => ['0', '1', '2']
  * ```
  */
-export const blobs: DatasetGenerator<ClassificationData> = {
+export const blobs: DatasetGenerator<ClassificationData, BlobsTruth> = {
   name: 'blobs',
   kind: 'classification',
   description: 'Isotropic Gaussian blobs with centres uniform in a box (sklearn make_blobs).',
@@ -324,6 +337,17 @@ export const blobs: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link gaussianRing}. */
+export type GaussianRingTruth = Truth<
+  {
+    readonly centers: number[][]
+  },
+  {
+    readonly priors: number[]
+    readonly stds: number[]
+  }
+>
+
 /**
  * Isotropic Gaussian modes evenly spaced on a circle (the mode-coverage test of generative models, eight modes by
  * default): the blobs of {@link makeBlobs} on a regular polygon given by its radius. The centres are in
@@ -339,7 +363,7 @@ export const blobs: DatasetGenerator<ClassificationData> = {
  * centres[0] // => [1, 0]
  * ```
  */
-export const gaussianRing: DatasetGenerator<ClassificationData> = {
+export const gaussianRing: DatasetGenerator<ClassificationData, GaussianRingTruth> = {
   name: 'gaussianRing',
   kind: 'classification',
   description: 'Isotropic Gaussian modes evenly spaced on a circle, labelled by mode.',
@@ -456,7 +480,7 @@ function noisyPoints(
   knobs: GeneratorKnobs,
   k: Key,
   base: { readonly x: Tensor; readonly y: number[]; readonly angle: number[] },
-): Generated<ClassificationData> {
+) {
   const noise = knobs['noise'] as number
   const n = base.y.length
   const sigma = Math.max(noise, 1e-3)
@@ -484,10 +508,10 @@ function noisyPoints(
       2,
     )
   }
-  const truth: Truth = {
+  const truth = {
     ...exact,
     noiseScale: noise,
-  }
+  } satisfies Truth
   return finish(
     name,
     description,
@@ -501,6 +525,14 @@ function noisyPoints(
     () => (noise === 0 ? 0 : monteCarloBayesError(exact.posterior, draw, foldIn(k, 1), n)),
   )
 }
+
+/** The truth of {@link moons}. */
+export type MoonsTruth = Truth<
+  {
+    readonly angle: Tensor
+  },
+  NoTruthFields
+>
 
 /**
  * Two interleaving half circles (sklearn.datasets.make_moons): points at evenly spaced angles on each arc plus
@@ -516,7 +548,7 @@ function noisyPoints(
  * generate(moons, { knobs: { n: 50, noise: 0.1 } }).data.x.shape // => [50, 2]
  * ```
  */
-export const moons: DatasetGenerator<ClassificationData> = {
+export const moons: DatasetGenerator<ClassificationData, MoonsTruth> = {
   name: 'moons',
   kind: 'classification',
   description: 'Two interleaving half circles with Gaussian noise (sklearn make_moons).',
@@ -549,7 +581,7 @@ function moonAt(cls: number, t: number): [number, number] {
  * Moons at uniform random angles: the class posterior integrates the angle out by the midpoint rule with 400 points
  * per arc, so it is exact to quadrature accuracy.
  */
-function randomMoons(k: Key, knobs: GeneratorKnobs): Generated<ClassificationData> {
+function randomMoons(k: Key, knobs: GeneratorKnobs) {
   const n = knobs['n'] as number
   const noise = knobs['noise'] as number
   const counts = [Math.floor(n / 2), n - Math.floor(n / 2)]
@@ -596,6 +628,14 @@ function randomMoons(k: Key, knobs: GeneratorKnobs): Generated<ClassificationDat
   )
 }
 
+/** The truth of {@link circles}. */
+export type CirclesTruth = Truth<
+  {
+    readonly angle: Tensor<'float64'>
+  },
+  NoTruthFields
+>
+
 /**
  * A large circle containing a smaller one (sklearn.datasets.make_circles), with the exact mixture posterior.
  *
@@ -607,7 +647,7 @@ function randomMoons(k: Key, knobs: GeneratorKnobs): Generated<ClassificationDat
  * generate(circles, { knobs: { n: 40, factor: 0.5 } }).data.classes // => ['0', '1']
  * ```
  */
-export const circles: DatasetGenerator<ClassificationData> = {
+export const circles: DatasetGenerator<ClassificationData, CirclesTruth> = {
   name: 'circles',
   kind: 'classification',
   description: 'A large circle containing a smaller circle, with Gaussian noise (sklearn make_circles).',
@@ -650,7 +690,7 @@ export const circles: DatasetGenerator<ClassificationData> = {
  * generate(xor, { knobs: { separation: 1, noise: 0.5 } }).truth.bayesError // => 0.0445
  * ```
  */
-export const xor: DatasetGenerator<ClassificationData> = {
+export const xor: DatasetGenerator<ClassificationData, BareTruth> = {
   name: 'xor',
   kind: 'classification',
   description: 'Four Gaussian blobs at the corners of a square, labelled exclusive-or.',
@@ -699,10 +739,18 @@ export const xor: DatasetGenerator<ClassificationData> = {
     })
     // An error happens when exactly one coordinate's sign is wrong (the posterior is symmetric).
     const q = item(ndtr(-s / sd))
-    const truth: Truth = { ...exact, bayesError: Math.round(2 * q * (1 - q) * 1e4) / 1e4, clusters: labels(y) }
+    const truth = { ...exact, bayesError: Math.round(2 * q * (1 - q) * 1e4) / 1e4, clusters: labels(y) } satisfies Truth
     return finish('xor', xor.description, knobs, k, matrix(x, n, 2), y, truth)
   },
 }
+
+/** The truth of {@link spirals}. */
+export type SpiralsTruth = Truth<
+  {
+    readonly t: Tensor<'float64'>
+  },
+  NoTruthFields
+>
 
 /**
  * Interleaved spiral arms (the "two spirals" benchmark, generalised to several arms): position `t` uniform on [0, 1],
@@ -717,7 +765,7 @@ export const xor: DatasetGenerator<ClassificationData> = {
  * generate(spirals, { knobs: { n: 60, arms: 3 } }).data.classes // => ['0', '1', '2']
  * ```
  */
-export const spirals: DatasetGenerator<ClassificationData> = {
+export const spirals: DatasetGenerator<ClassificationData, SpiralsTruth> = {
   name: 'spirals',
   kind: 'classification',
   description: 'Interleaved spiral arms with Gaussian noise.',
@@ -785,10 +833,10 @@ export const spirals: DatasetGenerator<ClassificationData> = {
       }
       return matrix(out, m, 2)
     }
-    const truth: Truth = {
+    const truth = {
       ...exact,
       noiseScale: sd,
-    }
+    } satisfies Truth
     return finish(
       'spirals',
       spirals.description,
@@ -804,6 +852,14 @@ export const spirals: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link pinwheel}. */
+export type PinwheelTruth = Truth<
+  {
+    readonly radius: Tensor
+  },
+  NoTruthFields
+>
+
 /**
  * A labelled pinwheel: `arms` curved arms, one class each. A point of arm `j` has radius `r` uniform on [0.4, 2.4) and
  * angle `2π j / arms + twist r`, plus isotropic Gaussian noise. The posterior integrates the radius out by a 400-point
@@ -818,7 +874,7 @@ export const spirals: DatasetGenerator<ClassificationData> = {
  * generate(pinwheel, { knobs: { n: 50, arms: 5 } }).data.classes.length // => 5
  * ```
  */
-export const pinwheel: DatasetGenerator<ClassificationData> = {
+export const pinwheel: DatasetGenerator<ClassificationData, PinwheelTruth> = {
   name: 'pinwheel',
   kind: 'classification',
   description: 'Curved arms of a pinwheel, one class each, with Gaussian noise.',
@@ -890,6 +946,15 @@ export const pinwheel: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link checkerboard}. */
+export type CheckerboardTruth = Truth<
+  NoTruthFields,
+  {
+    readonly cells: number
+    readonly score: (v: Value) => Value
+  }
+>
+
 /**
  * A checkerboard: features uniform on `[0, cells)^2`, the class the parity of the cell, and labels flipped with
  * probability `labelNoise`, so the Bayes error is exactly `min(labelNoise, 1 - labelNoise)`. The truth has the posterior
@@ -903,7 +968,7 @@ export const pinwheel: DatasetGenerator<ClassificationData> = {
  * generate(checkerboard, { knobs: { labelNoise: 0.1 } }).truth.bayesError // => 0.1
  * ```
  */
-export const checkerboard: DatasetGenerator<ClassificationData> = {
+export const checkerboard: DatasetGenerator<ClassificationData, CheckerboardTruth> = {
   name: 'checkerboard',
   kind: 'classification',
   description: 'Uniform points on a checkerboard, labelled by the colour of their cell.',
@@ -936,7 +1001,7 @@ export const checkerboard: DatasetGenerator<ClassificationData> = {
       const p1 = column(posterior(v), 1)
       return sub(log(p1), log(sub(1, p1)))
     }
-    const truth: Truth = { posterior, bayesError: Math.min(flip, 1 - flip), extra: { cells, score } }
+    const truth = { posterior, bayesError: Math.min(flip, 1 - flip), extra: { cells, score } } satisfies Truth
     return finish('checkerboard', checkerboard.description, { ...knobs, shuffle: false }, k, x, y, truth)
   },
 }
@@ -976,6 +1041,14 @@ export function gaussianQuantileLabels(
   return out
 }
 
+/** The truth of {@link gaussianQuantiles}. */
+export type GaussianQuantilesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly thresholds: number[]
+  }
+>
+
 /**
  * Nested classes by Gaussian quantiles (sklearn.datasets.make_gaussian_quantiles): `x ~ N(mean, σ² I)`, rows split
  * into equal groups by their distance from the mean. The population truth thresholds the squared distance at the
@@ -989,7 +1062,7 @@ export function gaussianQuantileLabels(
  * generate(gaussianQuantiles, { knobs: { n: 30 } }).truth.bayesError // => 0
  * ```
  */
-export const gaussianQuantiles: DatasetGenerator<ClassificationData> = {
+export const gaussianQuantiles: DatasetGenerator<ClassificationData, GaussianQuantilesTruth> = {
   name: 'gaussianQuantiles',
   kind: 'classification',
   description:
@@ -1026,7 +1099,7 @@ export const gaussianQuantiles: DatasetGenerator<ClassificationData> = {
       const cls = r2.map((r) => thresholds.filter((t) => r > t).length)
       return oneHot(tensor(cls, { dtype: 'int32' }), nc)
     }
-    const truth: Truth = { posterior, bayesError: 0, extra: { thresholds } }
+    const truth = { posterior, bayesError: 0, extra: { thresholds } } satisfies Truth
     return finish('gaussianQuantiles', gaussianQuantiles.description, knobs, k, x, y, truth)
   },
 }
@@ -1043,7 +1116,7 @@ export const gaussianQuantiles: DatasetGenerator<ClassificationData> = {
  * generate(hastie10_2).data.x.shape // => [100, 10]
  * ```
  */
-export const hastie10_2: DatasetGenerator<ClassificationData> = {
+export const hastie10_2: DatasetGenerator<ClassificationData, BareTruth> = {
   name: 'hastie10_2',
   kind: 'classification',
   description: 'Ten standard normal features; class 1 when the squared norm exceeds 9.34 (sklearn make_hastie_10_2).',
@@ -1227,7 +1300,7 @@ export function gaussianClasses(key: Key, options: GaussianClassesOptions): Gene
     const e = expandDims(normal(foldIn(k2, 1), [m, d]), -1)
     return add(takeRows(means, cls, 0), reshape(matmul(takeRows(trilStack, cls, 0), e), [m, d]))
   }
-  const truth: Truth = {
+  const truth = {
     ...exact,
     ...(bayesError === undefined ? {} : { bayesError }),
     clusters: labels(y),
@@ -1238,7 +1311,7 @@ export function gaussianClasses(key: Key, options: GaussianClassesOptions): Gene
       score,
       ...(delta === undefined ? {} : { mahalanobis: delta }),
     },
-  }
+  } satisfies Truth
   const knobs: GeneratorKnobs = { n: total, classes: k, features: d, shuffle: options.shuffle !== false }
   const description = 'Gaussian classes at given means and covariances.'
   return finish(

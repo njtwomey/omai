@@ -4,7 +4,7 @@
  * instrumental-variable data with an unobserved confounder.
  */
 
-import { type DatasetGenerator, type RegressionData, type Truth, xy } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { logit } from '../numerics/special/index.ts'
 import { foldIn, type Key, laplace, normal, permutation, uniform } from '../random/index.ts'
 import { structure } from '../scene/index.ts'
@@ -50,6 +50,18 @@ function totalEffects(b: readonly (readonly number[])[], order: readonly number[
   return t
 }
 
+/** The truth of {@link linearScm}. */
+export type LinearScmTruth = Truth<
+  NoTruthFields,
+  {
+    readonly weights: number[][]
+    readonly totalEffects: number[][]
+    readonly causalOrder: number[]
+    readonly interventionalMean: (j: number, v: number) => number[]
+    readonly parents: number[][]
+  }
+>
+
 /**
  * A random linear structural causal model (the standard causal-discovery benchmark): a random DAG over `p` variables
  * (edges with probability `edgeProbability` along a random causal order), weights of magnitude in [0.5, 2] with random
@@ -65,7 +77,7 @@ function totalEffects(b: readonly (readonly number[])[], order: readonly number[
  * generate(linearScm, { knobs: { variables: 4 } }).truth.structure?.nodes.length // => 4
  * ```
  */
-export const linearScm: DatasetGenerator<RegressionData> = {
+export const linearScm: DatasetGenerator<RegressionData, LinearScmTruth> = {
   name: 'linearScm',
   kind: 'regression',
   description: 'Samples from a random linear structural causal model over a random DAG.',
@@ -118,7 +130,7 @@ export const linearScm: DatasetGenerator<RegressionData> = {
     const interventionalMean = (j: number, v: number): number[] =>
       names.map((_, i) => (i === j ? v : v * (total[i]?.[j] ?? 0)))
     const parents = (i: number) => names.flatMap((_, a) => ((b[i]?.[a] ?? 0) !== 0 ? [a] : []))
-    const truth: Truth = {
+    const truth = {
       structure: structure(
         'causal-dag',
         names.map((nm) => ({ id: nm, label: nm, role: 'observed' as const })),
@@ -136,7 +148,7 @@ export const linearScm: DatasetGenerator<RegressionData> = {
         interventionalMean,
         parents: names.map((_, i) => parents(i)),
       },
-    }
+    } satisfies Truth
     return {
       data: xy(matrix(x, n, p), vector(Array.from({ length: n }, (_, i) => x[i * p + sink] ?? 0)), {
         ...stamp('linearScm', linearScm.description, knobs),
@@ -147,6 +159,16 @@ export const linearScm: DatasetGenerator<RegressionData> = {
     }
   },
 }
+
+/** The truth of {@link treatmentEffects}. */
+export type TreatmentEffectsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly propensity: (v: Value) => Value
+    readonly treatmentColumn: number
+    readonly sampleAte: number
+  }
+>
 
 /**
  * Observational treatment-effect data with known potential outcomes: covariates `x ~ N(0, I)`, a confounded
@@ -163,7 +185,7 @@ export const linearScm: DatasetGenerator<RegressionData> = {
  * generate(treatmentEffects, { knobs: { ate: 2 } }).truth.effects?.ate // => 2
  * ```
  */
-export const treatmentEffects: DatasetGenerator<RegressionData> = {
+export const treatmentEffects: DatasetGenerator<RegressionData, TreatmentEffectsTruth> = {
   name: 'treatmentEffects',
   kind: 'regression',
   description: 'Confounded binary treatment, covariates and outcomes with known heterogeneous effects.',
@@ -270,6 +292,19 @@ function matrixSlice(v: Value, d: number): Value {
   return (v.shape[1] ?? d) === d ? v : sliceAxis(v, 1, 0, d)
 }
 
+/** The truth of {@link instrumentalVariables}. */
+export type InstrumentalVariablesTruth = Truth<
+  {
+    readonly confounder: Tensor
+  },
+  {
+    readonly olsBias: number
+    readonly instrumentColumn: number
+    readonly treatmentColumn: number
+    readonly firstStage: number
+  }
+>
+
 /**
  * Instrumental-variable data with an unobserved confounder: instrument `Z ~ N(0, 1)`, confounder `U ~ N(0, 1)`,
  * treatment `T = strength Z + confounding U + noise`, outcome `Y = effect T + confounding U + noise`. Features are
@@ -284,7 +319,7 @@ function matrixSlice(v: Value, d: number): Value {
  * generate(instrumentalVariables, { knobs: { effect: 1.5 } }).truth.effects?.ate // => 1.5
  * ```
  */
-export const instrumentalVariables: DatasetGenerator<RegressionData> = {
+export const instrumentalVariables: DatasetGenerator<RegressionData, InstrumentalVariablesTruth> = {
   name: 'instrumentalVariables',
   kind: 'regression',
   description: 'An instrument, a confounded treatment and an outcome, with the true effect.',
@@ -337,6 +372,23 @@ export const instrumentalVariables: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link panelEffects}. */
+export type PanelEffectsTruth = Truth<
+  {
+    readonly unitEffects: Tensor
+    readonly periodEffects: Tensor
+  },
+  {
+    readonly adoptionPeriod: number[]
+    readonly eventTimeEffects: {
+      [k: string]: number
+    }
+    readonly differentialTrend: number
+    readonly units: number
+    readonly periods: number
+  }
+>
+
 /**
  * Panel data for difference-in-differences and event studies, in long format (one row per unit and period): unit and
  * period effects, a share of units that adopt a treatment either all at once or at staggered times, an optional
@@ -354,7 +406,7 @@ export const instrumentalVariables: DatasetGenerator<RegressionData> = {
  * generate(panelEffects, { knobs: { units: 10, periods: 6 } }).data.x.shape // => [60, 4]
  * ```
  */
-export const panelEffects: DatasetGenerator<RegressionData> = {
+export const panelEffects: DatasetGenerator<RegressionData, PanelEffectsTruth> = {
   name: 'panelEffects',
   kind: 'regression',
   description: 'Unit-by-period panel with staggered or simultaneous adoption, a pre-trend and dynamic effects.',
@@ -464,6 +516,18 @@ export const panelEffects: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link discontinuityDesign}. */
+export type DiscontinuityDesignTruth = Truth<
+  NoTruthFields,
+  {
+    readonly cutoff: number
+    readonly design: string
+    readonly firstStageJump: number
+    readonly outcomeJump: number
+    readonly smoothFunction: (v: number) => number
+  }
+>
+
 /**
  * Regression-discontinuity data: a running variable, a cutoff at which treatment switches on (sharply, or with a
  * jump in the probability of treatment for a fuzzy design), and an outcome that is smooth in the running variable
@@ -479,7 +543,7 @@ export const panelEffects: DatasetGenerator<RegressionData> = {
  * generate(discontinuityDesign, { knobs: { n: 50, effect: 3 } }).truth.effects?.ate // => 3
  * ```
  */
-export const discontinuityDesign: DatasetGenerator<RegressionData> = {
+export const discontinuityDesign: DatasetGenerator<RegressionData, DiscontinuityDesignTruth> = {
   name: 'discontinuityDesign',
   kind: 'regression',
   description: 'A running variable with treatment switching on at a cutoff, sharp or fuzzy, with the jump as truth.',
@@ -559,6 +623,20 @@ export const discontinuityDesign: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link syntheticControlPanel}. */
+export type SyntheticControlPanelTruth = Truth<
+  NoTruthFields,
+  {
+    readonly treatedUnit: number
+    readonly start: number
+    readonly donorWeights: number[]
+    readonly effectPath: number[]
+    readonly counterfactual: number[]
+    readonly units: number
+    readonly periods: number
+  }
+>
+
 /**
  * Synthetic-control data: one treated unit and a pool of donors observed over periods, from a factor model
  * `y_it = delta_t + lambda_t . mu_i + alpha_i + noise`. The treated unit's loadings and unit effect are an exact convex
@@ -574,7 +652,7 @@ export const discontinuityDesign: DatasetGenerator<RegressionData> = {
  * generate(syntheticControlPanel, { knobs: { donors: 9, periods: 12 } }).data.x.shape // => [120, 3]
  * ```
  */
-export const syntheticControlPanel: DatasetGenerator<RegressionData> = {
+export const syntheticControlPanel: DatasetGenerator<RegressionData, SyntheticControlPanelTruth> = {
   name: 'syntheticControlPanel',
   kind: 'regression',
   description: 'One treated unit whose counterfactual is a convex combination of donors, with a planted effect.',
@@ -686,6 +764,17 @@ export const syntheticControlPanel: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link upliftData}. */
+export type UpliftDataTruth = Truth<
+  NoTruthFields,
+  {
+    readonly treatmentColumn: number
+    readonly share: number
+    readonly upliftAt: (v: Value) => Value
+    readonly sampleUplift: Tensor
+  }
+>
+
 /**
  * Randomised-experiment data for uplift modelling: covariates `x ~ N(0, I)`, a binary outcome whose probability without
  * treatment is `p0(x)` and with treatment `p1(x)`, where the log-odds move by `strength (x0 - shift)` so the treatment
@@ -702,7 +791,7 @@ export const syntheticControlPanel: DatasetGenerator<RegressionData> = {
  * generate(upliftData, { knobs: { n: 50, covariates: 3 } }).data.x.shape // => [50, 4]
  * ```
  */
-export const upliftData: DatasetGenerator<RegressionData> = {
+export const upliftData: DatasetGenerator<RegressionData, UpliftDataTruth> = {
   name: 'upliftData',
   kind: 'regression',
   description:

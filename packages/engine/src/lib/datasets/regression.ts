@@ -4,7 +4,14 @@
  * designs, and the sparse uncorrelated problem.
  */
 
-import type { DatasetGenerator, GeneratingProgram, RegressionData, Truth } from '../data/index.ts'
+import type {
+  BareTruth,
+  DatasetGenerator,
+  GeneratingProgram,
+  NoTruthFields,
+  RegressionData,
+  Truth,
+} from '../data/index.ts'
 import { xy } from '../data/index.ts'
 import { normal as normalDistribution, uniform as uniformDistribution } from '../dists/index.ts'
 import { generatingProgram, plate, type RowsData, sample } from '../probprog/index.ts'
@@ -137,7 +144,7 @@ export function friedman1Program(d: number, noise: number): GeneratingProgram {
  * generate(friedman1, { knobs: { n: 20, noise: 1 } }).truth.bayesError // => 1
  * ```
  */
-export const friedman1: DatasetGenerator<RegressionData> = {
+export const friedman1: DatasetGenerator<RegressionData, BareTruth> = {
   name: 'friedman1',
   kind: 'regression',
   description: 'Friedman (1991) problem 1: y = 10 sin(pi x0 x1) + 20 (x2 - 0.5)^2 + 10 x3 + 5 x4 + noise.',
@@ -152,7 +159,7 @@ export const friedman1: DatasetGenerator<RegressionData> = {
       Array.from({ length: d }, () => [0, 1] as const),
     )
     const y = withNoise(foldIn(k, 1), friedman1Function(x), noise)
-    const truth: Truth = {
+    const truth = {
       ...(noise > 0 ? { program: friedman1Program(d, noise) } : {}),
       regressionFunction: friedman1Function,
       noiseScale: noise,
@@ -167,7 +174,7 @@ export const friedman1: DatasetGenerator<RegressionData> = {
             ),
           }
         : {}),
-    }
+    } satisfies Truth
     return { data: xy(x, y, stamp('friedman1', friedman1.description, knobValues)), truth }
   },
 }
@@ -217,8 +224,8 @@ function friedman23(
   name: 'friedman2' | 'friedman3',
   f: (x: Value) => Value,
   description: string,
-): DatasetGenerator<RegressionData> {
-  const generator: DatasetGenerator<RegressionData> = {
+): DatasetGenerator<RegressionData, BareTruth> {
+  const generator: DatasetGenerator<RegressionData, BareTruth> = {
     name,
     kind: 'regression',
     description,
@@ -261,7 +268,7 @@ function friedman23(
  * generate(friedman2).data.x.shape // => [100, 4]
  * ```
  */
-export const friedman2: DatasetGenerator<RegressionData> = friedman23(
+export const friedman2: DatasetGenerator<RegressionData, BareTruth> = friedman23(
   'friedman2',
   friedman2Function,
   'Friedman (1991) problem 2: the impedance of an AC circuit, y = sqrt(x0^2 + (x1 x2 - 1/(x1 x3))^2) + noise.',
@@ -278,7 +285,7 @@ export const friedman2: DatasetGenerator<RegressionData> = friedman23(
  * generate(friedman3).data.featureNames // => ['x0', 'x1', 'x2', 'x3']
  * ```
  */
-export const friedman3: DatasetGenerator<RegressionData> = friedman23(
+export const friedman3: DatasetGenerator<RegressionData, BareTruth> = friedman23(
   'friedman3',
   friedman3Function,
   'Friedman (1991) problem 3: the phase of an AC circuit, y = arctan((x1 x2 - 1/(x1 x3)) / x0) + noise.',
@@ -289,6 +296,15 @@ function design(k: Key, n: number, d: number, effectiveRank: number, tailStrengt
   if (effectiveRank <= 0) return normal(k, [n, d])
   return makeLowRankMatrix(k, { nSamples: n, nFeatures: d, effectiveRank, tailStrength }).x
 }
+
+/** The truth of {@link makeRegression}. */
+export type MakeRegressionTruth = Truth<
+  NoTruthFields,
+  {
+    readonly coefficients: number[] | number[][]
+    readonly bias: number
+  }
+>
 
 /**
  * A linear regression problem (sklearn.datasets.make_regression): standard normal features (or a low-rank design
@@ -304,7 +320,7 @@ function design(k: Key, n: number, d: number, effectiveRank: number, tailStrengt
  * generate(makeRegression, { knobs: { nInformative: 3 } }).truth.relevantFeatures // => [0, 1, 2]
  * ```
  */
-export const makeRegression: DatasetGenerator<RegressionData> = {
+export const makeRegression: DatasetGenerator<RegressionData, MakeRegressionTruth> = {
   name: 'makeRegression',
   kind: 'regression',
   description:
@@ -378,6 +394,14 @@ export const makeRegression: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link sparseUncorrelated}. */
+export type SparseUncorrelatedTruth = Truth<
+  NoTruthFields,
+  {
+    readonly coefficients: number[]
+  }
+>
+
 /**
  * Sparse uncorrelated regression (sklearn.datasets.make_sparse_uncorrelated, Celeux et al.): standard normal
  * features of which four matter, `y = x0 + 2 x1 - 2 x2 - 1.5 x3 + N(0, 1)`.
@@ -390,7 +414,7 @@ export const makeRegression: DatasetGenerator<RegressionData> = {
  * generate(sparseUncorrelated).truth.extra?.['coefficients'] // => [1, 2, -2, -1.5, 0, 0, 0, 0, 0, 0]
  * ```
  */
-export const sparseUncorrelated: DatasetGenerator<RegressionData> = {
+export const sparseUncorrelated: DatasetGenerator<RegressionData, SparseUncorrelatedTruth> = {
   name: 'sparseUncorrelated',
   kind: 'regression',
   description: 'Independent Gaussian features, four of them informative: y = x0 + 2 x1 - 2 x2 - 1.5 x3 + N(0, 1).',

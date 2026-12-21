@@ -6,7 +6,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type NoTruthFields,
+  type TimeSeriesData,
+  type Truth,
+  timeSeries,
+} from '../data/index.ts'
 import { foldIn, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { stamp } from './_util.ts'
@@ -31,6 +37,19 @@ function pulse(index: number, length: number): number[] {
   return raw.map((v) => v / norm)
 }
 
+/** The truth of {@link pulseTrain}. */
+export type PulseTrainTruth = Truth<
+  NoTruthFields,
+  {
+    readonly filters: number[][]
+    readonly codes: number[][]
+    readonly positions: number[][]
+    readonly amplitudes: number[][]
+    readonly clean: number[]
+    readonly pulseLength: number
+  }
+>
+
 /**
  * A pulse train for convolutional sparse coding and dictionary learning: `pulses` different unit-norm pulses of
  * `length` samples (a bump, a biphasic wave, a fast-rise slow-decay spike, a plateau), each placed `occurrences` times (fewer when
@@ -48,7 +67,7 @@ function pulse(index: number, length: number): number[] {
  * (g.truth.extra?.['positions'] as number[][]).map((p) => p.length) // => [3, 3]
  * ```
  */
-export const pulseTrain: DatasetGenerator<TimeSeriesData> = {
+export const pulseTrain: DatasetGenerator<TimeSeriesData, PulseTrainTruth> = {
   name: 'pulseTrain',
   kind: 'timeseries',
   description: 'Known short pulses placed at sparse, separated positions with random signs and sizes, in noise.',

@@ -34,9 +34,10 @@ describe('linprog against scipy (HiGHS)', () => {
         const tol = name === 'simplex' ? c.atol : 1e-6
         expectMatches(r.x, out['x'], tol, tol, `${c.name} x`)
         expectMatches(r.fun, out['fun'], tol, tol, `${c.name} fun`)
-        // Duals of a degenerate vertex are not unique: the interior point finds another optimal dual. Check that it is
-        // one: stationarity c = A_ub^T ineqlin + A_eq^T eqlin + lower + upper, and strong duality.
-        if (name === 'interiorPoint' && DEGENERATE.has(c.name)) {
+        // Duals of a degenerate vertex are not unique: the interior point, and the simplex when its ratio test breaks a
+        // tie of the degenerate vertex otherwise than HiGHS does, find another optimal dual. Check that it is one:
+        // stationarity c = A_ub^T ineqlin + A_eq^T eqlin + lower + upper, and strong duality.
+        if (DEGENERATE.has(c.name)) {
           const [cv, aUb, bUb, aEq, bEq, bounds] = c.inputs.map((x) => toArray(decode(x) as Tensor)) as number[][][]
           const m = r.marginals
           const [yu, ye, lo, up] = [m.ineqlin, m.eqlin, m.lower, m.upper].map((t) => toFlat(t))
@@ -435,6 +436,40 @@ describe('simplex robustness on near-tied programs', () => {
       expect(r.status).toBe('optimal')
       expect(Math.abs(toFlat(r.con)[0] ?? 1)).toBeLessThan(1e-7)
       for (const v of toFlat(r.slack)) expect(v).toBeGreaterThan(-1e-7)
+    }
+  })
+
+  it('solves the near-tied games fast-check found called infeasible (a tie rule and rounding below zero)', () => {
+    // Found by the property below (seeds 1 and 7 of a 5,000-run search). The program is feasible, as every correlated
+    // equilibrium program is. Before the fix both simplex rules ended 'infeasible' on each of them, so linprog returned
+    // that verdict: the ratio test broke ties of 0 by the basis index and pivoted on entries of 1e-6 beside entries of
+    // 1, a basic value of -1e-17 won the ratio test and the pivot stepped backwards, and the clean tableau then had a
+    // basic value of -2e-5 that no column could repair, which the simplex read as a proof of infeasibility.
+    const game = (base: readonly number[], jitter: readonly number[]) => {
+      const pay = (k: number): number => (base[k] ?? 0) / 2 + (jitter[k] ?? 0) * 1e-6
+      const A = [0, 1, 2].map((i) => [0, 1, 2].map((j) => pay(i * 3 + j)))
+      const B = [0, 1, 2].map((i) => [0, 1, 2].map((j) => pay(9 + i * 3 + j)))
+      return correlatedEquilibriumLp(A, B)
+    }
+    const first = game(
+      [-1, 0, 1, -3, 3, -1, 0, 1, 0, -1, 3, -3, -2, -1, -1, 2, 0, 3],
+      [3, 3, -5, -3, -3, 5, 2, -2, 5, -5, 4, -4, 5, -2, 2, 4, 0, 5],
+    )
+    const raw = O.linprogSimplex(first)
+    expect(raw.status).toBe('optimal')
+    expect(raw.fun).toBeCloseTo(O.linprogSimplex(first, { pivotRule: 'bland' }).fun, 9)
+    const second = game(
+      [-3, 3, -1, 3, 2, -1, -3, 1, 0, 1, 0, -2, 3, 2, 3, -2, -1, 1],
+      [5, 0, -1, 0, -3, -1, 2, 2, -1, 2, -2, 4, -4, -2, 0, 1, 0, 2],
+    )
+    const r = O.linprog(second)
+    expect(r.status).toBe('optimal')
+    expect(r.fun).toBeCloseTo(O.linprogInteriorPoint(second).fun, 6)
+    for (const lp of [first, second]) {
+      const s = O.linprog(lp)
+      expect(s.status).toBe('optimal')
+      expect(Math.abs(toFlat(s.con)[0] ?? 1)).toBeLessThan(1e-9)
+      for (const v of toFlat(s.slack)) expect(v).toBeGreaterThan(-1e-9)
     }
   })
 

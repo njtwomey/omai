@@ -5,7 +5,7 @@
  * or one that is plain, can be asked for.
  */
 
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import { type ClassificationData, type DatasetGenerator, type Truth, xyClasses } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -46,6 +46,20 @@ function ladder(key: Key, count: number, least: number, mean: number): Tensor {
   return concat([zeros([1]), cumsum(add(extra, least))], 0) as Tensor
 }
 
+/** The truth of {@link arRegimes}. */
+export type ArRegimesTruth = Truth<
+  {
+    readonly states: Tensor<'int32'>
+    readonly innovations: Tensor
+  },
+  {
+    readonly coefficients: Tensor<'float64'>
+    readonly levels: Tensor
+    readonly scales: Tensor
+    readonly transition: Tensor
+  }
+>
+
 /**
  * A series switching between `regimes` autoregressive regimes of order `order`. Regime `r` has stationary AR
  * coefficients (from partial autocorrelations drawn in (-0.8, 0.8)), a mean level `levels[r]` and an innovation
@@ -64,7 +78,7 @@ function ladder(key: Key, count: number, least: number, mean: number): Tensor {
  * generate(arRegimes, { knobs: { n: 50 } }).data.x.shape // => [50, 1]
  * ```
  */
-export const arRegimes: DatasetGenerator<ClassificationData> = {
+export const arRegimes: DatasetGenerator<ClassificationData, ArRegimesTruth> = {
   name: 'arRegimes',
   kind: 'classification',
   description: 'A series that switches between autoregressive regimes with different coefficients, levels and noise.',

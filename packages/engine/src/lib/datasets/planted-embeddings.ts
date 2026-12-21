@@ -5,11 +5,34 @@
  * records with known matches under typos for record linkage.
  */
 
-import { type CorpusData, corpus, type DatasetGenerator, type TripleData, triples } from '../data/index.ts'
+import {
+  type CorpusData,
+  corpus,
+  type DatasetGenerator,
+  type NoTruthFields,
+  type TripleData,
+  type Truth,
+  triples,
+} from '../data/index.ts'
 import { categorical, foldIn, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
+
+/** The truth of {@link analogyCorpus}. */
+export type AnalogyCorpusTruth = Truth<
+  NoTruthFields,
+  {
+    readonly targets: string[]
+    readonly analogies: [string, string, string, string][]
+    readonly conceptOf: {
+      [k: string]: number
+    }
+    readonly attributeOf: {
+      [k: string]: number
+    }
+  }
+>
 
 /**
  * A corpus with planted analogies and clusters. Target words `x{i}y{j}` combine a concept `i` and an attribute `j`;
@@ -26,7 +49,7 @@ import { stamp } from './_util.ts'
  * generate(analogyCorpus, { knobs: { concepts: 3, attributes: 2, sentences: 10 } }).data.documents?.length // => 10
  * ```
  */
-export const analogyCorpus: DatasetGenerator<CorpusData> = {
+export const analogyCorpus: DatasetGenerator<CorpusData, AnalogyCorpusTruth> = {
   name: 'analogyCorpus',
   kind: 'corpus',
   description: 'Sentences whose targets combine a concept and an attribute, with the analogies and clusters planted.',
@@ -118,6 +141,17 @@ export const analogyCorpus: DatasetGenerator<CorpusData> = {
 /** The logical pattern a planted relation obeys. */
 export type RelationPattern = 'symmetric' | 'inverse' | 'cycle' | 'composition'
 
+/** The truth of {@link plantedRelations}. */
+export type PlantedRelationsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly allTriples: [number, number, number][]
+    readonly heldOut: [number, number, number][]
+    readonly patterns: Record<string, RelationPattern>
+    readonly group: number[]
+  }
+>
+
 /**
  * A knowledge graph with planted relation patterns. Entities are grouped; `sibling` is symmetric (some pairs of a
  * group), `parent` and `child` are inverses (older entities of a group parent younger ones), `next` is a directed
@@ -133,7 +167,7 @@ export type RelationPattern = 'symmetric' | 'inverse' | 'cycle' | 'composition'
  * generate(plantedRelations, { knobs: { groups: 2, perGroup: 6 } }).data.relationNames // => ['sibling', 'parent', 'child', 'next', 'follows']
  * ```
  */
-export const plantedRelations: DatasetGenerator<TripleData> = {
+export const plantedRelations: DatasetGenerator<TripleData, PlantedRelationsTruth> = {
   name: 'plantedRelations',
   kind: 'triples',
   description: 'Triples whose relations are symmetric, inverse, a directed cycle and a composition, partly held out.',
@@ -237,6 +271,16 @@ interface LinkageRecord {
   readonly year: string
 }
 
+/** The truth of {@link linkageTables}. */
+export type LinkageTablesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly nLeft: number
+    readonly nRight: number
+    readonly matches: number[][]
+  }
+>
+
 /**
  * Two tables of person records with known matches. Each of `entities` people has a name, a city and a birth year;
  * the left table holds one clean record per person, the right table a noisy copy of a share of them (typos in the
@@ -253,7 +297,7 @@ interface LinkageRecord {
  * generate(linkageTables, { knobs: { entities: 20, overlap: 1, extras: 0 } }).data.documents?.length // => 40
  * ```
  */
-export const linkageTables: DatasetGenerator<CorpusData> = {
+export const linkageTables: DatasetGenerator<CorpusData, LinkageTablesTruth> = {
   name: 'linkageTables',
   kind: 'corpus',
   description: 'Two tables of person records, the second with typos, and the known matching pairs.',

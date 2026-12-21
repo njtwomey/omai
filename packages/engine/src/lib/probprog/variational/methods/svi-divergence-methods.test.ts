@@ -175,7 +175,7 @@ describe('the acceptance criteria of a method', () => {
 describe('a CUBO run that runs off', () => {
   // From a guide narrower than the posterior the bound is infinite and the fit drifts off: the smoothed bound falls below the
   // best smoothed ELBO of the run (seed 1 of the probe of five; the plain self-normalised gradient instead collapses onto a
-  // point, which the scale floor also sees).
+  // point, which the scale floor also sees). Since the tail test (below) the run ends at step 100, before the sandwich fires.
   it('ends diverged with its reason once the guide narrows below the posterior, and a sound run does not', {
     timeout: 120_000,
   }, () => {
@@ -187,6 +187,21 @@ describe('a CUBO run that runs off', () => {
     expect(method.posterior?.(off.state, off.config).status).toBe('diverged')
     const sound = session(method, { seed: 3, steps: 1000, mode: 'eager' })
     expect(sound.status).not.toBe('diverged')
+  })
+
+  // From the same narrow start, seed 3 kept its scale and drifted slowly: its smoothed bound fell below the run's best ELBO by
+  // 0.37 nats in 1000 steps, inside the sandwich's margin, and it completed with a mean of -0.94 against 0.44 and a tenth of the
+  // posterior's spread. The tail of its importance ratios (k-hat 0.83) and the spread its weights give (three times the guide's)
+  // end it at step 100.
+  it('ends diverged when the guide starts narrower than the posterior and drifts too slowly for the sandwich', {
+    timeout: 120_000,
+  }, () => {
+    const method = cuboSviMethod(normalMean)
+    const narrow = session(method, { config: { initScale: 0.1 }, seed: 3, steps: 1000, mode: 'eager' })
+    expect(narrow.status).toBe('diverged')
+    const ended = narrow.run().events.find((e) => e.type === 'end')
+    expect(ended !== undefined && 'reason' in ended ? ended.reason : '').toMatch(/Pareto k-hat .* above 0\.7/)
+    expect(method.posterior?.(narrow.state, narrow.config).status).toBe('diverged')
   })
 
   // The settings off the defaults that ran away with the plain self-normalised gradient (a rate of 0.05: two seeds of five;

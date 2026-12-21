@@ -5,7 +5,13 @@
  * and the cut of the tree at any height are the truth a hierarchical clustering and its dendrogram are judged by.
  */
 
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import {
+  type ClassificationData,
+  type DatasetGenerator,
+  type NoTruthFields,
+  type Truth,
+  xyClasses,
+} from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -63,6 +69,18 @@ function coalescent(key: Key, leaves: number, height: number): MergeRow[] {
   return rows.map(([a, b, t, s]) => [a, b, (t * height) / last, s])
 }
 
+/** The truth of {@link nestedClusters}. */
+export type NestedClustersTruth = Truth<
+  NoTruthFields,
+  {
+    readonly merges: Tensor<'float64'>
+    readonly cophenetic: Tensor
+    readonly centres: Tensor
+    readonly height: number
+    readonly labelsAt: (cut: number) => Tensor<'int32'>
+  }
+>
+
 /**
  * Groups of points on a random tree: `groups` leaves of a coalescent tree whose root is at `height`, each leaf a centre
  * reached from the root by a Gaussian random walk of variance one per unit of height along every branch (in `dim`
@@ -80,7 +98,7 @@ function coalescent(key: Key, leaves: number, height: number): MergeRow[] {
  * generate(nestedClusters, { knobs: { perGroup: 10, groups: 4 } }).data.x.shape // => [40, 5]
  * ```
  */
-export const nestedClusters: DatasetGenerator<ClassificationData> = {
+export const nestedClusters: DatasetGenerator<ClassificationData, NestedClustersTruth> = {
   name: 'nestedClusters',
   kind: 'classification',
   description: 'Groups of points whose centres sit on a random binary tree, the merge heights and cuts as truth.',

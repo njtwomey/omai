@@ -5,7 +5,14 @@
  * class (for co-training and multi-view learning, with the posterior of each view and of both).
  */
 
-import { bayesErrorEstimate, type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import {
+  bayesErrorEstimate,
+  type ClassificationData,
+  type DatasetGenerator,
+  type NoTruthFields,
+  type Truth,
+  xyClasses,
+} from '../data/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -41,6 +48,21 @@ function twoClass(p1: Value): Value {
   return stack([sub(1, flat), flat], 1)
 }
 
+/** The truth of {@link lineThresholdProblem}. */
+export type LineThresholdProblemTruth = Truth<
+  {
+    readonly clean: Tensor<'int32'>
+    readonly threshold: number
+  },
+  {
+    readonly threshold: number
+    readonly margin: number
+    readonly flip: number
+    readonly versionSpace?: number[]
+    readonly trueError: (h: number) => number
+  }
+>
+
 /**
  * Points on a line labelled by a threshold, the textbook learning problem of PAC theory: `x` is uniform on [0, 1]
  * outside a gap of width `margin` around `threshold`, the label is 1 above the threshold, and with probability `flip` it
@@ -58,7 +80,7 @@ function twoClass(p1: Value): Value {
  * generate(lineThresholdProblem, { knobs: { n: 20 } }).data.x.shape // => [20, 1]
  * ```
  */
-export const lineThresholdProblem: DatasetGenerator<ClassificationData> = {
+export const lineThresholdProblem: DatasetGenerator<ClassificationData, LineThresholdProblemTruth> = {
   name: 'lineThresholdProblem',
   kind: 'classification',
   description: 'Points on a line labelled 1 above a hidden threshold, with optional margin and label flips.',
@@ -122,6 +144,21 @@ export const lineThresholdProblem: DatasetGenerator<ClassificationData> = {
 /** The shapes of feasible region of {@link feasibilityTask}. */
 export type FeasibleShape = 'polytope' | 'ball' | 'ring'
 
+/** The truth of {@link feasibilityTask}. */
+export type FeasibilityTaskTruth = Truth<
+  {
+    readonly slack: Value
+  },
+  {
+    readonly shape: FeasibleShape
+    readonly radius: number
+    readonly feasible: (x: Value) => Value
+    readonly slack: (x: Value) => Value
+    readonly feasibleShare: () => number
+    readonly normals?: Tensor
+  }
+>
+
 /**
  * Points in the box `[-1, 1]^d` labelled feasible (1) or not (0) under known constraints: a polytope (`constraints`
  * half-spaces tangent to the ball of radius `radius`, so a polygon around it), a ball, or a ring (between half the
@@ -138,7 +175,7 @@ export type FeasibleShape = 'polytope' | 'ball' | 'ring'
  * generate(feasibilityTask, { knobs: { n: 20, shape: 'ball' } }).data.x.shape // => [20, 2]
  * ```
  */
-export const feasibilityTask: DatasetGenerator<ClassificationData> = {
+export const feasibilityTask: DatasetGenerator<ClassificationData, FeasibilityTaskTruth> = {
   name: 'feasibilityTask',
   kind: 'classification',
   description: 'Points in a box labelled feasible or infeasible under known constraints (polytope, ball or ring).',
@@ -192,6 +229,17 @@ export const feasibilityTask: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link twoViewClasses}. */
+export type TwoViewClassesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly views: number[][]
+    readonly means: Tensor[]
+    readonly viewPosteriors: ((x: Value) => Value)[]
+    readonly viewBayesErrors: number[]
+  }
+>
+
 /**
  * Two views of the same class that are independent given the class: each view is a Gaussian blob around one mean per
  * class, in its own number of dimensions and its own separation, and the views are stacked as columns (view 1 first).
@@ -208,7 +256,7 @@ export const feasibilityTask: DatasetGenerator<ClassificationData> = {
  * generate(twoViewClasses, { knobs: { n: 20, dims1: 2, dims2: 3 } }).data.x.shape // => [20, 5]
  * ```
  */
-export const twoViewClasses: DatasetGenerator<ClassificationData> = {
+export const twoViewClasses: DatasetGenerator<ClassificationData, TwoViewClassesTruth> = {
   name: 'twoViewClasses',
   kind: 'classification',
   description: 'Rows made of two views, each a Gaussian blob per class, independent of each other given the class.',

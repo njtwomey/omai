@@ -4,7 +4,13 @@
  * digit and the speaker of every stretch of samples as the truth. For spotting keywords and recognising digits.
  */
 
-import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type NoTruthFields,
+  type TimeSeriesData,
+  type Truth,
+  timeSeries,
+} from '../data/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { stamp } from './_util.ts'
@@ -74,6 +80,20 @@ export interface Utterance {
   readonly speed: number
 }
 
+/** The truth of {@link spokenDigits}. */
+export type SpokenDigitsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly utterances: Utterance[]
+    readonly formants: readonly (readonly (readonly [number, number])[])[]
+    readonly speakers: {
+      readonly pitch: number
+      readonly speed: number
+      readonly scale: number
+    }[]
+  }
+>
+
 /**
  * A stream of spoken digits, one channel of audio at `samplingRate`: each utterance is a random digit by a random
  * speaker, made of three vowel-like segments whose formants step from one to the next with a short glide, over a harmonic source at
@@ -89,7 +109,7 @@ export interface Utterance {
  * (generate(spokenDigits, { knobs: { utterances: 3 } }).truth.extra?.['utterances'] as unknown[]).length // => 3
  * ```
  */
-export const spokenDigits: DatasetGenerator<TimeSeriesData> = {
+export const spokenDigits: DatasetGenerator<TimeSeriesData, SpokenDigitsTruth> = {
   name: 'spokenDigits',
   kind: 'timeseries',
   description: 'A stream of synthetic spoken digits with speakers of different pitch and speed, in noise.',

@@ -5,7 +5,7 @@
  * so a generative model of glyphs can be compared with the strokes that made them, not only with the pixels.
  */
 
-import { type DatasetGenerator, type ImageData, images } from '../data/index.ts'
+import { type DatasetGenerator, type ImageData, images, type Truth } from '../data/index.ts'
 import { foldIn, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -162,6 +162,19 @@ function inkOf(points: Tensor, width: Tensor, side: number): Tensor {
   return clip(add(div(sub(reshape(mul(width, 0.5), [m, 1]), distance), 1 / side), 0.5), 0, 1) as Tensor
 }
 
+/** The truth of {@link strokeGlyphs}. */
+export type StrokeGlyphsTruth = Truth<
+  {
+    readonly paths: Tensor
+    readonly penWidth: Tensor
+    readonly clean: Tensor
+  },
+  {
+    readonly templates: Value
+    readonly pointCounts: number[]
+  }
+>
+
 /**
  * Handwriting-like digit images drawn from pen paths. Each digit is a polyline of a few control points; each image
  * moves them by Gaussian wobble, slants, scales and shifts the glyph, draws it with its own pen width, and rasterises
@@ -177,7 +190,7 @@ function inkOf(points: Tensor, width: Tensor, side: number): Tensor {
  * generate(strokeGlyphs, { knobs: { perClass: 2, size: 16 } }).data.images.shape // => [20, 16, 16, 1]
  * ```
  */
-export const strokeGlyphs: DatasetGenerator<ImageData> = {
+export const strokeGlyphs: DatasetGenerator<ImageData, StrokeGlyphsTruth> = {
   name: 'strokeGlyphs',
   kind: 'image',
   description: 'Digits drawn from jittered pen paths, with the path of each image as truth.',

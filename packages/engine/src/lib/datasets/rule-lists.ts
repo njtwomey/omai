@@ -5,7 +5,13 @@
  * checked against the list it should find.
  */
 
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import {
+  type ClassificationData,
+  type DatasetGenerator,
+  type NoTruthFields,
+  type Truth,
+  xyClasses,
+} from '../data/index.ts'
 import { foldIn, key as makeKey, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { labels, matrix, stamp } from './_util.ts'
@@ -15,6 +21,19 @@ export type PlantedLiteral = { readonly feature: number; readonly value: number 
 
 /** A planted rule: a conjunction of equalities and the class it assigns. */
 export type PlantedRule = { readonly literals: readonly PlantedLiteral[]; readonly label: number }
+
+/** The truth of {@link plantedRuleList}. */
+export type PlantedRuleListTruth = Truth<
+  NoTruthFields,
+  {
+    readonly rules: PlantedRule[]
+    readonly defaultClass: number
+    readonly noise: number
+    readonly clean: number[]
+    readonly bayesAccuracy: number
+    readonly predict: (row: ArrayLike<number>) => number
+  }
+>
 
 /**
  * Categorical rows labelled by a planted decision list. Each of `rules` rules tests one or two features for given
@@ -32,7 +51,7 @@ export type PlantedRule = { readonly literals: readonly PlantedLiteral[]; readon
  * generate(plantedRuleList, { knobs: { n: 50, rules: 2, noise: 0 } }).data.classes // => ['0', '1']
  * ```
  */
-export const plantedRuleList: DatasetGenerator<ClassificationData> = {
+export const plantedRuleList: DatasetGenerator<ClassificationData, PlantedRuleListTruth> = {
   name: 'plantedRuleList',
   kind: 'classification',
   description: 'Categorical rows labelled by a planted decision list, with label noise and the list as the truth.',

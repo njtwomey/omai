@@ -9,6 +9,7 @@ import {
   type DatasetGenerator,
   type Generated,
   type GeneratorKnobs,
+  type NoTruthFields,
   type Truth,
   take,
   xyClasses,
@@ -37,16 +38,16 @@ import { isotropicLogDensities, mixtureTruth, monteCarloBayesError, withLazyBaye
 import { evenSplit, labels, matrix, stamp } from './_util.ts'
 
 /** Shuffle rows when asked, keeping the clusters aligned; the Bayes error is computed lazily. */
-function clustered(
+function clustered<T extends Truth>(
   name: string,
   description: string,
   knobs: GeneratorKnobs,
   k: Key,
   x: Tensor,
   y: readonly number[],
-  truth: Truth,
+  truth: T,
   bayes: () => number,
-): Generated<ClassificationData> {
+): Generated<ClassificationData, T> {
   const data = xyClasses(x, labels(y), stamp(name, description, knobs))
   const order = knobs['shuffle'] === false ? undefined : permutation(foldIn(k, 99), y.length)
   const rows = order === undefined ? data : take(data, order)
@@ -65,6 +66,14 @@ const shuffleKnob = bool({
   default: true,
 })
 
+/** The truth of {@link rings}. */
+export type RingsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly radii: number[]
+  }
+>
+
 /**
  * Concentric rings: ring `k` has radius `k + 1`, angles uniform and radial Gaussian noise. The posterior depends only
  * on the distance from the centre, `p(k | x) ∝ π_k N(|x|; k + 1, σ²)` (exact for the folded radial model), so
@@ -78,7 +87,7 @@ const shuffleKnob = bool({
  * generate(rings, { knobs: { n: 90, rings: 3 } }).data.classes // => ['0', '1', '2']
  * ```
  */
-export const rings: DatasetGenerator<ClassificationData> = {
+export const rings: DatasetGenerator<ClassificationData, RingsTruth> = {
   name: 'rings',
   kind: 'classification',
   description: 'Concentric rings of radius 1, 2, ... with radial Gaussian noise.',
@@ -137,12 +146,22 @@ export const rings: DatasetGenerator<ClassificationData> = {
         2,
       )
     }
-    const truth: Truth = { posterior, extra: { radii: counts.map((_, c) => c + 1) } }
+    const truth = { posterior, extra: { radii: counts.map((_, c) => c + 1) } } satisfies Truth
     return clustered('rings', rings.description, knobs, k, matrix(x, n, 2), y, truth, () =>
       monteCarloBayesError(posterior, draw, foldIn(k, 2)),
     )
   },
 }
+
+/** The truth of {@link anisotropicBlobs}. */
+export type AnisotropicBlobsTruth = Truth<
+  {
+    readonly centers: number[][]
+  },
+  {
+    readonly transform: number[][]
+  }
+>
 
 /**
  * Anisotropic blobs (scikit-learn's k-means assumptions example): Gaussian blobs sheared by the linear map
@@ -157,7 +176,7 @@ export const rings: DatasetGenerator<ClassificationData> = {
  * generate(anisotropicBlobs, { knobs: { n: 30 } }).data.x.shape // => [30, 2]
  * ```
  */
-export const anisotropicBlobs: DatasetGenerator<ClassificationData> = {
+export const anisotropicBlobs: DatasetGenerator<ClassificationData, AnisotropicBlobsTruth> = {
   name: 'anisotropicBlobs',
   kind: 'classification',
   description: 'Gaussian blobs sheared by a linear map, so the clusters are elongated.',
@@ -222,16 +241,26 @@ export const anisotropicBlobs: DatasetGenerator<ClassificationData> = {
       ])
       return matmul(matrix(pts, m, 2), a)
     }
-    const truth: Truth = {
+    const truth = {
       ...exact,
       latents: { centers: centres.map((p) => toFlat(matmul(tensor([p]), a))) },
       extra: { transform: shear },
-    }
+    } satisfies Truth
     return clustered('anisotropicBlobs', anisotropicBlobs.description, knobs, k, x, y, truth, () =>
       monteCarloBayesError(exact.posterior, draw, foldIn(k, 2), c),
     )
   },
 }
+
+/** The truth of {@link unequalVarianceBlobs}. */
+export type UnequalVarianceBlobsTruth = Truth<
+  {
+    readonly centers: number[][]
+  },
+  {
+    readonly stds: number[]
+  }
+>
 
 /**
  * Blobs of unequal spread (scikit-learn's k-means assumptions example): isotropic Gaussian clusters with standard
@@ -245,7 +274,7 @@ export const anisotropicBlobs: DatasetGenerator<ClassificationData> = {
  * generate(unequalVarianceBlobs).truth.extra?.['stds'] // => [1, 2.5, 0.5]
  * ```
  */
-export const unequalVarianceBlobs: DatasetGenerator<ClassificationData> = {
+export const unequalVarianceBlobs: DatasetGenerator<ClassificationData, UnequalVarianceBlobsTruth> = {
   name: 'unequalVarianceBlobs',
   kind: 'classification',
   description: 'Isotropic Gaussian blobs with different standard deviations.',
@@ -304,7 +333,7 @@ export const unequalVarianceBlobs: DatasetGenerator<ClassificationData> = {
         2,
       )
     }
-    const truth: Truth = { ...exact, latents: { centers: centres }, extra: { stds } }
+    const truth = { ...exact, latents: { centers: centres }, extra: { stds } } satisfies Truth
     return clustered(
       'unequalVarianceBlobs',
       unequalVarianceBlobs.description,

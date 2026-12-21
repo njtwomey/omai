@@ -16,7 +16,7 @@
  * reduced to the two marginals. Every port needs a proper cavity: with no prior there is nothing to place the grid on.
  */
 
-import { errorText, keyOf, memoised } from '../../core/_messages.ts'
+import { errorText, memoised, memoKey } from '../../core/_messages.ts'
 import { allProper, etaOf, gaussianOf, massOf, numberParam, vectorParam } from '../../core/args.ts'
 import { defineOperator, siteRule } from '../../core/define.ts'
 import { ImproperMessageError, ParameterError } from '../../core/errors.ts'
@@ -255,7 +255,7 @@ function tiltOf(c: OperatorContext): Tilt {
 /** The tilt for the context, kept in the engine's cache for the ports of the factor and its evidence. */
 function tilt(c: OperatorContext): Tilt {
   const inputs = [c.args.map((a) => a.eta), c.params]
-  return memoised(c, `gplvm-row:${keyOf(inputs)}`, () => tiltOf(c))
+  return memoised(c, memoKey('gplvm-row', inputs), () => tiltOf(c))
 }
 
 /** The ports of a row: one scalar Gaussian per coordinate, then one Gaussian vector of the weights per output. */

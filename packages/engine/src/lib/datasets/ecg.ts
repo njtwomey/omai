@@ -5,7 +5,7 @@
  * peak of each beat, the interval between beats, which beats are ectopic, and the signal without noise or drift.
  */
 
-import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/index.ts'
+import { type DatasetGenerator, type TimeSeriesData, type Truth, timeSeries } from '../data/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -29,6 +29,7 @@ import {
   type Tensor,
   tensor,
   toFlat,
+  type Value,
 } from '../tensor/index.ts'
 import { stamp, vector } from './_util.ts'
 
@@ -90,6 +91,24 @@ export function syntheticBeat(rate = 250): Tensor {
   return wavesAt(t, tensor([0]), NORMAL)
 }
 
+/** The truth of {@link syntheticEcg}. */
+export type SyntheticEcgTruth = Truth<
+  {
+    readonly clean: Tensor
+    readonly wander: Tensor
+    readonly rPeaks: Tensor<'int32'>
+    readonly rPeakTimes: Value
+    readonly beatIntervals: Value
+    readonly ectopic: Tensor<'int32'>
+  },
+  {
+    readonly heartRate: number
+    readonly rate: number
+    readonly beat: Tensor
+    readonly meanInterval: number
+  }
+>
+
 /**
  * A synthetic electrocardiogram. Beats follow each other at the mean interval of the heart rate, stretched and
  * shrunk by the breath (a sine of 0.25 Hz of relative size `variability`) and a little random jitter; each is the
@@ -110,7 +129,7 @@ export function syntheticBeat(rate = 250): Tensor {
  * generate(syntheticEcg, { knobs: { duration: 10, rate: 100 } }).data.values.shape // => [1000, 1]
  * ```
  */
-export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
+export const syntheticEcg: DatasetGenerator<TimeSeriesData, SyntheticEcgTruth> = {
   name: 'syntheticEcg',
   kind: 'timeseries',
   description:
@@ -206,7 +225,7 @@ export const syntheticEcg: DatasetGenerator<TimeSeriesData> = {
           beatIntervals: sub(sliceAxis(beatTimes, 0, 1, kept), sliceAxis(beatTimes, 0, 0, Math.max(0, kept - 1))),
           ectopic: sliceAxis(ectopicFlags, 0, 0, kept) as Tensor<'int32'>,
         },
-        extra: { heartRate: knobs['heartRate'], rate, beat: syntheticBeat(rate), meanInterval: meanRR },
+        extra: { heartRate: knobs['heartRate'] as number, rate, beat: syntheticBeat(rate), meanInterval: meanRR },
       },
     }
   },

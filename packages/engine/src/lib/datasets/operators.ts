@@ -4,7 +4,7 @@
  * Fourier-series initial conditions (the Fourier neural operator benchmark).
  */
 
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { irfft, rfft } from '../numerics/fourier/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
 import { cumulativeTrapezoid } from '../numerics/quadrature/index.ts'
@@ -12,6 +12,16 @@ import { foldIn, type Key, normal } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { matmul, type Tensor, tensor, toFlat, transpose } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
+
+/** The truth of {@link antiderivativeOperator}. */
+export type AntiderivativeOperatorTruth = Truth<
+  NoTruthFields,
+  {
+    readonly grid: number[]
+    readonly lengthScale: number
+    readonly operator: (values: Tensor) => Tensor
+  }
+>
 
 /**
  * Operator-learning pairs for the antiderivative (the DeepONet benchmark of Lu et al., 2021): input functions `u`
@@ -27,7 +37,7 @@ import { matrix, stamp } from './_util.ts'
  * generate(antiderivativeOperator, { knobs: { n: 3, points: 20 } }).data.y.shape // => [3, 20]
  * ```
  */
-export const antiderivativeOperator: DatasetGenerator<RegressionData> = {
+export const antiderivativeOperator: DatasetGenerator<RegressionData, AntiderivativeOperatorTruth> = {
   name: 'antiderivativeOperator',
   kind: 'regression',
   description: 'Gaussian-process input functions and their antiderivatives on a grid.',
@@ -117,6 +127,19 @@ const periodicKnobs = {
   }),
 }
 
+/** The truth of {@link heatOperator}. */
+export type HeatOperatorTruth = Truth<
+  NoTruthFields,
+  {
+    readonly grid: number[]
+    readonly coefficients: {
+      readonly a: number[][]
+      readonly b: number[][]
+    }
+    readonly solve: (ca: readonly number[], cb: readonly number[], x: readonly number[], time?: number) => number[]
+  }
+>
+
 /**
  * Operator-learning pairs for the periodic heat equation `u_t = ν u_xx` on [0, 1): initial conditions are random
  * zero-mean Fourier series and the solution at time `T` is exact (each mode decays by `exp(-ν (2πk)² T)`). Features
@@ -130,7 +153,7 @@ const periodicKnobs = {
  * generate(heatOperator, { knobs: { n: 2, points: 16 } }).data.x.shape // => [2, 16]
  * ```
  */
-export const heatOperator: DatasetGenerator<RegressionData> = {
+export const heatOperator: DatasetGenerator<RegressionData, HeatOperatorTruth> = {
   name: 'heatOperator',
   kind: 'regression',
   description: 'Initial conditions and exact solutions of the periodic heat equation.',
@@ -191,6 +214,19 @@ function burgersSolve(a: readonly number[], b: readonly number[], nu: number, ti
   return phi.map((p, j) => (-2 * nu * (phiX[j] ?? 0)) / p)
 }
 
+/** The truth of {@link burgersOperator}. */
+export type BurgersOperatorTruth = Truth<
+  NoTruthFields,
+  {
+    readonly grid: number[]
+    readonly coefficients: {
+      readonly a: number[][]
+      readonly b: number[][]
+    }
+    readonly solve: (ca: readonly number[], cb: readonly number[], time?: number, resolution?: number) => number[]
+  }
+>
+
 /**
  * Operator-learning pairs for the periodic viscous Burgers equation (the Fourier neural operator benchmark): random
  * zero-mean Fourier-series initial conditions and the solution at time `T`, computed exactly by the Cole-Hopf
@@ -204,7 +240,7 @@ function burgersSolve(a: readonly number[], b: readonly number[], nu: number, ti
  * generate(burgersOperator, { knobs: { n: 2, points: 32 } }).data.y.shape // => [2, 32]
  * ```
  */
-export const burgersOperator: DatasetGenerator<RegressionData> = {
+export const burgersOperator: DatasetGenerator<RegressionData, BurgersOperatorTruth> = {
   name: 'burgersOperator',
   kind: 'regression',
   description: 'Initial conditions and exact (Cole-Hopf) solutions of the periodic viscous Burgers equation.',

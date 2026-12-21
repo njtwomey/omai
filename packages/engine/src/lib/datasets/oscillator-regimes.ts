@@ -4,7 +4,7 @@
  * `regimeSwitching`, whose regimes differ in mean and spread.
  */
 
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import { type ClassificationData, type DatasetGenerator, type Truth, xyClasses } from '../data/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -29,6 +29,21 @@ import {
 } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
 
+/** The truth of {@link oscillatorRegimes}. */
+export type OscillatorRegimesTruth = Truth<
+  {
+    readonly regime: Tensor<'int32'>
+    readonly phase: Tensor
+  },
+  {
+    readonly periods: number[]
+    readonly segmentStarts: number[]
+    readonly segmentLengths: number[]
+    readonly segmentRegimes: number[]
+    readonly amplitude: number
+  }
+>
+
 /**
  * A sine whose period switches between regimes after geometric durations, with a fresh random phase at every switch,
  * plus Gaussian noise: `x_t = amplitude sin(2 pi s / P_r + phi) + noise`, where `s` counts steps since the switch, `r` is
@@ -45,7 +60,7 @@ import { stamp } from './_util.ts'
  * generate(oscillatorRegimes, { knobs: { length: 200, regimes: 3 } }).data.x.shape // => [200, 1]
  * ```
  */
-export const oscillatorRegimes: DatasetGenerator<ClassificationData> = {
+export const oscillatorRegimes: DatasetGenerator<ClassificationData, OscillatorRegimesTruth> = {
   name: 'oscillatorRegimes',
   kind: 'classification',
   description: 'A sine wave whose period switches between regimes, with the same mean and variance in every regime.',

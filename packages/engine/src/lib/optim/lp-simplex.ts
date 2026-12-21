@@ -377,8 +377,10 @@ export function simplexAlgorithm(
             e = j
           }
         }
-        // The row reads (sum of non-negative variables times non-negative entries) = a negative value.
-        if (e < 0) return finish(s, 'infeasible')
+        // The row reads (sum of non-negative variables times non-negative entries) = a negative value. That would prove
+        // the system infeasible, but the system of either phase is feasible: phase 1's by its artificial variables,
+        // phase 2's by the vertex phase 1 found. So the row is rounding on an ill-conditioned basis, not a verdict.
+        if (e < 0) return finish(s, 'numerical difficulties')
         const tableau = pivotOn(s.tableau, s.rows, width, bad, e)
         const basis = Int32Array.from(s.basis)
         const leaving = basis[bad] ?? -1
@@ -431,24 +433,30 @@ export function simplexAlgorithm(
       // equilibrium program on nearly tied payoffs where the simplex stopped with 'numerical difficulties' for both
       // rules and the interior point wrongly said 'unbounded'). A column with no acceptable pivot is re-confirmed on a
       // clean tableau below.
-      let r = -1
-      let ratio = Infinity
+      // The leaving row. Among the rows whose ratio ties the smallest, it is the one of the largest pivot under Dantzig's
+      // rule: on a degenerate vertex every ratio is 0, and taking the first row by basis index pivoted on entries of
+      // 1e-6 beside entries of 1, which left a basis so ill-conditioned that the clean tableau had reduced costs of 1e11
+      // (fast-check found such games). Under Bland's rule it is the one of the smallest basis index, which is what keeps
+      // that rule from cycling. A basic value a little below zero (within the feasibility tolerance: rounding) counts as
+      // zero: its negative ratio would win the test, and the pivot would step backwards by value / pivot, which on a
+      // pivot of 1e-6 pushed the other basic values 1e-5 below zero, beyond any repair.
       let colMax = 0
       for (let i = 0; i < s.rows; i++) colMax = Math.max(colMax, Math.abs(s.tableau[i * width + e] ?? 0))
       const pivotFloor = Math.max(tol, pivotRelative * colMax)
+      const valueAt = (i: number): number => Math.max(0, s.tableau[i * width + s.cols] ?? 0)
+      let smallest = Number.POSITIVE_INFINITY
       for (let i = 0; i < s.rows; i++) {
         const a = s.tableau[i * width + e] ?? 0
-        if (a <= pivotFloor) continue
-        const q = (s.tableau[i * width + s.cols] ?? 0) / a
-        if (
-          r < 0 ||
-          q < ratio - 1e-12 * Math.max(1, Math.abs(ratio)) ||
-          (Math.abs(q - ratio) <= 1e-12 * Math.max(1, Math.abs(ratio)) && (s.basis[i] ?? 0) < (s.basis[r] ?? 0))
-        ) {
-          ratio = q
-          r = i
-        }
+        if (a > pivotFloor) smallest = Math.min(smallest, valueAt(i) / a)
       }
+      const bound = smallest + 1e-12 * Math.max(1, Math.abs(smallest))
+      let r = -1
+      for (let i = 0; i < s.rows; i++) {
+        const a = s.tableau[i * width + e] ?? 0
+        if (a <= pivotFloor || valueAt(i) / a > bound) continue
+        if (r < 0 || (bland ? (s.basis[i] ?? 0) < (s.basis[r] ?? 0) : a > (s.tableau[r * width + e] ?? 0))) r = i
+      }
+      const ratio = r >= 0 ? valueAt(r) / (s.tableau[r * width + e] ?? 1) : Number.POSITIVE_INFINITY
       if (r < 0) {
         // Confirm on a clean tableau: a column with no positive entry may be rounding, not a ray.
         if (s.reinversions >= MAX_REINVERSIONS) return finish(s, 'numerical difficulties')
@@ -458,7 +466,10 @@ export function simplexAlgorithm(
         for (let i = 0; i < clean.rows && ray; i++) if ((clean.tableau[i * width + e] ?? 0) > tol) ray = false
         return ray ? finish(clean, 'unbounded') : ongoing({ ...clean, path: s.path })
       }
-      const tableau = pivotOn(s.tableau, s.rows, width, r, e)
+      // The leaving row's value is taken as the zero it is to rounding, so the pivot moves the vertex by the ratio chosen.
+      const zeroed = (s.tableau[r * width + s.cols] ?? 0) < 0 ? s.tableau.slice() : s.tableau
+      zeroed[r * width + s.cols] = valueAt(r)
+      const tableau = pivotOn(zeroed, s.rows, width, r, e)
       const basis = Int32Array.from(s.basis)
       const leaving = basis[r] ?? -1
       basis[r] = e

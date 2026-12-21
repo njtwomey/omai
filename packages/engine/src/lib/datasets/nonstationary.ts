@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import type { DatasetGenerator, RegressionData, Truth } from '../data/index.ts'
+import type { DatasetGenerator, NoTruthFields, RegressionData, Truth } from '../data/index.ts'
 import { xy } from '../data/index.ts'
 import { qr } from '../numerics/linalg/index.ts'
 import { foldIn, laplace, normal, uniform } from '../random/index.ts'
@@ -26,6 +26,15 @@ import {
 } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
 
+/** The truth of {@link nonstationaryMixture}. */
+export type NonstationaryMixtureTruth = Truth<
+  {
+    readonly sources: Tensor
+    readonly scales: Tensor
+  },
+  NoTruthFields
+>
+
 /**
  * Sources whose variance changes between segments, mixed by a small invertible network. The data's `x` is the observation
  * `[n, d]` in time order and `y` the segment of each row `[n]`; the truth's `latents` hold `sources` `[n, d]` and
@@ -43,7 +52,7 @@ import { stamp } from './_util.ts'
  * ;[data.x.shape, truth.latents?.['sources']?.shape] // => [[200, 2], [200, 2]]
  * ```
  */
-export const nonstationaryMixture: DatasetGenerator<RegressionData> = {
+export const nonstationaryMixture: DatasetGenerator<RegressionData, NonstationaryMixtureTruth> = {
   name: 'nonstationaryMixture',
   kind: 'regression',
   description: 'Sources whose variance changes by segment, observed through an invertible nonlinear mixing.',
@@ -87,7 +96,7 @@ export const nonstationaryMixture: DatasetGenerator<RegressionData> = {
       if (l > 0) h = maximum(h, mul(h, slope)) as Tensor
       h = matmul(h, rotation) as Tensor
     }
-    const truth: Truth = { latents: { sources, scales: reshape(scales, [segments, d]) as Tensor } }
+    const truth = { latents: { sources, scales: reshape(scales, [segments, d]) as Tensor } } satisfies Truth
     return {
       data: xy(h, segment, stamp('nonstationaryMixture', nonstationaryMixture.description, knobValues)),
       truth,

@@ -5,9 +5,18 @@
  * magnetisation), and rows from a textbook Bayesian network (the network and its graph).
  */
 
-import { type DatasetGenerator, type RegressionData, type TableData, table, xy } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type NoTruthFields,
+  type RegressionData,
+  type TableData,
+  type Truth,
+  table,
+  xy,
+} from '../data/index.ts'
 import {
   ancestralSample,
+  type BayesNet,
   type IrtItem,
   ISING_CRITICAL_ENERGY_PER_SITE,
   irtSimulate,
@@ -23,6 +32,17 @@ import { tensor } from '../tensor/index.ts'
 import { iterate } from '../trace/index.ts'
 import { matrix, stamp, vector } from './_util.ts'
 
+/** The truth of {@link irtResponses}. */
+export type IrtResponsesTruth = Truth<
+  {
+    readonly theta: readonly number[]
+  },
+  {
+    readonly items: IrtItem[]
+    readonly model: string
+  }
+>
+
 /**
  * Right and wrong answers of respondents to a test whose items are known: abilities from the standard normal, items with
  * difficulties spread evenly over [-2, 2], and (per `model`) the same discrimination (`1pl`), discriminations cycling
@@ -37,7 +57,7 @@ import { matrix, stamp, vector } from './_util.ts'
  * generate(irtResponses, { knobs: { respondents: 30, items: 6 } }).data.x.shape // => [30, 6]
  * ```
  */
-export const irtResponses: DatasetGenerator<RegressionData> = {
+export const irtResponses: DatasetGenerator<RegressionData, IrtResponsesTruth> = {
   name: 'irtResponses',
   kind: 'regression',
   description: 'Scored test responses from known abilities and item parameters (1PL, 2PL or 3PL).',
@@ -69,6 +89,19 @@ export const irtResponses: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link pottsSamples}. */
+export type PottsSamplesTruth = Truth<
+  {
+    readonly energy: number[]
+  },
+  {
+    readonly beta: number
+    readonly criticalCoupling: number
+    readonly onsagerMagnetisation?: number
+    readonly criticalEnergyPerSite?: number
+  }
+>
+
 /**
  * Configurations of the q-state Potts model on an L by L periodic lattice at the coupling `relativeCoupling` times the
  * critical one (log(1 + sqrt q)), drawn by Swendsen-Wang updates from a random start, one configuration every `thin`
@@ -84,7 +117,7 @@ export const irtResponses: DatasetGenerator<RegressionData> = {
  * generate(pottsSamples, { knobs: { samples: 5, side: 6, burnIn: 10 } }).data.x.shape // => [5, 36]
  * ```
  */
-export const pottsSamples: DatasetGenerator<RegressionData> = {
+export const pottsSamples: DatasetGenerator<RegressionData, PottsSamplesTruth> = {
   name: 'pottsSamples',
   kind: 'regression',
   description: 'Spin configurations of a Potts lattice at a chosen coupling, with magnetisation and energy.',
@@ -150,6 +183,14 @@ export const pottsSamples: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link bayesNetSamples}. */
+export type BayesNetSamplesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly network: BayesNet
+  }
+>
+
 /**
  * Rows drawn by ancestral sampling from a textbook Bayesian network: a table with one categorical column per variable,
  * its levels the variable's states. The truth holds the network (`extra.network`, whose graph structure learning is
@@ -164,7 +205,7 @@ export const pottsSamples: DatasetGenerator<RegressionData> = {
  * Object.keys(data.columns).length // => 8
  * ```
  */
-export const bayesNetSamples: DatasetGenerator<TableData> = {
+export const bayesNetSamples: DatasetGenerator<TableData, BayesNetSamplesTruth> = {
   name: 'bayesNetSamples',
   kind: 'table',
   description: 'Rows sampled from a textbook Bayesian network (sprinkler, Asia, cancer, burglary or student).',

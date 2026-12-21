@@ -487,7 +487,88 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   bit-identical on 24.24.0. Against: everyone runs `mise install` once, and which of the three V8 backports fixed it is
   not known, so a later Node could bring a similar fault back (the probe in the decisions record is the check).
 
+## The last engine items on agent-lo1-engine (2026-12-21)
+
+- EP cache key (the recommendation of `docs/probprog/ep.md` section 6). `memoKey` in `message-passing/core/_messages.ts`
+  writes an operator's inputs to 12 significant digits (`keyOf(value, digits)`), and every operator that cached under the
+  exact `keyOf` uses it: the pair row, the triple, the GPLVM row, the multiclass site and row, the Gaussian chain and the
+  precision tilt. The cavities of one factor's ports differ only in their last bits, so the exact key computed the same
+  integral again: `student-t-full-learned` 1.56 s to 1.11 s, `ordinal-probit-cuts-learned` 0.121 s to 0.103 s
+  (`ep-perf --only`). Scoped EP digest of the 31 items whose graphs use these operators: the evidence moved in the last
+  digits in five (relative 4e-14 or less), and in `circular-data` and `circular-means` the count of updates skipped on an
+  improper cavity moved with the posteriors identical to the bit; those lines of the baseline were replaced by the
+  recomputed ones and the scoped check passes at `--bits`. Decision: one rule for every operator, in the shared key, not
+  a precision per operator. For: one place, and the measured saving needs no tuning. Against: the two covariance groups
+  keep their own rounding (`tiltKey`, relative to the largest entry of each argument, which also merges a zero that comes
+  back as 1e-17); folding them in would move their digests for no measured gain.
+- The flaky property "reports a feasible optimum on random near-tied games" (optim). A search of 50,000 cases (ten seeds)
+  found 25 where `linprog` failed, most of them returning `infeasible` for a feasible program (every correlated
+  equilibrium program is feasible): about 3% of the test's runs of 60 cases. Three causes in `lp-simplex.ts`: the ratio
+  test broke ties of 0 on a degenerate vertex by the basis index, so it pivoted on entries of 1e-6 beside entries of 1 and
+  reached bases whose clean tableau had reduced costs of 1e11; a basic value of -1e-17 (rounding) won the ratio test with
+  its negative ratio and the pivot stepped backwards, pushing other basic values to -2e-5; and a row with a negative value
+  and no negative entry was taken as a proof of infeasibility, though the system of either phase is feasible by
+  construction. Fixed: ties go to the largest pivot under Dantzig's rule (Bland's rule keeps the smallest index, its
+  guarantee against cycling), a value within the tolerance below zero counts as zero, and that row now ends the run with
+  `numerical difficulties`. `linprog` tries Bland's rule with the pivot floor before Bland's rule without it, and takes
+  `infeasible` when two of the three simplex runs agree. The same search now fails once in 50,000 (all four methods give
+  up on that program and `linprog` says `numerical difficulties`, not a wrong verdict), so the test's runs fail about
+  once in 800. The two found programs are pinned as a plain test. Tried and dropped: Harris's two-pass ratio test and
+  passing over weak pivots (no change in the count). One test edit, with its evidence: the simplex's duals on the
+  `mixed-bounds` fixture now differ from HiGHS's, and the fixture is already listed as degenerate (duals not unique), so
+  the simplex is held to the same check as the interior point there (stationarity and strong duality, which they pass).
+- svi-cubo from a narrow start (`initScale` 0.1, seed 3 on the normal-mean model completed with a mean of -0.94 against
+  0.44 and a tenth of the posterior's spread). Why the earlier fix missed it: the step scaled by the weights cures the
+  batch's own normalisation, not an infinite bound; a guide that starts narrower than the posterior gets no signal to widen
+  (the K-sample estimate of an infinite bound is finite and biased low), it kept its scale (so the floor did not fire), and it
+  drifted slowly, so its smoothed bound fell below the run's best ELBO by 0.37 nats in 1000 steps, inside the sandwich's
+  margin of 0.5. Fixed in the method: `cuboRunaway` reads 256 fresh draws of the guide every 100 steps (the runaway hook
+  of `VariationalSpec` now gets a `RunawayProbe` with the step and the draws) and ends the run `diverged` when the Pareto
+  k-hat of the importance ratios is above the larger of 1/n and 0.7 and the smoothed weights spread some coordinate more
+  than n/(n - 1) times as widely as the guide does; for a normal guide and posterior both say the bound is infinite. On the
+  normal mean from a scale of 0.1 all five seeds end `diverged` at step 100 (k-hat 0.81 to 0.99, spread ratio 2.3 to 4.3);
+  the defaults, a rate of 0.05, four particles and two particles complete on five seeds each, as before. The scoped VI
+  digest of the 35 `svi-cubo` cells: the clutter problem (wrong) and the banana (differs as declared, its guide 0.3 to 0.6
+  of the target's spread) now end diverged, three cells that already ended diverged end sooner, the rest are identical to
+  the bit; their lines of `vi-digest.json` were replaced by the recomputed ones and `vi-status.md` regenerated (every
+  diverged cell is claimed by a gap). Decision: two readings that must agree. For: k-hat alone also fired on four cells
+  that agree with the reference (the beta-Bernoulli coin, the label mixture, the stick-breaking mixture, the Student-t
+  density), whose ratios have a heavy tail under any Gaussian guide however wide, and the spread ratio is what separates a
+  guide narrower than the posterior from one that is wide but light-tailed. Against: a check costs 256 more particles every
+  100 steps (about a sixth of a 16-particle run), it waits for step 100, and a fit that is wide but wrong (two particles,
+  seed 1: mean 1.6, spread 1.5 times) still completes; the existing sandwich test passes, its run now ended by this test.
+- Typed truth for every generator. All 167 generators of `lib/datasets` (none is registered from another domain)
+  now declare their truth type: 153 more (besides `seasonalSeries` and `survivalData`) name their latents and
+  further facts in an exported `<Name>Truth` beside the generator (`Truth<Latents, Extra>`, the fields read off what each generator returns, with knob pass-throughs given
+  their knob's type), `copyTask`, `reverseTask` and `sortTask` share `StringTaskTruth`, and the 9 that fill
+  neither (four graph families, Friedman 1 to 3, XOR, Hastie 10.2) are `BareTruth`. `data` gained `NoTruthFields` (a side with no
+  field to read) and `BareTruth`, and `generate` takes the generator as one type parameter and returns
+  `Generated<DataOf<G>, TruthOf<G>>`, so a list of different generators (`for (const g of [swissRoll, torus])`) still
+  type-checks, with the union of their truths. The shared helpers pass the type through instead of erasing it:
+  `finish` and `clustered` (classification, clustering), `withLazyBayesError`, `curveData` and `manifoldData` are
+  generic in what they add, and the local truths are `satisfies Truth` instead of `: Truth`. Decision: one exported
+  alias per generator, not a registry by name. For: `generate(twoViews).truth.extra?.loadingsA` is a `Tensor` with no
+  cast, a wrong field name is a compile error (it found none in the apps or examples), and every catalogue still holds
+  them all, since a typed generator is a `DatasetGenerator` of the open truth. Against: 154 more exported types on
+  `omai-engine/datasets`, and code that read the open record with `const extra = truth.extra ?? {}` now gets `{}`; ten
+  test files and `testing/rules.ts` were changed for that (annotating such a record as `TruthRecord`, or reading the
+  typed field), with no change to what they check. Engine, render, meta, site, pocs and root tsc pass; the 52 test files
+  of the touched code pass (447 tests), and the 268 examples of the changed files.
+- Node 26 and the Maglev fault. The probe was rebuilt from the decisions record (it had not been kept) and run three
+  ways. Plain process with `--experimental-transform-types`: 24.22.1 wrong in 7 of 10. Vitest, the way the tests run:
+  24.22.1 right in 10 of 10, so the fault cannot be observed there and Node 26.15.1's 10 of 10 right runs prove nothing.
+  JavaScript emitted by `tsc`: 24.22.1 wrong in 1 of 20 (right with `--no-maglev`), 26.15.1 right in 28 of 28, too weak
+  a control to call it safe. Node 26 also cannot run the repository's scripts (no `--experimental-transform-types`).
+  Decision: keep the pin on Node 24.24.0. For: no path both reproduces the fault reliably and runs on Node 26, and the
+  repository does not support 26 anyway. Against: Node 26 stays unjudged until either the engine source runs under its
+  type stripping (no parameter properties) or a path that reproduces the fault on 24.22.1 runs on 26; the record in
+  `docs/observability/decisions.md` says how to rebuild the probe.
+
 Still open:
+- The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,
+  jitter `[-4,-5,-5,-3,-4,0,5,-4,-3,-2,-2,-1,-2,2,4,-2,-1,3]` in the property's terms): the interior point calls it
+  unbounded, which its feasible set (a simplex) cannot be; the interior point's verdict reads only the sign of b'y, as
+  scipy's legacy method does, and has no check of the ray.
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI

@@ -7,7 +7,14 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type ClassificationData, type DatasetGenerator, type RegressionData, xy, xyClasses } from '../data/index.ts'
+import {
+  type ClassificationData,
+  type DatasetGenerator,
+  type RegressionData,
+  type Truth,
+  xy,
+  xyClasses,
+} from '../data/index.ts'
 import { foldIn, normal, permutation, randint, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
@@ -62,6 +69,18 @@ function setTarget(target: SetTarget, values: readonly number[]): number {
   }
 }
 
+/** The truth of {@link numberSets}. */
+export type NumberSetsTruth = Truth<
+  {
+    readonly sizes: Tensor<'int32'>
+    readonly mask: Tensor
+  },
+  {
+    readonly target: SetTarget
+    readonly permutationInvariant: boolean
+  }
+>
+
 /**
  * Sets of numbers with a target that is a function of the set: each row is a set of between `minSize` and `maxSize`
  * numbers (normal draws, or the digits 0 to 9), padded on the right with NaN to `maxSize` columns, and the target is
@@ -77,7 +96,7 @@ function setTarget(target: SetTarget, values: readonly number[]): number {
  * generate(numberSets, { knobs: { n: 10, maxSize: 6 } }).data.x.shape // => [10, 6]
  * ```
  */
-export const numberSets: DatasetGenerator<RegressionData> = {
+export const numberSets: DatasetGenerator<RegressionData, NumberSetsTruth> = {
   name: 'numberSets',
   kind: 'regression',
   description: 'Sets of numbers of different sizes (padded with NaN) and a target that is a function of the set.',
@@ -183,6 +202,20 @@ function outlinePoints(shape: string, u: Tensor): Tensor {
   return add(a, mul(along, sub(b, a))) as Tensor
 }
 
+/** The truth of {@link shapeClouds}. */
+export type ShapeCloudsTruth = Truth<
+  {
+    readonly angle: Tensor
+    readonly scale: Tensor
+    readonly shift: Tensor
+  },
+  {
+    readonly shapes: string[]
+    readonly points: number
+    readonly permutationInvariant: boolean
+  }
+>
+
 /**
  * Point clouds of the outline of a shape (circle, square, triangle, cross or line), the class being the shape: each
  * cloud has `points` points spread along the outline, turned by a random angle (when `rotate`), scaled by 0.7 to 1.3,
@@ -198,7 +231,7 @@ function outlinePoints(shape: string, u: Tensor): Tensor {
  * generate(shapeClouds, { knobs: { n: 10, points: 8 } }).data.x.shape // => [10, 16]
  * ```
  */
-export const shapeClouds: DatasetGenerator<ClassificationData> = {
+export const shapeClouds: DatasetGenerator<ClassificationData, ShapeCloudsTruth> = {
   name: 'shapeClouds',
   kind: 'classification',
   description: 'Point clouds sampled from the outline of a shape under a random rotation, scale and shift.',

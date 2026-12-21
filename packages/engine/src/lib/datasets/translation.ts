@@ -5,7 +5,7 @@
  * word that is two French ones (`not` is `ne ... pas`) and French words with no English counterpart (`du pain`).
  */
 
-import { type DatasetGenerator, type ParallelData, parallel } from '../data/index.ts'
+import { type DatasetGenerator, type NoTruthFields, type ParallelData, parallel, type Truth } from '../data/index.ts'
 import { foldIn, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -65,6 +65,14 @@ const PRONOUNS: readonly (readonly [string, string])[] = [
   ['she', 'elle'],
 ]
 
+/** The truth of {@link translationPairs}. */
+export type TranslationPairsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly alignments: (number | null)[][]
+  }
+>
+
 /**
  * English sentences and their French translations from a small grammar, with the alignment of every French word as the
  * truth: `truth.extra.alignments[i][j]` is the English position that French word `j` of sentence `i` translates, or
@@ -81,7 +89,7 @@ const PRONOUNS: readonly (readonly [string, string])[] = [
  * ;(truth?.extra?.['alignments'] as unknown[]).length // => 3
  * ```
  */
-export const translationPairs: DatasetGenerator<ParallelData> = {
+export const translationPairs: DatasetGenerator<ParallelData, TranslationPairsTruth> = {
   name: 'translationPairs',
   kind: 'parallel',
   description: 'English sentences with French translations from a small grammar, word alignments as truth.',

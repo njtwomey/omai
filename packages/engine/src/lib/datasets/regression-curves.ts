@@ -5,7 +5,15 @@
  */
 
 import { EULER_GAMMA } from '../base/index.ts'
-import type { DatasetGenerator, Generated, GeneratorKnobs, RegressionData, Truth } from '../data/index.ts'
+import type {
+  DatasetGenerator,
+  Generated,
+  GeneratorKnobs,
+  NoTruthFields,
+  RegressionData,
+  Truth,
+  TruthRecord,
+} from '../data/index.ts'
 import { xy } from '../data/index.ts'
 import { type Distribution, gumbel, laplace, normal as normalDist, studentT } from '../dists/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
@@ -87,7 +95,7 @@ export function noiseDistribution(name: string): Distribution {
  * truth: regression function, conditional quantiles `f(x) + s(x) F^-1(q)`, joint log density (uniform x) and the
  * Bayes error `E[s(x)^2]` (estimated on a fine grid).
  */
-function curveData(
+function curveData<E extends TruthRecord = NoTruthFields>(
   name: string,
   description: string,
   knobs: GeneratorKnobs,
@@ -96,8 +104,8 @@ function curveData(
   scale: (x: Value) => Value,
   range: readonly [number, number],
   noiseName = 'gaussian',
-  extra: Readonly<Record<string, unknown>> = {},
-): Generated<RegressionData> {
+  extra: E = {} as E,
+) {
   const n = knobs['n'] as number
   const xs = inputs(foldIn(k, 0), n, range[0], range[1], (knobs['design'] as string | undefined) ?? 'uniform')
   const x = matrix(xs, n, 1)
@@ -112,7 +120,7 @@ function curveData(
   const s2 = Array.from((square(scale(grid)) as { data: Float64Array }).data)
   const bayes = s2.reduce((a, b) => a + b, 0) / s2.length
   const width = range[1] - range[0]
-  const truth: Truth = {
+  const truth = {
     regressionFunction: f,
     quantile: (v, q) => add(f(v), mul(scale(v), item(noise.ppf(q)))),
     logProb: (v, t) => {
@@ -123,11 +131,11 @@ function curveData(
     },
     bayesError: Math.round(bayes * 1e10) / 1e10,
     relevantFeatures: [0],
-    ...(noiseName === 'gaussian' && extra['constantScale'] !== undefined
-      ? { noiseScale: extra['constantScale'] as number }
+    ...(noiseName === 'gaussian' && (extra as TruthRecord)['constantScale'] !== undefined
+      ? { noiseScale: (extra as TruthRecord)['constantScale'] as number }
       : {}),
     extra: { noise: noiseName, ...extra },
-  }
+  } satisfies Truth
   return { data: xy(x, y, { ...stamp(name, description, knobs), featureNames: ['x'] }), truth }
 }
 
@@ -202,6 +210,15 @@ export function curve(key: Key, options: CurveOptions): Generated<RegressionData
   return curveData(name, description, knobs, key, f, constant(s), range, 'gaussian', { constantScale: s })
 }
 
+/** The truth of {@link sineCurve}. */
+export type SineCurveTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly constantScale: number
+  }
+>
+
 /**
  * `f(x) = amplitude sin(2 pi frequency x)` on [0, 1], with Gaussian noise.
  *
@@ -213,7 +230,7 @@ export function curve(key: Key, options: CurveOptions): Generated<RegressionData
  * generate(sineCurve, { knobs: { noise: 0.5 } }).truth.bayesError // => 0.25
  * ```
  */
-export const sineCurve: DatasetGenerator<RegressionData> = {
+export const sineCurve: DatasetGenerator<RegressionData, SineCurveTruth> = {
   name: 'sineCurve',
   kind: 'regression',
   description: 'A sine wave on [0, 1] with Gaussian noise.',
@@ -235,6 +252,16 @@ export const sineCurve: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link lineData}. */
+export type LineDataTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly constantScale: number
+    readonly coefficients: number[]
+  }
+>
+
 /**
  * A straight line on [-1, 1] with Gaussian noise: `f(x) = intercept + slope x`. The ground truth of a linear regression,
  * with its coefficients in `truth.extra.coefficients` (`[intercept, slope]`), for fitting a line and watching the belief
@@ -248,7 +275,7 @@ export const sineCurve: DatasetGenerator<RegressionData> = {
  * generate(lineData, { knobs: { intercept: 1, slope: 2 } }).truth.extra?.['coefficients'] // => [1, 2]
  * ```
  */
-export const lineData: DatasetGenerator<RegressionData> = {
+export const lineData: DatasetGenerator<RegressionData, LineDataTruth> = {
   name: 'lineData',
   kind: 'regression',
   description: 'A straight line on [-1, 1] with Gaussian noise: the ground truth of a linear regression.',
@@ -271,6 +298,16 @@ export const lineData: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link stepCurve}. */
+export type StepCurveTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly constantScale: number
+    readonly jumps: number[]
+  }
+>
+
 /**
  * A staircase on [0, 1]: `f(x) = floor((steps + 1) x) / steps` (clipped), a function with jumps for testing
  * smoothers and trees.
@@ -283,7 +320,7 @@ export const lineData: DatasetGenerator<RegressionData> = {
  * generate(stepCurve, { knobs: { steps: 2 } }).truth.extra?.['jumps'] // => [0.3333333333333333, 0.6666666666666666]
  * ```
  */
-export const stepCurve: DatasetGenerator<RegressionData> = {
+export const stepCurve: DatasetGenerator<RegressionData, StepCurveTruth> = {
   name: 'stepCurve',
   kind: 'regression',
   description: 'A staircase with equally spaced jumps on [0, 1], with Gaussian noise.',
@@ -305,6 +342,15 @@ export const stepCurve: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link sincCurve}. */
+export type SincCurveTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly constantScale: number
+  }
+>
+
 /**
  * The sinc function `sin(pi x) / (pi x)` on [-5, 5], with Gaussian noise.
  *
@@ -317,7 +363,7 @@ export const stepCurve: DatasetGenerator<RegressionData> = {
  * toFlat(generate(sincCurve).truth.regressionFunction?.(tensor([[0.5]])) ?? tensor([])) // => [0.6366197723675814]
  * ```
  */
-export const sincCurve: DatasetGenerator<RegressionData> = {
+export const sincCurve: DatasetGenerator<RegressionData, SincCurveTruth> = {
   name: 'sincCurve',
   kind: 'regression',
   description: 'The sinc function on [-5, 5] with Gaussian noise.',
@@ -335,6 +381,15 @@ export const sincCurve: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link dopplerCurve}. */
+export type DopplerCurveTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly constantScale: number
+  }
+>
+
 /**
  * Donoho and Johnstone's Doppler function `sqrt(x (1 - x)) sin(2 pi (1 + e) / (x + e))`, `e = 0.05`, on [0, 1]: a
  * test of spatially adaptive smoothing.
@@ -347,7 +402,7 @@ export const sincCurve: DatasetGenerator<RegressionData> = {
  * generate(dopplerCurve, { knobs: { n: 64, design: 'grid' } }).data.x.shape // => [64, 1]
  * ```
  */
-export const dopplerCurve: DatasetGenerator<RegressionData> = {
+export const dopplerCurve: DatasetGenerator<RegressionData, DopplerCurveTruth> = {
   name: 'dopplerCurve',
   kind: 'regression',
   description: 'The Doppler function of Donoho and Johnstone on [0, 1] with Gaussian noise.',
@@ -373,6 +428,15 @@ export const dopplerCurve: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link heteroscedastic}. */
+export type HeteroscedasticTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly scale: (x: Value) => Value
+  }
+>
+
 /**
  * Heteroscedastic regression: `f(x) = sin(2 pi x)` with noise standard deviation `base + slope x` on [0, 1], so the
  * conditional quantiles fan out; the truth gives every quantile and `truth.extra.scale` the noise function.
@@ -386,7 +450,7 @@ export const dopplerCurve: DatasetGenerator<RegressionData> = {
  * toFlat(generate(heteroscedastic).truth.quantile?.(tensor([[0]]), 0.5) ?? tensor([])) // => [0]
  * ```
  */
-export const heteroscedastic: DatasetGenerator<RegressionData> = {
+export const heteroscedastic: DatasetGenerator<RegressionData, HeteroscedasticTruth> = {
   name: 'heteroscedastic',
   kind: 'regression',
   description: 'A sine wave whose noise standard deviation grows linearly with x.',
@@ -415,6 +479,15 @@ export const heteroscedastic: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link quantileCurves}. */
+export type QuantileCurvesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly scale: (x: Value) => Value
+  }
+>
+
 /**
  * Curves with known conditional quantiles for quantile regression and conformal prediction: `y = f(x) + s(x) e` with
  * `f(x) = x sin(x)`, `s(x) = 0.2 + 0.1 x` on [0, 10] (scikit-learn's quantile regression example), and `e` Gaussian,
@@ -429,7 +502,7 @@ export const heteroscedastic: DatasetGenerator<RegressionData> = {
  * generate(quantileCurves, { knobs: { noise: 'laplace' } }).truth.extra?.['noise'] // => 'laplace'
  * ```
  */
-export const quantileCurves: DatasetGenerator<RegressionData> = {
+export const quantileCurves: DatasetGenerator<RegressionData, QuantileCurvesTruth> = {
   name: 'quantileCurves',
   kind: 'regression',
   description: 'y = x sin(x) + (0.2 + 0.1 x) e on [0, 10] with Gaussian, Laplace, Student t or Gumbel noise.',
@@ -459,6 +532,17 @@ export const quantileCurves: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link piecewiseLinear}. */
+export type PiecewiseLinearTruth = Truth<
+  NoTruthFields,
+  {
+    readonly noise: string
+    readonly constantScale: number
+    readonly knots: number[]
+    readonly slopes: number[]
+  }
+>
+
 /**
  * Piecewise-linear regression: a continuous function with `knots` breakpoints uniform on [0, 1] and slopes standard
  * normal, plus Gaussian noise; `truth.extra.knots` and `slopes` describe it.
@@ -471,7 +555,7 @@ export const quantileCurves: DatasetGenerator<RegressionData> = {
  * (generate(piecewiseLinear, { knobs: { knots: 3 } }).truth.extra?.['knots'] as number[]).length // => 3
  * ```
  */
-export const piecewiseLinear: DatasetGenerator<RegressionData> = {
+export const piecewiseLinear: DatasetGenerator<RegressionData, PiecewiseLinearTruth> = {
   name: 'piecewiseLinear',
   kind: 'regression',
   description: 'A continuous piecewise-linear function with random knots and slopes, plus Gaussian noise.',
@@ -515,6 +599,18 @@ const COMPONENTS: readonly { readonly name: string; readonly f: (t: Value) => Va
   { name: '3 (x - 1/2)', f: (t) => mul(sub(t, 0.5), 3) },
 ]
 
+/** The truth of {@link additiveModel}. */
+export type AdditiveModelTruth = Truth<
+  NoTruthFields,
+  {
+    readonly components: {
+      readonly feature: number
+      readonly name: string
+      readonly f: (v: Value) => Value
+    }[]
+  }
+>
+
 /**
  * Additive (GAM) data: `y = sum_j f_j(x_j) + noise` with known smooth components (sine, exponential, quadratic,
  * cosine and linear shapes, centred on [0, 1], cycling for more features) and optionally pure-noise features. The
@@ -528,7 +624,7 @@ const COMPONENTS: readonly { readonly name: string; readonly f: (t: Value) => Va
  * generate(additiveModel, { knobs: { nFeatures: 4, nInformative: 3 } }).truth.relevantFeatures // => [0, 1, 2]
  * ```
  */
-export const additiveModel: DatasetGenerator<RegressionData> = {
+export const additiveModel: DatasetGenerator<RegressionData, AdditiveModelTruth> = {
   name: 'additiveModel',
   kind: 'regression',
   description: 'y = sum of smooth univariate components of uniform features, plus Gaussian noise (a GAM).',
@@ -569,7 +665,7 @@ export const additiveModel: DatasetGenerator<RegressionData> = {
         1,
       )
     const y = add(f(x), mul(normal(foldIn(k, 1), [n]), s))
-    const truth: Truth = {
+    const truth = {
       regressionFunction: f,
       noiseScale: s,
       bayesError: s * s,
@@ -580,10 +676,27 @@ export const additiveModel: DatasetGenerator<RegressionData> = {
         return mul(add(square(r), Math.log(2 * Math.PI) + 2 * Math.log(s)), -0.5)
       },
       extra: { components: parts.map((p, j) => ({ feature: j, name: p.name, f: component(j) })) },
-    }
+    } satisfies Truth
     return { data: xy(x, y, stamp('additiveModel', additiveModel.description, knobs)), truth }
   },
 }
+
+/** The truth of {@link additiveInteraction}. */
+export type AdditiveInteractionTruth = Truth<
+  NoTruthFields,
+  {
+    readonly components: {
+      readonly feature: number
+      readonly name: string
+      readonly f: (v: Value) => Value
+    }[]
+    readonly interactions: {
+      readonly features: number[]
+      readonly name: string
+      readonly f: (v: Value) => Value
+    }[]
+  }
+>
 
 /**
  * Additive data with one pairwise interaction: `y = f_0(x_0) + f_1(x_1) + f_2(x_2) + strength * 4 (x_0 - 1/2)
@@ -599,7 +712,7 @@ export const additiveModel: DatasetGenerator<RegressionData> = {
  * generate(additiveInteraction, { knobs: { n: 20 } }).data.x.shape // => [20, 3]
  * ```
  */
-export const additiveInteraction: DatasetGenerator<RegressionData> = {
+export const additiveInteraction: DatasetGenerator<RegressionData, AdditiveInteractionTruth> = {
   name: 'additiveInteraction',
   kind: 'regression',
   description:
@@ -639,7 +752,7 @@ export const additiveInteraction: DatasetGenerator<RegressionData> = {
         interaction(v),
       )
     const y = add(f(x), mul(normal(foldIn(k, 1), [n]), s))
-    const truth: Truth = {
+    const truth = {
       regressionFunction: f,
       noiseScale: s,
       bayesError: s * s,
@@ -657,7 +770,7 @@ export const additiveInteraction: DatasetGenerator<RegressionData> = {
         })),
         interactions: [{ features: [0, 1], name: `${4 * strength} (x0 - 1/2)(x1 - 1/2)`, f: interaction }],
       },
-    }
+    } satisfies Truth
     return { data: xy(x, y, stamp('additiveInteraction', additiveInteraction.description, knobs)), truth }
   },
 }
@@ -719,6 +832,21 @@ const KAN_FUNCTIONS: Readonly<
   },
 }
 
+/** The truth of {@link kanFunctions}. */
+export type KanFunctionsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly formula: string
+    readonly minimalWidths: number[]
+    readonly edges: {
+      readonly layer: number
+      readonly from: number
+      readonly to: number
+      readonly name: string
+    }[]
+  }
+>
+
 /**
  * The regression problems of the Kolmogorov-Arnold paper, with their structure as truth: `exp-sin-square`,
  * `exp(sin(pi x0) + x1^2)` (a [2, 1, 1] network suffices: a sine and a square into one node, then an exponential),
@@ -735,7 +863,7 @@ const KAN_FUNCTIONS: Readonly<
  * generate(kanFunctions, { knobs: { function: 'multiplication', n: 8 } }).truth.extra?.['minimalWidths'] // => [2, 2, 1]
  * ```
  */
-export const kanFunctions: DatasetGenerator<RegressionData> = {
+export const kanFunctions: DatasetGenerator<RegressionData, KanFunctionsTruth> = {
   name: 'kanFunctions',
   kind: 'regression',
   description:
@@ -759,7 +887,7 @@ export const kanFunctions: DatasetGenerator<RegressionData> = {
     const spec = KAN_FUNCTIONS[knobs['function'] as string] as (typeof KAN_FUNCTIONS)[string]
     const x = uniform(foldIn(k, 0), [n, spec.d], { low: -1, high: 1 })
     const y = add(spec.f(x), mul(normal(foldIn(k, 1), [n]), s))
-    const truth: Truth = {
+    const truth = {
       regressionFunction: spec.f,
       noiseScale: s,
       bayesError: s * s,
@@ -774,7 +902,7 @@ export const kanFunctions: DatasetGenerator<RegressionData> = {
         minimalWidths: [...spec.minimalWidths],
         edges: spec.edges.map((e) => ({ ...e })),
       },
-    }
+    } satisfies Truth
     return { data: xy(x, y, stamp('kanFunctions', kanFunctions.description, knobs)), truth }
   },
 }

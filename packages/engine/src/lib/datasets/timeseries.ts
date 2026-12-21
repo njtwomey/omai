@@ -11,6 +11,7 @@ import {
   type EventData,
   events,
   type Generated,
+  type NoTruthFields,
   parseNpy,
   type TimeSeriesData,
   type Truth,
@@ -105,7 +106,7 @@ export interface ArmaOptions {
  * armaProcess(key(0), { ar: [0.5], n: 10 }).truth.extra?.['stationary'] // => true
  * ```
  */
-export function armaProcess(key: Key, options: ArmaOptions = {}): Generated<TimeSeriesData> {
+export function armaProcess(key: Key, options: ArmaOptions = {}): Generated<TimeSeriesData, ArmaTruth> {
   const ar = options.ar ?? []
   const ma = options.ma ?? []
   const n = options.n ?? 200
@@ -162,6 +163,23 @@ export function armaProcess(key: Key, options: ArmaOptions = {}): Generated<Time
   }
 }
 
+/** The truth of {@link arma}. */
+export type ArmaTruth = Truth<
+  {
+    readonly innovations: Tensor
+  },
+  {
+    readonly ar: readonly number[]
+    readonly ma: readonly number[]
+    readonly mean: number
+    readonly stationary: boolean
+    readonly invertible: boolean
+    readonly autocovariance: number[]
+    readonly acvf: (h: number) => number
+    readonly spectralDensity: (w: number) => number
+  }
+>
+
 /**
  * An ARMA(2, 2) process with its coefficients as knobs (zero coefficients drop terms), a generator front end to
  * {@link armaProcess}.
@@ -174,7 +192,7 @@ export function armaProcess(key: Key, options: ArmaOptions = {}): Generated<Time
  * generate(arma, { knobs: { n: 50, phi1: 0.9 } }).data.values.shape // => [50, 1]
  * ```
  */
-export const arma: DatasetGenerator<TimeSeriesData> = {
+export const arma: DatasetGenerator<TimeSeriesData, ArmaTruth> = {
   name: 'arma',
   kind: 'timeseries',
   description: 'A Gaussian ARMA(2, 2) process.',
@@ -208,6 +226,16 @@ export const arma: DatasetGenerator<TimeSeriesData> = {
   },
 }
 
+/** The truth of {@link sinusoids}. */
+export type SinusoidsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly frequencies: number[]
+    readonly amplitudes: number[]
+    readonly phases: number[]
+  }
+>
+
 /**
  * Sinusoids in white noise: `y(t) = sum_k a_k sin(2π f_k t + φ_k) + noise`, sampled evenly or at uneven (uniform
  * random, sorted) times. The truth is the clean signal as a function of time and the frequencies, amplitudes and
@@ -221,7 +249,7 @@ export const arma: DatasetGenerator<TimeSeriesData> = {
  * (generate(sinusoids, { knobs: { components: 2 } }).truth.extra?.['frequencies'] as number[]).length // => 2
  * ```
  */
-export const sinusoids: DatasetGenerator<TimeSeriesData> = {
+export const sinusoids: DatasetGenerator<TimeSeriesData, SinusoidsTruth> = {
   name: 'sinusoids',
   kind: 'timeseries',
   description: 'A sum of sinusoids with random frequencies, amplitudes and phases in white noise.',
@@ -665,6 +693,18 @@ export const electrocardiogram: DatasetRef<TimeSeriesData> = {
   parse: parseElectrocardiogram,
 }
 
+/** The truth of {@link plantedSeries}. */
+export type PlantedSeriesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly motifStarts: number[]
+    readonly motifLength: number
+    readonly motif: number[]
+    readonly discordStart: number
+    readonly changePoint: number
+  }
+>
+
 /**
  * A series with a planted motif, discord and regime change for the matrix profile: Gaussian noise with a slow wander,
  * a smooth pattern of length `motifLength` inserted `occurrences` times at non-overlapping places (each with a little
@@ -680,7 +720,7 @@ export const electrocardiogram: DatasetRef<TimeSeriesData> = {
  * (generate(plantedSeries, { knobs: { n: 600 } }).truth.extra?.['motifStarts'] as number[]).length // => 2
  * ```
  */
-export const plantedSeries: DatasetGenerator<TimeSeriesData> = {
+export const plantedSeries: DatasetGenerator<TimeSeriesData, PlantedSeriesTruth> = {
   name: 'plantedSeries',
   kind: 'timeseries',
   description: 'Noise with a motif planted repeatedly, one discord and a regime change, all with known positions.',
@@ -751,6 +791,20 @@ export const plantedSeries: DatasetGenerator<TimeSeriesData> = {
   },
 }
 
+/** The truth of {@link garchReturns}. */
+export type GarchReturnsTruth = Truth<
+  {
+    readonly variance: Tensor
+  },
+  {
+    readonly omega: number
+    readonly alpha: number
+    readonly beta: number
+    readonly unconditionalVariance: number
+    readonly persistence: number
+  }
+>
+
 /**
  * Returns with GARCH(1,1) volatility clustering: `r_t = sigma_t z_t`, `sigma_t^2 = omega + alpha r_{t-1}^2 + beta
  * sigma_{t-1}^2`, with Gaussian or Student-t innovations (unit variance). The truth has the conditional variance of
@@ -764,7 +818,7 @@ export const plantedSeries: DatasetGenerator<TimeSeriesData> = {
  * generate(garchReturns, { knobs: { n: 100 } }).data.values.shape // => [100, 1]
  * ```
  */
-export const garchReturns: DatasetGenerator<TimeSeriesData> = {
+export const garchReturns: DatasetGenerator<TimeSeriesData, GarchReturnsTruth> = {
   name: 'garchReturns',
   kind: 'timeseries',
   description: 'A GARCH(1,1) returns series with its conditional variance as truth.',
@@ -819,6 +873,17 @@ export const garchReturns: DatasetGenerator<TimeSeriesData> = {
   },
 }
 
+/** The truth of {@link coupledSeries}. */
+export type CoupledSeriesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly adjacency: number[][]
+    readonly lag: number
+    readonly dynamics: string
+    readonly coupling: number
+  }
+>
+
 /**
  * Coupled series with a known directed coupling graph, for Granger causality, transfer entropy and convergent
  * cross-mapping: either a stable linear vector autoregression whose off-diagonal entries are the couplings, or coupled
@@ -833,7 +898,7 @@ export const garchReturns: DatasetGenerator<TimeSeriesData> = {
  * generate(coupledSeries, { knobs: { n: 50, series: 3 } }).data.values.shape // => [50, 3]
  * ```
  */
-export const coupledSeries: DatasetGenerator<TimeSeriesData> = {
+export const coupledSeries: DatasetGenerator<TimeSeriesData, CoupledSeriesTruth> = {
   name: 'coupledSeries',
   kind: 'timeseries',
   description: 'Several series driven through a known directed coupling graph (VAR or coupled logistic maps).',
@@ -908,7 +973,12 @@ export const coupledSeries: DatasetGenerator<TimeSeriesData> = {
         meta: stamp('coupledSeries', coupledSeries.description, knobs),
       }),
       truth: {
-        extra: { adjacency, lag: knobs['dynamics'] === 'var' ? lag : 1, dynamics: knobs['dynamics'], coupling },
+        extra: {
+          adjacency,
+          lag: knobs['dynamics'] === 'var' ? lag : 1,
+          dynamics: knobs['dynamics'] as string,
+          coupling,
+        },
       },
     }
   },

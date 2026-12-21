@@ -10,10 +10,12 @@ import {
   corpus,
   type DatasetGenerator,
   type DatasetRef,
+  type NoTruthFields,
   type ParallelData,
   parallel,
   type SequenceLabellingData,
   sequenceLabelling,
+  type Truth,
 } from '../data/index.ts'
 import { categorical, dirichlet, foldIn, type Key, normal, poisson, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -89,6 +91,20 @@ function ldaLogLikelihood(
   return s
 }
 
+/** The truth of {@link topicCorpus}. */
+export type TopicCorpusTruth = Truth<
+  {
+    readonly topics: number[][]
+    readonly docTopics: number[][]
+    readonly assignments: number[][]
+  },
+  {
+    readonly logLikelihood: number
+    readonly alpha: number
+    readonly eta: number
+  }
+>
+
 /**
  * A topic-model corpus with true topics (latent Dirichlet allocation as a generator): topics from a symmetric
  * Dirichlet over a synthetic vocabulary, or the "bars" topics of Griffiths and Steyvers (rows and columns of a word
@@ -103,7 +119,7 @@ function ldaLogLikelihood(
  * generate(topicCorpus, { knobs: { topics: 'bars', nDocs: 20 } }).data.vocabulary?.length // => 25
  * ```
  */
-export const topicCorpus: DatasetGenerator<CorpusData> = {
+export const topicCorpus: DatasetGenerator<CorpusData, TopicCorpusTruth> = {
   name: 'topicCorpus',
   kind: 'corpus',
   description: 'Documents drawn from latent Dirichlet allocation, with Dirichlet or bars topics.',
@@ -169,11 +185,26 @@ export const topicCorpus: DatasetGenerator<CorpusData> = {
       truth: {
         clusters: labels(dominant),
         latents: { topics, docTopics: theta, assignments: z },
-        extra: { logLikelihood: ldaLogLikelihood(tokens, theta, topics), alpha: knobs['alpha'], eta: knobs['eta'] },
+        extra: {
+          logLikelihood: ldaLogLikelihood(tokens, theta, topics),
+          alpha: knobs['alpha'] as number,
+          eta: knobs['eta'] as number,
+        },
       },
     }
   },
 }
+
+/** The truth of {@link naiveBayesCorpus}. */
+export type NaiveBayesCorpusTruth = Truth<
+  NoTruthFields,
+  {
+    readonly posterior: (doc: readonly number[]) => number[]
+    readonly priors: number[]
+    readonly wordProbabilities: number[][]
+    readonly keywords: number
+  }
+>
 
 /**
  * A labelled toy corpus from a multinomial naive Bayes model: each class has its own word distribution (a shared
@@ -187,7 +218,7 @@ export const topicCorpus: DatasetGenerator<CorpusData> = {
  * generate(naiveBayesCorpus, { knobs: { nClasses: 3 } }).data.classes // => ['class0', 'class1', 'class2']
  * ```
  */
-export const naiveBayesCorpus: DatasetGenerator<CorpusData> = {
+export const naiveBayesCorpus: DatasetGenerator<CorpusData, NaiveBayesCorpusTruth> = {
   name: 'naiveBayesCorpus',
   kind: 'corpus',
   description: 'Labelled documents from a multinomial naive Bayes model with class keywords.',
@@ -250,6 +281,17 @@ export const naiveBayesCorpus: DatasetGenerator<CorpusData> = {
   },
 }
 
+/** The truth of {@link driftingTopics}. */
+export type DriftingTopicsTruth = Truth<
+  {
+    readonly topics: number[][][]
+    readonly slice: number[]
+  },
+  {
+    readonly drift: number
+  }
+>
+
 /**
  * Drifting topics (a dynamic topic model): topic word distributions are softmaxes of natural parameters that follow
  * Gaussian random walks across `slices` time slices, and each slice has its own LDA documents. Labels are the time
@@ -263,7 +305,7 @@ export const naiveBayesCorpus: DatasetGenerator<CorpusData> = {
  * (generate(driftingTopics, { knobs: { slices: 4 } }).truth.latents?.['topics'] as number[][][]).length // => 4
  * ```
  */
-export const driftingTopics: DatasetGenerator<CorpusData> = {
+export const driftingTopics: DatasetGenerator<CorpusData, DriftingTopicsTruth> = {
   name: 'driftingTopics',
   kind: 'corpus',
   description: 'Topic-model documents whose topics drift over time slices (a dynamic topic model).',
@@ -471,6 +513,20 @@ function shingleJaccard(a: readonly number[], b: readonly number[], k: number): 
   return union === 0 ? 1 : inter / union
 }
 
+/** The truth of {@link nearDuplicateCorpus}. */
+export type NearDuplicateCorpusTruth = Truth<
+  NoTruthFields,
+  {
+    readonly pairs: {
+      readonly edits: number
+      readonly jaccard: number
+      readonly original: number
+      readonly copy: number
+    }[]
+    readonly shingleSize: number
+  }
+>
+
 /**
  * A corpus with planted near-duplicates, for shingling, MinHash and record linkage: `nOriginals` documents of Zipfian
  * words, then `copies` near-duplicates of a share of them, each edited by word substitutions, insertions and
@@ -484,7 +540,7 @@ function shingleJaccard(a: readonly number[], b: readonly number[], k: number): 
  * generate(nearDuplicateCorpus, { knobs: { nOriginals: 10, duplicated: 0.5, copies: 2 } }).data.documents?.length // => 20
  * ```
  */
-export const nearDuplicateCorpus: DatasetGenerator<CorpusData> = {
+export const nearDuplicateCorpus: DatasetGenerator<CorpusData, NearDuplicateCorpusTruth> = {
   name: 'nearDuplicateCorpus',
   kind: 'corpus',
   description: 'Documents with planted near-duplicates made by random word edits.',
@@ -580,6 +636,18 @@ export const nearDuplicateCorpus: DatasetGenerator<CorpusData> = {
   },
 }
 
+/** The truth of {@link taggedCorpus}. */
+export type TaggedCorpusTruth = Truth<
+  NoTruthFields,
+  {
+    readonly initial: number[]
+    readonly transition: number[][]
+    readonly emission: number[][]
+    readonly vocabulary: string[]
+    readonly owner: number[]
+  }
+>
+
 /**
  * A tagged corpus: sentences generated by a hidden Markov model over part-of-speech-like tags, with the tag
  * sequences as the labels and the model's tables as the truth. Each tag emits words from its own distribution, with
@@ -595,7 +663,7 @@ export const nearDuplicateCorpus: DatasetGenerator<CorpusData> = {
  * generate(taggedCorpus, { knobs: { sentences: 5, tags: 3 } }).data.tagNames // => ['T0', 'T1', 'T2']
  * ```
  */
-export const taggedCorpus: DatasetGenerator<SequenceLabellingData> = {
+export const taggedCorpus: DatasetGenerator<SequenceLabellingData, TaggedCorpusTruth> = {
   name: 'taggedCorpus',
   kind: 'sequence-labelling',
   description: 'Sentences from a tag hidden Markov model with the tag sequences and the model tables as truth.',
@@ -672,6 +740,17 @@ export const taggedCorpus: DatasetGenerator<SequenceLabellingData> = {
   },
 }
 
+/** The truth of {@link typoPairs}. */
+export type TypoPairsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly vocabulary: string[]
+    readonly wordProbabilities: number[]
+    readonly errorRate: number
+    readonly operations: string[]
+  }
+>
+
 /**
  * Misspellings with their intended words: a vocabulary of pronounceable pseudo-words with Zipfian frequencies (the
  * language model), and typed words made from them by a noisy channel that deletes, inserts, substitutes or transposes
@@ -685,7 +764,7 @@ export const taggedCorpus: DatasetGenerator<SequenceLabellingData> = {
  * generate(typoPairs, { knobs: { n: 6, errorRate: 0 } }).data.source.length // => 6
  * ```
  */
-export const typoPairs: DatasetGenerator<ParallelData> = {
+export const typoPairs: DatasetGenerator<ParallelData, TypoPairsTruth> = {
   name: 'typoPairs',
   kind: 'parallel',
   description: 'Typed words with the intended word, from Zipfian pseudo-words through an edit-noise channel.',

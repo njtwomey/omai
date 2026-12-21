@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { inv, sqrtm, svdvals } from '../numerics/linalg/index.ts'
 import { key } from '../random/index.ts'
 import { fromStorage, matmul, type Tensor, toFlat, transpose } from '../tensor/index.ts'
@@ -109,10 +109,10 @@ describe('twoViews private factors', () => {
       key: key(5),
       knobs: { ...base, privateA: 2, privateB: 1, privateScale: 3 },
     })
-    const latents = withPrivate.truth.latents ?? {}
+    const latents: TruthRecord = withPrivate.truth.latents ?? {}
     expect((latents['privateA'] as Tensor).shape).toEqual([4000, 2])
     expect((latents['privateB'] as Tensor).shape).toEqual([4000, 1])
-    const extra = withPrivate.truth.extra ?? {}
+    const extra: TruthRecord = withPrivate.truth.extra ?? {}
     expect((extra['privateLoadingsA'] as Tensor).shape).toEqual([4, 2])
     expect((extra['privateLoadingsB'] as Tensor).shape).toEqual([3, 1])
     expect(extra['privateScale']).toBe(3)
@@ -126,7 +126,7 @@ describe('twoViews private factors', () => {
       key: key(6),
       knobs: { ...base, privateA: 2, privateB: 1, privateScale: 3 },
     })
-    const extra = truth.extra ?? {}
+    const extra: TruthRecord = truth.extra ?? {}
     const z = rows(truth.latents?.['shared'] as Tensor)
     const pa = rows(truth.latents?.['privateA'] as Tensor)
     const a = rows(extra['loadingsA'] as Tensor)
@@ -265,7 +265,7 @@ describe('sparseCodedSignal', () => {
       key: key(3),
       knobs: { n: 200, components: 9, dim: 12, nonzeros: 3, noise: 0 },
     })
-    const extra = truth.extra ?? {}
+    const extra: TruthRecord = truth.extra ?? {}
     const dictionary = extra['dictionary'] as number[][]
     const supports = extra['supports'] as number[][]
     for (const row of dictionary) expect(Math.hypot(...row)).toBeCloseTo(1, 12)

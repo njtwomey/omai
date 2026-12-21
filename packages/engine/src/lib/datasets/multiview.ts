@@ -6,7 +6,14 @@
  */
 
 import type { Vec3 } from '../base/index.ts'
-import { type DatasetGenerator, type GeneratorKnobs, type ImageData, images, type Truth } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type GeneratorKnobs,
+  type ImageData,
+  images,
+  type NoTruthFields,
+  type Truth,
+} from '../data/index.ts'
 import {
   box,
   material,
@@ -221,6 +228,24 @@ export function hemisphereCameras(
   })
 }
 
+/** The truth of {@link multiViewImages}. */
+export type MultiViewImagesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly scene: MultiViewScene
+    readonly cameras: PinholeCamera[]
+    readonly near: number
+    readonly far: number
+    readonly background: Vec3
+    readonly resolution: number
+    readonly heldOut: {
+      readonly cameras: PinholeCamera[]
+      readonly images: Tensor<'float64'>
+    }
+    readonly renderView: (camera: PinholeCamera, width: number, height: number) => Tensor
+  }
+>
+
 /**
  * Views of a small scene from cameras on a hemisphere, for novel view synthesis: `views` training images and `heldOut`
  * further views at the azimuths between them, each `resolution` pixels square, all rendered exactly. The data are the
@@ -237,7 +262,7 @@ export function hemisphereCameras(
  * [g.data.images.shape, (g.truth.extra?.['cameras'] as unknown[]).length] // => [[4, 8, 8, 3], 4]
  * ```
  */
-export const multiViewImages: DatasetGenerator<ImageData> = {
+export const multiViewImages: DatasetGenerator<ImageData, MultiViewImagesTruth> = {
   name: 'multiViewImages',
   kind: 'image',
   description:
@@ -286,7 +311,7 @@ export const multiViewImages: DatasetGenerator<ImageData> = {
     const data = images(fromStorage(render(cameras), [views, side, side, 3], 'float64'), {
       meta: stamp('multiViewImages', multiViewImages.description, knobs),
     })
-    const truth: Truth = {
+    const truth = {
       extra: {
         scene,
         cameras,
@@ -298,7 +323,7 @@ export const multiViewImages: DatasetGenerator<ImageData> = {
         renderView: (camera: PinholeCamera, width: number, height: number): Tensor =>
           renderMultiView(scene, camera, width, height),
       },
-    }
+    } satisfies Truth
     return { data, truth }
   },
 }

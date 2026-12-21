@@ -4,7 +4,15 @@
  * experiments with interference on a network, and two experiments in a row with carryover.
  */
 
-import { type DatasetGenerator, type RegressionData, type TableData, table, xy } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type NoTruthFields,
+  type RegressionData,
+  type TableData,
+  type Truth,
+  table,
+  xy,
+} from '../data/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { categorical, foldIn, normal, randint, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -13,6 +21,19 @@ import { matrix, stamp, vector } from './_util.ts'
 
 /** The outcome metrics of {@link abTest}. */
 export type AbMetric = 'conversion' | 'continuous' | 'revenue'
+
+/** The truth of {@link abTest}. */
+export type AbTestTruth = Truth<
+  NoTruthFields,
+  {
+    readonly armMeans: number[]
+    readonly absoluteEffects: number[]
+    readonly relativeEffects: number[]
+    readonly allocation: number[]
+    readonly cupedVarianceReduction: number | undefined
+    readonly novelty: number
+  }
+>
 
 /**
  * A/B (and A/B/n) test data with known effects: users are allocated to a control and `arms - 1` treatments, arrive on
@@ -30,7 +51,7 @@ export type AbMetric = 'conversion' | 'continuous' | 'revenue'
  * generate(abTest, { knobs: { users: 100 } }).data.columns['arm']?.kind // => 'categorical'
  * ```
  */
-export const abTest: DatasetGenerator<TableData> = {
+export const abTest: DatasetGenerator<TableData, AbTestTruth> = {
   name: 'abTest',
   kind: 'table',
   description: 'Randomised experiment data with known treatment effects, pre-period covariates and arrival days.',
@@ -148,6 +169,19 @@ export const abTest: DatasetGenerator<TableData> = {
   },
 }
 
+/** The truth of {@link networkExperiment}. */
+export type NetworkExperimentTruth = Truth<
+  NoTruthFields,
+  {
+    readonly directEffect: number
+    readonly spillover: number
+    readonly totalEffect: number
+    readonly edges: [number, number][]
+    readonly clusters: number[]
+    readonly exposureColumn: number
+  }
+>
+
 /**
  * An experiment on a network with interference: units on a ring lattice with random rewiring (a small-world graph),
  * assigned to treatment individually or in contiguous blocks, whose outcome depends on their own treatment and on the
@@ -164,7 +198,7 @@ export const abTest: DatasetGenerator<TableData> = {
  * generate(networkExperiment, { knobs: { units: 40 } }).truth.extra?.['totalEffect'] // => 1.5
  * ```
  */
-export const networkExperiment: DatasetGenerator<RegressionData> = {
+export const networkExperiment: DatasetGenerator<RegressionData, NetworkExperimentTruth> = {
   name: 'networkExperiment',
   kind: 'regression',
   description:
@@ -271,6 +305,17 @@ export const networkExperiment: DatasetGenerator<RegressionData> = {
   },
 }
 
+/** The truth of {@link carryoverExperiment}. */
+export type CarryoverExperimentTruth = Truth<
+  NoTruthFields,
+  {
+    readonly firstEffect: number
+    readonly secondEffect: number
+    readonly carryover: number
+    readonly naiveBias: number
+  }
+>
+
 /**
  * Two experiments chained on one user population, with carryover: the first assigns treatment `T1` whose effect
  * persists (by a factor `persistence`) into the second period, and the second experiment's assignment `T2` repeats a
@@ -285,7 +330,7 @@ export const networkExperiment: DatasetGenerator<RegressionData> = {
  * generate(carryoverExperiment, { knobs: { users: 20, stickiness: 1, persistence: 0.5, firstEffect: 2 } }).truth.extra?.['naiveBias'] // => 1
  * ```
  */
-export const carryoverExperiment: DatasetGenerator<RegressionData> = {
+export const carryoverExperiment: DatasetGenerator<RegressionData, CarryoverExperimentTruth> = {
   name: 'carryoverExperiment',
   kind: 'regression',
   description: 'Two experiments in a row on one population, the first leaving a persistent effect in the second.',

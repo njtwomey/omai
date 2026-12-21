@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { key } from '../random/index.ts'
 import { greater, less, mean, reshape, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import { quantileModelOutputs } from './quantile-outputs.ts'
@@ -7,7 +7,8 @@ import { quantileModelOutputs } from './quantile-outputs.ts'
 const made = (seed: number, knobs: Record<string, number | string> = {}) =>
   generate(quantileModelOutputs, { key: key(seed), knobs: { n: 20000, levels: 9, ...knobs } })
 
-const extraOf = (out: ReturnType<typeof made>, name: string): Tensor => (out.truth.extra ?? {})[name] as Tensor
+const extraOf = (out: ReturnType<typeof made>, name: string): Tensor =>
+  ((out.truth.extra ?? {}) as TruthRecord)[name] as Tensor
 
 /** The share of the outcomes below the predicted quantile of each level. */
 const empirical = (out: ReturnType<typeof made>): number[] =>

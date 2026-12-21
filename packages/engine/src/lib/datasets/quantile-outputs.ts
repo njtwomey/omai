@@ -5,7 +5,7 @@
  * correction or a recalibration against.
  */
 
-import { type DatasetGenerator, generate, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, generate, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { foldIn } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import {
@@ -22,6 +22,23 @@ import {
 } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
 import { noiseDistribution, quantileCurves } from './regression-curves.ts'
+
+/** The truth of {@link quantileModelOutputs}. */
+export type QuantileModelOutputsTruth = Truth<
+  {
+    readonly covariate: Tensor
+  },
+  {
+    readonly levels: Tensor
+    readonly trueQuantiles: Tensor
+    readonly coverage: Tensor
+    readonly quantileAt: (x: Value, level: TensorLike) => Value
+    readonly recalibrated: (target: TensorLike) => Value
+    readonly noise: string
+    readonly width: number
+    readonly bias: number
+  }
+>
 
 /**
  * The outputs of a quantile model with known calibration. The data are those of `quantileCurves` (`y = f(x) + s(x) e` on
@@ -41,7 +58,7 @@ import { noiseDistribution, quantileCurves } from './regression-curves.ts'
  * generate(quantileModelOutputs, { knobs: { n: 20, levels: 3 } }).data.x.shape // => [20, 3]
  * ```
  */
-export const quantileModelOutputs: DatasetGenerator<RegressionData> = {
+export const quantileModelOutputs: DatasetGenerator<RegressionData, QuantileModelOutputsTruth> = {
   name: 'quantileModelOutputs',
   kind: 'regression',
   description:

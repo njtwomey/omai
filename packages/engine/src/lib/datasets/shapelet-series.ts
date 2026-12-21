@@ -5,7 +5,7 @@
  * the data.
  */
 
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import { type ClassificationData, type DatasetGenerator, type Truth, xyClasses } from '../data/index.ts'
 import { foldIn, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -17,6 +17,16 @@ export const shapeletPatterns: readonly (readonly number[])[] = [
   [0, 0.75, 1.5, 2.25, 3, 3.75, 4.5],
   [0, 3, 3, 3, 3, 3, 0],
 ]
+
+/** The truth of {@link shapeletSeries}. */
+export type ShapeletSeriesTruth = Truth<
+  {
+    readonly positions: number[]
+  },
+  {
+    readonly patterns: number[][]
+  }
+>
 
 /**
  * Series with a planted shapelet: `n` series of noise at standard deviation `noise`, class c (0 to `classes - 1`) with
@@ -32,7 +42,7 @@ export const shapeletPatterns: readonly (readonly number[])[] = [
  * generate(shapeletSeries, { knobs: { n: 20, length: 40 } }).data.x.shape // => [20, 40]
  * ```
  */
-export const shapeletSeries: DatasetGenerator<ClassificationData> = {
+export const shapeletSeries: DatasetGenerator<ClassificationData, ShapeletSeriesTruth> = {
   name: 'shapeletSeries',
   kind: 'classification',
   description: 'Series of noise in which each class (but the first) carries one planted pattern at a random position.',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { clickLogs, dbnClickLogs } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -163,7 +163,7 @@ describe('the dynamic Bayesian network model', () => {
     knobs: { sessions: 8000, items: 15, listLength: 8, continuation: 0.85 },
   })
   const sessions = clickSessions(data)
-  const latents = truth.latents ?? {}
+  const latents: TruthRecord = truth.latents ?? {}
   const fit = dbnModel(sessions, data.nItems, { maxIterations: 300 })
 
   it('recovers the attractiveness, the satisfaction and the continuation of the planted network', () => {

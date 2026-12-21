@@ -57,6 +57,9 @@ export interface CausalEffects {
 /** The open record a truth's `latents` and `extra` hold when a generator does not name their fields. */
 export type TruthRecord = Readonly<Record<string, unknown>>
 
+/** The `latents` or `extra` of a generator that has none: no field can be read from it. */
+export type NoTruthFields = Readonly<Record<never, never>>
+
 /**
  * What is known about how a dataset was generated, so methods can be checked against the truth rather than only against
  * held-out data. Every field is optional; generators fill what they know, and {@link completeTruth} derives what can
@@ -101,6 +104,9 @@ export interface Truth<Latents extends TruthRecord = TruthRecord, Extra extends 
   /** Further facts (true coefficients, parameters), named by the generator. */
   readonly extra?: Extra
 }
+
+/** The truth of a generator that names no latents and no further facts (its other fields are the ones of {@link Truth}). */
+export type BareTruth = Truth<NoTruthFields, NoTruthFields>
 
 /**
  * The class posterior implied by a joint log density, by Bayes' rule: `p(k | x) = softmax_k log p(x, k)`.

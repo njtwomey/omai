@@ -11,9 +11,9 @@
 
 import { type Json, OmaiError } from '../../../base/index.ts'
 import { type GradientTransformation, globalNorm, optimisers, schedules } from '../../../optim/index.ts'
-import { foldIn } from '../../../random/index.ts'
+import { foldIn, type Key } from '../../../random/index.ts'
 import { completeOption, type DictSpace, dict, type Space } from '../../../space/index.ts'
-import { item, primalOf, type Tensor } from '../../../tensor/index.ts'
+import { arange, concat, flatten, item, primalOf, stack, sub, type Tensor, toFlat } from '../../../tensor/index.ts'
 import {
   type ChannelTable,
   type Config,
@@ -32,6 +32,7 @@ import {
   stepChannels,
   valueTypes,
 } from '../../../trace/index.ts'
+import type { SampleSite } from '../../handlers.ts'
 import {
   flag,
   guard,
@@ -48,7 +49,7 @@ import { defineInferenceMethod, type InferenceMethod, type SiteValues, type Verd
 import type { Model } from '../../primitives.ts'
 import { subsampled } from '../engines/_subsample.ts'
 import { type SviState, sviAlgorithm, sviFitSignals, sviGuideParams } from '../engines/svi.ts'
-import type { ElboEstimator } from '../estimators/elbo.ts'
+import { type ElboEstimator, type Particle, particle } from '../estimators/elbo.ts'
 import { gradientMoments } from '../estimators/elbo-diagnostics.ts'
 import type { AutoGuide } from '../guides/guides.ts'
 import { constrain, toRecord } from '../params/guide-params.ts'
@@ -193,14 +194,48 @@ export interface VariationalSpec {
   readonly check?: (analysis: ModelAnalysis, program: Model, custom: boolean) => Verdict
   /**
    * The method's own test of a run that has run off, at every step on the guide's constrained parameters and the estimator's
-   * state: the reason the run diverged, or `undefined`. An objective whose estimate can run away without a non-finite value
-   * (the CUBO of a guide that collapses onto a point) says so here, and the run ends `diverged` with the reason.
+   * state, with the step and fresh draws of the guide on request (`probe`): the reason the run diverged, or `undefined`. An
+   * objective whose estimate can run away without a non-finite value (the CUBO of a guide that collapses onto a point, or of
+   * one narrower than the posterior) says so here, and the run ends `diverged` with the reason.
    */
   readonly runaway?: (
     params: Readonly<Record<string, Tensor>>,
     config: Config,
     estimatorState: unknown,
+    probe: RunawayProbe,
   ) => string | undefined
+}
+
+/** What a method's runaway test can ask of the run beyond the parameters: the step, and fresh draws of the guide. */
+export interface RunawayProbe {
+  /** The step of the run. */
+  readonly step: number
+  /**
+   * `count` fresh draws of the guide at the step's parameters: their log importance weights log p(z, x) - log q(z), `[count]`,
+   * and the latent values, every site flattened and put side by side, `[count, d]`.
+   */
+  readonly draws: (count: number) => { readonly logWeights: Tensor; readonly values: Tensor }
+}
+
+/** `count` draws of the guide at `params`, made from `key`: their log importance weights and their latent values. */
+function guideDraws(
+  key: Key,
+  model: Model,
+  guide: Model,
+  params: Readonly<Record<string, Tensor>>,
+  count: number,
+): { readonly logWeights: Tensor; readonly values: Tensor } {
+  const parts = toFlat(arange(count)).map((i) => particle(foldIn(key, i), model, guide, undefined, params))
+  const latents = (p: Particle): Tensor =>
+    concat(
+      [...p.guideTrace.sites.values()]
+        .filter((s): s is SampleSite => s.type === 'sample' && !s.isObserved && !s.isFactor)
+        .map((s) => flatten(primalOf(s.value)) as Tensor),
+    )
+  return {
+    logWeights: stack(parts.map((p) => primalOf(sub(p.logP, p.logQ)))) as Tensor,
+    values: stack(parts.map(latents)) as Tensor,
+  }
 }
 
 /** Options of a variational method's factory. */
@@ -527,7 +562,17 @@ export function variationalMethod(
             const ranOff =
               spec.runaway === undefined || stepped.failure !== null
                 ? undefined
-                : spec.runaway(toRecord(constrain(stepped.params)), config, stepped.elboState)
+                : spec.runaway(toRecord(constrain(stepped.params)), config, stepped.elboState, {
+                    step: ctx.t,
+                    draws: (count) =>
+                      guideDraws(
+                        foldIn(ctx.key, 0x7a12),
+                        runProgram,
+                        guide as Model,
+                        toRecord(constrain(stepped.params)),
+                        count,
+                      ),
+                  })
             const next = ranOff === undefined ? stepped : { ...stepped, failure: ranOff }
             if (Number.isFinite(next.elbo)) {
               ctx.log('svi/elbo', next.elbo)

@@ -4,7 +4,13 @@
  * proxy feature), the Statlog German credit data, and Titanic survival with sex and age as protected attributes.
  */
 
-import { type ClassificationData, type DatasetGenerator, type GeneratorKnobs, xyClasses } from '../data/index.ts'
+import {
+  type ClassificationData,
+  type DatasetGenerator,
+  type GeneratorKnobs,
+  type Truth,
+  xyClasses,
+} from '../data/index.ts'
 import { ndtr } from '../numerics/special/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -128,6 +134,21 @@ function creditPosterior(m: CreditModel, withGroup: boolean): (x: Value) => Valu
   }
 }
 
+/** The truth of {@link biasedCredit}. */
+export type BiasedCreditTruth = Truth<
+  {
+    readonly group: number[]
+    readonly qualification: number[]
+    readonly cleanLabels: number[]
+  },
+  {
+    readonly groups: readonly string[]
+    readonly cleanBaseRates: number[]
+    readonly recordedBaseRates: number[]
+    readonly unawarePosterior: (x: Value) => Value
+  }
+>
+
 /**
  * Credit decisions with a protected group and controllable bias, for fairness audits and mitigation: each applicant
  * belongs to the minority group with probability `minorityShare` (representation imbalance) and has a latent
@@ -149,7 +170,7 @@ function creditPosterior(m: CreditModel, withGroup: boolean): (x: Value) => Valu
  * generate(biasedCredit, { knobs: { n: 10 } }).data.featureNames // => ['income', 'repayment', 'postcode', 'group']
  * ```
  */
-export const biasedCredit: DatasetGenerator<ClassificationData> = {
+export const biasedCredit: DatasetGenerator<ClassificationData, BiasedCreditTruth> = {
   name: 'biasedCredit',
   kind: 'classification',
   description:
