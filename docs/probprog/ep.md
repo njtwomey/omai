@@ -323,6 +323,34 @@ recomputed inputs differ in their last bits (557 integrals where 240 are needed)
 7e-4 of a standard deviation, on one dataset only; it would need the grid as a fallback for wide inputs. To decide:
 whether the library needs this likelihood, and if so which of these to build.
 
+Measured again on 2026-12-21 (Node 24.24.0, niced, one process, the atom `student-t-full-learned` at its defaults: 30
+observations, the run as `ep-perf` makes it; a counter on the memo of `likelihood-triple` added for the measurement and
+removed after). The grid kernels have become faster since the note, so the cost is lower, and the cache still misses:
+
+| case | integrals computed | sweeps | EP time | mu mean, sd | df mean, sd |
+| --- | --- | --- | --- | --- | --- |
+| as is, 4 and 6 panels | 493 of 1,020 asked | 11 | 1.68 s | 1.3573, 0.1453 | 9.584, 4.223 |
+| key rounded to 10, 12 or 14 significant digits | 360 | 11 | 1.19 s | the same to 1e-14 | the same to 1e-13 |
+| grid of 3 and 4 panels | 1,250 | 23 | 1.48 s | 1.3580, 0.1443 | 9.619, 2.718 |
+| grid of 6 and 9 panels | 490 | 11 | 5.11 s | 1.3573, 0.1453 | 9.550, 4.148 |
+| 12 observations, as is | 222 | 13 | 0.96 s | 1.1456, 0.2254 | 8.334, 4.158 |
+| 12 observations, key rounded | 168 | 13 | 0.73 s | the same to 1e-14 | the same to 1e-14 |
+
+The 360 integrals of the rounded key are one per observation per sweep and one more pass, which is what the factor needs:
+the cavities that the three ports and the evidence send differ only in their last bits (14 digits already match them), so
+every miss is a recomputation of the same integral. The coarse grid is no saving: EP needs twice the sweeps and the spread
+of the degrees of freedom drops by a third. The fine grid triples the time and moves the spread of the degrees of freedom by
+2%, so the default grid stays. The ordinal rows of the same operator (`ordinal-probit-cuts-learned`, 40 rows) take the
+probit's exact route and cost 0.14 s; the rounded key saves 18% of their integrals there too. Gauss-Hermite was not
+measured again (it is not built).
+
+Recommendation: key the memo of the grid operators on the cavities rounded to 12 significant digits, in `memoised`'s key
+(`keyOf` with a precision for the natural parameters), so every grid site gets it (the pair, triple, GPLVM, multiclass,
+correlation and chain operators memoise the same way). It takes the Student-t row from 1.7 s to 1.2 s (30%) with the same
+marginals to 13 digits, and elsewhere it can only save integrals (the key is still one string per lookup); the EP digest moves only in last bits (to check with a scoped
+`make ep-digest-check`). Keep the grid as it is, and leave Gauss-Hermite unless a program needs the Student-t with three
+random parameters inside a larger model, where a factor per observation at 3 ms each is the cost to beat.
+
 ## 7. The suite
 
 **Atoms** (`probprog/ep/_atoms/<family>.ts`, registry `ep-atom-list.ts`: `epAtoms`, `epAtom(name)`, `epAtomsOf(family)`). A bare setup of one
