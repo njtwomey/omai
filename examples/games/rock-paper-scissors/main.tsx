@@ -143,7 +143,8 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
       { name: 'population (replicator)', points: result.population.slice(0, upto + 1) },
       { name: 'learners (fictitious play)', points: result.learners.slice(0, upto + 1) },
     ],
-    fixedPoints: [{ at: [1 / 3, 1 / 3, 1 / 3], stability: 'centre', label: 'equilibrium' }],
+    // The equilibrium is named in the panel's title: a label beside it would sit on the paths that spiral round it.
+    fixedPoints: [{ at: [1 / 3, 1 / 3, 1 / 3], stability: 'centre' }],
   })
   const steps = result.populationGap.slice(0, upto + 1).map((_, t) => t)
   const gaps = cartesian(
@@ -169,7 +170,7 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
         x={0}
         width={480}
         height={400}
-        title={`the simplex, step ${upto}`}
+        title={`the simplex at step ${upto}; ▲ is the equilibrium`}
         still={stillOf(simplex, { mode, figure: panelFigure(480, 400, mode) })}
       />
       <Panel x={500} width={480} height={400} title="distance from the equilibrium" still={gaps} />

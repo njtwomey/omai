@@ -50,13 +50,13 @@
 <path d="" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-2"></path>
 </g>
 <path d="M260.5 306L260.5 28" fill="none" pointer-events="visible" stroke="#0a0a0a" ecmeta_series_index="2" ecmeta_data_index="0" ecmeta_ssr_type="chart" ecmeta_silent="true" class="zr0-cls-0"></path>
-<path d="M-5 -5l126.6 0l0 21l-126.6 0Z" transform="translate(418.36 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(418.36 9.5)" fill="#1f77b4" fill-opacity="0.4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(418.36 9.5)" fill="#525252">window</text>
-<path d="M0 -0.5l55.7 0l0 11l-55.7 0Z" transform="translate(418.36 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(484.1 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(484.1 9.5)" fill="#525252">values</text>
-<path d="M0 -0.5l50.9 0l0 11l-50.9 0Z" transform="translate(484.1 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
+<path d="M-5 -5l133 0l0 21l-133 0Z" transform="translate(411.98 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(411.98 9.5)" fill="#1f77b4" fill-opacity="0.4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(411.98 9.5)" fill="#525252">window</text>
+<path d="M0 -0.5l59.9 0l0 11l-59.9 0Z" transform="translate(411.98 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(481.9 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(481.9 9.5)" fill="#525252">values</text>
+<path d="M0 -0.5l53.1 0l0 11l-53.1 0Z" transform="translate(481.9 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
 <defs >
 <clipPath id="zr0-c0">
 <path d="M56 28l484 0l0 278l-484 0Z" fill="#000" class="zr0-cls-0"></path>

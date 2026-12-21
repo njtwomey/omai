@@ -7,6 +7,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
+import { bool, type DictSpace, dict, int } from '../space/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -143,7 +144,12 @@ export function modularity(
 export interface MultilevelState {
   /** The community of each original node. */
   readonly labels: Int32Array
-  /** The current level graph (the communities contracted to nodes). */
+  /**
+   * The node of the current level graph that holds each original node. For Louvain it is the community; for Leiden it
+   * is the refined sub-community, a part of the community.
+   */
+  readonly nodes: Int32Array
+  /** The current level graph (the refined communities contracted to nodes). */
   readonly level: LevelGraph
   /** The community of each level node (Leiden keeps it across aggregation). */
   readonly levelLabels: Int32Array
@@ -203,10 +209,11 @@ const MULTILEVEL_SCHEMA = channels({
   tensors: { labels: { role: 'state', description: multilevelChannels.labels.description, shape: ['nodes'] } },
 })
 
+// The communities are counted from the labels, not the level graph, whose nodes for Leiden are refined parts of them.
 // The gain is reported once a level has run.
 const multilevelMetrics = (s: MultilevelState): ObservedMetrics<MultilevelChannels> => ({
   quality: s.quality,
-  communities: s.level.n,
+  communities: compact(s.labels).count,
   ...(s.gain === undefined ? {} : { change: s.gain }),
 })
 
@@ -270,6 +277,7 @@ export function louvainAlgorithm(
       const labels = Int32Array.from({ length: g.n }, (_, i) => i)
       return {
         labels,
+        nodes: labels,
         level: base,
         levelLabels: Int32Array.from(labels),
         quality: qualityOf(g, labels, 'modularity', resolution, weighted),
@@ -287,6 +295,7 @@ export function louvainAlgorithm(
       const converged = !moved || q - s.quality <= threshold
       return {
         labels,
+        nodes: labels,
         level: aggregate(level, local, count),
         levelLabels: Int32Array.from({ length: count }, (_, i) => i),
         quality: q,
@@ -381,6 +390,7 @@ export function leidenAlgorithm(
       const labels = Int32Array.from({ length: g.n }, (_, i) => i)
       return {
         labels,
+        nodes: labels,
         level: base,
         levelLabels: Int32Array.from(labels),
         quality: qualityOf(g, labels, kind, resolution, weighted),
@@ -393,13 +403,14 @@ export function leidenAlgorithm(
       const q = quality(level, kind, resolution, m)
       const current = Int32Array.from(s.levelLabels)
       let next = level.n + current.length
-      const moved = fastMoves(level, current, q, order(foldIn(ctx.key, 0), level.n), () => next++)
+      fastMoves(level, current, q, order(foldIn(ctx.key, 0), level.n), () => next++)
       const { labels: moving, count } = compact(current)
-      const labels = mapThrough(s.labels, moving)
+      const labels = mapThrough(s.nodes, moving)
       const value = qualityOf(g, labels, kind, resolution, weighted)
-      if (count === level.n || (!moved && s.levels > 0)) {
+      if (count === level.n) {
         return {
           ...s,
+          labels,
           levelLabels: moving,
           quality: value,
           levels: s.levels + 1,
@@ -416,7 +427,8 @@ export function leidenAlgorithm(
       for (let v = 0; v < level.n; v++) levelLabels[refined.labels[v] ?? 0] = moving[v] ?? 0
       const stalled = refined.count === level.n
       return {
-        labels: mapThrough(s.labels, refined.labels),
+        labels,
+        nodes: mapThrough(s.nodes, refined.labels),
         level: nextLevel,
         levelLabels,
         quality: value,
@@ -429,7 +441,7 @@ export function leidenAlgorithm(
     reason: (s) => (s.levels === 0 ? 'the graph has no edges to group' : 'the communities stopped contracting'),
     observe: (s): ObservationOf<MultilevelChannels> => ({
       metrics: multilevelMetrics(s),
-      tensors: { labels: { role: 'state', value: Float64Array.from(mapThrough(s.labels, s.levelLabels)) } },
+      tensors: { labels: { role: 'state', value: Float64Array.from(s.labels) } },
     }),
   }
 }
@@ -460,7 +472,7 @@ export function leiden(g: Graph, options: LeidenOptions = {}): Partition {
     ...(weighted === undefined ? {} : { weighted }),
   })
   const { state } = runAlgorithm(algorithm, { ...run, maxSteps: maxLevel ?? 2 * g.n + 2 })
-  return partitionFromLabels(mapThrough(state.labels, state.levelLabels))
+  return partitionFromLabels(state.labels)
 }
 
 /** The state of label propagation: the labels and how many changed in the last sweep. */
@@ -494,12 +506,32 @@ export const labelPropagationChannels: ChannelTable<LabelPropagationChannels> = 
 }
 
 /**
+ * The options of label propagation as a space, with their defaults, for controls, grids and tuners: whether edge weights
+ * count in a neighbourhood's vote ({@link labelPropagationAlgorithm}) and the most sweeps a run makes
+ * ({@link labelPropagation}; for the algorithm, the `maxSteps` of its run). Asynchronous label propagation has no other
+ * parameter (NetworkX's `asyn_lpa_communities` takes the weight and the seed only).
+ *
+ * @concept community-detection
+ * @index table The options of label propagation as a space.
+ * @example
+ * ```ts
+ * import { labelPropagationKnobs } from 'omai-engine/graph'
+ * import { defaults } from 'omai-engine/space'
+ * defaults(labelPropagationKnobs) // => { weighted: false, maxIterations: 100 }
+ * ```
+ */
+export const labelPropagationKnobs: DictSpace = dict({
+  weighted: bool({ default: false, label: 'weighted votes' }),
+  maxIterations: int(1, 1000, { default: 100, log: true, label: 'sweeps at most' }),
+})
+
+/**
  * Asynchronous label propagation as a traced algorithm (NetworkX asyn_lpa_communities): every node starts with its own
  * label; each step sweeps the nodes in a random order, and a node whose label is not among the most frequent (by
  * weight) in its neighbourhood takes one of those at random. It stops after a sweep that changes nothing.
  *
  * @param g - The graph (edge directions are followed from each node to its successors).
- * @param options - `weighted` (default false).
+ * @param options - `weighted` (default false; as a space: {@link labelPropagationKnobs}).
  * @returns The algorithm.
  * @concept community-detection
  * @reference U. N. Raghavan, R. Albert and S. Kumara, Near linear time algorithm to detect community structures in

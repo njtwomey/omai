@@ -4,6 +4,7 @@ import {
   addDummyFeature,
   binarizer,
   functionTransformer,
+  interactionFeatures,
   kBinsDiscretizer,
   polynomialFeatures,
   type SplineExtrapolation,
@@ -19,6 +20,10 @@ learnGolden('feature construction against sklearn.preprocessing', 'learn/preproc
       interactionOnly: p['interactionOnly'] === true,
       includeBias: p['includeBias'] !== false,
     }).fit({ x: x as Tensor })
+    return { transform: f.transform(z as Tensor), names: f.featureNamesOut().join(',') }
+  },
+  interaction: ([x, z]) => {
+    const f = interactionFeatures().fit({ x: x as Tensor })
     return { transform: f.transform(z as Tensor), names: f.featureNamesOut().join(',') }
   },
   spline: ([x, z], p) => {

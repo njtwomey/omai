@@ -629,7 +629,8 @@ function exponentiatedGradientRun<F extends Fitted>(
  *
  * @param estimator - A classifier that accepts sample weights.
  * @param data - Features, binary labels and group indices.
- * @param options - Constraint, epsilon, difference bound, iterations, step size, nu and key.
+ * @param options - Constraint, epsilon, difference bound, iterations, step size, nu and key (as a space:
+ *   `exponentiatedGradientKnobs`).
  * @returns The algorithm, at most `iterations` steps.
  * @throws OmaiError `value` for an epsilon that is not positive.
  * @concept algorithmic-fairness

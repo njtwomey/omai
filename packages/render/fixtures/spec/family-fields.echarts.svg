@@ -89,8 +89,8 @@
 <g clip-path="url(#zr0-c11)">
 <path d="M496 28L502.7 40.4L513.1 55.6L529.3 72.3L544 83.1L556 90" fill="none" pointer-events="visible" stroke="#f4a582" stroke-linejoin="bevel" class="zr0-cls-1"></path>
 </g>
-<path d="M-5 -5l32.1 0l0 22l-32.1 0Z" transform="translate(61 14)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M-5 -5l119.1 0l0 22l-119.1 0Z" transform="translate(321 14)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l35.2 0l0 22l-35.2 0Z" transform="translate(61 14)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l126.5 0l0 22l-126.5 0Z" transform="translate(321 14)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
 <text dominant-baseline="central" text-anchor="start" style="font-size:12px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" y="6" transform="translate(61 14)" fill="#0a0a0a">field</text>
 <text dominant-baseline="central" text-anchor="start" style="font-size:12px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" xml:space="preserve" y="6" transform="translate(321 14)" fill="#0a0a0a">contours and arrows</text>
 <defs >

@@ -53,6 +53,20 @@ def cases() -> list[Case]:
                 f"polynomial/{label}", "polynomial", [x, z], {"transform": est.transform(z), "names": names}, params
             )
         )
+    # The pairwise products alone: the degree-2 interaction terms without the bias and the features themselves.
+    pairs = PolynomialFeatures(degree=2, interaction_only=True, include_bias=False).fit(x)
+    d = x.shape[1]
+    out.append(
+        case(
+            "interaction/pairs",
+            "interaction",
+            [x, z],
+            {
+                "transform": np.asarray(pairs.transform(z))[:, d:],
+                "names": ",".join(str(s) for s in pairs.get_feature_names_out()[d:]),
+            },
+        )
+    )
     for extrapolation in ["constant", "linear", "continue", "periodic"]:
         for degree in [1, 2, 3]:
             for knots in ["uniform", "quantile"]:

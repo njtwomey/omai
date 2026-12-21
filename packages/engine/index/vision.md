@@ -4,7 +4,7 @@
 
 Classical computer vision, OpenCV-shaped, available as `omai-engine/vision`: colour spaces and balance, histograms and equalisation, thresholds, contours and shape descriptors, drawing, keypoints and descriptors with matching, multi-view geometry and camera models, stereo disparity, boxes and non-maximum suppression, tracking, denoising, segmentation, pyramids and sliding-window features. Images are `[H, W]` or `[H, W, C]` tensors (channels last, RGB) in [0, 1]; points are (x, y). It builds on the scipy.ndimage-style operators of `signal/image`.
 
-133 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+134 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## vision
@@ -26,7 +26,7 @@ Files in `src/lib/vision/`; import from `omai-engine/vision`. One line per name:
 - `contours.ts`: `approxPolyDP`, `findContours`, `approxPolyDPAlgorithm`
 - `denoise.ts`: `anisotropicDiffusion`, `denoiseTvChambolle`, `guidedFilter`, `inpaint`, `nonLocalMeans`, `anisotropicDiffusionAlgorithm`, `inpaintAlgorithm`
 - `descriptors.ts`: `briefDescriptors`, `orb`, `siftDescriptors`
-- `edges.ts`: `cannyAlgorithm`, `houghLineAlgorithm`, `houghPeaksAlgorithm`
+- `edges.ts`: `cannyAlgorithm`, `houghLineAlgorithm`, `houghPeaksAlgorithm`, `cannyKnobs`
 - `enhance.ts`: `adjustBrightness`, `adjustContrast`, `adjustSaturation`, `adjustSharpness`, `autoContrast`, `equalizeChannels`, `posterize`, `solarize`
 - `epipolar.ts`: `findEssentialMat`, `recoverPose`, `triangulatePoints`
 - `fast.ts`: `fast`

@@ -1746,7 +1746,8 @@ in it (`checkPrimitive`).
   its `*Algorithm`.
 - `community.ts`: `partition`, `modularity` (resolution, directed), `louvain`/`louvainAlgorithm`, `leiden`/
   `leidenAlgorithm` (modularity or CPM, refinement with randomness theta), `labelPropagation`/
-  `labelPropagationAlgorithm` (asynchronous), `girvanNewman`/`girvanNewmanAlgorithm`, `spectralBisection`;
+  `labelPropagationAlgorithm` (asynchronous; its options as a space, `labelPropagationKnobs`), `girvanNewman`/
+  `girvanNewmanAlgorithm`, `spectralBisection`;
   `_levels.ts` holds the shared level graphs and moves.
 - `matrices.ts`: `adjacencyMatrix`, `adjacencyCsr`, `fromAdjacency`, `incidenceMatrix`, `degreeMatrix`, `laplacian`,
   `normalisedLaplacian`, `randomWalkLaplacian`, `laplacianCsr`, `transitionMatrix` (lazy, dangling rules),
@@ -6440,7 +6441,8 @@ Aequitas (group bias); goldens where cheap
   demographic parity, equalised odds, true- and false-positive rate parity (all four golden). TODO: error-rate parity
   and bounded group loss (the regression reduction). Both reductions are stepped algorithms: `exponentiatedGradientAlgorithm`
   (one round of the game per step, `eg/*` paths) and `gridReductionAlgorithm` (one grid point per step, `grid/*`); the functions
-  are those runs, and `reduction-options.ts` has the `reductionConstraints` table.
+  are those runs, and `reduction-options.ts` has the `reductionConstraints` table and the options of the
+  exponentiated-gradient reduction as a space (`exponentiatedGradientKnobs`, the constraint its slot).
   `fair-classifiers.ts`: the prejudice remover (`prejudiceRemover`), adversarial debiasing (`adversarialDebiasing`,
   Zhang et al.'s projected update; stepped as `adversarialDebiasingAlgorithm`, as GerryFair is by `gerryFairAlgorithm`), fairness-constrained logistic regression (`fairConstrainedLogistic`, Zafar et al.,
   by SLSQP), the meta fair classifier for the statistical rate (`metaFairClassifier`, Celis et al.), GerryFair
@@ -7037,7 +7039,8 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   density and the number of false alarms.
 - Stepped forms for sessions (`edges.ts`, and beside the one-shot routines): `cannyAlgorithm` (a step per stage: smoothing,
   gradient, non-maximum suppression, double threshold, then one hysteresis round per step; the last image is `canny`'s;
-  `cannyStages` in `signal/image/features.ts` returns every stage and `canny` is its last), `houghLineAlgorithm` (the
+  `cannyStages` in `signal/image/features.ts` returns every stage and `canny` is its last; its options as a space,
+  `cannyKnobs`), `houghLineAlgorithm` (the
   accumulator filling a pixel's votes per step, equal to `houghLine` at the end) with `houghLinePeaks` (strongest cell,
   suppression window, repeat), `watershedAlgorithm` in `signal/image/segmentation.ts` (flooding by level over the same
   queue as `watershed`, so the labels are identical; the queue is serialised as arrays) and
@@ -8070,7 +8073,7 @@ regression of the residual ratio, `drLearner` on the AIPW score; each returns a 
 their nuisance models) and `pehe`. `causal-forest.ts` is the causal forest: nuisance-centred outcome and treatment, honest
 trees from `trees` (`decisionTreeRegressor`) grown on the gradient pseudo-outcomes of the residual-on-residual moment, and a
 forest estimate that is the residual regression weighted by shared leaves; `causalForestAlgorithm` grows one tree per step
-(serialisable state), `causalForestOf` and `causalForest` give `predict`, `predictOutOfBag`, the doubly robust
+(serialisable state; its options that are numbers or names as a space, `causalForestKnobs`), `causalForestOf` and `causalForest` give `predict`, `predictOutOfBag`, the doubly robust
 `averageEffect` and split importances. `uplift-tree.ts` is the Rzepakowski-Jaroszewicz uplift tree (`upliftTree` with the
 `KL`, `ED`, `Chi` divergences for 0/1 outcomes and the `tau` criterion for any outcome) and the bagged `upliftForest`.
 `policy-tree.ts` learns whom to treat (Athey-Wager, R's `policytree`): `policyTree` is the exact shallow tree with the
@@ -10397,7 +10400,8 @@ programme, design in `docs/design/figure-spec.md`)
 - `png.ts`: `encodePng` (dependency-free PNG: filtered rows, a small synchronous deflate in `_deflate.ts`),
   `encodePngAsync` (the platform's `CompressionStream`), `pngDataUrl`, `base64`.
 - `export.ts`: whole-figure export: `chartToSvg` (ECharts server-side rendering, in the mode the option was built in,
-  a hand-written option in the site's dark theme unless asked for light, with an optional background), `composeSvg` (charts and overlay
+  a hand-written option in the site's dark theme unless asked for light, with an optional background; with no canvas
+  to measure text, ECharts measures it by `textWidth`, as the figure's own layout does), `composeSvg` (charts and overlay
   cells as one SVG), `svgDataUrl`, `svgToPng` (canvas), `exportSize` for slides and blogs.
 
 `views/` (headless: one builder per exposition record kind, from `lib/exposition`)

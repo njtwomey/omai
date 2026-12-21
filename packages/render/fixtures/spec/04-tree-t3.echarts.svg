@@ -38,9 +38,9 @@
 <path d="" fill="none" pointer-events="visible" stroke="#1f77b4" stroke-width="2" stroke-linejoin="bevel" class="zr0-cls-2"></path>
 </g>
 <path d="M123.5 296L123.5 46" fill="none" pointer-events="visible" stroke="#737373" stroke-dasharray="4,2" ecmeta_series_index="2" ecmeta_data_index="0" ecmeta_ssr_type="chart" ecmeta_silent="true" class="zr0-cls-0"></path>
-<path d="M-5 -5l137 0l0 23l-137 0Z" transform="translate(13 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M-5 -5l44.8 0l0 22l-44.8 0Z" transform="translate(61 32)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M-5 -5l34.7 0l0 22l-34.7 0Z" transform="translate(431 51.431)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l146.1 0l0 23l-146.1 0Z" transform="translate(13 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l45 0l0 22l-45 0Z" transform="translate(61 32)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l36.2 0l0 22l-36.2 0Z" transform="translate(431 51.431)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
 <text dominant-baseline="central" text-anchor="start" style="font-size:13px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" xml:space="preserve" y="6.5" transform="translate(13 9)" fill="#0a0a0a">A tree growing, step 3</text>
 <text dominant-baseline="central" text-anchor="start" style="font-size:12px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" y="6" transform="translate(61 32)" fill="#0a0a0a">Nodes</text>
 <text dominant-baseline="central" text-anchor="start" style="font-size:12px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" y="6" transform="translate(431 51.431)" fill="#0a0a0a">Tree</text>

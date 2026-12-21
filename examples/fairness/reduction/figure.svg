@@ -29,16 +29,16 @@
 <path d="M196.3 180.5l46 0l0 105.5l-46 0Z" fill="#2ca02c" ecmeta_series_index="2" ecmeta_data_index="0" ecmeta_ssr_type="chart" class="zr0-cls-3"></path>
 <path d="M403.3 184.1l46 0l0 101.9l-46 0Z" fill="#2ca02c" ecmeta_series_index="2" ecmeta_data_index="1" ecmeta_ssr_type="chart" class="zr0-cls-3"></path>
 </g>
-<path d="M-5 -5l393.3 0l0 21l-393.3 0Z" transform="translate(81.65 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(81.65 9.5)" fill="#1f77b4" fill-opacity="0.85" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(81.65 9.5)" fill="#525252">good outcome recorded</text>
-<path d="M0 -0.5l135.7 0l0 11l-135.7 0Z" transform="translate(81.65 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-4"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(227.36 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(227.36 9.5)" fill="#525252">unconstrained tree</text>
-<path d="M0 -0.5l110.5 0l0 11l-110.5 0Z" transform="translate(227.36 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-4"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(347.88 9.5)" fill="#2ca02c" fill-opacity="0.85" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(347.88 9.5)" fill="#525252">fair mixture, round 6</text>
-<path d="M0 -0.5l117.1 0l0 11l-117.1 0Z" transform="translate(347.88 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr0-cls-4"></path>
+<path d="M-5 -5l411.1 0l0 21l-411.1 0Z" transform="translate(63.94 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(63.94 9.5)" fill="#1f77b4" fill-opacity="0.85" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(63.94 9.5)" fill="#525252">good outcome recorded</text>
+<path d="M0 -0.5l140.1 0l0 11l-140.1 0Z" transform="translate(63.94 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-4"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(214.05 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(214.05 9.5)" fill="#525252">unconstrained tree</text>
+<path d="M0 -0.5l116.2 0l0 11l-116.2 0Z" transform="translate(214.05 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-4"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(340.29 9.5)" fill="#2ca02c" fill-opacity="0.85" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(340.29 9.5)" fill="#525252">fair mixture, round 6</text>
+<path d="M0 -0.5l124.7 0l0 11l-124.7 0Z" transform="translate(340.29 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr0-cls-4"></path>
 <defs >
 <clipPath id="zr0-c0">
 <path d="M56 28l414 0l0 258l-414 0Z" fill="#000" class="zr0-cls-5"></path>
@@ -115,16 +115,16 @@ fill:rgba(0,0,0,0);
 <g clip-path="url(#zr1-c2)">
 <path d="M56 279.5L470 279.5" fill="none" pointer-events="visible" stroke="#2ca02c" stroke-width="2" stroke-dasharray="8,4" stroke-linejoin="bevel" class="zr1-cls-1"></path>
 </g>
-<path d="M-5 -5l217.8 0l0 21l-217.8 0Z" transform="translate(257.16 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(257.16 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="17" y="1.5" transform="translate(257.16 9)" fill="#525252">error</text>
-<path d="M0 -4l40.2 0l0 11l-40.2 0Z" transform="translate(257.16 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(307.37 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(307.37 9)" fill="#525252">largest gap</text>
-<path d="M0 -4l71.7 0l0 11l-71.7 0Z" transform="translate(307.37 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(389.04 9)" fill="#2ca02c" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(389.04 9)" fill="#525252">gap allowed</text>
-<path d="M0 -4l76 0l0 11l-76 0Z" transform="translate(389.04 9)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M-5 -5l226.5 0l0 21l-226.5 0Z" transform="translate(248.47 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(248.47 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="17" y="1.5" transform="translate(248.47 9)" fill="#525252">error</text>
+<path d="M0 -4l41.9 0l0 11l-41.9 0Z" transform="translate(248.47 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(300.33 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(300.33 9)" fill="#525252">largest gap</text>
+<path d="M0 -4l75.1 0l0 11l-75.1 0Z" transform="translate(300.33 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(385.41 9)" fill="#2ca02c" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(385.41 9)" fill="#525252">gap allowed</text>
+<path d="M0 -4l79.6 0l0 11l-79.6 0Z" transform="translate(385.41 9)" fill="none" pointer-events="visible" ecmeta_series_index="2" ecmeta_data_index="2" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
 <defs >
 <clipPath id="zr1-c0">
 <path d="M55 27l416 0l0 260l-416 0Z" fill="#000" class="zr1-cls-3"></path>

@@ -21,11 +21,18 @@ export type LearnCaseFn = (
 
 /**
  * One test per case of a fixture whose outputs are a dictionary of arrays: every key of the expected output must be
- * produced and match within the case's tolerances.
+ * produced and match within the case's tolerances. `only` keeps the cases of the named functions (a second suite over
+ * a fixture that another file checks in full).
  */
-export function learnGolden(title: string, fixture: string, fns: Readonly<Record<string, LearnCaseFn>>): void {
+export function learnGolden(
+  title: string,
+  fixture: string,
+  fns: Readonly<Record<string, LearnCaseFn>>,
+  only?: readonly string[],
+): void {
   describe(title, () => {
     for (const c of loadFixture(fixture).cases) {
+      if (only !== undefined && !only.includes(c.fn)) continue
       it(c.name, () => {
         const f = fns[c.fn]
         if (f === undefined) throw new Error(`no function ${c.fn}`)

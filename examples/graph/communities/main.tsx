@@ -3,14 +3,17 @@
  * stochastic block model with planted communities. Every node starts with a label of its own; each step sweeps the
  * nodes in a random order and gives each the label most common among its neighbours, until a sweep changes nothing.
  * Left, the graph (laid out by force) coloured by the labels at the step shown; right, how well the labels match the
- * planted communities (adjusted Rand index) and the share of nodes that changed label in each sweep. The block model's
- * own knobs (communities, how much likelier edges are inside one, the average degree) are the controls.
+ * planted communities (adjusted Rand index) and the share of nodes that changed label in each sweep. The controls are the
+ * sweeps allowed, from the algorithm's option space (`labelPropagationKnobs`; its other option, weighted votes, does
+ * nothing on this unweighted graph), and, since label propagation has no other parameter, how much likelier edges are
+ * inside a community than across, from the block model's knobs.
  */
 import { generate } from 'omai-engine/data'
 import { contextualSbm } from 'omai-engine/datasets'
-import { graph, labelPropagationAlgorithm } from 'omai-engine/graph'
+import { graph, labelPropagationAlgorithm, labelPropagationKnobs } from 'omai-engine/graph'
 import { adjustedRandScore } from 'omai-engine/metrics'
 import { key } from 'omai-engine/random'
+import { dict } from 'omai-engine/space'
 import { toArray, toFlat } from 'omai-engine/tensor'
 import { iterate, policies, recorder, runAlgorithm } from 'omai-engine/trace'
 import { cartesian, lines, points, segments } from 'omai-render/charts'
@@ -28,8 +31,10 @@ export const meta: ExampleModule['meta'] = {
   alt: 'A graph of planted communities coloured by the labels label propagation gives it, and the adjusted Rand index against the planted communities rising over the sweeps',
 }
 
-/** The nodes of the graph, and the most communities drawn in colour (the rest are grey). */
+/** The nodes, communities and average degree of the graph, and the most communities drawn in colour (the rest grey). */
 const NODES = 150
+const BLOCKS = 3
+const DEGREE = 10
 const COLOURED = 8
 
 interface Sweep {
@@ -47,21 +52,21 @@ interface Result {
   readonly sweeps: readonly Sweep[]
 }
 
-/** The communities, the strength of the signal and the average degree, from the block model's own knobs. */
-export const options: ExampleModule['options'] = optionsOf(contextualSbm.knobs, ['blocks', 'lambda', 'degree'], {
-  blocks: 3,
-  lambda: 8,
-  degree: 10,
-})
+/** The sweeps allowed, from the algorithm's option space, and the strength of the signal, from the block model's. */
+export const options: ExampleModule['options'] = optionsOf(
+  dict({ ...labelPropagationKnobs.spaces, ...contextualSbm.knobs.spaces }),
+  ['maxIterations', 'lambda'],
+  { maxIterations: 50, lambda: 8 },
+)
 
 /** The graph, its layout and the algorithm on it. */
 function problem(values: Values) {
   const chosen = valuesOf(options as NonNullable<typeof options>, values)
   const knobs = {
     nodes: NODES,
-    blocks: chosen['blocks'] as number,
+    blocks: BLOCKS,
     lambda: chosen['lambda'] as number,
-    degree: chosen['degree'] as number,
+    degree: DEGREE,
     features: 0,
   }
   const { data } = generate(contextualSbm, { knobs, key: key(5) })
@@ -89,16 +94,16 @@ function problem(values: Values) {
     const ari = adjustedRandScore(planted, Array.from(labels)).estimate.value
     return { community, found: sizes.size, ari, changed: changed / NODES }
   }
-  return { position, edges, algorithm: labelPropagationAlgorithm(g), read }
+  return { position, edges, algorithm: labelPropagationAlgorithm(g), sweeps: chosen['maxIterations'] as number, read }
 }
 
 export function run(values: Values = {}): Outcome<Result> {
-  const { position, edges, algorithm, read } = problem(values)
-  const sweeps = Array.from(iterate(algorithm, { seed: 0, maxSteps: 50 }), ({ state }) =>
+  const { position, edges, algorithm, sweeps: most, read } = problem(values)
+  const sweeps = Array.from(iterate(algorithm, { seed: 0, maxSteps: most }), ({ state }) =>
     read(state.labels, state.changed),
   )
   const tape = recorder()
-  runAlgorithm(algorithm, { seed: 0, maxSteps: 50, tracer: tape, policy: policies.teaching })
+  runAlgorithm(algorithm, { seed: 0, maxSteps: most, tracer: tape, policy: policies.teaching })
   const last = sweeps.at(-1)
   const notes = [`${sweeps.length - 1} sweeps; ${last?.found} communities, adjusted Rand index ${last?.ari.toFixed(3)}`]
   return { result: { position, edges, sweeps }, tapes: { run: tape.run() }, notes }
@@ -106,8 +111,8 @@ export function run(values: Values = {}): Outcome<Result> {
 
 /** Run live, as it is watched: each step is one sweep of the same algorithm. */
 export function live(values: Values = {}): Live<Result> {
-  const { position, edges, algorithm, read } = problem(values)
-  const states = iterate(algorithm, { seed: 0, maxSteps: 50 })
+  const { position, edges, algorithm, sweeps: most, read } = problem(values)
+  const states = iterate(algorithm, { seed: 0, maxSteps: most })
   const sweeps: Sweep[] = []
   const step = (): boolean => {
     const next = states.next()

@@ -4,12 +4,17 @@
  * dataset at nearly the same rate (demographic parity). Each step is one round of the game between the learner, which
  * fits a tree to reweighted rows, and the auditor, which raises the price of the gap between the groups. Left, the share
  * approved in each group by the unconstrained tree and by the mixture at the step shown; right, the mixture's error and
- * its largest gap over the rounds. The dataset's own knobs (the bias in its labels, the gap in qualification) are the
- * controls.
+ * its largest gap over the rounds. The reduction's own options (`exponentiatedGradientKnobs`: the constraint and the
+ * violation it allows) are the controls.
  */
 import { generate } from 'omai-engine/data'
 import { biasedCredit } from 'omai-engine/datasets'
-import { type ExponentiatedGradientState, exponentiatedGradientAlgorithm } from 'omai-engine/fairness'
+import {
+  type ExponentiatedGradientState,
+  exponentiatedGradientAlgorithm,
+  exponentiatedGradientKnobs,
+  reductionConstraints,
+} from 'omai-engine/fairness'
 import { key } from 'omai-engine/random'
 import { arange, matmul, take, tensor, toFlat } from 'omai-engine/tensor'
 import { iterate, policies, recorder, runAlgorithm } from 'omai-engine/trace'
@@ -29,10 +34,11 @@ export const meta: ExampleModule['meta'] = {
   alt: 'The share of each group approved by an unconstrained tree and by the fair mixture, and the mixture’s error and largest gap between the groups over the rounds of the reduction',
 }
 
-/** The applicants, the rounds allowed and the gap the constraint allows. */
+/** The applicants, the bias in their recorded labels, the gap in qualification, and the rounds allowed. */
 const APPLICANTS = 1000
+const LABEL_BIAS = 0.25
+const BASE_RATE_GAP = 0.4
 const ROUNDS = 50
-const BOUND = 0.01
 
 interface Round {
   /** The share approved in each group (majority, minority) by the mixture after this round. */
@@ -46,21 +52,26 @@ interface Result {
   readonly recorded: readonly [number, number]
   readonly unconstrained: readonly [number, number]
   readonly rounds: readonly Round[]
+  /** The violation the constraint allows. */
+  readonly bound: number
 }
 
-/** The bias in the labels and the gap in qualification, from the dataset's own knobs. */
-export const options: ExampleModule['options'] = optionsOf(biasedCredit.knobs, ['labelBias', 'baseRateGap'], {
-  labelBias: 0.25,
-  baseRateGap: 0.4,
-})
+/** The constraint and the violation it allows, from the reduction's option space. */
+export const options: ExampleModule['options'] = optionsOf(
+  exponentiatedGradientKnobs,
+  ['constraint', 'differenceBound'],
+  {
+    differenceBound: 0.01,
+  },
+)
 
 /** The applicants, the reduction over a depth-four tree, and how to read its state. */
 function problem(values: Values) {
   const chosen = valuesOf(options as NonNullable<typeof options>, values)
   const knobs = {
     n: APPLICANTS,
-    labelBias: chosen['labelBias'] as number,
-    baseRateGap: chosen['baseRateGap'] as number,
+    labelBias: LABEL_BIAS,
+    baseRateGap: BASE_RATE_GAP,
   }
   const { data } = generate(biasedCredit, { knobs, key: key(2) })
   // Fit on income, repayment and postcode; the group is the last column.
@@ -68,10 +79,12 @@ function problem(values: Values) {
   const groups = Array.from(toFlat(take(data.x, [3], 1)))
   const labels = Array.from(toFlat(data.y))
   const tree = decisionTreeClassifier({ maxDepth: 4 })
+  const constraint = reductionConstraints.make(chosen['constraint'])
+  const bound = chosen['differenceBound'] as number
   const algorithm = exponentiatedGradientAlgorithm(
     tree,
     { x, labels, groups },
-    { iterations: ROUNDS, differenceBound: BOUND },
+    { iterations: ROUNDS, constraint, differenceBound: bound },
   )
   /** The mean of a 0/1 (or probability) value over each group's rows. */
   const byGroup = (v: readonly number[]): [number, number] => {
@@ -93,11 +106,11 @@ function problem(values: Values) {
     }
   }
   const recorded = byGroup(labels)
-  return { algorithm, read, recorded, byGroup }
+  return { algorithm, read, recorded, byGroup, bound }
 }
 
 export function run(values: Values = {}): Outcome<Result> {
-  const { algorithm, read, recorded, byGroup } = problem(values)
+  const { algorithm, read, recorded, byGroup, bound } = problem(values)
   // Each state is read as it is yielded, so a state changed in place by the next step is never read late.
   let first: readonly number[] = []
   const rounds = Array.from(iterate(algorithm, { seed: 0, maxSteps: ROUNDS }), ({ t, state }) => {
@@ -111,12 +124,12 @@ export function run(values: Values = {}): Outcome<Result> {
   const notes = [
     `${rounds.length} rounds; approved: unconstrained ${unconstrained.map((v) => v.toFixed(3)).join(' / ')}, fair ${last?.approved.map((v) => v.toFixed(3)).join(' / ')} (majority / minority); error ${last?.error.toFixed(3)}, gap ${last?.gap.toFixed(3)}`,
   ]
-  return { result: { recorded, unconstrained, rounds }, tapes: { run: tape.run() }, notes }
+  return { result: { recorded, unconstrained, rounds, bound }, tapes: { run: tape.run() }, notes }
 }
 
 /** Played live, as it is watched: each step is one round of the same game, and the mixture is read after it. */
 export function live(values: Values = {}): Live<Result> {
-  const { algorithm, read, recorded, byGroup } = problem(values)
+  const { algorithm, read, recorded, byGroup, bound } = problem(values)
   const states = iterate(algorithm, { seed: 0, maxSteps: ROUNDS })
   states.next() // the state before the first round
   const rounds: Round[] = []
@@ -130,7 +143,7 @@ export function live(values: Values = {}): Live<Result> {
       rounds.push(read(state))
       return status === undefined
     },
-    result: () => ({ recorded, unconstrained, rounds }),
+    result: () => ({ recorded, unconstrained, rounds, bound }),
   }
 }
 
@@ -158,7 +171,7 @@ export function View({ result, at, mode = 'light' }: { result: Result; at?: numb
         [
           { x: steps, y: shown.map((r) => r.error), name: 'error', width: 2, markers: true },
           { x: steps, y: shown.map((r) => r.gap), name: 'largest gap', width: 2, markers: true },
-          { x: [1, Math.max(2, last + 1)], y: [BOUND, BOUND], name: 'gap allowed', dash: 'dashed' },
+          { x: [1, Math.max(2, last + 1)], y: [result.bound, result.bound], name: 'gap allowed', dash: 'dashed' },
         ],
         { mode },
       ),

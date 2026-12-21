@@ -7,6 +7,7 @@
 import type { EChartsCoreOption } from 'echarts/core'
 import { OmaiError } from 'omai-engine/base'
 import type { Pixels } from 'omai-engine/scene'
+import { textWidth } from '../charts/_header.ts'
 import { echartsCore } from '../charts/echarts-core.ts'
 import { typesetSvg } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
@@ -52,6 +53,7 @@ export function chartToSvg(
   const built = builtSize(option)
   const at = built ?? size
   const echarts = echartsCore()
+  measureWithoutCanvas(echarts)
   const chart = echarts.init(null, themeName(mode), {
     renderer: 'svg',
     ssr: true,
@@ -78,6 +80,29 @@ export function chartToSvg(
   } finally {
     chart.dispose()
   }
+}
+
+// ECharts measures text with a canvas. With none (Node, or a test page with no canvas), zrender falls back to the
+// widths of a narrow sans-serif, about a tenth short of the theme's Inter: a legend placed by them ran its entries into
+// one another ("population (replicator)" measured 107 px against the 117 px it takes). Without a canvas, text is
+// measured as the figure's own layout measures it (`textWidth`, which places the header and wraps the legend); with
+// one, the canvas measures it. Set once, before ECharts caches a width.
+let measuring = false
+function measureWithoutCanvas(echarts: ReturnType<typeof echartsCore>): void {
+  if (measuring) return
+  measuring = true
+  if (typeof document !== 'undefined' && document.createElement('canvas').getContext('2d') !== null) return
+  echarts.setPlatformAPI({
+    measureText: (text: string, font?: string) => {
+      const size = Number(/(\d+(?:\.\d+)?)px/.exec(font ?? '')?.[1] ?? 12)
+      if (/mono/.test(font ?? '')) return { width: 0.6 * size * text.length }
+      // A CJK character is an em wide, as in zrender's own fallback: zrender takes the width of one ('国') for the
+      // height of a line, and so for where it puts text against its anchor.
+      const chars = [...text]
+      const cjk = (c: string): boolean => (c.codePointAt(0) ?? 0) >= 0x2e80
+      return { width: textWidth(chars.filter((c) => !cjk(c)).join(''), size) + chars.filter(cjk).length * size }
+    },
+  })
 }
 
 // A drawing made at its built size shown in a box of another: the root keeps the box's width and height, and its view

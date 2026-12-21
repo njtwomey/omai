@@ -28,13 +28,13 @@
 <path d="M202.9 178.9l32.9 0l0 107.1l-32.9 0Z" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
 <path d="M297.6 100.1l32.9 0l0 185.9l-32.9 0Z" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="2" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
 </g>
-<path d="M-5 -5l178.2 0l0 21l-178.2 0Z" transform="translate(166.77 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(166.77 9.5)" fill="#1f77b4" fill-opacity="0.85" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(166.77 9.5)" fill="#525252">exact</text>
-<path d="M0 -0.5l45.4 0l0 11l-45.4 0Z" transform="translate(166.77 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
-<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(222.17 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(222.17 9.5)" fill="#525252">from 2000 samples</text>
-<path d="M0 -0.5l112.8 0l0 11l-112.8 0Z" transform="translate(222.17 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
+<path d="M-5 -5l185.8 0l0 21l-185.8 0Z" transform="translate(159.18 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(159.18 9.5)" fill="#1f77b4" fill-opacity="0.85" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" x="19" y="5" transform="translate(159.18 9.5)" fill="#525252">exact</text>
+<path d="M0 -0.5l47.8 0l0 11l-47.8 0Z" transform="translate(159.18 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
+<path d="M0 0l14 0l0 10l-14 0Z" transform="translate(217 9.5)" fill="#e7730d" fill-opacity="0.85" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr0-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="19" y="5" transform="translate(217 9.5)" fill="#525252">from 2000 samples</text>
+<path d="M0 -0.5l118 0l0 11l-118 0Z" transform="translate(217 9.5)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr0-cls-3"></path>
 <defs >
 <clipPath id="zr0-c0">
 <path d="M56 28l284 0l0 258l-284 0Z" fill="#000" class="zr0-cls-4"></path>
@@ -101,13 +101,13 @@ fill:rgba(0,0,0,0);
 <g clip-path="url(#zr1-c1)">
 <path d="M62.3 69.5L68.7 87.6L75.1 91.8L81.4 87.5L87.8 85L94.1 89.3L100.4 89.4L106.8 89.5L113.2 89.5L119.5 91.7L125.8 94.3L132.2 95.3L138.6 94.5L144.9 96.7L151.3 97L157.6 96.9L163.9 96.8L170.3 96.4L176.6 96.9L183 97.1L189.4 98L195.7 99.7L202.1 100.2L208.4 99.6L214.8 100L221.1 99.8L227.4 99.9L233.8 100.3L240.1 100.4L246.5 100.3L252.9 99.6L259.2 100L265.5 100.3L271.9 100.4L278.3 100.7L284.6 100.9L291 100.6L297.3 101L303.6 100.3L310 100.2" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
 </g>
-<path d="M-5 -5l185.2 0l0 21l-185.2 0Z" transform="translate(129.77 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(129.77 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(129.77 9)" fill="#525252">largest error</text>
-<path d="M0 -4l76.4 0l0 11l-76.4 0Z" transform="translate(129.77 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(216.17 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(216.17 9)" fill="#525252">effective share</text>
-<path d="M0 -4l88.8 0l0 11l-88.8 0Z" transform="translate(216.17 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M-5 -5l197.2 0l0 21l-197.2 0Z" transform="translate(117.78 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(117.78 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(117.78 9)" fill="#525252">largest error</text>
+<path d="M0 -4l81.5 0l0 11l-81.5 0Z" transform="translate(117.78 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(209.24 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(209.24 9)" fill="#525252">effective share</text>
+<path d="M0 -4l95.8 0l0 11l-95.8 0Z" transform="translate(209.24 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
 <defs >
 <clipPath id="zr1-c0">
 <path d="M55 27l256 0l0 260l-256 0Z" fill="#000" class="zr1-cls-3"></path>

@@ -4,7 +4,7 @@
 
 Graphs and graph algorithms, NetworkX style: the `graph` data type and its construction, traversal, components, shortest paths (`dijkstra`), spanning trees, flows and cuts, centrality (`pagerank`), communities (`louvain`), graph matrices and graph signal processing, measures, random graph generators, isomorphism and colouring.
 
-113 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+114 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## graph
@@ -15,7 +15,7 @@ Files in `src/lib/graph/`; import from `omai-engine/graph`. One line per name: [
 - `centrality.ts`: `betweennessCentrality`, `closenessCentrality`, `degreeCentrality`, `pagerank`, `betweennessAlgorithm`, `edgeBetweennessAlgorithm`, `eigenvectorCentralityAlgorithm`, `hitsAlgorithm`, `katzCentralityAlgorithm`, `pagerankAlgorithm`
 - `colouring-algorithms.ts`: `bronKerboschAlgorithm`, `greedyColouringAlgorithm`, `maximalIndependentSetAlgorithm`
 - `colouring.ts`: `maximalCliques`
-- `community.ts`: `labelPropagation`, `leiden`, `louvain`, `modularity`, `spectralBisection`, `girvanNewmanAlgorithm`, `leidenAlgorithm`, `louvainAlgorithm`
+- `community.ts`: `labelPropagation`, `leiden`, `louvain`, `modularity`, `spectralBisection`, `girvanNewmanAlgorithm`, `leidenAlgorithm`, `louvainAlgorithm`, `labelPropagationKnobs`
 - `component-algorithms.ts`: `biconnectivityAlgorithm`, `kosarajuAlgorithm`, `tarjanAlgorithm`
 - `components.ts`: `connectedComponents`, `stronglyConnectedComponents`
 - `flow-algorithms.ts`: `maxFlowAlgorithm`, `minCostFlowAlgorithm`

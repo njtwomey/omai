@@ -12,6 +12,7 @@ import { OmaiError } from '../base/index.ts'
 import { resolveKey } from '../context/index.ts'
 import { matrixView } from '../estimator/validation.ts'
 import { foldIn, permutation } from '../random/index.ts'
+import { bool, choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { fromStorage, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -141,13 +142,43 @@ export const causalForestChannels: ChannelTable<CausalForestChannels> = {
 }
 
 /**
+ * The options of {@link causalForestAlgorithm} (and `causalForest`) that are numbers or names, as a space with their
+ * defaults, for controls, grids and tuners: the trees, the share of units each sees, honesty, the size of a tree, the
+ * features tried per split, the cross-fitting folds of the centring models and the clipping of the propensities. The
+ * centring learners themselves are estimators and stay options of the call.
+ *
+ * @index table The options of the causal forest as a space.
+ * @example
+ * ```ts
+ * import { causalForestKnobs } from 'omai-engine/causal'
+ * import { defaults } from 'omai-engine/space'
+ * defaults(causalForestKnobs).minLeaf // => 5
+ * ```
+ */
+export const causalForestKnobs: DictSpace = dict({
+  trees: int(1, 2000, { default: 200, log: true, label: 'trees' }),
+  subsample: real(0.05, 1, { default: 0.5, label: 'share of units per tree' }),
+  honest: bool({
+    default: true,
+    label: 'honest trees',
+    description: 'half of each subsample chooses the splits, the other half estimates the leaf effects',
+  }),
+  minLeaf: int(1, 100, { default: 5, log: true, label: 'fewest units in a leaf' }),
+  maxDepth: int(1, 30, { default: 12, label: 'deepest level' }),
+  maxFeatures: choice(['all', 'sqrt', 'log2'], { default: 'all', label: 'features tried per split' }),
+  nuisanceFolds: int(0, 10, { default: 0, label: 'cross-fitting folds (0: none)' }),
+  clip: real(0, 0.2, { default: 0.01, label: 'propensity clipping' }),
+})
+
+/**
  * The causal forest as an algorithm that grows one tree per step: the centred outcome and treatment are computed in
  * `init` (cross-fitted when `nuisanceFolds` is at least two), and each step draws a subsample, splits it into a
  * splitting half and an estimation half, grows a regression tree on the gradient pseudo-outcomes of the splitting half
  * and records the residual moments of the estimation half in its leaves. The state serialises.
  *
  * @param data - Covariates, treatment and outcome.
- * @param options - Trees, subsample, honesty, tree size, centring learners and key.
+ * @param options - Trees, subsample, honesty, tree size, centring learners and key (as a space:
+ *   {@link causalForestKnobs}).
  * @returns The algorithm; it observes the number of trees `grown`.
  * @index algorithm Grow a causal forest, one tree per step.
  * @example

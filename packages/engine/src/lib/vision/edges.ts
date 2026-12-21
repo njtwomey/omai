@@ -8,6 +8,7 @@
 import type { Json } from '../base/index.ts'
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type CannyOptions, cannyStages } from '../signal/image/index.ts'
+import { bool, choice, type DictSpace, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -88,12 +89,38 @@ export const cannyChannels: ChannelTable<CannyChannels> = {
 }
 
 /**
+ * The options of {@link cannyAlgorithm} (and `canny`) as a space, with their defaults, for controls, grids and tuners:
+ * the smoothing `sigma`, the two hysteresis thresholds (on the gradient magnitude, or quantiles of it with
+ * `useQuantiles`) and the border of the smoothing. The low threshold must not exceed the high one.
+ *
+ * @concept edge-detection
+ * @index table The options of the Canny detector as a space.
+ * @example
+ * ```ts
+ * import { cannyKnobs } from 'omai-engine/vision'
+ * import { defaults } from 'omai-engine/space'
+ * defaults(cannyKnobs) // => { sigma: 1, lowThreshold: 0.1, highThreshold: 0.2, useQuantiles: false, mode: 'constant' }
+ * ```
+ */
+export const cannyKnobs: DictSpace = dict({
+  sigma: real(0.25, 8, { default: 1, log: true, label: 'smoothing (sigma)' }),
+  lowThreshold: real(0, 1, {
+    default: 0.1,
+    label: 'low threshold',
+    description: 'weak edge pixels are kept only when joined to a strong one',
+  }),
+  highThreshold: real(0, 1, { default: 0.2, label: 'high threshold', description: 'strong edge pixels start here' }),
+  useQuantiles: bool({ default: false, label: 'thresholds are quantiles of the gradient magnitude' }),
+  mode: choice(['constant', 'reflect', 'nearest'], { default: 'constant', label: 'border of the smoothing' }),
+})
+
+/**
  * The Canny detector as an algorithm: one step per stage (smoothing, gradient magnitude, non-maximum suppression, the
  * double threshold), then one step per hysteresis round, each joining the weak candidates 8-adjacent to the edges so
  * far, until nothing more joins. The last image is exactly `canny`'s edge map.
  *
  * @param x - Image `[H, W]`.
- * @param options - Smoothing, thresholds and border, as {@link CannyOptions}.
+ * @param options - Smoothing, thresholds and border, as {@link CannyOptions} (as a space: {@link cannyKnobs}).
  * @returns The algorithm.
  * @concept edge-detection
  * @index algorithm The Canny detector as an algorithm.

@@ -389,14 +389,85 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   ticks jump from every decade to every tenth one, so page 9 and `optim/optimisers` showed two labels over twelve
   decades.
 
+## Fixtures and open items on agent-lf4-dups (2026-12-21)
+
+- Item 14 of the series (the three duplicate pairs and SVD++'s solver) was already done before this branch: RandAugment
+  in `391941483`, the dual encoders in `29a0d3325`, the physics-informed networks in `e0cba8d73` (the copies removed,
+  their options rebuilt on the kept files, the moves listed in the changelog), and `svdppRecommender`'s solver slot in
+  `015ad5af0` (`svdppSolvers`: its own SGD beside every solver of `smoothSolvers`). Nothing was left to do.
+- Reference fixtures. Counted as the estimators (`@index estimator`, 465) whose name no golden or reference test
+  mentions: 196 before, 184 after. Thirteen gained one. New oracle cases: `linear/robust_m` (`robustLinearModel`
+  against statsmodels' RLM, four norms: coefficients, scale and the weight of each row), `linear/negative_binomial`
+  (`negativeBinomialRegression`, the dispersion estimated and fixed, against statsmodels), `linear/adaptive_lasso`
+  (`adaptiveLasso` and `relaxedLasso` against scikit-learn's Lasso), `anomaly/density_detector`
+  (`kernelDensityDetector` against scipy's `gaussian_kde`, with the leave-one-out training scores),
+  `anomaly/matrix_profile_detector` (`matrixProfileDetector` against stumpy's `stump` and `aamp`) and a case of
+  `learn/preprocessing/features` (`interactionFeatures` against scikit-learn's interaction-only polynomial). On
+  fixtures that checked the function beneath: `coxRegression` (statsmodels' PHReg cases), `arimaForecaster` and
+  `etsForecaster` (the ARIMA and ETSModel cases), `deming` (the total least squares cases, on the features divided
+  by their error scales), `independentOutputs` and `makePipeline` (the scikit-learn cases of their wrappers).
+  `goldenSuite` and `learnGolden` take `only`, the case functions a second suite over a fixture keeps. Every one
+  matched at the first run except the statsmodels side of the dispersion (Newton gave NaN; BFGS is used), so no
+  behaviour changed. Of the 184 left, most have no installed reference or none that can match: the probprog methods
+  (about 60, pinned by the EP and VI digests and their validation suites), the neural networks and the randomised
+  trees and ensembles (random initialisation or sampling; extra trees, quantile forests, BART, NGBoost), the rule
+  learners, UMAP, TriMAP and PaCMAP, EBM, k-modes, ML-kNN, the label model and the other weak and semi-supervised
+  learners (no package installed), and the robust high-breakdown fits (LTS, LMS, S and MM, random subsets).
+
+- `leidenAlgorithm` on a clear block model (the open item of batch 3). Three causes, compared with the paper (Traag,
+  Waltman and van Eck 2019) and with igraph's `leiden.c`, NetworkX's `leiden.py` and libleidenalg's `Optimiser.cpp`.
+  (1) The 53 and 54 "communities" were not the partition: the state's `labels` held the refined parts (the nodes of
+  the level graph) and the `communities` channel counted `level.n`; the partition was those parts mapped through
+  `levelLabels`, which `leiden` (the function) did, so it always returned 3 communities with an adjusted Rand index of
+  1 on keys 5 and 6. Now `labels` is the partition, as its doc says, the parts are a new field `nodes`, and the channel
+  counts the communities. (2) The refinement drew its merges from exp(gain / theta) with the gain divided by the total
+  weight m, so theta acted m times larger (900 on these graphs) and a singleton stayed alone about as often as it
+  merged; igraph and NetworkX take the gain in edge weight (m times the change of modularity) and libleidenalg merges
+  greedily. The gain is now in edge weight: the refined parts fall from 54 and 53 to 43 and 37. (3) A level after the
+  first stopped when no node moved, before the refined parts had merged; the paper (and igraph, NetworkX) go on while
+  the partition has fewer communities than the level graph has nodes. Without that stop, lambda 6 and degree 15 (key
+  5) gives 3 communities and an adjusted Rand index of 0.88 against Louvain's 3 and 0.86, where it gave 5 and 0.78.
+  Test: `graph/community.test.ts`. Decision: follow igraph and NetworkX on the scale of theta. For: the two references
+  that sample agree, and theta then means the same on every graph. Against: the old scale explored more on small
+  graphs; on the karate club the optimum (0.41979) is reached on 40 of 100 seeds against 45 before (NetworkX: 44), and
+  seeds 0 to 9 all miss it, so the golden test's Leiden check now takes the best of 30 seeds instead of 10 (the
+  evidence is NetworkX's own rate; ten seeds at 40% miss once in about 170 runs). The observability case of
+  `leidenAlgorithm` runs on an eight-block model, since on the karate club the run now ends after two levels and the
+  steps after its middle no longer depend on the seed. Not adopted: igraph's and leidenalg's repeated passes from the
+  found partition (tried; no change on the karate club over 100 seeds).
+
+- Option spaces for the four algorithms whose examples borrowed the dataset's knobs: `cannyKnobs` (vision/edges.ts:
+  sigma, the two thresholds, quantiles, border), `labelPropagationKnobs` (graph/community.ts: weighted votes, the
+  most sweeps), `causalForestKnobs` (causal/causal-forest.ts: trees, subsample, honesty, leaf size, depth, features per
+  split, cross-fitting folds, clipping) and `exponentiatedGradientKnobs` (fairness/reduction-options.ts: the constraint
+  as the `reductionConstraints` slot, epsilon, the violation allowed, rounds, step size). Each is a dict space with the
+  function's defaults, in the form of `gibbsKnobs` and `streamKnobs`, and a test runs the algorithm on
+  `defaults(space)` against no options. The examples' controls now come from them: canny (sigma, low and high
+  threshold; a low threshold above the high one stops at it, as the detector refuses it), causal forest (fewest units in
+  a leaf, honesty), the reduction (constraint, violation allowed). Their figures and tapes are unchanged at the
+  defaults (`readme-examples-check`: 102 files match). Decision for `graph/communities`: its controls are the sweeps
+  allowed (the method's) and the block model's `lambda`. For: asynchronous label propagation has no other parameter
+  (NetworkX's takes the weight and the seed), and weighted votes do nothing on the unweighted block model, so the
+  method's table alone gives one control. Against: one of the two controls still moves the data.
+
+- Legends of exported figures ran their entries together (`games/rock-paper-scissors`: "population (replicator)"
+  touched the next swatch). Cause, in render: with no canvas (Node, where `chartToSvg` draws every example figure),
+  zrender measures text by the widths of a narrow sans-serif, 107 px for that name at 11 px against the 117 px it
+  takes in Inter, and ECharts places each legend entry by that width with a gap of 10 px. `chartToSvg` now gives
+  ECharts the measure the figure's own layout uses (`textWidth` in `charts/_header.ts`, which places the header and
+  wraps the legend, and which the scene backend draws with), keeping an em for a CJK character because zrender reads
+  the height of a line from one. In a browser the canvas still measures. Test: `svg/export.test.ts`, which fails
+  without the change. The legend boxes of the ECharts reference pictures (`packages/render/fixtures/spec/*.echarts.svg`,
+  15 files) are regenerated: their text widths now equal those of the scene pictures beside them, which did not
+  change. 30 example figures move (legends and titles placed by the new widths); looked at in PNG: the simplex,
+  optimisers, forecast, BART, ROC, cross-validation and Kalman figures. The label "equilibrium" beside the marker
+  at the centre sat on the learners' path, which spirals round that point in every frame, so no place beside the marker
+  stays clear; the example names the equilibrium in the panel's title instead. Seen in passing, not changed: the
+  Kalman example's legend lists "estimate 0" to "estimate 6", one entry per faded segment of its trail.
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
-- No option table yet for `cannyAlgorithm`, `labelPropagationAlgorithm`, `causalForestAlgorithm` and
-  `exponentiatedGradientAlgorithm` (see the examples above, whose controls are the dataset's knobs meanwhile).
-- `leidenAlgorithm` splits a clear block model into dozens of communities where Louvain and label propagation recover it:
-  `contextualSbm` with 150 nodes, 3 blocks, lambda 10, degree 12 (key 5 and 6) gives Leiden 53 and 54 communities
-  (adjusted Rand index 0.07) and Louvain 3 (1.00); lambda 6, degree 15 gives Leiden 56 and 62. Not looked into (engine).
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.
