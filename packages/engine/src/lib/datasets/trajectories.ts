@@ -5,7 +5,13 @@
  */
 
 import { softmaxOf } from '../base/index.ts'
-import { type DatasetGenerator, type TrajectoryData, trajectories } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type NoTruthFields,
+  type TrajectoryData,
+  type Truth,
+  trajectories,
+} from '../data/index.ts'
 import { categorical, dirichlet, foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { policyEvaluation as rlPolicyEvaluation, tabularMdp } from '../rl/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
@@ -13,6 +19,21 @@ import { full, type TensorLike, toFlat, toMatrix, zeros } from '../tensor/index.
 import { matrix, stamp } from './_util.ts'
 
 const logistic = (z: number): number => 1 / (1 + Math.exp(-z))
+
+/** The truth of {@link loggedBandit}. */
+export type LoggedBanditTruth = Truth<
+  NoTruthFields,
+  {
+    readonly rewardProbability: (x: ArrayLike<number>, a: number) => number
+    readonly loggingPolicy: (x: ArrayLike<number>) => number[]
+    readonly optimalPolicy: (x: ArrayLike<number>) => number[]
+    readonly policyValue: (policy: (x: ArrayLike<number>) => readonly number[]) => number
+    readonly loggingValue: number
+    readonly optimalValue: number
+    readonly theta: number[][]
+    readonly bias: number[]
+  }
+>
 
 /**
  * Logged contextual-bandit data for off-policy evaluation and learning: contexts `x ~ N(0, I)`, `K` actions with
@@ -29,7 +50,7 @@ const logistic = (z: number): number => 1 / (1 + Math.exp(-z))
  * generate(loggedBandit, { knobs: { rounds: 50, actions: 3 } }).data.nActions // => 3
  * ```
  */
-export const loggedBandit: DatasetGenerator<TrajectoryData> = {
+export const loggedBandit: DatasetGenerator<TrajectoryData, LoggedBanditTruth> = {
   name: 'loggedBandit',
   kind: 'trajectories',
   description: 'Contextual bandit logs from a known softmax logging policy with Bernoulli rewards.',
@@ -225,6 +246,20 @@ function makeMdp(k: Key, layout: MdpLayout, states: number, actions: number, gam
   return { states, actions, transitions, rewards, start: toFlat(full([states], 1 / states)), gamma }
 }
 
+/** The truth of {@link offlineMdp}. */
+export type OfflineMdpTruth = Truth<
+  NoTruthFields,
+  {
+    readonly mdp: TabularMdp
+    readonly optimalQ: number[][]
+    readonly optimalPolicy: number[][]
+    readonly optimalValue: number
+    readonly behaviourPolicy: number[][]
+    readonly behaviourValue: number
+    readonly policyValue: (policy: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Offline reinforcement-learning data from a known MDP and a known behaviour policy: a random tabular MDP (Dirichlet
  * transitions, Gaussian rewards) or Strens' chain, and episodes of fixed length from an epsilon-greedy policy around
@@ -239,7 +274,7 @@ function makeMdp(k: Key, layout: MdpLayout, states: number, actions: number, gam
  * generate(offlineMdp, { knobs: { episodes: 5, horizon: 10 } }).data.rewards.shape // => [50]
  * ```
  */
-export const offlineMdp: DatasetGenerator<TrajectoryData> = {
+export const offlineMdp: DatasetGenerator<TrajectoryData, OfflineMdpTruth> = {
   name: 'offlineMdp',
   kind: 'trajectories',
   description: 'Episodes from a known tabular MDP under a known epsilon-greedy behaviour policy.',

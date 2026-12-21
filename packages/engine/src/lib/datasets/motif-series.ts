@@ -5,7 +5,7 @@
  * motifs, each copy with its own scale and offset, and the truth of which sample belongs to which motif.
  */
 
-import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/index.ts'
+import { type DatasetGenerator, type TimeSeriesData, type Truth, timeSeries } from '../data/index.ts'
 import { foldIn, normal, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -39,6 +39,20 @@ export interface MotifOccurrence {
   readonly offset: number
 }
 
+/** The truth of {@link motifSeries}. */
+export type MotifSeriesTruth = Truth<
+  {
+    readonly planted: Tensor
+    readonly labels: Tensor<'int32'>
+  },
+  {
+    readonly occurrences: MotifOccurrence[]
+    readonly motifStarts: number[][]
+    readonly motifLength: number
+    readonly motifs: Tensor
+  }
+>
+
 /**
  * A noisy series of `n` samples (more if the copies need the room) with `motifs` motifs each planted `occurrences` times at
  * non-overlapping places. A motif is a smooth
@@ -56,7 +70,7 @@ export interface MotifOccurrence {
  * generate(motifSeries, { knobs: { n: 1000, motifs: 2, occurrences: 3 } }).data.values.shape // => [1000, 1]
  * ```
  */
-export const motifSeries: DatasetGenerator<TimeSeriesData> = {
+export const motifSeries: DatasetGenerator<TimeSeriesData, MotifSeriesTruth> = {
   name: 'motifSeries',
   kind: 'timeseries',
   description: 'Noise with several motifs planted at known places, each copy with its own scale and offset.',

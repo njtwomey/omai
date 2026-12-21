@@ -7,7 +7,7 @@
  * matrix are the truth.
  */
 
-import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts'
+import { type DatasetGenerator, type RegressionData, type Truth, xy } from '../data/index.ts'
 import { pinv } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
@@ -123,6 +123,21 @@ export function cocktailPartySources(
   return { sources, kinds }
 }
 
+/** The truth of {@link cocktailParty}. */
+export type CocktailPartyTruth = Truth<
+  {
+    readonly sources: Tensor
+  },
+  {
+    readonly mixing: Tensor
+    readonly unmixing: Value
+    readonly speakers: Tensor<'float64'>
+    readonly microphones: Value
+    readonly kinds: ('melody' | 'percussion' | 'voice')[]
+    readonly samplingRate: number
+  }
+>
+
 /**
  * Sources heard in a room by microphones: speakers at random places in the unit square, a microphone near each of them and
  * `extraMicrophones` more anywhere, and the gain from a source to a microphone `1 / (distance + 0.1)`. The
@@ -139,7 +154,7 @@ export function cocktailPartySources(
  * generate(cocktailParty, { knobs: { n: 50, sources: 3, extraMicrophones: 1 } }).data.x.shape // => [50, 4]
  * ```
  */
-export const cocktailParty: DatasetGenerator<RegressionData> = {
+export const cocktailParty: DatasetGenerator<RegressionData, CocktailPartyTruth> = {
   name: 'cocktailParty',
   kind: 'regression',
   description: 'Voices, a melody and percussion heard at microphones with distance gains, the mixing as truth.',

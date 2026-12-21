@@ -4,10 +4,17 @@
  * the truth), and spatial Poisson processes on a rectangle.
  */
 
-import { type DatasetGenerator, type EventData, events, type Generated } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type EventData,
+  events,
+  type Generated,
+  type NoTruthFields,
+  type Truth,
+} from '../data/index.ts'
 import { exponential, foldIn, type Key, poisson, uniform } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { toFlat, zeros } from '../tensor/index.ts'
+import { type Tensor, toFlat, zeros } from '../tensor/index.ts'
 import { labels, matrix, stamp } from './_util.ts'
 
 /** Draw a Poisson count. */
@@ -19,6 +26,17 @@ function count(k: Key, mean: number): number {
 function uniformTimes(k: Key, n: number, horizon: number): number[] {
   return Array.from(uniform(k, [n], { low: 0, high: horizon }).data).sort((a, b) => a - b)
 }
+
+/** The truth of {@link poissonProcess}. */
+export type PoissonProcessTruth = Truth<
+  NoTruthFields,
+  {
+    readonly intensity: () => number
+    readonly compensator: (t: number) => number
+    readonly logLikelihood: number
+    readonly rate: number
+  }
+>
 
 /**
  * A homogeneous Poisson process on `[0, horizon]`: the count is Poisson with mean `rate × horizon` and the times are
@@ -34,7 +52,7 @@ function uniformTimes(k: Key, n: number, horizon: number): number[] {
  * generate(poissonProcess, { knobs: { rate: 2, horizon: 10 } }).data.window // => [0, 10]
  * ```
  */
-export const poissonProcess: DatasetGenerator<EventData> = {
+export const poissonProcess: DatasetGenerator<EventData, PoissonProcessTruth> = {
   name: 'poissonProcess',
   kind: 'events',
   description: 'A homogeneous Poisson process on [0, horizon].',
@@ -67,6 +85,17 @@ export const poissonProcess: DatasetGenerator<EventData> = {
 /** The intensity shapes of {@link inhomogeneousPoisson}. */
 export type IntensityShape = 'sinusoidal' | 'piecewise' | 'ramp'
 
+/** The truth of {@link inhomogeneousPoisson}. */
+export type InhomogeneousPoissonTruth = Truth<
+  NoTruthFields,
+  {
+    readonly intensity: (t: number) => number
+    readonly compensator: (t: number) => number
+    readonly logLikelihood: number
+    readonly shape: IntensityShape
+  }
+>
+
 /**
  * An inhomogeneous Poisson process on `[0, horizon]` drawn by Lewis-Shedler thinning, with a sinusoidal intensity
  * `base (1 + amplitude sin(2π t / period))`, a piecewise-constant intensity (rate changes at known times, also
@@ -84,7 +113,7 @@ export type IntensityShape = 'sinusoidal' | 'piecewise' | 'ramp'
  * g.truth.changepoints // => [10, 20]
  * ```
  */
-export const inhomogeneousPoisson: DatasetGenerator<EventData> = {
+export const inhomogeneousPoisson: DatasetGenerator<EventData, InhomogeneousPoissonTruth> = {
   name: 'inhomogeneousPoisson',
   kind: 'events',
   description: 'A Poisson process with a time-varying intensity, drawn by thinning.',
@@ -229,6 +258,21 @@ function hawkesTruth(
   return { intensity, logLikelihood: logLik - compensator }
 }
 
+/** The truth of {@link hawkesProcess}. */
+export type HawkesProcessTruth = Truth<
+  {
+    readonly parents: Tensor<'int32'>
+  },
+  {
+    readonly intensity: (s: number) => number
+    readonly logLikelihood: number
+    readonly branchingRatio: number
+    readonly stationaryRate: number
+    readonly mu: number
+    readonly beta: number
+  }
+>
+
 /**
  * A self-exciting Hawkes process with exponential kernel, `λ(t) = μ + Σ_{t_i < t} α β e^{-β (t - t_i)}`: each event
  * triggers on average `α` (the branching ratio, below 1 for stationarity) further events after Exp(β) delays.
@@ -247,7 +291,7 @@ function hawkesTruth(
  * generate(hawkesProcess, { knobs: { horizon: 50 } }).truth.extra?.['branchingRatio'] // => 0.5
  * ```
  */
-export const hawkesProcess: DatasetGenerator<EventData> = {
+export const hawkesProcess: DatasetGenerator<EventData, HawkesProcessTruth> = {
   name: 'hawkesProcess',
   kind: 'events',
   description: 'A self-exciting Hawkes process with an exponential kernel.',
@@ -345,6 +389,15 @@ export function multivariateHawkes(key: Key, options: MultivariateHawkesOptions)
   }
 }
 
+/** The truth of {@link spatialPoisson}. */
+export type SpatialPoissonTruth = Truth<
+  NoTruthFields,
+  {
+    readonly intensity: (x: number, y: number) => number
+    readonly expectedCount: number
+  }
+>
+
 /**
  * A spatial Poisson process on a rectangle: homogeneous, or with a Gaussian bump of intensity in the middle (drawn by
  * thinning). The truth gives the intensity at any location and its integral.
@@ -356,7 +409,7 @@ export function multivariateHawkes(key: Key, options: MultivariateHawkesOptions)
  * generate(spatialPoisson, { knobs: { width: 2, height: 1 } }).data.region // => [[0, 2], [0, 1]]
  * ```
  */
-export const spatialPoisson: DatasetGenerator<EventData> = {
+export const spatialPoisson: DatasetGenerator<EventData, SpatialPoissonTruth> = {
   name: 'spatialPoisson',
   kind: 'events',
   description: 'A Poisson point process in a rectangle, homogeneous or with a central bump of intensity.',

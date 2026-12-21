@@ -7,10 +7,11 @@
 import { maxOf } from '../base/index.ts'
 import {
   type DatasetGenerator,
-  type Generated,
   type GeneratorKnobs,
+  type NoTruthFields,
   type SequenceData,
   sequences,
+  type Truth,
 } from '../data/index.ts'
 import { solve as solveLinear } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
@@ -29,7 +30,7 @@ function task(
   targets: readonly (readonly number[])[],
   vocabulary: readonly string[],
   solve: (input: readonly number[]) => number[],
-): Generated<SequenceData> {
+) {
   return {
     data: sequences(inputs, targets, vocabulary, { padId: 0, meta: stamp(name, description, knobs) }),
     truth: {
@@ -62,12 +63,21 @@ const lengthKnobs = {
   symbols: int(2, 1000, { default: 8, label: 'alphabet size', description: 'The number of distinct symbols.' }),
 }
 
+/** The truth of {@link copyTask}, {@link reverseTask} and {@link sortTask}: the rule and a scorer of predictions. */
+export type StringTaskTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 function stringTask(
   name: string,
   description: string,
   f: (s: readonly number[]) => number[],
-): DatasetGenerator<SequenceData> {
-  const generator: DatasetGenerator<SequenceData> = {
+): DatasetGenerator<SequenceData, StringTaskTruth> {
+  const generator: DatasetGenerator<SequenceData, StringTaskTruth> = {
     name,
     kind: 'sequence',
     description,
@@ -99,7 +109,11 @@ function stringTask(
  * Array.from(data.inputs.data).join() === Array.from(data.targets.data).join() // => true
  * ```
  */
-export const copyTask: DatasetGenerator<SequenceData> = stringTask('copyTask', 'Copy the input string.', (s) => [...s])
+export const copyTask: DatasetGenerator<SequenceData, StringTaskTruth> = stringTask(
+  'copyTask',
+  'Copy the input string.',
+  (s) => [...s],
+)
 
 /**
  * The reversal task: the target is the input reversed.
@@ -112,8 +126,10 @@ export const copyTask: DatasetGenerator<SequenceData> = stringTask('copyTask', '
  * (generate(reverseTask).truth.extra?.['solve'] as (s: number[]) => number[])([2, 3, 4]) // => [4, 3, 2]
  * ```
  */
-export const reverseTask: DatasetGenerator<SequenceData> = stringTask('reverseTask', 'Reverse the input string.', (s) =>
-  [...s].reverse(),
+export const reverseTask: DatasetGenerator<SequenceData, StringTaskTruth> = stringTask(
+  'reverseTask',
+  'Reverse the input string.',
+  (s) => [...s].reverse(),
 )
 
 /**
@@ -127,8 +143,10 @@ export const reverseTask: DatasetGenerator<SequenceData> = stringTask('reverseTa
  * (generate(sortTask).truth.extra?.['solve'] as (s: number[]) => number[])([5, 2, 4]) // => [2, 4, 5]
  * ```
  */
-export const sortTask: DatasetGenerator<SequenceData> = stringTask('sortTask', 'Sort the input symbols.', (s) =>
-  [...s].sort((a, b) => a - b),
+export const sortTask: DatasetGenerator<SequenceData, StringTaskTruth> = stringTask(
+  'sortTask',
+  'Sort the input symbols.',
+  (s) => [...s].sort((a, b) => a - b),
 )
 
 /** Whether a bracket string (opening id `2b`, closing `2b + 1` relative to the first bracket token) is balanced. */
@@ -141,6 +159,15 @@ function balanced(s: readonly number[], first: number): boolean {
   }
   return stack.length === 0
 }
+
+/** The truth of {@link dyckTask}. */
+export type DyckTaskTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
 
 /**
  * Recognising a Dyck language (balanced strings of `types` kinds of brackets): half the inputs are random balanced
@@ -155,7 +182,7 @@ function balanced(s: readonly number[], first: number): boolean {
  * generate(dyckTask, { knobs: { types: 2 } }).data.vocabulary // => ['<pad>', '<sep>', 'no', 'yes', '(', ')', '[', ']']
  * ```
  */
-export const dyckTask: DatasetGenerator<SequenceData> = {
+export const dyckTask: DatasetGenerator<SequenceData, DyckTaskTruth> = {
   name: 'dyckTask',
   kind: 'sequence',
   description: 'Decide whether a string of brackets is balanced (Dyck-k recognition).',
@@ -211,6 +238,15 @@ export const dyckTask: DatasetGenerator<SequenceData> = {
   },
 }
 
+/** The truth of {@link additionTask}. */
+export type AdditionTaskTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Multi-digit addition: input `a + b` as digit tokens, target the digits of `a + b`, optionally with every number
  * written least significant digit first (which makes the carries local, a common trick for sequence models).
@@ -223,7 +259,7 @@ export const dyckTask: DatasetGenerator<SequenceData> = {
  * (generate(additionTask).truth.extra?.['solve'] as (s: number[]) => number[])([3, 4, 12, 5, 6]) // => [6, 8]
  * ```
  */
-export const additionTask: DatasetGenerator<SequenceData> = {
+export const additionTask: DatasetGenerator<SequenceData, AdditionTaskTruth> = {
   name: 'additionTask',
   kind: 'sequence',
   description: 'Add two multi-digit numbers given as digit tokens.',
@@ -275,6 +311,15 @@ export const additionTask: DatasetGenerator<SequenceData> = {
   },
 }
 
+/** The truth of {@link associativeRecall}. */
+export type AssociativeRecallTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Associative recall: a sequence of key-value pairs followed by a separator and a query key; the target is the value
  * stored with that key (keys are distinct within a sequence), the induction-head benchmark.
@@ -287,7 +332,7 @@ export const additionTask: DatasetGenerator<SequenceData> = {
  * generate(associativeRecall, { knobs: { pairs: 3 } }).data.inputs.shape[1] // => 8
  * ```
  */
-export const associativeRecall: DatasetGenerator<SequenceData> = {
+export const associativeRecall: DatasetGenerator<SequenceData, AssociativeRecallTruth> = {
   name: 'associativeRecall',
   kind: 'sequence',
   description: 'Recall the value paired with a query key earlier in the sequence.',
@@ -333,6 +378,19 @@ export const associativeRecall: DatasetGenerator<SequenceData> = {
   },
 }
 
+/** The truth of {@link parityTask}. */
+export type ParityTaskTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+    /** With a scratchpad: which target steps are supervised. */
+    readonly supervised?: readonly (readonly boolean[])[]
+    /** With a scratchpad: the step of each row that holds the answer. */
+    readonly answerIndex?: number[]
+  }
+>
+
 /**
  * Parity of a bit string: the target is the parity bit, or with `running` the parity of every prefix (a sequence
  * labelling version that is easy for recurrent and hard for attention-only models). With `scratchpad` the string is
@@ -350,7 +408,7 @@ export const associativeRecall: DatasetGenerator<SequenceData> = {
  * (generate(parityTask, { knobs: { running: true } }).truth.extra?.['solve'] as (s: number[]) => number[])([3, 3, 2]) // => [3, 2, 2]
  * ```
  */
-export const parityTask: DatasetGenerator<SequenceData> = {
+export const parityTask: DatasetGenerator<SequenceData, ParityTaskTruth> = {
   name: 'parityTask',
   kind: 'sequence',
   description: 'Compute the parity of a bit string (or of every prefix).',
@@ -426,6 +484,15 @@ export const parityTask: DatasetGenerator<SequenceData> = {
   },
 }
 
+/** The truth of {@link majorityTask}. */
+export type MajorityTaskTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Majority: a string of symbols whose target is its most frequent symbol (the smallest symbol on a tie, so the answer is
  * always defined). With two symbols and an odd length there are no ties. Counting is easy for attention (uniform
@@ -439,7 +506,7 @@ export const parityTask: DatasetGenerator<SequenceData> = {
  * (generate(majorityTask).truth.extra?.['solve'] as (s: number[]) => number[])([3, 2, 3, 3, 2]) // => [3]
  * ```
  */
-export const majorityTask: DatasetGenerator<SequenceData> = {
+export const majorityTask: DatasetGenerator<SequenceData, MajorityTaskTruth> = {
   name: 'majorityTask',
   kind: 'sequence',
   description: 'Output the most frequent symbol of a string.',
@@ -497,6 +564,17 @@ function permutationsOf(k: number): number[][] {
   return out
 }
 
+/** The truth of {@link permutationComposition}. */
+export type PermutationCompositionTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+    readonly group: number[][]
+    readonly table: number[][]
+  }
+>
+
 /**
  * Permutation composition, the state-tracking test of formal-language studies of transformers: a string of
  * permutations of `degree` elements (one token each, the permutation's rank in lexicographic order, so the first token
@@ -515,7 +593,7 @@ function permutationsOf(k: number): number[][] {
  * (generate(permutationComposition).truth.extra?.['solve'] as (s: number[]) => number[])([3, 4]) // => [5]
  * ```
  */
-export const permutationComposition: DatasetGenerator<SequenceData> = {
+export const permutationComposition: DatasetGenerator<SequenceData, PermutationCompositionTruth> = {
   name: 'permutationComposition',
   kind: 'sequence',
   description: 'Compose a string of permutations: the product, or the product of every prefix.',
@@ -578,6 +656,15 @@ export const permutationComposition: DatasetGenerator<SequenceData> = {
 /** The operations of {@link modularArithmetic}. */
 export type ModularOperation = '+' | '-' | '*' | '/'
 
+/** The truth of {@link modularArithmetic}. */
+export type ModularArithmeticTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Modular arithmetic `a op b mod p` (the grokking benchmark of Power et al., 2022): inputs `[a, op, b, =]`, target
  * `[c]`; division uses the modular inverse of `b` (so `b` is never 0 for division). With `all`, the dataset is the
@@ -591,7 +678,7 @@ export type ModularOperation = '+' | '-' | '*' | '/'
  * generate(modularArithmetic, { knobs: { modulus: 7, all: true } }).data.inputs.shape // => [49, 4]
  * ```
  */
-export const modularArithmetic: DatasetGenerator<SequenceData> = {
+export const modularArithmetic: DatasetGenerator<SequenceData, ModularArithmeticTruth> = {
   name: 'modularArithmetic',
   kind: 'sequence',
   description: 'Equations a op b = c modulo a prime p.',
@@ -667,6 +754,21 @@ export const modularArithmetic: DatasetGenerator<SequenceData> = {
   },
 }
 
+/** The truth of {@link inContextRegression}. */
+export type InContextRegressionTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+    readonly weights: number[][]
+    readonly lsPrediction: number[]
+    readonly bayesPrediction: number[]
+    readonly noiselessTarget: number[]
+    readonly binWidth: number
+    readonly decode: (t: number) => number
+  }
+>
+
 /**
  * In-context linear regression as token sequences (the transformer-theory benchmark): each task draws a weight vector
  * `w ~ N(0, I)`, then a context of `context` pairs `(x, y = w . x + noise)` and a query `x`; values are quantised to
@@ -683,7 +785,7 @@ export const modularArithmetic: DatasetGenerator<SequenceData> = {
  * generate(inContextRegression, { knobs: { n: 5, context: 4, features: 1 } }).data.inputs.shape // => [5, 9]
  * ```
  */
-export const inContextRegression: DatasetGenerator<SequenceData> = {
+export const inContextRegression: DatasetGenerator<SequenceData, InContextRegressionTruth> = {
   name: 'inContextRegression',
   kind: 'sequence',
   description: 'Random linear regression tasks written as token sequences, with least-squares and Bayes predictions.',
@@ -803,7 +905,7 @@ function alignedTask(
   supervised: readonly (readonly boolean[])[],
   vocabulary: readonly string[],
   solve: (input: readonly number[]) => number[],
-): Generated<SequenceData> {
+) {
   return {
     data: sequences(inputs, targets, vocabulary, {
       padId: 0,
@@ -839,6 +941,16 @@ function scatter(k: Key, length: number, count: number): number[] {
     .sort((a, b) => a - b)
 }
 
+/** The truth of {@link selectiveCopying}. */
+export type SelectiveCopyingTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly supervised: readonly (readonly boolean[])[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Selective copying (the task of the Mamba paper, Gu and Dao 2023, after the copying task of Arjovsky et al.): `tokens`
  * content symbols sit at random positions among noise tokens in a sequence of `length`, followed by `tokens` blank
@@ -853,7 +965,7 @@ function scatter(k: Key, length: number, count: number): number[] {
  * generate(selectiveCopying, { knobs: { length: 12, tokens: 3 } }).data.inputs.shape[1] // => 15
  * ```
  */
-export const selectiveCopying: DatasetGenerator<SequenceData> = {
+export const selectiveCopying: DatasetGenerator<SequenceData, SelectiveCopyingTruth> = {
   name: 'selectiveCopying',
   kind: 'sequence',
   description: 'Copy the content symbols scattered among noise, in order, at the end of the sequence.',
@@ -909,6 +1021,16 @@ export const selectiveCopying: DatasetGenerator<SequenceData> = {
   },
 }
 
+/** The truth of {@link inductionHeads}. */
+export type InductionHeadsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly solve: (input: readonly number[]) => number[]
+    readonly supervised: readonly (readonly boolean[])[]
+    readonly accuracy: (predicted: readonly (readonly number[])[]) => number
+  }
+>
+
 /**
  * Induction heads (the task of Olsson et al. 2022, used in the Mamba paper): a sequence of random tokens in which a
  * marker token occurs once, followed by a token; the sequence ends with the marker again and the target (at the last
@@ -923,7 +1045,7 @@ export const selectiveCopying: DatasetGenerator<SequenceData> = {
  * generate(inductionHeads, { knobs: { length: 10 } }).data.inputs.shape[1] // => 10
  * ```
  */
-export const inductionHeads: DatasetGenerator<SequenceData> = {
+export const inductionHeads: DatasetGenerator<SequenceData, InductionHeadsTruth> = {
   name: 'inductionHeads',
   kind: 'sequence',
   description: 'After a marker seen once earlier, recall the token that followed it.',

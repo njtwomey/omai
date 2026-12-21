@@ -5,12 +5,22 @@
  * the true state, and the generating model is in the truth, for checking what a hidden-state method recovers.
  */
 
-import { type ClassificationData, type DatasetGenerator, xyClasses } from '../data/index.ts'
+import { type ClassificationData, type DatasetGenerator, type Truth, xyClasses } from '../data/index.ts'
 import { type HiddenMarkovModel, hiddenMarkovModel, hmmSample } from '../pgm/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { labels, matrix, stamp } from './_util.ts'
 
 const lengthKnob = int(10, 100_000, { default: 300, label: 'length', description: 'The number of time steps.' })
+
+/** The truth of {@link dishonestCasino}. */
+export type DishonestCasinoTruth = Truth<
+  {
+    readonly states: number[]
+  },
+  {
+    readonly model: HiddenMarkovModel
+  }
+>
 
 /**
  * The occasionally dishonest casino: a fair die and a loaded one that shows a six more often than a sixth of the time;
@@ -25,7 +35,7 @@ const lengthKnob = int(10, 100_000, { default: 300, label: 'length', description
  * generate(dishonestCasino, { knobs: { length: 50 } }).data.y.shape // => [50]
  * ```
  */
-export const dishonestCasino: DatasetGenerator<ClassificationData> = {
+export const dishonestCasino: DatasetGenerator<ClassificationData, DishonestCasinoTruth> = {
   name: 'dishonestCasino',
   kind: 'classification',
   description: 'Rolls of a die the casino secretly swaps between a fair one and one loaded towards six.',
@@ -80,6 +90,16 @@ export const dishonestCasino: DatasetGenerator<ClassificationData> = {
   },
 }
 
+/** The truth of {@link regimeSwitching}. */
+export type RegimeSwitchingTruth = Truth<
+  {
+    readonly states: number[]
+  },
+  {
+    readonly model: HiddenMarkovModel
+  }
+>
+
 /**
  * A series that switches between two Gaussian regimes, a calm one around zero and an active one that sits higher and
  * wanders more, with sticky switching. `x` is the series `[n, 1]` and `y` the regime (0 calm, 1 active). The truth
@@ -93,7 +113,7 @@ export const dishonestCasino: DatasetGenerator<ClassificationData> = {
  * generate(regimeSwitching, { knobs: { length: 50 } }).data.x.shape // => [50, 1]
  * ```
  */
-export const regimeSwitching: DatasetGenerator<ClassificationData> = {
+export const regimeSwitching: DatasetGenerator<ClassificationData, RegimeSwitchingTruth> = {
   name: 'regimeSwitching',
   kind: 'classification',
   description: 'A series that switches between a calm and an active Gaussian regime.',

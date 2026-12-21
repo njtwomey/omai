@@ -6,11 +6,11 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type TimeSeriesData, timeSeries } from '../data/index.ts'
+import { type DatasetGenerator, type TimeSeriesData, type Truth, timeSeries } from '../data/index.ts'
 import { bocpd, type ConjugateModel } from '../dynamics/filtering/index.ts'
 import { foldIn, gamma, normal, poisson, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { type TensorLike, toVector } from '../tensor/index.ts'
+import { type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 import { labels, stamp, vector } from './_util.ts'
 
 /** The kinds of regime change {@link changepointSeries} generates. */
@@ -152,6 +152,29 @@ function ratioApart(value: number, previous: number | undefined, least: number):
   return value >= previous ? previous * least : previous / least
 }
 
+/** The truth of {@link changepointSeries}. */
+export type ChangepointSeriesTruth = Truth<
+  {
+    readonly segments: Tensor<'int32'>
+    readonly parameter: Tensor
+  },
+  {
+    readonly model: SegmentModel
+    readonly hazard: number
+    readonly minSegment: number
+    readonly meanGap: number
+    readonly minJump: number
+    readonly minRatio: number
+    readonly hazardFunction: (runLength: number) => number
+    readonly segments: {
+      readonly start: number
+      readonly end: number
+      readonly parameters: Record<string, number>
+    }[]
+    readonly bocpd: () => BocpdResult
+  }
+>
+
 /**
  * Tunable changepoint series for detection methods (BOCPD, PELT, binary segmentation): once a segment has
  * `minSegment` steps, a new one starts before each step with probability `hazard` (so segment lengths are
@@ -169,7 +192,7 @@ function ratioApart(value: number, previous: number | undefined, least: number):
  * generate(changepointSeries, { knobs: { n: 100, kind: 'rate' } }).data.values.shape // => [100, 1]
  * ```
  */
-export const changepointSeries: DatasetGenerator<TimeSeriesData> = {
+export const changepointSeries: DatasetGenerator<TimeSeriesData, ChangepointSeriesTruth> = {
   name: 'changepointSeries',
   kind: 'timeseries',
   description:
