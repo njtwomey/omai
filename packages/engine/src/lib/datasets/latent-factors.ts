@@ -5,7 +5,7 @@
  * disentanglement metric can intervene on one factor and observe the images.
  */
 
-import { type DatasetGenerator, type ImageData, images } from '../data/index.ts'
+import { type DatasetGenerator, type ImageData, images, type Truth } from '../data/index.ts'
 import { foldIn, type Key, randint } from '../random/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
@@ -74,6 +74,27 @@ function renderLevels(levels: TensorLike, counts: readonly number[], size: numbe
   return primalOf(reshape(pixels, [-1, size, size, 1])) as Tensor
 }
 
+/** The truth of {@link latentFactors}. */
+export type LatentFactorsTruth = Truth<
+  {
+    readonly levels: Tensor<'int32'>
+  },
+  {
+    readonly factors: readonly ['positionX', 'positionY', 'scale', 'orientation']
+    readonly levelCounts: number[]
+    readonly render: (rows: TensorLike) => Tensor
+    readonly sampleWithFixed: (
+      key: Key,
+      count: number,
+      factor: (typeof latentFactorNames)[number],
+      level: number,
+    ) => {
+      readonly images: Tensor
+      readonly levels: Tensor<'int32'>
+    }
+  }
+>
+
 /**
  * Images from latent factors on a grid: the horizontal and vertical position, the scale and the orientation of a blob or
  * a square (twice as long as wide), each with its own number of levels and drawn uniformly and independently per image.
@@ -89,7 +110,7 @@ function renderLevels(levels: TensorLike, counts: readonly number[], size: numbe
  * generate(latentFactors, { knobs: { n: 6, size: 16 } }).data.images.shape // => [6, 16, 16, 1]
  * ```
  */
-export const latentFactors: DatasetGenerator<ImageData> = {
+export const latentFactors: DatasetGenerator<ImageData, LatentFactorsTruth> = {
   name: 'latentFactors',
   kind: 'image',
   description: 'Blobs or squares rendered from position, scale and orientation factors on a grid of levels.',

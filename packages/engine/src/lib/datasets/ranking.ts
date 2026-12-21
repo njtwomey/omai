@@ -10,7 +10,9 @@ import {
   type DatasetRef,
   type InteractionData,
   interactions,
+  type NoTruthFields,
   parseCsv,
+  type Truth,
   unzip,
 } from '../data/index.ts'
 import { categorical, foldIn, gumbel, type Key, normal, permutation, poisson, uniform } from '../random/index.ts'
@@ -46,6 +48,22 @@ function dotRow(a: Float64Array, i: number, b: Float64Array, j: number, rank: nu
   return s
 }
 
+/** The truth of {@link lowRankRatings}. */
+export type LowRankRatingsTruth = Truth<
+  {
+    readonly userFactors: Float64Array
+    readonly itemFactors: Float64Array
+    readonly userBias: Float64Array
+    readonly itemBias: Float64Array
+  },
+  {
+    readonly expected: (user: number, item: number) => number
+    readonly globalMean: number
+    readonly rank: number
+    readonly observationProbability: number[]
+  }
+>
+
 /**
  * Explicit ratings with low-rank truth (the matrix-completion setting): `rating = mu + b_user + b_item + u·v + noise`
  * with rank-`rank` factors, rounded and clipped to the 1 to 5 scale when `discrete`, and observed either completely at
@@ -60,7 +78,7 @@ function dotRow(a: Float64Array, i: number, b: Float64Array, j: number, rank: nu
  * generate(lowRankRatings, { knobs: { users: 20, items: 30 } }).data.nItems // => 30
  * ```
  */
-export const lowRankRatings: DatasetGenerator<InteractionData> = {
+export const lowRankRatings: DatasetGenerator<InteractionData, LowRankRatingsTruth> = {
   name: 'lowRankRatings',
   kind: 'interactions',
   description: 'User-item ratings from a low-rank model with biases, observed at random or not at random.',
@@ -161,6 +179,20 @@ export function ratingCuts(categories: number, firstCut: number, spacing: number
   return add(firstCut, concat([full([1], 0), cumsum(gaps)])) as Tensor
 }
 
+/** The truth of {@link ordinalRatings}. */
+export type OrdinalRatingsTruth = Truth<
+  {
+    readonly quality: Tensor
+    readonly generosity: Tensor
+    readonly score: Tensor
+  },
+  {
+    readonly cuts: Tensor
+    readonly categories: number
+    readonly noiseSd: number
+  }
+>
+
 /**
  * Ratings on a scale of 1 to `categories` given by raters of different generosity to items of different quality, with the ordered
  * probit as the generating model: the latent score of a rating is the item's quality plus the rater's generosity plus standard normal
@@ -176,7 +208,7 @@ export function ratingCuts(categories: number, firstCut: number, spacing: number
  * generate(ordinalRatings, { knobs: { raters: 10, items: 12, density: 1 } }).data.nItems // => 12
  * ```
  */
-export const ordinalRatings: DatasetGenerator<InteractionData> = {
+export const ordinalRatings: DatasetGenerator<InteractionData, OrdinalRatingsTruth> = {
   name: 'ordinalRatings',
   kind: 'interactions',
   description:
@@ -279,6 +311,18 @@ function clickKnobs(): DictSpace {
   })
 }
 
+/** The truth of {@link clickLogs}. */
+export type ClickLogsTruth = Truth<
+  {
+    readonly relevance: Float64Array
+  },
+  {
+    readonly examination: number[] | undefined
+    readonly model: string
+    readonly placement: Float64Array
+  }
+>
+
 /**
  * Click logs from a stochastic logging policy and a known click model, for unbiased learning to rank and off-policy
  * evaluation. Each session shows `listLength` items ranked by a Plackett-Luce policy (Gumbel-perturbed scores
@@ -295,7 +339,7 @@ function clickKnobs(): DictSpace {
  * generate(clickLogs, { knobs: { sessions: 10, listLength: 5 } }).data.positions?.shape // => [50]
  * ```
  */
-export const clickLogs: DatasetGenerator<InteractionData> = {
+export const clickLogs: DatasetGenerator<InteractionData, ClickLogsTruth> = {
   name: 'clickLogs',
   kind: 'interactions',
   description: 'Ranked lists shown by a stochastic logging policy with clicks from a position-based or cascade model.',
@@ -367,6 +411,17 @@ export const clickLogs: DatasetGenerator<InteractionData> = {
   },
 }
 
+/** The truth of {@link implicitFeedback}. */
+export type ImplicitFeedbackTruth = Truth<
+  {
+    readonly userFactors: Float64Array
+    readonly itemFactors: Float64Array
+  },
+  {
+    readonly rate: (a: number, b: number) => number
+  }
+>
+
 /**
  * Implicit feedback (consumption counts) from Poisson matrix factorisation: `count ~ Poisson(sum_r theta_ur beta_ir)`
  * with gamma-distributed non-negative factors; zero counts are not logged, as in play counts or purchases. The truth
@@ -380,7 +435,7 @@ export const clickLogs: DatasetGenerator<InteractionData> = {
  * generate(implicitFeedback, { knobs: { users: 10, items: 10 } }).data.nUsers // => 10
  * ```
  */
-export const implicitFeedback: DatasetGenerator<InteractionData> = {
+export const implicitFeedback: DatasetGenerator<InteractionData, ImplicitFeedbackTruth> = {
   name: 'implicitFeedback',
   kind: 'interactions',
   description: 'Consumption counts from Poisson matrix factorisation with gamma factors; zeros are unobserved.',
@@ -428,6 +483,15 @@ export const implicitFeedback: DatasetGenerator<InteractionData> = {
   },
 }
 
+/** The truth of {@link zipfianCatalogue}. */
+export type ZipfianCatalogueTruth = Truth<
+  NoTruthFields,
+  {
+    readonly itemPopularity: number[]
+    readonly userActivity: number[]
+  }
+>
+
 /**
  * Interactions with a Zipfian (long-tail) catalogue: item `i` (0-based popularity rank) is chosen with probability
  * proportional to `(i + 1)^-s`, and users by their own Zipfian activity, the popularity skew behind cold-start and
@@ -440,7 +504,7 @@ export const implicitFeedback: DatasetGenerator<InteractionData> = {
  * generate(zipfianCatalogue, { knobs: { interactions: 100 } }).data.values.shape // => [100]
  * ```
  */
-export const zipfianCatalogue: DatasetGenerator<InteractionData> = {
+export const zipfianCatalogue: DatasetGenerator<InteractionData, ZipfianCatalogueTruth> = {
   name: 'zipfianCatalogue',
   kind: 'interactions',
   description: 'Interactions whose items and users follow Zipf popularity laws.',

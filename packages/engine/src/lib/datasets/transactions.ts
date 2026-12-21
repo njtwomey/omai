@@ -4,10 +4,22 @@
  * expected supports as the truth.
  */
 
-import { type CorpusData, corpus, type DatasetGenerator } from '../data/index.ts'
+import { type CorpusData, corpus, type DatasetGenerator, type NoTruthFields, type Truth } from '../data/index.ts'
 import { foldIn, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { stamp } from './_util.ts'
+
+/** The truth of {@link plantedTransactions}. */
+export type PlantedTransactionsTruth = Truth<
+  NoTruthFields,
+  {
+    readonly patterns: number[][]
+    readonly patternProbabilities: number[]
+    readonly background: number
+    readonly expectedSupport: (itemset: readonly number[]) => number
+    readonly supportCount: (itemset: readonly number[]) => number
+  }
+>
 
 /**
  * Transactions with planted itemsets: each of `patterns` itemsets (of 2 to `maxSize` items) is added to a basket with
@@ -24,7 +36,7 @@ import { stamp } from './_util.ts'
  * generate(plantedTransactions, { knobs: { transactions: 50, patterns: 2 } }).data.tokens?.length // => 50
  * ```
  */
-export const plantedTransactions: DatasetGenerator<CorpusData> = {
+export const plantedTransactions: DatasetGenerator<CorpusData, PlantedTransactionsTruth> = {
   name: 'plantedTransactions',
   kind: 'corpus',
   description: 'Baskets with planted frequent itemsets among background items, with exact expected supports.',

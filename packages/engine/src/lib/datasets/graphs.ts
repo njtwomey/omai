@@ -8,6 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
+  type BareTruth,
   type DatasetGenerator,
   type DatasetMeta,
   type Generated,
@@ -15,7 +16,9 @@ import {
   type GraphRecord,
   graphData,
   graphRecord,
+  type NoTruthFields,
   type TripleData,
+  type Truth,
   triples,
 } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, poisson, randint, uniform } from '../random/index.ts'
@@ -166,7 +169,7 @@ function contextualBlockModel(
   mu: number,
   direction: 'random' | 'axis',
   meta: Partial<DatasetMeta>,
-): Generated<GraphData> {
+) {
   const n = blocks.length
   const edges = sbmEdges(foldIn(k, 1), blocks, (a, b) => (a === b ? pIn : pOut))
   const means = Array.from({ length: nBlocks }, (_, c) => {
@@ -284,6 +287,17 @@ export function blockModelProbabilities(options: BlockModelDegreeOptions): { pIn
   return { pIn, pOut }
 }
 
+/** The truth of {@link contextualSbm}. */
+export type ContextualSbmTruth = Truth<
+  NoTruthFields,
+  {
+    readonly pIn: number
+    readonly pOut: number
+    readonly featureMeans: number[][]
+    readonly mu: number
+  }
+>
+
 /**
  * A contextual stochastic block model (Deshpande et al., 2018): `blocks` equal communities, edges with probability
  * `p_in` within and `p_out` between communities (set by the average degree and the signal `lambda`), and node
@@ -300,7 +314,7 @@ export function blockModelProbabilities(options: BlockModelDegreeOptions): { pIn
  * generate(contextualSbm, { knobs: { nodes: 60, features: 4 } }).data.graphs[0]?.nodeFeatures?.shape // => [60, 4]
  * ```
  */
-export const contextualSbm: DatasetGenerator<GraphData> = {
+export const contextualSbm: DatasetGenerator<GraphData, ContextualSbmTruth> = {
   name: 'contextualSbm',
   kind: 'graph',
   description: 'A stochastic block model with Gaussian node features that depend on the community.',
@@ -530,7 +544,7 @@ export function familyGraph(
  * generate(graphFamilies, { knobs: { graphs: 20 } }).data.classes?.length // => 10
  * ```
  */
-export const graphFamilies: DatasetGenerator<GraphData> = {
+export const graphFamilies: DatasetGenerator<GraphData, BareTruth> = {
   name: 'graphFamilies',
   kind: 'graph',
   description: 'Random graphs from ten families, labelled by family.',
@@ -612,7 +626,7 @@ const MOTIFS: readonly (readonly (readonly [number, number])[])[] = [
  * stackGraphs(data.graphs).shape // => [6, 12, 13]
  * ```
  */
-export const motifGraphs: DatasetGenerator<GraphData> = {
+export const motifGraphs: DatasetGenerator<GraphData, BareTruth> = {
   name: 'motifGraphs',
   kind: 'graph',
   description: 'Random trees carrying a house or a complete bipartite motif, with equal degrees in both classes.',
@@ -663,7 +677,7 @@ export const motifGraphs: DatasetGenerator<GraphData> = {
  * generate(cycleSplitGraphs, { knobs: { graphs: 4 } }).data.classes // => ['one cycle', 'two cycles']
  * ```
  */
-export const cycleSplitGraphs: DatasetGenerator<GraphData> = {
+export const cycleSplitGraphs: DatasetGenerator<GraphData, BareTruth> = {
   name: 'cycleSplitGraphs',
   kind: 'graph',
   description: 'Graphs that are one cycle or two cycles of half the length, every node of degree two.',
@@ -710,7 +724,7 @@ export const cycleSplitGraphs: DatasetGenerator<GraphData> = {
  * generate(communityGraphs, { knobs: { graphs: 4 } }).data.graphs[0]?.nNodes // => 24
  * ```
  */
-export const communityGraphs: DatasetGenerator<GraphData> = {
+export const communityGraphs: DatasetGenerator<GraphData, BareTruth> = {
   name: 'communityGraphs',
   kind: 'graph',
   description: 'Block-model graphs of two or three communities with the same expected degree.',
@@ -770,6 +784,17 @@ function propertiesOf(edges: readonly (readonly [number, number])[], n: number):
   }
 }
 
+/** The truth of {@link graphProperties}. */
+export type GraphPropertiesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly edges: number[]
+    readonly triangles: number[]
+    readonly meanDegree: number[]
+    readonly maxDegree: number[]
+  }
+>
+
 /**
  * Graph regression with exact answers: random graphs of varied size and density, the target one of their edges,
  * triangles, average degree or highest degree. Each asks something else of a network's pooling: a sum counts edges, a
@@ -784,7 +809,7 @@ function propertiesOf(edges: readonly (readonly [number, number])[], n: number):
  * data.graphLabels?.shape // => [5]
  * ```
  */
-export const graphProperties: DatasetGenerator<GraphData> = {
+export const graphProperties: DatasetGenerator<GraphData, GraphPropertiesTruth> = {
   name: 'graphProperties',
   kind: 'graph',
   description: 'Random graphs of varied size and density with a counted property as the target.',
@@ -879,6 +904,16 @@ export function smallMolecules(): Generated<GraphData> {
 
 const RELATIONS = ['parentOf', 'childOf', 'spouseOf', 'siblingOf', 'grandparentOf', 'auntOrUncleOf'] as const
 
+/** The truth of {@link kinshipTriples}. */
+export type KinshipTriplesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly allTriples: [number, number, number][]
+    readonly heldOut: [number, number, number][]
+    readonly rules: string[]
+  }
+>
+
 /**
  * Knowledge-graph triples from random family trees with planted rules (kinship-style link prediction): couples have
  * Poisson numbers of children over several generations, and the relations `parentOf`, `childOf`, `spouseOf`,
@@ -893,7 +928,7 @@ const RELATIONS = ['parentOf', 'childOf', 'spouseOf', 'siblingOf', 'grandparentO
  * generate(kinshipTriples).data.relationNames.length // => 6
  * ```
  */
-export const kinshipTriples: DatasetGenerator<TripleData> = {
+export const kinshipTriples: DatasetGenerator<TripleData, KinshipTriplesTruth> = {
   name: 'kinshipTriples',
   kind: 'triples',
   description: 'Family-tree triples whose relations follow fixed rules, partly observed.',

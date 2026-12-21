@@ -6,9 +6,9 @@ omai-engine/causal	186	00b8acf03ae8
 omai-engine/cluster	341	4b19bbb47ea9
 omai-engine/context	12	bfe23b3a164d
 omai-engine/covariance	253	b9afc70e3e83
-omai-engine/data	285	557c0e1bea4d
+omai-engine/data	288	c85719af58c2
 omai-engine/data-check	18	4dbbd87eeddf
-omai-engine/datasets	449	fd04fb683f62
+omai-engine/datasets	603	1ff1f8023e33
 omai-engine/datasets/outlines	17	1056028e3200
 omai-engine/decomposition	269	0d3612190fef
 omai-engine/distances	50	4481fd5d3da0
@@ -78,7 +78,7 @@ omai-engine/problems	58	3447c23ceafe
 omai-engine/probprog	619	80c6368b7acb
 omai-engine/probprog/ep	68	6a2ed62825cc
 omai-engine/probprog/inference	216	840479f03812
-omai-engine/probprog/methods	99	19a35a5de00e
+omai-engine/probprog/methods	100	ea8586a18962
 omai-engine/probprog/model	166	3fa8e69f6299
 omai-engine/probprog/model/dists	43	104c99efc22b
 omai-engine/probprog/models	171	24882bf4d106
@@ -135,4 +135,4 @@ omai-render/svg	19	a4f48bae4403
 omai-render/theme	56	5317a59dd0cd
 omai-render/trace	25	715f5db4ef49
 omai-render/views	304	ccbecd319fa9
-total	27563	63d4109ce640
+total	27721	634ce83fd514

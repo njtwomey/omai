@@ -537,6 +537,23 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   guide narrower than the posterior from one that is wide but light-tailed. Against: a check costs 256 more particles every
   100 steps (about a sixth of a 16-particle run), it waits for step 100, and a fit that is wide but wrong (two particles,
   seed 1: mean 1.6, spread 1.5 times) still completes; the existing sandwich test passes, its run now ended by this test.
+- Typed truth for every generator. All 167 generators of `lib/datasets` (none is registered from another domain)
+  now declare their truth type: 153 more (besides `seasonalSeries` and `survivalData`) name their latents and
+  further facts in an exported `<Name>Truth` beside the generator (`Truth<Latents, Extra>`, the fields read off what each generator returns, with knob pass-throughs given
+  their knob's type), `copyTask`, `reverseTask` and `sortTask` share `StringTaskTruth`, and the 9 that fill
+  neither (four graph families, Friedman 1 to 3, XOR, Hastie 10.2) are `BareTruth`. `data` gained `NoTruthFields` (a side with no
+  field to read) and `BareTruth`, and `generate` takes the generator as one type parameter and returns
+  `Generated<DataOf<G>, TruthOf<G>>`, so a list of different generators (`for (const g of [swissRoll, torus])`) still
+  type-checks, with the union of their truths. The shared helpers pass the type through instead of erasing it:
+  `finish` and `clustered` (classification, clustering), `withLazyBayesError`, `curveData` and `manifoldData` are
+  generic in what they add, and the local truths are `satisfies Truth` instead of `: Truth`. Decision: one exported
+  alias per generator, not a registry by name. For: `generate(twoViews).truth.extra?.loadingsA` is a `Tensor` with no
+  cast, a wrong field name is a compile error (it found none in the apps or examples), and every catalogue still holds
+  them all, since a typed generator is a `DatasetGenerator` of the open truth. Against: 154 more exported types on
+  `omai-engine/datasets`, and code that read the open record with `const extra = truth.extra ?? {}` now gets `{}`; ten
+  test files and `testing/rules.ts` were changed for that (annotating such a record as `TruthRecord`, or reading the
+  typed field), with no change to what they check. Engine, render, meta, site, pocs and root tsc pass; the 52 test files
+  of the touched code pass (447 tests), and the 268 examples of the changed files.
 
 Still open:
 - The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,

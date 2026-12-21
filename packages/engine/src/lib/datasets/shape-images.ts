@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type ImageData, images } from '../data/index.ts'
+import { type DatasetGenerator, type ImageData, images, type Truth } from '../data/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import {
@@ -152,6 +152,21 @@ function kindsOf(key: Key, n: number): Value {
   return randint(key, [n], 0, 3)
 }
 
+/** The truth of {@link shapeTexture}. */
+export type ShapeTextureTruth = Truth<
+  {
+    readonly clean: Tensor
+    readonly mask: Tensor
+    readonly texture: Tensor<'int32'>
+    readonly specs: Tensor
+  },
+  {
+    readonly agreement: number
+    readonly agrees: Tensor<'int32'>
+    readonly textureNames: ('checks' | 'dots' | 'stripes')[]
+  }
+>
+
 /**
  * Shapes filled with a texture, to ask whether a classifier reads the shape or the texture. Each image has one circle,
  * square or triangle (the label) at a random place, size and angle, filled with stripes, checks or dots (the texture) on
@@ -169,7 +184,7 @@ function kindsOf(key: Key, n: number): Value {
  * generate(shapeTexture, { knobs: { n: 6, size: 16 } }).data.images.shape // => [6, 16, 16, 1]
  * ```
  */
-export const shapeTexture: DatasetGenerator<ImageData> = {
+export const shapeTexture: DatasetGenerator<ImageData, ShapeTextureTruth> = {
   name: 'shapeTexture',
   kind: 'image',
   description:
@@ -222,6 +237,18 @@ export const shapeTexture: DatasetGenerator<ImageData> = {
   },
 }
 
+/** The truth of {@link pairedShapes}. */
+export type PairedShapesTruth = Truth<
+  {
+    readonly clean: Tensor
+    readonly kinds: Tensor<'int32'>
+    readonly specs: Tensor
+  },
+  {
+    readonly shapeNames: ('circle' | 'square' | 'triangle')[]
+  }
+>
+
 /**
  * Pairs of shapes with the label "same shape": two channels per example, each a circle, square or triangle at its own
  * random place, size and angle, labelled 1 when the two are of the same kind and 0 when they differ. The poses are
@@ -237,7 +264,7 @@ export const shapeTexture: DatasetGenerator<ImageData> = {
  * generate(pairedShapes, { knobs: { n: 5, size: 16 } }).data.images.shape // => [5, 16, 16, 2]
  * ```
  */
-export const pairedShapes: DatasetGenerator<ImageData> = {
+export const pairedShapes: DatasetGenerator<ImageData, PairedShapesTruth> = {
   name: 'pairedShapes',
   kind: 'image',
   description: 'Two shapes in independent poses per example, labelled the same kind or not.',

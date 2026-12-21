@@ -4,7 +4,7 @@
  * contrastive image-text alignment, captioning and visual question answering at toy scale.
  */
 
-import { type DatasetGenerator, type ImageData, images } from '../data/index.ts'
+import { type DatasetGenerator, type ImageData, images, type NoTruthFields, type Truth } from '../data/index.ts'
 import { foldIn, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { fromStorage } from '../tensor/index.ts'
@@ -68,6 +68,20 @@ function questions(objects: readonly SceneObject[]): SceneQuestion[] {
   return out
 }
 
+/** The truth of {@link captionedShapes}. */
+export type CaptionedShapesTruth = Truth<
+  NoTruthFields,
+  {
+    readonly scenes: SceneObject[][]
+    readonly captions: string[]
+    readonly questions: SceneQuestion[][]
+    readonly vocabulary: string[]
+    readonly shapes: ('circle' | 'square' | 'triangle')[]
+    readonly colours: ('blue' | 'green' | 'red' | 'yellow')[]
+    readonly cells: ('bottom left' | 'bottom right' | 'top left' | 'top right')[]
+  }
+>
+
 /**
  * Captioned scenes: RGB images of one to `maxObjects` coloured shapes (circle, square, triangle; red, green, blue,
  * yellow) in distinct cells of a two by two grid, with a caption from a template grammar and questions with answers. The
@@ -82,7 +96,7 @@ function questions(objects: readonly SceneObject[]): SceneQuestion[] {
  * (generate(captionedShapes, { knobs: { n: 3 } }).truth.extra?.['captions'] as string[]).length // => 3
  * ```
  */
-export const captionedShapes: DatasetGenerator<ImageData> = {
+export const captionedShapes: DatasetGenerator<ImageData, CaptionedShapesTruth> = {
   name: 'captionedShapes',
   kind: 'image',
   description: 'Scenes of coloured shapes with template captions and questions, the attributes as truth.',

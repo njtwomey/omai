@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { linkageTables } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
 import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
@@ -74,7 +74,7 @@ describe('Fellegi-Sunter on two planted tables', () => {
     key: key(3),
     knobs: { entities: 400, overlap: 0.6, extras: 80, typoRate: 0.05 },
   })
-  const extra = truth.extra ?? {}
+  const extra: TruthRecord = truth.extra ?? {}
   const nLeft = extra['nLeft'] as number
   const records = (data.documents ?? []).map((d) => d.split('|'))
   const left = records.slice(0, nLeft)

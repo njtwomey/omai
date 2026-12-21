@@ -5,7 +5,15 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type DatasetGenerator, type DatasetRef, gunzip, type ImageData, images } from '../data/index.ts'
+import {
+  type DatasetGenerator,
+  type DatasetRef,
+  gunzip,
+  type ImageData,
+  images,
+  type NoTruthFields,
+  type Truth,
+} from '../data/index.ts'
 import { foldIn, normal, randint, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
@@ -27,6 +35,14 @@ import { stamp } from './_util.ts'
 
 const SHAPE_CLASSES = ['circle', 'square', 'triangle'] as const
 
+/** The truth of {@link shapes}. */
+export type ShapesTruth = Truth<
+  {
+    readonly clean: Tensor<'float64'>
+  },
+  NoTruthFields
+>
+
 /**
  * Images of simple shapes (circles, squares and triangles, rotated, at random positions and sizes) on a dark
  * background with optional pixel noise: one shape per image for classification (labels) or several for detection and
@@ -40,7 +56,7 @@ const SHAPE_CLASSES = ['circle', 'square', 'triangle'] as const
  * generate(shapes, { knobs: { n: 4, size: 16 } }).data.images.shape // => [4, 16, 16, 1]
  * ```
  */
-export const shapes: DatasetGenerator<ImageData> = {
+export const shapes: DatasetGenerator<ImageData, ShapesTruth> = {
   name: 'shapes',
   kind: 'image',
   description: 'Circles, squares and triangles with boxes and masks.',
@@ -152,6 +168,14 @@ export function digitFont(): Tensor {
   return tensor(FONT.map((rows) => rows.map((r) => Array.from(r, Number))))
 }
 
+/** The truth of {@link digitGlyphs}. */
+export type DigitGlyphsTruth = Truth<
+  {
+    readonly clean: Tensor<'float64'>
+  },
+  NoTruthFields
+>
+
 /**
  * Digit glyphs: the digits 0 to 9 from a 5 by 7 bitmap font, drawn with random scale, shift and slant and pixel noise,
  * a cheap MNIST-like task whose clean images are known (`truth.latents.clean`).
@@ -163,7 +187,7 @@ export function digitFont(): Tensor {
  * generate(digitGlyphs, { knobs: { n: 10 } }).data.classes?.length // => 10
  * ```
  */
-export const digitGlyphs: DatasetGenerator<ImageData> = {
+export const digitGlyphs: DatasetGenerator<ImageData, DigitGlyphsTruth> = {
   name: 'digitGlyphs',
   kind: 'image',
   description: 'Bitmap-font digits with random scale, shift, slant and noise.',
@@ -222,6 +246,17 @@ export const digitGlyphs: DatasetGenerator<ImageData> = {
   },
 }
 
+/** The truth of {@link barsAndStripes}. */
+export type BarsAndStripesTruth = Truth<
+  {
+    readonly bits: number[]
+  },
+  {
+    readonly patterns: number
+    readonly logProbability: number
+  }
+>
+
 /**
  * MacKay's bars and stripes: `side` by `side` binary images in which every row is all on or all off (bars) or every
  * column is (stripes). With `all`, the dataset is every distinct pattern (`2^(side+1) - 2` of them, the blank and full
@@ -236,7 +271,7 @@ export const digitGlyphs: DatasetGenerator<ImageData> = {
  * generate(barsAndStripes, { knobs: { side: 3, all: true } }).data.images.shape // => [14, 3, 3, 1]
  * ```
  */
-export const barsAndStripes: DatasetGenerator<ImageData> = {
+export const barsAndStripes: DatasetGenerator<ImageData, BarsAndStripesTruth> = {
   name: 'barsAndStripes',
   kind: 'image',
   description: 'Binary images whose rows (bars) or columns (stripes) are each all on or all off.',
@@ -289,6 +324,16 @@ export const barsAndStripes: DatasetGenerator<ImageData> = {
   },
 }
 
+/** The truth of {@link geometricScenes}. */
+export type GeometricScenesTruth = Truth<
+  {
+    readonly edges: Tensor<'bool'>
+    readonly corners: number[][][]
+    readonly clean: Tensor<'float64'>
+  },
+  NoTruthFields
+>
+
 /**
  * Geometric scenes for edge and corner detectors: rectangles and triangles of distinct grey levels drawn over each
  * other on a background, with the exact edge map (pixels whose region differs from a 4-neighbour's) and the visible
@@ -302,7 +347,7 @@ export const barsAndStripes: DatasetGenerator<ImageData> = {
  * generate(geometricScenes, { knobs: { n: 2, size: 32 } }).data.masks?.shape // => [2, 32, 32]
  * ```
  */
-export const geometricScenes: DatasetGenerator<ImageData> = {
+export const geometricScenes: DatasetGenerator<ImageData, GeometricScenesTruth> = {
   name: 'geometricScenes',
   kind: 'image',
   description: 'Overlapping rectangles and triangles with exact edges and corners.',
@@ -398,6 +443,14 @@ export const geometricScenes: DatasetGenerator<ImageData> = {
   },
 }
 
+/** The truth of {@link zonePlate}. */
+export type ZonePlateTruth = Truth<
+  {
+    readonly frequency: Tensor
+  },
+  NoTruthFields
+>
+
 /**
  * A zone plate: rings that crowd together from the centre outwards, the standard test picture for resampling and
  * filtering. The local frequency at a pixel is proportional to its distance from the centre, so a resize without
@@ -415,7 +468,7 @@ export const geometricScenes: DatasetGenerator<ImageData> = {
  * d.truth.latents?.['frequency'] !== undefined // => true
  * ```
  */
-export const zonePlate: DatasetGenerator<ImageData> = {
+export const zonePlate: DatasetGenerator<ImageData, ZonePlateTruth> = {
   name: 'zonePlate',
   kind: 'image',
   description: 'Rings whose spacing tightens outwards, to show what resampling keeps and what it aliases.',

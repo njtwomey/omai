@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generate } from '../data/index.ts'
+import { generate, type TruthRecord } from '../data/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { analogyCorpus, linkageTables, plantedRelations } from './index.ts'
@@ -9,7 +9,7 @@ describe('analogyCorpus', () => {
     key: key(1),
     knobs: { concepts: 4, attributes: 3, sentences: 500 },
   })
-  const extra = truth.extra ?? {}
+  const extra: TruthRecord = truth.extra ?? {}
 
   it('has one target per sentence, drawn from the concept-attribute grid', () => {
     expect(data.documents?.length).toBe(500)
@@ -45,7 +45,7 @@ describe('analogyCorpus', () => {
 
 describe('plantedRelations', () => {
   const { data, truth } = generate(plantedRelations, { key: key(2), knobs: { groups: 3, perGroup: 8, heldOut: 0.4 } })
-  const extra = truth.extra ?? {}
+  const extra: TruthRecord = truth.extra ?? {}
   const all = extra['allTriples'] as [number, number, number][]
   const test = extra['heldOut'] as [number, number, number][]
   const train = Array.from(
@@ -91,7 +91,7 @@ describe('linkageTables', () => {
     key: key(3),
     knobs: { entities: 60, overlap: 0.5, extras: 10, typoRate: 0.05 },
   })
-  const extra = truth.extra ?? {}
+  const extra: TruthRecord = truth.extra ?? {}
 
   it('has the known matches under the same label', () => {
     const nLeft = extra['nLeft'] as number

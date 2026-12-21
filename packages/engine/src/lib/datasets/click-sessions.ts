@@ -5,10 +5,22 @@
  * and cascade models), whose logging policy it replaces by uniformly random lists.
  */
 
-import { type DatasetGenerator, type InteractionData, interactions } from '../data/index.ts'
+import { type DatasetGenerator, type InteractionData, interactions, type Truth } from '../data/index.ts'
 import { foldIn, permutation, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
 import { stamp } from './_util.ts'
+
+/** The truth of {@link dbnClickLogs}. */
+export type DbnClickLogsTruth = Truth<
+  {
+    readonly attractiveness: Float64Array
+    readonly satisfaction: Float64Array
+  },
+  {
+    readonly continuation: number
+    readonly model: string
+  }
+>
 
 /**
  * Click sessions from a dynamic Bayesian network (Chapelle and Zhang 2009). Each item has an attractiveness `a` and a
@@ -24,7 +36,7 @@ import { stamp } from './_util.ts'
  * generate(dbnClickLogs, { knobs: { sessions: 10, listLength: 5 } }).data.positions?.shape // => [50]
  * ```
  */
-export const dbnClickLogs: DatasetGenerator<InteractionData> = {
+export const dbnClickLogs: DatasetGenerator<InteractionData, DbnClickLogsTruth> = {
   name: 'dbnClickLogs',
   kind: 'interactions',
   description:

@@ -4,10 +4,10 @@
  * under the TrueSkill (Thurstone) performance model, each with the true skills.
  */
 
-import { type ComparisonData, comparisons, type DatasetGenerator, type Generated } from '../data/index.ts'
+import { type ComparisonData, comparisons, type DatasetGenerator, type Generated, type Truth } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, randint, uniform } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { fromStorage } from '../tensor/index.ts'
+import { fromStorage, type Tensor } from '../tensor/index.ts'
 import { stamp, vector } from './_util.ts'
 
 const ELO = 400 / Math.LN10
@@ -42,6 +42,26 @@ function outcome(u: number, p: { win: number; draw: number }): [number, number] 
   return [1, 0]
 }
 
+/** The truth of {@link eloGames}. */
+export type EloGamesTruth = Truth<
+  {
+    readonly skills: Tensor
+    readonly skillPaths: Float64Array[]
+  },
+  {
+    readonly probabilities: (
+      si: number,
+      sj: number,
+    ) => {
+      readonly win: number
+      readonly draw: number
+      readonly loss: number
+    }
+    readonly logLikelihood: number
+    readonly scale: string
+  }
+>
+
 /**
  * Chess-like pairwise games between players with latent skills on the Elo scale: skills `N(0, spread²)` (optionally
  * drifting as random walks), random pairings, and outcomes by the Davidson-Bradley-Terry model, where `P(i beats j) ∝
@@ -56,7 +76,7 @@ function outcome(u: number, p: { win: number; draw: number }): [number, number] 
  * generate(eloGames, { knobs: { players: 8, games: 40 } }).data.participants.shape // => [40, 2]
  * ```
  */
-export const eloGames: DatasetGenerator<ComparisonData> = {
+export const eloGames: DatasetGenerator<ComparisonData, EloGamesTruth> = {
   name: 'eloGames',
   kind: 'comparisons',
   description: 'Pairwise games between players with latent Elo skills, with draws and optional skill drift.',
@@ -120,6 +140,24 @@ export const eloGames: DatasetGenerator<ComparisonData> = {
   },
 }
 
+/** The truth of {@link roundRobin}. */
+export type RoundRobinTruth = Truth<
+  {
+    readonly skills: Tensor
+  },
+  {
+    readonly order: number[]
+    readonly probabilities: (
+      a: number,
+      b: number,
+    ) => {
+      readonly win: number
+      readonly draw: number
+      readonly loss: number
+    }
+  }
+>
+
 /**
  * A round-robin tournament: every pair of players meets `rounds` times, with Bradley-Terry-Davidson outcomes from
  * fixed latent skills, so ranking methods can be scored against the true order (`truth.extra.order`).
@@ -131,7 +169,7 @@ export const eloGames: DatasetGenerator<ComparisonData> = {
  * generate(roundRobin, { knobs: { players: 4, rounds: 2 } }).data.participants.shape // => [12, 2]
  * ```
  */
-export const roundRobin: DatasetGenerator<ComparisonData> = {
+export const roundRobin: DatasetGenerator<ComparisonData, RoundRobinTruth> = {
   name: 'roundRobin',
   kind: 'comparisons',
   description: 'A round-robin tournament between players with latent skills.',
