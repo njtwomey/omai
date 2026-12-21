@@ -465,6 +465,22 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   stays clear; the example names the equilibrium in the panel's title instead. Seen in passing, not changed: the
   Kalman example's legend lists "estimate 0" to "estimate 6", one entry per faded segment of its trail.
 
+## Notes and leftovers on agent-lf5-notes (2026-12-21)
+
+- The full VI digest (item 16) had not run since its baseline of 2026-11-14. It ran once, niced, in twelve slices by
+  difficulty: 2,697 cells in about 29 minutes, not the 3.8 hours expected. It moved in 3,725 places. Every family of
+  moves was bisected on probe cells over the commits since the baseline (into merges where one was found): svgd and
+  svi-graph threw on every target since the session refuses option names its method does not declare (`0a004acc7`),
+  because the suite's default row offered every kind `learningRate` and `numParticles`; `runMethod` now passes a kind
+  the names it declares, and both settings are back to the baseline but for last bits. The CUBO cells moved by its two
+  deliberate fixes (`c0c087dad`, `58901fdff`); Pathfinder, the Laplace method, deterministic ADVI and the
+  Laplace-started pairs by the initial-parameter search drawing from its step key (`f730a8168`, D1); Bayes by Backprop
+  by the trainer's step keys (`cee4043e1`, D1); the rest by last-bit changes of the tensor kernels (pairwise sums, the
+  softmax that divides by its sum, the tanh slope, fused softplus, EP running sums, the inverse from LU) carried through
+  stochastic fits. With every move traced, the baseline was accepted. One verdict needed a gap: deterministic ADVI on
+  the Cauchy location now fits a narrow hump (`deterministic-advi-one-hump`). On Node 24.24.0 the fast digest is
+  bit-identical to the new baseline.
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.

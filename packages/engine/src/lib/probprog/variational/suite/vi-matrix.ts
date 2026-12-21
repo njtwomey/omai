@@ -327,10 +327,17 @@ function runMethod(
     Math.round(setting.steps * (variationalSpecs[run.kind] === undefined ? 1 : (target.budget ?? 1))),
   )
   // The methods that draw minibatches take the target's batch size as their `subsample` knob; the others fit the program as written.
-  const config: Config =
+  const given: Config =
     target.subsample !== undefined && variationalSpecs[run.kind] !== undefined
       ? { ...run.config, subsample: target.subsample }
       : run.config
+  // The default row offers every kind the suite's rate and particles; a kind takes the names its configuration declares (a session
+  // refuses the others, and a kind whose particles have a name of their own, as svgd's, keeps its default).
+  const known = Object.keys(method.config.spaces)
+  const config: Config =
+    method.freeConfig === true
+      ? given
+      : Object.fromEntries(Object.entries(given).filter(([name]) => known.includes(name)))
   const s = session(method, { config, steps, mode: 'eager', seed })
   const posterior = method.posterior?.(s.state, s.config)
   if (posterior === undefined) return { refused: `the ${run.kind} method gives no posterior` }
