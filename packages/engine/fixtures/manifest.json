@@ -1157,6 +1157,15 @@
       "cases": 7
     },
     {
+      "fixture": "ensembles/quantile_forest.json",
+      "source": "oracle/cases/ensembles/quantile_forest.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 1
+    },
+    {
       "fixture": "ensembles/refresh.json",
       "source": "oracle/cases/ensembles/refresh.py",
       "reference": {
@@ -2192,6 +2201,14 @@
       "cases": 9
     },
     {
+      "fixture": "learn/link_prediction.json",
+      "source": "oracle/cases/learn/link_prediction.py",
+      "reference": {
+        "networkx": "3.7"
+      },
+      "cases": 5
+    },
+    {
       "fixture": "learn/mean_map.json",
       "source": "oracle/cases/learn/mean_map.py",
       "reference": {
@@ -2346,7 +2363,7 @@
       "reference": {
         "pandas": "3.1.0"
       },
-      "cases": 3
+      "cases": 4
     },
     {
       "fixture": "learn/privacy.json",
@@ -2414,6 +2431,14 @@
         "numpy": "2.5.4"
       },
       "cases": 6
+    },
+    {
+      "fixture": "linear/bayesian_logistic.json",
+      "source": "oracle/cases/linear/bayesian_logistic.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 3
     },
     {
       "fixture": "linear/diagnostics.json",
@@ -2489,6 +2514,14 @@
       "cases": 4
     },
     {
+      "fixture": "linear/multi_task_ridge.json",
+      "source": "oracle/cases/linear/multi_task_ridge.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "linear/multinomial.json",
       "source": "oracle/cases/linear/multinomial.py",
       "reference": {
@@ -2530,6 +2563,14 @@
       "cases": 4
     },
     {
+      "fixture": "linear/ransac.json",
+      "source": "oracle/cases/linear/ransac.py",
+      "reference": {
+        "sklearn": "1.9.1"
+      },
+      "cases": 1
+    },
+    {
       "fixture": "linear/robust.json",
       "source": "oracle/cases/linear/robust.py",
       "reference": {
@@ -2544,6 +2585,22 @@
         "statsmodels": "0.15.0"
       },
       "cases": 4
+    },
+    {
+      "fixture": "linear/s_mm.json",
+      "source": "oracle/cases/linear/s_mm.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 2
+    },
+    {
+      "fixture": "linear/sgd.json",
+      "source": "oracle/cases/linear/sgd.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 5
     },
     {
       "fixture": "linear/subset.json",
@@ -6709,7 +6766,7 @@
         "statsmodels": "0.15.0",
         "numpy": "2.5.4"
       },
-      "cases": 8
+      "cases": 9
     },
     {
       "fixture": "timeseries/bocpd_detector.json",
@@ -6717,7 +6774,7 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 6
+      "cases": 8
     },
     {
       "fixture": "timeseries/cointegration.json",
@@ -6779,6 +6836,14 @@
       "source": "oracle/cases/timeseries/intermittent.py",
       "reference": {
         "numpy": "2.5.4"
+      },
+      "cases": 3
+    },
+    {
+      "fixture": "timeseries/lag_forecaster.json",
+      "source": "oracle/cases/timeseries/lag_forecaster.py",
+      "reference": {
+        "statsmodels": "0.15.0"
       },
       "cases": 3
     },

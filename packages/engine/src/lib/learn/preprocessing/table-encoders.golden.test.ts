@@ -2,7 +2,7 @@ import { learnGolden, num, str } from '../../../testing/learn.ts'
 import { type Tensor, toFlat } from '../../tensor/index.ts'
 import { kFold, stratifiedKFold } from '../model-selection/splitters.ts'
 import { leaveOneOutEncoder, quantileEncoder, weightOfEvidenceEncoder } from './supervised-encoders.ts'
-import { type DatePart, datePartsEncoder, epochDays } from './time-features.ts'
+import { cyclicalEncoder, type DatePart, datePartsEncoder, epochDays } from './time-features.ts'
 
 type In = readonly [Tensor, Tensor, Tensor]
 
@@ -60,7 +60,7 @@ const EVERY: readonly DatePart[] = [
   'second',
 ]
 
-learnGolden('date parts against pandas', 'learn/preprocessing/time_features', {
+learnGolden('date parts against pandas, and periodic columns against numpy', 'learn/preprocessing/time_features', {
   parts: ([x]) => ({
     transform: datePartsEncoder({ parts: EVERY })
       .fit({ x: x as Tensor })
@@ -72,4 +72,9 @@ learnGolden('date parts against pandas', 'learn/preprocessing/time_features', {
       .transform(x as Tensor),
   }),
   iso: (_inputs, p) => ({ days: toFlat(epochDays(str(p, 'texts').split(';'))) }),
+  cyclical: ([x], p) => ({
+    transform: cyclicalEncoder({ periods: p['periods'] as (number | null)[] })
+      .fit({ x: x as Tensor })
+      .transform(x as Tensor),
+  }),
 })

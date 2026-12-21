@@ -44,7 +44,7 @@ omai-engine/kernels	143	a9a0d5bdcdc7
 omai-engine/learn	1083	7c1528f16db5
 omai-engine/learn/model-selection	190	60a3882a0eb0
 omai-engine/learn/preprocessing	219	fd3054b0a21f
-omai-engine/linear	592	86a2ffae203e
+omai-engine/linear	592	7bdbce9a7a9d
 omai-engine/logic	506	db04a136195c
 omai-engine/logic/ilp	81	356b28056dbe
 omai-engine/losses	233	8f2373500fe4
@@ -135,4 +135,4 @@ omai-render/svg	19	a4f48bae4403
 omai-render/theme	56	5317a59dd0cd
 omai-render/trace	25	715f5db4ef49
 omai-render/views	304	ccbecd319fa9
-total	27722	2eebc390ee42
+total	27722	6b53026cd62f
