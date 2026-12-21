@@ -12,7 +12,7 @@
  */
 
 import { exp, less, log1p, neg, reshape, sub, where } from '../../../tensor/index.ts'
-import { errorText, memoised, memoKey } from '../../core/_messages.ts'
+import { errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { allProper, gaussianOf, massOf, numberParam } from '../../core/args.ts'
 import { defineOperator, messageRule, tiltedRule } from '../../core/define.ts'
 import { ImproperMessageError, ParameterError } from '../../core/errors.ts'
@@ -420,7 +420,7 @@ export function tripleLikelihoodOperator(
     // sweep share one integral: the engine's cache keeps it under everything it depends on.
     const inputs = [c.args.map((a) => (a.value !== undefined ? a.value : a.eta)), c.params, power]
     const indexed = likelihood.indexed?.(y, c.params)
-    const r = memoised(c, memoKey('likelihood-triple', inputs), () => {
+    const r = memoised(c, `likelihood-triple:${keyOf(inputs)}`, () => {
       const exact = power === 1 ? likelihood.integrate?.(y, c.params, c.args) : undefined
       if (exact !== undefined) return exact
       return integrateTriple(

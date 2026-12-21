@@ -12,7 +12,7 @@
  * is at most six (the product grid of `numerics/_product.ts`); the integration and the message are `numerics/_vector-site.ts`.
  */
 
-import { arg, errorText, memoised, memoKey } from '../../core/_messages.ts'
+import { arg, errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { allProper, etaOf, massOf, vectorParam } from '../../core/args.ts'
 import { defineOperator, siteRule } from '../../core/define.ts'
 import { ParameterError } from '../../core/errors.ts'
@@ -40,7 +40,7 @@ function scoresOf(
 /** The tilted message for the cavity of `w` in the context, memoised under everything it depends on. */
 function tilt(c: OperatorContext): VectorSiteTilt {
   const inputs = [c.args.map((a) => a.eta), c.params, c.power]
-  return memoised(c, memoKey('multiclass-row', inputs), () => {
+  return memoised(c, `multiclass-row:${keyOf(inputs)}`, () => {
     const { classes } = classesOf(c.params)
     const w = arg(c, 0)
     const { a, b } = scoresOf(c.params, classes, w.family.dim)

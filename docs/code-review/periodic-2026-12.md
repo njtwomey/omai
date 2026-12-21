@@ -587,6 +587,11 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   last stage, the transcript is HTML).
 
 Still open:
+- The EP cache key rounded to 12 digits (1b86a422a) was reverted before 0.1.20. On a mixture of two Gaussians whose
+  components have the same prior (`gates-precisions.test.ts`), the components separate only through last-digit
+  differences between their messages; the rounded key returns one cached result for both, so EP stays at the symmetric
+  fixed point (both means equal). The scoped digest before it covered no such mixture. Rounding comes back after EP breaks
+  the symmetry of exchangeable components on purpose (a seeded start of the switches' messages), not by rounding noise.
 - The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,
   jitter `[-4,-5,-5,-3,-4,0,5,-4,-3,-2,-2,-1,-2,2,4,-2,-1,3]` in the property's terms): the interior point calls it
   unbounded, which its feasible set (a simplex) cannot be; the interior point's verdict reads only the sign of b'y, as

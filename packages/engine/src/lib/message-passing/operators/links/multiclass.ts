@@ -14,7 +14,7 @@
  */
 
 import { logSumExpOf } from '../../../base/index.ts'
-import { errorText, memoised, memoKey } from '../../core/_messages.ts'
+import { errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { allProper, gaussianOf, massOf, numberParam } from '../../core/args.ts'
 import { defineOperator, messageRule, siteRule } from '../../core/define.ts'
 import { param } from '../../core/params.ts'
@@ -55,7 +55,7 @@ interface Tilt {
  */
 function tilt(c: OperatorContext): Tilt {
   const inputs = [c.args.map((a) => (a.value !== undefined ? a.value : a.eta)), c.params, c.power, c.rule?.name]
-  return memoised(c, memoKey('multiclass-tilt', inputs), () => integrate(c))
+  return memoised(c, `multiclass-tilt:${keyOf(inputs)}`, () => integrate(c))
 }
 
 /** The integral itself. */
@@ -140,7 +140,7 @@ function auxiliaryMean(c: OperatorContext): {
   const inputs = [c.args.map((a) => (a.value !== undefined ? a.value : a.eta)), c.params]
   const shared = memoised<{ readonly bound?: ProbitBound; readonly table?: SoftmaxTable }>(
     c,
-    memoKey('multiclass-vmp', inputs),
+    `multiclass-vmp:${keyOf(inputs)}`,
     () => (probit ? { bound: probitBound(beliefs, y) } : { table: softmaxTable(beliefs) }),
   )
   return {

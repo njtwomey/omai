@@ -346,25 +346,10 @@ measured again (it is not built).
 
 Recommendation: key the memo of the grid operators on the cavities rounded to 12 significant digits, in `memoised`'s key
 (`keyOf` with a precision for the natural parameters), so every grid site gets it (the pair, triple, GPLVM, multiclass,
-correlation and chain operators memoise the same way). Keep the grid as it is, and leave Gauss-Hermite unless a program needs
-the Student-t with three random parameters inside a larger model, where a factor per observation at 3 ms each is the cost to
-beat.
-
-Done on 2026-12-21. `memoKey(prefix, inputs)` in `message-passing/core/_messages.ts` writes the inputs with `keyOf(inputs,
-MEMO_KEY_DIGITS)`, 12 significant digits (zero, `NaN` and the infinities as they are), and every operator that keeps a
-computation under `keyOf` uses it: the pair row, the triple, the GPLVM row, the multiclass site and row (and its VMP table),
-the Gaussian chain and the precision tilt of `gaussian-gamma-precision`. The two covariance groups already rounded their key
-(`tiltKey`, 1e-13 of the largest entry of each argument) and keep it. Measured with `ep-perf` (`--only`, three runs each,
-the same load): `student-t-full-learned` 1.564 s to 1.109 s (29%), `ordinal-probit-cuts-learned` 0.121 s to 0.103 s, the
-sweeps and updates unchanged. The scoped EP digest of the 31 items whose graphs use these operators (and their VMP twins):
-every graph, verdict and belief to 12 digits the same; the evidence moved in the last digits in five items (by 1.5e-12 to
-2.5e-11 on values of 41 to 678, a relative 4e-14 or less: `clutter-learned`, `clutter-mixture-learned`,
-`softmax-two-groups`, `circular-rows`, `sparse-mixture`), and in `circular-data` and `circular-means` the count of
-updates skipped on an improper cavity moved (6,990 to 6,976 skipped, 142 to 150 left unresolved at the end, in a run that
-skips thousands) with every number of the posterior identical to the bit: a tilt that fails is kept and thrown again for the
-cavities equal to 12 digits, so the bookkeeping of which port failed shifts and nothing it computes does. Those lines of
-`ep-digest.json` were replaced with the recomputed ones (the run with `--coverage`, so the lines are what `--accept` writes);
-the scoped check then passes at `--bits`.
+correlation and chain operators memoise the same way). It takes the Student-t row from 1.7 s to 1.2 s (30%) with the same
+marginals to 13 digits, and elsewhere it can only save integrals (the key is still one string per lookup); the EP digest moves only in last bits (to check with a scoped
+`make ep-digest-check`). Keep the grid as it is, and leave Gauss-Hermite unless a program needs the Student-t with three
+random parameters inside a larger model, where a factor per observation at 3 ms each is the cost to beat.
 
 ## 7. The suite
 

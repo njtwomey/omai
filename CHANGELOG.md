@@ -22,8 +22,7 @@ check for every estimator.
   narrower than the posterior; matching pursuit and grid EP at their node budget end `completed`; Leiden reports the
   communities and refines in edge weight; FixMatch's strong view is gentler by default.
 - Fixed in omai-engine: the simplex on near-tied ratio tests (largest pivot, no false "infeasible"); SGD's "optimal"
-  learning rate matches scikit-learn; the grid EP operators' cache key rounds to 12 digits (about 30% faster on the
-  slow cases, posteriors unchanged).
+  learning rate matches scikit-learn.
 - Fixed in omai-render: log-axis titles stay inside the figure; heatmaps fill their box; exported text is measured as it
   is laid out; strip and contingency-table values fit their cells; `optionSize` gives a built chart's size.
 - Changed in the worlds drawing: a path is drawn in `tab1`, not the accent the walls share in dark mode.

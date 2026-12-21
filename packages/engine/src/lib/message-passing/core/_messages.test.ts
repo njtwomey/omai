@@ -1,17 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { OmaiError } from '../../base/index.ts'
-import {
-  arg,
-  assertDamping,
-  errorText,
-  evidenceOrNaN,
-  isFlat,
-  keyOf,
-  MEMO_KEY_DIGITS,
-  memoised,
-  memoKey,
-  perPower,
-} from './_messages.ts'
+import { arg, assertDamping, errorText, evidenceOrNaN, isFlat, keyOf, memoised, perPower } from './_messages.ts'
 import { messageArg } from './args.ts'
 import { ImproperMessageError } from './errors.ts'
 import { gaussian, gaussianEta } from './families.ts'
@@ -66,21 +55,6 @@ describe('keyOf and memoised', () => {
     expect(new Set(keys).size).toBe(4)
     expect(keyOf({ b: 1, a: [2, Float64Array.of(3)] })).toBe(keyOf({ a: [2, Float64Array.of(3)], b: 1 }))
     expect(keyOf([0.1 + 0.2])).not.toBe(keyOf([0.3]))
-  })
-
-  it('writes numbers to a number of significant digits when asked: cavities equal to rounding share an operator key', () => {
-    // a cavity recomputed by another port: the same numbers but for the last bits
-    const cavity = [1.2345678901234567, -0.004321, 250]
-    const again = cavity.map((v) => v * (1 + 4e-16))
-    expect(keyOf(again)).not.toBe(keyOf(cavity))
-    expect(memoKey('t', [again, { y: 2 }])).toBe(memoKey('t', [cavity, { y: 2 }]))
-    expect(memoKey('t', [0.1 + 0.2])).toBe(memoKey('t', [0.3]))
-    // inputs that differ at the twelfth digit are different integrals
-    expect(memoKey('t', [1 + 10 ** (1 - MEMO_KEY_DIGITS)])).not.toBe(memoKey('t', [1]))
-    expect(
-      new Set([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0].map((v) => memoKey('t', [v]))).size,
-    ).toBe(4)
-    expect(memoKey('a', [1])).not.toBe(memoKey('b', [1]))
   })
 
   it('keeps a value in the context cache under its key, computes it every time without one, and keeps no throw', () => {

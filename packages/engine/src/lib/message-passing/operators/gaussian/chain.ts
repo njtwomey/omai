@@ -17,7 +17,7 @@
 
 import { OmaiError } from '../../../base/index.ts'
 import { type TensorLike, toVector } from '../../../tensor/index.ts'
-import { arg, errorText, memoised, memoKey } from '../../core/_messages.ts'
+import { arg, errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { etaOf, vectorParam } from '../../core/args.ts'
 import { defineOperator, siteRule } from '../../core/define.ts'
 import { ImproperMessageError, ParameterError } from '../../core/errors.ts'
@@ -395,18 +395,7 @@ function tiltOf(c: OperatorContext): ChainTilt {
   const tau = etaOf(arg(c, 0))
   return memoised(
     c,
-    memoKey('gaussian-chain', [
-      spec.n,
-      spec.a,
-      spec.drive,
-      spec.intercept,
-      spec.scale,
-      spec.offset,
-      spec.ridge,
-      h,
-      j,
-      tau,
-    ]),
+    `gaussian-chain:${keyOf([spec.n, spec.a, spec.drive, spec.intercept, spec.scale, spec.offset, spec.ridge, h, j, tau])}`,
     () => chainTilt(spec, h, j, tau),
   )
 }

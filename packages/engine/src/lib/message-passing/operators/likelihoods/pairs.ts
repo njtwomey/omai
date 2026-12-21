@@ -9,7 +9,7 @@
  * density has and zoomed onto where the mass is, so the sites cost a few thousand evaluations of the density each.
  */
 
-import { arg, errorText, memoised, memoKey } from '../../core/_messages.ts'
+import { arg, errorText, keyOf, memoised } from '../../core/_messages.ts'
 import { allProper, etaOf, massOf, numberParam, vectorParam } from '../../core/args.ts'
 import { defineOperator, messageRule, siteRule, tiltedRule } from '../../core/define.ts'
 import { ImproperMessageError, ParameterError } from '../../core/errors.ts'
@@ -422,7 +422,7 @@ export const likelihoodPairOperator: FactorOperator = pairLikelihoodOperator()
 export function pairRowOperator(table: Readonly<Record<string, PairLikelihood>> = pairLikelihoods()): FactorOperator {
   const tilt = (c: OperatorContext): VectorSiteTilt => {
     const inputs = [c.args.map((a) => a.eta), c.params, c.power]
-    return memoised(c, memoKey('likelihood-pair-row', inputs), () => {
+    return memoised(c, `likelihood-pair-row:${keyOf(inputs)}`, () => {
       const { likelihood, y } = resolve(table, c.params)
       const density = likelihood.density(y, c.params)
       const w = arg(c, 0)

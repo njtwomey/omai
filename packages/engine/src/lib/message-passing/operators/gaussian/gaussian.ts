@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../../../base/index.ts'
-import { arg, errorText, memoised, memoKey } from '../../core/_messages.ts'
+import { arg, errorText, keyOf, memoised } from '../../core/_messages.ts'
 import {
   allProper,
   etaOf,
@@ -174,7 +174,7 @@ function precisionTilt(
 ): Tilt {
   // A gate asks for the same tilt of a branch several times in a row (its evidence, then the message to each variable), and
   // each is a grid of hundreds of points: the engine's cache for the call keeps it under its inputs.
-  return memoised(c, memoKey('precision-tilt', [x.mean, x.variance, u.mean, u.variance, lambda, scale, offset]), () =>
+  return memoised(c, `precision-tilt:${keyOf([x.mean, x.variance, u.mean, u.variance, lambda, scale, offset])}`, () =>
     precisionTiltGrid(x, u, lambda, scale, offset),
   )
 }
