@@ -1157,6 +1157,15 @@
       "cases": 7
     },
     {
+      "fixture": "ensembles/quantile_forest.json",
+      "source": "oracle/cases/ensembles/quantile_forest.py",
+      "reference": {
+        "scikit-learn": "1.9.1",
+        "numpy": "2.5.4"
+      },
+      "cases": 1
+    },
+    {
       "fixture": "ensembles/refresh.json",
       "source": "oracle/cases/ensembles/refresh.py",
       "reference": {
