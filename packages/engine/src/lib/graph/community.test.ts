@@ -3,9 +3,10 @@ import { generate } from '../data/index.ts'
 import { contextualSbm } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
+import { defaults } from '../space/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
-import { leiden, leidenAlgorithm, louvain } from './community.ts'
+import { labelPropagation, labelPropagationKnobs, leiden, leidenAlgorithm, louvain } from './community.ts'
 import { graph } from './graph.ts'
 
 /** A block model of 150 nodes in three planted communities, and the planted labels. */
@@ -47,5 +48,14 @@ describe('leidenAlgorithm on a clear block model', () => {
     expect(new Set(state.labels).size).toBe(3)
     expect(state.level.n).toBe(3)
     expect(ari(planted, state.labels)).toBeGreaterThanOrEqual(ari(planted, louvainLabels))
+  })
+})
+
+describe('labelPropagationKnobs', () => {
+  it('runs label propagation on its defaults as on no options', () => {
+    const { g } = blockModel(5, 8, 10)
+    const options = defaults(labelPropagationKnobs) as { weighted: boolean; maxIterations: number }
+    expect(options).toEqual({ weighted: false, maxIterations: 100 })
+    expect(labelPropagation(g, { ...options, seed: 2 }).labels).toEqual(labelPropagation(g, { seed: 2 }).labels)
   })
 })

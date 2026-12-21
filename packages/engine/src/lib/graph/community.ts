@@ -7,6 +7,7 @@
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, permutation, uniform } from '../random/index.ts'
+import { bool, type DictSpace, dict, int } from '../space/index.ts'
 import {
   type Algorithm,
   type ChannelTable,
@@ -505,12 +506,32 @@ export const labelPropagationChannels: ChannelTable<LabelPropagationChannels> = 
 }
 
 /**
+ * The options of label propagation as a space, with their defaults, for controls, grids and tuners: whether edge weights
+ * count in a neighbourhood's vote ({@link labelPropagationAlgorithm}) and the most sweeps a run makes
+ * ({@link labelPropagation}; for the algorithm, the `maxSteps` of its run). Asynchronous label propagation has no other
+ * parameter (NetworkX's `asyn_lpa_communities` takes the weight and the seed only).
+ *
+ * @concept community-detection
+ * @index table The options of label propagation as a space.
+ * @example
+ * ```ts
+ * import { labelPropagationKnobs } from 'omai-engine/graph'
+ * import { defaults } from 'omai-engine/space'
+ * defaults(labelPropagationKnobs) // => { weighted: false, maxIterations: 100 }
+ * ```
+ */
+export const labelPropagationKnobs: DictSpace = dict({
+  weighted: bool({ default: false, label: 'weighted votes' }),
+  maxIterations: int(1, 1000, { default: 100, log: true, label: 'sweeps at most' }),
+})
+
+/**
  * Asynchronous label propagation as a traced algorithm (NetworkX asyn_lpa_communities): every node starts with its own
  * label; each step sweeps the nodes in a random order, and a node whose label is not among the most frequent (by
  * weight) in its neighbourhood takes one of those at random. It stops after a sweep that changes nothing.
  *
  * @param g - The graph (edge directions are followed from each node to its successors).
- * @param options - `weighted` (default false).
+ * @param options - `weighted` (default false; as a space: {@link labelPropagationKnobs}).
  * @returns The algorithm.
  * @concept community-detection
  * @reference U. N. Raghavan, R. Albert and S. Kumara, Near linear time algorithm to detect community structures in

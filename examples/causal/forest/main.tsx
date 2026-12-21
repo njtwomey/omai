@@ -3,10 +3,10 @@
  * units whose treatment was not assigned at random and whose effect rises with the first covariate. Left, the effect the
  * forest estimates along that covariate (the other covariates at zero) against the true effect, and each unit's
  * out-of-bag estimate; right, the doubly robust average effect from the forest as the trees arrive, with its interval,
- * against the naive difference of means and the truth. The dataset's own knobs (how much the effect varies, how strongly
- * the covariates drive who is treated) are the controls.
+ * against the naive difference of means and the truth. The forest's own options (`causalForestKnobs`: the fewest units in
+ * a leaf, and whether the trees are honest) are the controls.
  */
-import { causalForestAlgorithm, causalForestOf, splitTreatment } from 'omai-engine/causal'
+import { causalForestAlgorithm, causalForestKnobs, causalForestOf, splitTreatment } from 'omai-engine/causal'
 import { generate } from 'omai-engine/data'
 import { treatmentEffects } from 'omai-engine/datasets'
 import { key } from 'omai-engine/random'
@@ -55,10 +55,10 @@ interface Result {
   readonly snapshots: readonly Snapshot[]
 }
 
-/** How much the effect varies and how strongly the covariates drive treatment, from the dataset's own knobs. */
-export const options: ExampleModule['options'] = optionsOf(treatmentEffects.knobs, ['heterogeneity', 'confounding'], {
-  heterogeneity: 1,
-  confounding: 1,
+/** The fewest units in a leaf and whether the trees are honest, from the forest's option space. */
+export const options: ExampleModule['options'] = optionsOf(causalForestKnobs, ['minLeaf', 'honest'], {
+  minLeaf: 5,
+  honest: true,
 })
 
 /** The units, the forest's algorithm and what is fixed about the picture. */
@@ -67,8 +67,8 @@ function problem(values: Values) {
   const { data, truth } = generate(treatmentEffects, {
     knobs: {
       n: UNITS,
-      heterogeneity: chosen['heterogeneity'] as number,
-      confounding: chosen['confounding'] as number,
+      heterogeneity: 1,
+      confounding: 1,
     },
     key: key(1),
   })
@@ -89,7 +89,9 @@ function problem(values: Values) {
     naive,
     x0: Array.from(toFlat(take(study.x, [0], 1))),
   }
-  const algorithm = causalForestAlgorithm(study, { trees: TREES })
+  const minLeaf = chosen['minLeaf'] as number
+  const honest = chosen['honest'] as boolean
+  const algorithm = causalForestAlgorithm(study, { trees: TREES, minLeaf, honest })
   /** The forest after a state of the run, read. */
   const read = (state: Parameters<typeof causalForestOf>[0]): Snapshot => {
     const forest = causalForestOf(state, study)

@@ -4,11 +4,14 @@ import { treatmentEffects, upliftData } from '../datasets/index.ts'
 import { randomForestRegressor } from '../ensembles/index.ts'
 import { qiniCoefficient, upliftAtK } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
+import { defaults } from '../space/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
 import {
+  type CausalForestOptions,
   causalForest,
   causalForestAlgorithm,
+  causalForestKnobs,
   causalForestOf,
   drLearner,
   pehe,
@@ -93,6 +96,13 @@ describe('a nonlinear effect needs a flexible effect learner', () => {
     expect(Math.abs(ate.estimate.value - truthAte)).toBeLessThan(0.3)
     expect(forest.predictOutOfBag().length).toBe(truth.length)
   }, 60_000)
+
+  it('grows the same forest on the defaults of its option space as on no options', () => {
+    const options = { ...(defaults(causalForestKnobs) as CausalForestOptions), trees: 3 }
+    const a = runAlgorithm(causalForestAlgorithm(data, options), { key: key(0), maxSteps: 5 }).state
+    const b = runAlgorithm(causalForestAlgorithm(data, { trees: 3 }), { key: key(0), maxSteps: 5 }).state
+    expect(causalForestOf(a, data).predict(x)).toEqual(causalForestOf(b, data).predict(x))
+  })
 
   it('grows one tree per step and its state serialises', () => {
     const alg = causalForestAlgorithm(data, { trees: 6, minLeaf: 20 })

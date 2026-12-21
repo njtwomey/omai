@@ -11,7 +11,7 @@ Causal inference from data: estimators of average treatment effects (regression 
 - function `backdoorEffect`: Treatment effect adjusted for a back-door set from a graph. `src/lib/causal/graph.ts:71` `omai-engine/causal`
 - function `balanceTable`: Standardised mean differences of every covariate before and after weighting. `src/lib/causal/nuisance.ts:399` `omai-engine/causal`
 - function `calibrationTest`: Test whether estimated effects predict held-out effect scores. `src/lib/causal/validation.ts:196` `omai-engine/causal`
-- function `causalForest`: A causal forest, grown to the end. `src/lib/causal/causal-forest.ts:319` `omai-engine/causal`
+- function `causalForest`: A causal forest, grown to the end. `src/lib/causal/causal-forest.ts:350` `omai-engine/causal`
 - function `differenceInDifferences`: Difference-in-differences with event studies and synthetic control. `src/lib/causal/designs.ts:165` `omai-engine/causal`
 - function `doubleMachineLearning`: Double machine learning treatment effect with cross-fitting. `src/lib/causal/estimation.ts:967` `omai-engine/causal`
 - function `doublyRobustScores`: Doubly robust score of every unit under each treatment arm. `src/lib/causal/estimation.ts:519` `omai-engine/causal`
@@ -48,8 +48,10 @@ Causal inference from data: estimators of average treatment effects (regression 
 
 - estimator `causalPolicyTree`: Learn from a study whom to treat, as a shallow tree. `src/lib/causal/policy-tree.ts:758` `omai-engine/causal`
 
-- algorithm `causalForestAlgorithm`: Grow a causal forest, one tree per step. `src/lib/causal/causal-forest.ts:163` `omai-engine/causal`
+- algorithm `causalForestAlgorithm`: Grow a causal forest, one tree per step. `src/lib/causal/causal-forest.ts:194` `omai-engine/causal`
 - algorithm `doubleMachineLearningAlgorithm`: Double machine learning as an algorithm with one cross-fitting fold per step. `src/lib/causal/estimation.ts:879` `omai-engine/causal`
 - algorithm `entropyBalancingAlgorithm`: Entropy-balancing weights for causal effects. `src/lib/causal/balancing.ts:145` `omai-engine/causal`
 - algorithm `placeboInSpaceAlgorithm`: Placebo-in-space test for synthetic control. `src/lib/causal/designs.ts:649` `omai-engine/causal`
 - algorithm `policyTreeAlgorithm`: Exact policy-tree search, one root covariate per step. `src/lib/causal/policy-tree.ts:448` `omai-engine/causal`
+
+- table `causalForestKnobs`: The options of the causal forest as a space. `src/lib/causal/causal-forest.ts:158` `omai-engine/causal`

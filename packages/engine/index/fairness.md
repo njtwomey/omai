@@ -14,9 +14,9 @@ Fairness and bias: group, individual and intersectional fairness measures, bias 
 - function `delayedImpact`: Delayed impact of three lending policies. `src/lib/fairness/dynamics.ts:135` `omai-engine/fairness`
 - function `demographicParityDifference`: Demographic parity gap; equalized odds and others beside it. `src/lib/fairness/group-metrics.ts:234` `omai-engine/fairness`
 - function `detGreedyRerank`: Deterministic re-ranking to minimum shares. `src/lib/fairness/ranking.ts:204` `omai-engine/fairness`
-- function `exponentiatedGradientReduction`: Fair classification by reduction to a sequence of cost-sensitive problems. `src/lib/fairness/in-processing.ts:695` `omai-engine/fairness`
+- function `exponentiatedGradientReduction`: Fair classification by reduction to a sequence of cost-sensitive problems. `src/lib/fairness/in-processing.ts:696` `omai-engine/fairness`
 - function `fairTopK`: FA*IR fair top-k re-ranking. `src/lib/fairness/ranking.ts:145` `omai-engine/fairness`
-- function `gridReduction`: Fair classification by a grid of multipliers, a port of fairlearn's GridSearch. `src/lib/fairness/in-processing.ts:956` `omai-engine/fairness`
+- function `gridReduction`: Fair classification by a grid of multipliers, a port of fairlearn's GridSearch. `src/lib/fairness/in-processing.ts:957` `omai-engine/fairness`
 - function `impossibilityAt`: Calibration and error-rate trade-off between groups. `src/lib/fairness/frontiers.ts:233` `omai-engine/fairness`
 - function `labelShiftSweep`: Fairness under label shift. `src/lib/fairness/dynamics.ts:317` `omai-engine/fairness`
 - function `learnFairRepresentation`: Learning fair representations. `src/lib/fairness/preprocessing.ts:708` `omai-engine/fairness`
@@ -32,7 +32,9 @@ Fairness and bias: group, individual and intersectional fairness measures, bias 
 - function `thresholdFrontier`: The accuracy–fairness trade-off after training. `src/lib/fairness/frontiers.ts:169` `omai-engine/fairness`
 
 - algorithm `adversarialDebiasingAlgorithm`: Debias a classifier against an adversary. `src/lib/fairness/fair-classifiers.ts:306` `omai-engine/fairness`
-- algorithm `exponentiatedGradientAlgorithm`: Fair classification by exponentiated gradient. `src/lib/fairness/in-processing.ts:653` `omai-engine/fairness`
+- algorithm `exponentiatedGradientAlgorithm`: Fair classification by exponentiated gradient. `src/lib/fairness/in-processing.ts:654` `omai-engine/fairness`
 - algorithm `fairRepresentationAlgorithm`: Learn fair representations. `src/lib/fairness/preprocessing.ts:637` `omai-engine/fairness`
 - algorithm `gerryFairAlgorithm`: Fictitious play against rich subgroups. `src/lib/fairness/fair-classifiers.ts:769` `omai-engine/fairness`
-- algorithm `gridReductionAlgorithm`: Fair classification over a grid of multipliers. `src/lib/fairness/in-processing.ts:918` `omai-engine/fairness`
+- algorithm `gridReductionAlgorithm`: Fair classification over a grid of multipliers. `src/lib/fairness/in-processing.ts:919` `omai-engine/fairness`
+
+- table `exponentiatedGradientKnobs`: The options of the exponentiated-gradient reduction as a space. `src/lib/fairness/reduction-options.ts:71` `omai-engine/fairness`

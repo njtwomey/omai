@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { canny, cannyStages, houghLine } from '../signal/image/index.ts'
+import { type CannyOptions, canny, cannyStages, houghLine } from '../signal/image/index.ts'
+import { defaults } from '../space/index.ts'
 import { fromStorage, toFlat } from '../tensor/index.ts'
 import { decodeState, encodeState, runAlgorithm } from '../trace/index.ts'
-import { CANNY_STAGES, cannyAlgorithm, houghLineAlgorithm, houghLinePeaks } from './index.ts'
+import { CANNY_STAGES, cannyAlgorithm, cannyKnobs, houghLineAlgorithm, houghLinePeaks } from './index.ts'
 
 // A bright square and a bright disc on a dark ground.
 const scene = Array.from({ length: 32 }, (_, r) =>
@@ -14,6 +15,13 @@ const scene = Array.from({ length: 32 }, (_, r) =>
 )
 
 describe('cannyAlgorithm', () => {
+  it('runs on the defaults of its option space as on no options', () => {
+    const options = defaults(cannyKnobs) as CannyOptions
+    expect(options).toEqual({ sigma: 1, lowThreshold: 0.1, highThreshold: 0.2, useQuantiles: false, mode: 'constant' })
+    const end = runAlgorithm(cannyAlgorithm(scene, options), { maxSteps: 50 }).state.image
+    expect(toFlat(end)).toEqual(toFlat(canny(scene)))
+  })
+
   it('shows each stage and ends at the one-shot detector', () => {
     const options = { sigma: 1.5, lowThreshold: 0.1, highThreshold: 0.3 }
     const alg = cannyAlgorithm(scene, options)

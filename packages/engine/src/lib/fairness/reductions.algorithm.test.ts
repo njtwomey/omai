@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { defineEstimator, matrixView, NOTHING_TO_OBSERVE } from '../estimator/index.ts'
+import { defaults } from '../space/index.ts'
 import { tensor } from '../tensor/index.ts'
 import { encodeState, policies, recorder, runAlgorithm } from '../trace/index.ts'
 import {
+  type ExponentiatedGradientReductionOptions,
   exponentiatedGradientAlgorithm,
+  exponentiatedGradientKnobs,
   exponentiatedGradientReduction,
   gridReduction,
   gridReductionAlgorithm,
@@ -52,6 +55,21 @@ const data = {
 
 describe('exponentiatedGradientAlgorithm', () => {
   const options = { iterations: 8 }
+
+  it('runs on the defaults of its option space as on no options', () => {
+    const knobs = defaults(exponentiatedGradientKnobs) as Record<string, number>
+    const from: ExponentiatedGradientReductionOptions = {
+      ...knobs,
+      constraint: reductionConstraints.make(
+        defaults(exponentiatedGradientKnobs.spaces['constraint'] ?? reductionConstraints.space),
+      ),
+      iterations: 8,
+    }
+    const a = exponentiatedGradientReduction(stump, data, from)
+    const b = exponentiatedGradientReduction(stump, data, options)
+    expect(a.weights).toEqual(b.weights)
+    expect(a.steps).toEqual(b.steps)
+  })
 
   it('plays one round of the game per step, and the function is that run', () => {
     const rec = recorder()

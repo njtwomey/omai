@@ -436,11 +436,23 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   steps after its middle no longer depend on the seed. Not adopted: igraph's and leidenalg's repeated passes from the
   found partition (tried; no change on the karate club over 100 seeds).
 
+- Option spaces for the four algorithms whose examples borrowed the dataset's knobs: `cannyKnobs` (vision/edges.ts:
+  sigma, the two thresholds, quantiles, border), `labelPropagationKnobs` (graph/community.ts: weighted votes, the
+  most sweeps), `causalForestKnobs` (causal/causal-forest.ts: trees, subsample, honesty, leaf size, depth, features per
+  split, cross-fitting folds, clipping) and `exponentiatedGradientKnobs` (fairness/reduction-options.ts: the constraint
+  as the `reductionConstraints` slot, epsilon, the violation allowed, rounds, step size). Each is a dict space with the
+  function's defaults, in the form of `gibbsKnobs` and `streamKnobs`, and a test runs the algorithm on
+  `defaults(space)` against no options. The examples' controls now come from them: canny (sigma, low and high
+  threshold; a low threshold above the high one stops at it, as the detector refuses it), causal forest (fewest units in
+  a leaf, honesty), the reduction (constraint, violation allowed). Their figures and tapes are unchanged at the
+  defaults (`readme-examples-check`: 102 files match). Decision for `graph/communities`: its controls are the sweeps
+  allowed (the method's) and the block model's `lambda`. For: asynchronous label propagation has no other parameter
+  (NetworkX's takes the weight and the seed), and weighted votes do nothing on the unweighted block model, so the
+  method's table alone gives one control. Against: one of the two controls still moves the data.
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
-- No option table yet for `cannyAlgorithm`, `labelPropagationAlgorithm`, `causalForestAlgorithm` and
-  `exponentiatedGradientAlgorithm` (see the examples above, whose controls are the dataset's knobs meanwhile).
 - Some sampler tests depend on the last bits of the arithmetic, which differ between macOS (arm64) and the Linux CI
   runner (x64): a resonant HMC trajectory, the NUTS funnel's divergences after warmup, a stalled GP line search. Their
   assertions now hold on both.

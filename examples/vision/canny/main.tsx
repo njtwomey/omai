@@ -3,14 +3,14 @@
  * stages: smooth the image, take the gradient, keep the local maxima across each edge, split them by two thresholds,
  * then grow the strong edges into the weak ones, one round a step. Left, the image (a few shapes from the `shapes`
  * dataset, with noise); middle, the image of the stage at the step shown; right, the edges found so far over the image.
- * The dataset's own knobs (the noise, the shapes per image) are the controls.
+ * The detector's own options (`cannyKnobs`: the smoothing and the two thresholds) are the controls.
  */
 import { generate } from 'omai-engine/data'
 import { shapes } from 'omai-engine/datasets'
 import { key } from 'omai-engine/random'
 import { reshape, toArray } from 'omai-engine/tensor'
 import { iterate, policies, recorder, runAlgorithm } from 'omai-engine/trace'
-import { type CannyState, cannyAlgorithm } from 'omai-engine/vision'
+import { type CannyState, cannyAlgorithm, cannyKnobs } from 'omai-engine/vision'
 import { cartesian, image, points } from 'omai-render/charts'
 import type { Mode } from '../../_shared/colours.ts'
 import type { ExampleModule, Live, Outcome, Values } from '../../_shared/contract.ts'
@@ -25,8 +25,10 @@ export const meta: ExampleModule['meta'] = {
   alt: 'An image of shapes, the image of each Canny stage in turn, and the edge pixels found drawn over the image',
 }
 
-/** The side of the image in pixels. */
+/** The side of the image in pixels, its pixel noise and the shapes in it. */
 const SIDE = 64
+const NOISE = 0.1
+const SHAPES = 3
 
 interface Stage {
   readonly stage: string
@@ -41,20 +43,24 @@ interface Result {
   readonly stages: readonly Stage[]
 }
 
-/** The pixel noise and the shapes in the image, from the dataset's own knobs. */
-export const options: ExampleModule['options'] = optionsOf(shapes.knobs, ['noise', 'perImage'], {
-  noise: 0.1,
-  perImage: 3,
+/** The smoothing and the two thresholds, from the detector's option space. */
+export const options: ExampleModule['options'] = optionsOf(cannyKnobs, ['sigma', 'lowThreshold', 'highThreshold'], {
+  sigma: 1.4,
 })
 
 /** The image and the detector on it. */
 function problem(values: Values) {
   const chosen = valuesOf(options as NonNullable<typeof options>, values)
-  const knobs = { n: 1, size: SIDE, noise: chosen['noise'] as number, perImage: chosen['perImage'] as number }
+  const knobs = { n: 1, size: SIDE, noise: NOISE, perImage: SHAPES }
   const { data } = generate(shapes, { knobs, key: key(1) })
   // The one image, as a grey tensor of [side, side].
   const picture = reshape(data.images, [SIDE, SIDE])
-  return { picture: toArray(picture) as number[][], algorithm: cannyAlgorithm(picture, { sigma: 1.4 }) }
+  const sigma = chosen['sigma'] as number
+  const highThreshold = chosen['highThreshold'] as number
+  // The detector refuses a low threshold above the high one: a reader's low threshold stops at the high one.
+  const lowThreshold = Math.min(chosen['lowThreshold'] as number, highThreshold)
+  const algorithm = cannyAlgorithm(picture, { sigma, lowThreshold, highThreshold })
+  return { picture: toArray(picture) as number[][], algorithm }
 }
 
 /** What a state of the run shows. */

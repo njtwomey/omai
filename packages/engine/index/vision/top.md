@@ -119,12 +119,12 @@ Part of [vision](../vision.md).
 - algorithm `bundleAdjustmentAlgorithm`: Bundle adjustment. `src/lib/vision/sfm.ts:302` `omai-engine/vision`
 - algorithm `calibrationAlgorithm`: Zhang camera calibration. `src/lib/vision/calibration.ts:290` `omai-engine/vision`
 - algorithm `camShiftAlgorithm`: CamShift tracking. `src/lib/vision/tracking.ts:503` `omai-engine/vision`
-- algorithm `cannyAlgorithm`: The Canny detector as an algorithm. `src/lib/vision/edges.ts:108` `omai-engine/vision`
+- algorithm `cannyAlgorithm`: The Canny detector as an algorithm. `src/lib/vision/edges.ts:135` `omai-engine/vision`
 - algorithm `essentialRansacAlgorithm`: Essential matrix by RANSAC. `src/lib/vision/sfm.ts:113` `omai-engine/vision`
 - algorithm `floodFillAlgorithm`: Flood fill. `src/lib/vision/components.ts:195` `omai-engine/vision`
 - algorithm `grabCutAlgorithm`: GrabCut segmentation. `src/lib/vision/grabcut.ts:89` `omai-engine/vision`
-- algorithm `houghLineAlgorithm`: Hough line accumulator, one edge pixel per step. `src/lib/vision/edges.ts:239` `omai-engine/vision`
-- algorithm `houghPeaksAlgorithm`: Peaks of a Hough accumulator. `src/lib/vision/edges.ts:376` `omai-engine/vision`
+- algorithm `houghLineAlgorithm`: Hough line accumulator, one edge pixel per step. `src/lib/vision/edges.ts:266` `omai-engine/vision`
+- algorithm `houghPeaksAlgorithm`: Peaks of a Hough accumulator. `src/lib/vision/edges.ts:403` `omai-engine/vision`
 - algorithm `inpaintAlgorithm`: Inpainting by harmonic diffusion. `src/lib/vision/denoise.ts:499` `omai-engine/vision`
 - algorithm `kltAlgorithm`: KLT point tracking. `src/lib/vision/tracking.ts:804` `omai-engine/vision`
 - algorithm `meanShiftAlgorithm`: Mean shift tracking on a probability image. `src/lib/vision/tracking.ts:375` `omai-engine/vision`
@@ -141,4 +141,5 @@ Part of [vision](../vision.md).
 - algorithm `stitchAlgorithm`: Stitch overlapping tiles, one per step. `src/lib/vision/stitching.ts:236` `omai-engine/vision`
 
 - table `augmentOperations`: The operations of RandAugment and their strengths. `src/lib/vision/rand-augment.ts:103` `omai-engine/vision`
+- table `cannyKnobs`: The options of the Canny detector as a space. `src/lib/vision/edges.ts:105` `omai-engine/vision`
 - table `trivialAugmentOperations`: The wide operation space of TrivialAugment. `src/lib/vision/rand-augment.ts:134` `omai-engine/vision`
