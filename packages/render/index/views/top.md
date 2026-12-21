@@ -102,7 +102,7 @@ Part of [views](../views.md).
 - function `stabilityRegionView`: Numerical-method stability region figure. `src/views/stability-region.ts:146` `omai-render/views`
 - function `stateSequenceView`: Hidden-state posteriors over a sequence as a state strip. `src/views/sequences.ts:36` `omai-render/views`
 - function `stillOf`: The chart option or scene that explains a record: `stillOf(record)`. `src/views/registry.ts:725` `omai-render/views`
-- function `stripView`: Token strip with tracks, tags and the chosen path. `src/views/strips.ts:146` `omai-render/views`
+- function `stripView`: Token strip with tracks, tags and the chosen path. `src/views/strips.ts:161` `omai-render/views`
 - function `structureStepsScene`: A graph or tree structure at a step. `src/views/structure-steps.ts:92` `omai-render/views`
 - function `subgroupView`: Subgroup audit report as heatmap and bars. `src/views/subgroups.ts:113` `omai-render/views`
 - function `thresholdSweepView`: Score histograms, cost, ROC and PR against a threshold. `src/views/thresholds.ts:274` `omai-render/views`

@@ -21,16 +21,12 @@
  * at the end, as is a page that hangs the browser (its tab is replaced). The exit code is 1 if any page failed to
  * settle.
  */
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { launchChrome, openPage as open, type Page, SITE, serveBuild, sleep, waitFor } from './headless.ts'
 
-const ROOT = join(import.meta.dirname, '..')
-const SITE = join(ROOT, 'apps/site')
 const RECIPES = join(SITE, 'src/gallery/recipes')
 const OUT = join(SITE, 'public/thumbs')
-const CHROME = process.env['CHROME'] ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const COLOUR_KEY = 'omai-colour-mode'
 
 type Theme = 'light' | 'dark'
@@ -96,98 +92,6 @@ function recipes(): Recipe[] {
   return all.filter((r) => opts.only.some((o) => o === r.section || o === `${r.section}/${r.slug}`))
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-async function waitFor(url: string, ms: number): Promise<void> {
-  const end = Date.now() + ms
-  while (Date.now() < end) {
-    try {
-      if ((await fetch(url)).ok) return
-    } catch {
-      // not up yet
-    }
-    await sleep(250)
-  }
-  throw new Error(`${url} did not come up in ${ms} ms`)
-}
-
-/** Open a WebSocket. */
-async function connect(url: string): Promise<WebSocket> {
-  const socket = new WebSocket(url)
-  await new Promise<void>((resolve, reject) => {
-    socket.addEventListener('open', () => resolve())
-    socket.addEventListener('error', () => reject(new Error('could not connect to Chrome')))
-  })
-  return socket
-}
-
-/** A DevTools connection to one page. */
-class Page {
-  private id = 0
-  private readonly waiting = new Map<number, (r: unknown) => void>()
-  private readonly socket: WebSocket
-  private readonly targetId: string
-  private readonly port: number
-  private constructor(socket: WebSocket, port: number, targetId: string) {
-    this.socket = socket
-    this.port = port
-    this.targetId = targetId
-    socket.addEventListener('message', (e) => {
-      const m = JSON.parse(String(e.data)) as { id?: number; result?: unknown; error?: { message: string } }
-      if (m.id === undefined) return
-      const done = this.waiting.get(m.id)
-      this.waiting.delete(m.id)
-      done?.(m.error === undefined ? m.result : { error: m.error.message })
-    })
-  }
-  /** A tab in a window of its own: tabs sharing a window are hidden but one, and a hidden page stops animating. */
-  static async open(port: number): Promise<Page> {
-    const version = (await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()) as {
-      webSocketDebuggerUrl: string
-    }
-    const browser = await connect(version.webSocketDebuggerUrl)
-    const made = await new Promise<string>((resolve, reject) => {
-      browser.addEventListener('message', (e) => {
-        const m = JSON.parse(String(e.data)) as { result?: { targetId: string }; error?: { message: string } }
-        if (m.result !== undefined) resolve(m.result.targetId)
-        else reject(new Error(m.error?.message ?? 'could not open a window'))
-      })
-      browser.send(
-        JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } }),
-      )
-    })
-    browser.close()
-    return new Page(await connect(`ws://127.0.0.1:${port}/devtools/page/${made}`), port, made)
-  }
-  /** Send a command; rejects if Chrome has not answered in 30 s (a page stuck in a long script never does). */
-  send(method: string, params: object = {}): Promise<Record<string, unknown>> {
-    const id = ++this.id
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.waiting.delete(id)
-        reject(new Error(`${method} timed out`))
-      }, 30_000)
-      this.waiting.set(id, (r) => {
-        clearTimeout(timer)
-        resolve(r as Record<string, unknown>)
-      })
-      this.socket.send(JSON.stringify({ id, method, params }))
-    })
-  }
-  /** Evaluate an expression in the page and return its value. */
-  async eval<T>(expression: string): Promise<T | undefined> {
-    const r = (await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })) as {
-      result?: { value?: T }
-    }
-    return r.result?.value
-  }
-  /** Close the connection and the tab (a tab stuck in a script is dropped with it). */
-  close(): void {
-    this.socket.close()
-    fetch(`http://127.0.0.1:${this.port}/json/close/${this.targetId}`).catch(() => undefined)
-  }
-}
-
 /**
  * The page's state as the settle check reads it: the figure's box, whether everything on it has drawn, and a small
  * fingerprint of its pixels (canvases shrunk to 16 x 16, svg by its markup) to tell whether it is still moving.
@@ -234,46 +138,6 @@ interface Probe {
   h?: number
 }
 
-let vite: ChildProcess | undefined
-let chrome: ChildProcess | undefined
-let profile: string | undefined
-let built: string | undefined
-function cleanup(): void {
-  chrome?.kill('SIGKILL')
-  vite?.kill('SIGTERM')
-  for (const dir of [profile, built]) {
-    try {
-      if (dir !== undefined) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-    } catch {
-      // Chrome may still be writing to its profile as it exits; the system clears the temporary directory
-    }
-  }
-}
-process.on('exit', cleanup)
-process.on('SIGINT', () => process.exit(130))
-process.on('SIGTERM', () => process.exit(143))
-
-/** Build the site into a temporary folder and serve it with `vite preview`; returns its address. */
-async function serveBuild(): Promise<string> {
-  const node = process.execPath
-  const run = (args: string[], what: string): void => {
-    const r = spawnSync(node, args, { cwd: SITE, encoding: 'utf8' })
-    if (r.status !== 0) throw new Error(`${what} failed:\n${r.stdout}\n${r.stderr}`)
-  }
-  built = mkdtempSync(join(tmpdir(), 'omai-thumbs-site-'))
-  const viteBin = join(SITE, 'node_modules/vite/bin/vite.js')
-  console.log('thumbs: building the site')
-  run([join(SITE, 'plugins/build-docs.ts'), '--if-stale'], 'the docs catalogue')
-  run([viteBin, 'build', '--outDir', built, '--emptyOutDir'], 'the site build')
-  vite = spawn(node, [viteBin, 'preview', '--outDir', built, '--port', String(opts.port), '--strictPort'], {
-    cwd: SITE,
-    stdio: 'ignore',
-  })
-  const base = `http://localhost:${opts.port}`
-  await waitFor(`${base}/`, 30_000)
-  return base
-}
-
 async function main(): Promise<number> {
   const all = recipes()
   if (all.length === 0) throw new Error(`no recipe matches ${opts.only.join(' ')}`)
@@ -284,48 +148,10 @@ async function main(): Promise<number> {
     console.log(`thumbs: all ${all.length} recipes have their thumbnails (--force to redo them)`)
     return 0
   }
-  const base = opts.url ?? (await serveBuild())
+  const base = opts.url ?? (await serveBuild(opts.port, 'thumbs'))
   await waitFor(`${base}/`, 30_000)
-  profile = mkdtempSync(join(tmpdir(), 'omai-thumbs-'))
-  chrome = spawn(
-    CHROME,
-    [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      `--user-data-dir=${profile}`,
-      '--hide-scrollbars',
-      '--no-first-run',
-      '--disable-gpu-vsync',
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--disable-backgrounding-occluded-windows',
-      `--window-size=${opts.width},${opts.height}`,
-      'about:blank',
-    ],
-    { stdio: 'ignore' },
-  )
-  const portFile = join(profile, 'DevToolsActivePort')
-  let port = 0
-  for (let i = 0; i < 100 && port === 0; i++) {
-    await sleep(200)
-    try {
-      port = Number(readFileSync(portFile, 'utf8').split('\n')[0])
-    } catch {
-      // not written yet
-    }
-  }
-  if (port === 0) throw new Error('Chrome did not start')
-  const openPage = async (): Promise<Page> => {
-    const p = await Page.open(port)
-    await p.send('Page.enable')
-    await p.send('Emulation.setDeviceMetricsOverride', {
-      width: opts.width,
-      height: opts.height,
-      deviceScaleFactor: 1,
-      mobile: false,
-    })
-    return p
-  }
+  const port = await launchChrome(opts.width, opts.height)
+  const openPage = (): Promise<Page> => open(port, opts.width, opts.height)
 
   const failed: string[] = []
   const skipped: string[] = []

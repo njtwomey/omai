@@ -8,6 +8,7 @@ import {
 } from 'omai-engine/exposition'
 import { structure } from 'omai-engine/scene'
 import { describe, expect, it } from 'vitest'
+import { figure } from '../figure/figure.ts'
 import { vectorFieldAt, vectorFieldLayers, vectorFieldView } from './fields.ts'
 import { imageGridView, imageStepIndex } from './images.ts'
 import { markedTableModel, markedTableScene } from './marked-tables.ts'
@@ -109,6 +110,18 @@ describe('the strip view', () => {
     const option = stripView(strip) as { xAxis: { data?: string[] }[]; yAxis: { data?: string[] }[] }
     expect(option.xAxis[0]?.data).toEqual(['the', 'cat', 'sat'])
     expect(option.yAxis[0]?.data).toEqual(['noun', 'verb', 'tag'])
+  })
+
+  it('writes each value in as many digits as its cell holds', () => {
+    const values = [0.00841, 0.00628, 0.0123, 0.5]
+    const record = stripRecord({ tokens: ['a', 'b', 'c', 'd'], tracks: [{ name: 'p', values }] })
+    const labels = (width: number): readonly string[] | undefined => {
+      const cells = stripSpec(record, { figure: figure({ width, height: 300 }) }).panels[0]?.marks[0]
+      return cells?.kind === 'rects' ? cells.labels : undefined
+    }
+    expect(labels(1200)).toEqual(['0.00841', '0.00628', '0.0123', '0.5'])
+    // In narrow cells the long values drop a digit; 0.0123 is as short as 0.0084 and keeps its three.
+    expect(labels(300)).toEqual(['0.0084', '0.0063', '0.0123', '0.5'])
   })
 
   it('draws a strip of nothing but tracks without tags, path or marks as the cells alone', () => {

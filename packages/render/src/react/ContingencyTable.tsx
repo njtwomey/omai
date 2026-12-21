@@ -208,10 +208,11 @@ export function ContingencyTable(props: ContingencyTableProps): ReactNode {
           onPointerLeave={() => setFocus(null)}
           onFocus={() => setFocus(r.focus)}
           onBlur={() => setFocus(null)}
-          className="flex items-baseline justify-between gap-x-1.5 rounded px-1 text-left hover:bg-(--wb-surface) focus-visible:bg-(--wb-surface) focus-visible:outline-none"
+          className="flex flex-wrap items-baseline justify-between gap-x-1.5 rounded px-1 text-left hover:bg-(--wb-surface) focus-visible:bg-(--wb-surface) focus-visible:outline-none"
         >
           <span className="whitespace-nowrap text-(--wb-muted)">{r.label}</span>
-          <span className="font-mono text-(--wb-fg) tabular-nums">{(r.format ?? rate)(r.value)}</span>
+          {/* In a narrow column the value wraps under its name instead of running into the next column. */}
+          <span className="ml-auto font-mono text-(--wb-fg) tabular-nums">{(r.format ?? rate)(r.value)}</span>
         </button>
       ))}
     </div>

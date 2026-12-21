@@ -156,17 +156,23 @@ function Replayed(props: {
   const { entry, program, seen, values } = props
   const mode = useColourMode()
   const [result, setResult] = useState<{ readonly value: unknown } | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const started = useRef(false)
   useEffect(() => {
     if (!seen || started.current) return
     started.current = true
     // After a tick, so the slide shows its note before the computation takes the thread.
     setTimeout(() => {
-      Promise.resolve(program.run(values)).then(
-        (out) => setResult({ value: out.result }),
-        () => setFailed(true),
-      )
+      // A run that throws at once fails the same way as one whose promise rejects.
+      Promise.resolve()
+        .then(() => program.run(values))
+        .then(
+          (out) => setResult({ value: out.result }),
+          (e: unknown) => {
+            console.error(e)
+            setFailed(e instanceof Error ? e.message : String(e))
+          },
+        )
     }, 30)
   }, [seen, program, values])
   const frames = result === null ? 0 : (program.frames?.(result.value) ?? 0)
@@ -191,7 +197,13 @@ function Replayed(props: {
     <>
       <div className={FIGURE_BOX}>
         {result === null ? (
-          <p className="p-6 text-sm text-muted">{failed ? 'This example did not run.' : 'Running the example…'}</p>
+          failed === null ? (
+            <p className="p-6 text-sm text-muted">Running the example…</p>
+          ) : (
+            <p role="alert" className="p-6 text-sm text-danger">
+              This example did not run: {failed}
+            </p>
+          )
         ) : (
           <program.View result={result.value} mode={mode} {...(frames > 0 ? { at: playback.frame } : {})} />
         )}

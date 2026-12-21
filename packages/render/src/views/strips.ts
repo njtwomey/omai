@@ -8,12 +8,15 @@
 import type { EChartsOption } from 'echarts'
 import type { Strip } from 'omai-engine/exposition'
 import { arange, toFlat } from 'omai-engine/tensor'
+import { textWidth } from '../charts/_header.ts'
+import { type Figure, plotArea } from '../figure/figure.ts'
 import { cellMark } from '../spec/derived.ts'
 import { specToECharts } from '../spec/echarts.ts'
 import { axisScale, plotSpec } from '../spec/plot.ts'
 import { type FigureSpec, lineMark, type Mark, type PositionScale, rectMark, textMark } from '../spec/spec.ts'
+import { formatNumber } from '../theme/format.ts'
 import { categoricalColour } from '../theme/palettes.ts'
-import { ariaOf, short, spanOf, type ViewOptions, viewFigure } from './_view.ts'
+import { ariaOf, spanOf, type ViewOptions, viewFigure } from './_view.ts'
 import { matrixMarkLines } from './matrix-marks.ts'
 /** Options of {@link stripView}. */
 export interface StripViewOptions extends ViewOptions {
@@ -36,6 +39,18 @@ export interface StripViewOptions extends ViewOptions {
 export function stripAspect(record: Strip): number {
   const rows = record.tracks.length + (record.tags?.length ?? 0)
   return Math.min(4, Math.max(1.6, (0.55 * (record.tokens.length + 2)) / (rows + 1.5)))
+}
+
+// About how wide one cell of the strip is drawn: the plotting area less the room of the track names, over the tokens.
+function cellWidth(fig: Figure, n: number): number {
+  return (plotArea(fig).width - 48) / Math.max(1, n)
+}
+
+// A cell's value in as many significant digits (three at most) as its cell holds with a little room either side: in a
+// long strip of narrow cells 0.00841 is written 0.0084 or 0.008, where three digits would run into the next cell's text.
+function fitting(width: number, size: number): (value: number) => string {
+  return (value) =>
+    [3, 2, 1].map((digits) => formatNumber(value, { digits })).find((text) => textWidth(text, size) <= width - 8) ?? ''
 }
 
 /**
@@ -75,7 +90,7 @@ export function stripSpec(record: Strip, options: StripViewOptions = {}): Figure
   const blank = positions.map(() => Number.NaN)
   const z = [...record.tracks.map((k) => [...k.values]), ...tags.map(() => blank)]
   const annotate = options.annotate ?? record.tracks.length * n <= 400
-  const marks: Mark[] = [cellMark(z, { labels: annotate ? short : false, gap: 0 })]
+  const marks: Mark[] = [cellMark(z, { labels: annotate ? fitting(cellWidth(fig, n), fig.fontSize) : false, gap: 0 })]
   if (tags.length > 0) {
     const labels = tags.flatMap((tag) => tag.labels)
     // The tag rows on the surface colour, set apart from the cells.

@@ -196,6 +196,10 @@ dev: docs-catalogue ## Serve the site (gallery and docs) at http://localhost:530
 thumbs: docs-catalogue ## Make the missing gallery thumbnails in apps/site/public/thumbs (ARGS="--force" for all, "--only axes" for a section; needs Chrome)
 	$(NODE) scripts/thumbs.ts $(ARGS)
 
+.PHONY: site-smoke
+site-smoke: docs-catalogue ## Open every Guide, Examples and gallery page in headless Chrome; report errors and dead controls (ARGS="--url <site>", "--only guide", "--out <dir>"; needs Chrome)
+	$(NODE) scripts/site-smoke.ts $(ARGS)
+
 .PHONY: site
 site: docs-catalogue ## Build the site into apps/site/dist
 	$(PNPM) --dir apps/site exec vite build

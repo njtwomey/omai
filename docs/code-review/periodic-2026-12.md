@@ -563,6 +563,28 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   repository does not support 26 anyway. Against: Node 26 stays unjudged until either the engine source runs under its
   type stripping (no parameter properties) or a path that reproduces the fault on 24.22.1 runs on 26; the record in
   `docs/observability/decisions.md` says how to rebuild the probe.
+- The site in a real browser. Nobody had opened the Guide, the Examples or the gallery in a browser, so
+  `scripts/site-smoke.ts` (`make site-smoke`) now visits every one of their pages in headless Chrome (the launcher of
+  `thumbs.ts`, moved to `scripts/headless.ts` and shared), and records errors, failed requests, the figures drawn and
+  whether pressing Play or moving a control changes the figure. 353 pages: no uncaught error, console error or failed
+  request, before the fixes or after. Its first run marked 11 example pages as failing; that was the script (a live
+  example runs only once on screen), fixed there. What it and the screenshots found, all fixed: the controls of an
+  example showed "(none)" and NaN until moved, and the first press only chose the default (`ExampleView` now gives
+  the controls the full values, defaults filled in); a sized figure on the Guide (pages 23 and 24, the vision and graph
+  pages) lost its x axis to the frame's default 640 by 400 box; a failed live example showed "Running the example…"
+  forever (it now says that it did not run, and why); a strip's cell values ran into each other once they were small
+  (0.00841 in a 47 pixel cell), and are now written in as many digits, three at most, as the cell holds; and a
+  contingency table's rates in a narrow column ran into the next column (the value now wraps under its name).
+  Decision: the Guide reads the size a chart option was built for through a new public `optionSize(option)` in
+  `omai-render/figure` and gives it to its `FigureFrame`, rather than `FigureFrame` or `Chart` sizing themselves
+  from the option. For: the size is already recorded by every builder that pins its boxes in pixels, the change is one
+  line on the one page that receives options without their figure, and the frame's size stays what its caller says.
+  Against: another page that receives bare options must remember to call it; making the frame read the option would
+  cover them all, but it would change how every existing frame is sized, and nothing else was found clipped. Left as
+  they are (judged not defects): the maze path on Guide page 32 is drawn in the walls' ink and is hard to see, scenes
+  sit at the top left of the frame, and six gallery pages show a control that changes nothing visible, by design (the
+  controls section draws no figure, the mask's window applies only to the window mask, the pipeline's table shows the
+  last stage, the transcript is HTML).
 
 Still open:
 - The near-tied game above that no method of `linprog` solves (base `[-2,2,0,3,0,0,2,0,-3,1,2,2,1,-2,1,2,-1,-3]`,
