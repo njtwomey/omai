@@ -232,13 +232,13 @@ cursor:pointer;
 <g clip-path="url(#zr1-c1)">
 <path d="M56 28L113.7 76.1L171.4 205.1L229.1 312.3L286.9 323.2L344.6 338.5L402.3 353.8L460 356" fill="none" pointer-events="visible" stroke="#e7730d" stroke-width="2" stroke-linejoin="bevel" class="zr1-cls-1"></path>
 </g>
-<path d="M-5 -5l252 0l0 21l-252 0Z" transform="translate(213 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(213 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(213 9)" fill="#525252">adjusted Rand index</text>
-<path d="M0 -4l117.8 0l0 11l-117.8 0Z" transform="translate(213 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
-<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(340.76 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
-<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(340.76 9)" fill="#525252">nodes that changed</text>
-<path d="M0 -4l114.2 0l0 11l-114.2 0Z" transform="translate(340.76 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M-5 -5l260.1 0l0 21l-260.1 0Z" transform="translate(204.86 5)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr1-cls-0"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(204.86 9)" fill="#1f77b4" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(204.86 9)" fill="#525252">adjusted Rand index</text>
+<path d="M0 -4l121.9 0l0 11l-121.9 0Z" transform="translate(204.86 9)" fill="none" pointer-events="visible" ecmeta_series_index="0" ecmeta_data_index="0" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
+<path d="M0.8 0L11.3 0A0.8 0.8 0 0 1 12 0.7L12 2.3A0.8 0.8 0 0 1 11.3 3L0.8 3A0.8 0.8 0 0 1 0 2.3L0 0.8A0.8 0.8 0 0 1 0.7 0Z" transform="translate(336.8 9)" fill="#e7730d" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" ecmeta_silent="true" class="zr1-cls-0"></path>
+<text dominant-baseline="central" text-anchor="start" style="font-size:11px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;" xml:space="preserve" x="17" y="1.5" transform="translate(336.8 9)" fill="#525252">nodes that changed</text>
+<path d="M0 -4l118.2 0l0 11l-118.2 0Z" transform="translate(336.8 9)" fill="none" pointer-events="visible" ecmeta_series_index="1" ecmeta_data_index="1" ecmeta_ssr_type="legend" class="zr1-cls-2"></path>
 <defs >
 <clipPath id="zr1-c0">
 <path d="M55 27l406 0l0 330l-406 0Z" fill="#000" class="zr1-cls-3"></path>

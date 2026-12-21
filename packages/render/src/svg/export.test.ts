@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
+import { textWidth } from '../charts/_header.ts'
 import { lines } from '../charts/lines.ts'
 import { cartesian } from '../charts/plot.ts'
 import { points } from '../charts/points.ts'
 import { chartToSvg } from './export.ts'
 
 describe('chartToSvg', () => {
+  it('places legend entries by the widths the figure measures its text with, so long names do not run together', () => {
+    // Measured by zrender's fallback for want of a canvas, "population (replicator)" took 107 px of the 117 it is drawn
+    // in, and the next entry's swatch sat on its last letter (the rock-paper-scissors example of December 2026).
+    const names = ['population (replicator)', 'learners (fictitious play)', 'centre']
+    const option = cartesian([lines(names.map((name, k) => ({ y: [k, k + 1], name })))])
+    const svg = chartToSvg(option, { width: 640, height: 400 })
+    const xs = names.map((name) => {
+      const at = new RegExp(`translate\\(([\\d.]+) [\\d.]+\\)"[^>]*>${name.replace(/[()]/g, '\\$&')}<`).exec(svg)
+      return Number(at?.[1])
+    })
+    for (let k = 0; k + 1 < names.length; k++) {
+      const end = (xs[k] ?? 0) + 17 + textWidth(names[k] ?? '', 11)
+      expect(xs[k + 1]).toBeGreaterThanOrEqual(end + 5)
+    }
+  })
+
   it('draws the same option to the same SVG text, call after call', () => {
     const option = cartesian([lines([{ y: [1, 3, 2], name: 'a' }]), points([{ x: [0, 1], y: [1, 2], name: 'b' }])], {
       title: 'twice',

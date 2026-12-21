@@ -66,8 +66,8 @@
 <path d="M482.5 216.8l49.5 0l0 48l-49.5 0Z" fill="#e7730d" ecmeta_series_index="5" ecmeta_data_index="0" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
 <path d="M333.9 86.3l49.5 0l0 48l-49.5 0Z" fill="#e7730d" ecmeta_series_index="5" ecmeta_data_index="1" ecmeta_ssr_type="chart" class="zr0-cls-2"></path>
 </g>
-<path d="M-5 -5l54.3 0l0 22l-54.3 0Z" transform="translate(61 31)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
-<path d="M-5 -5l51.5 0l0 22l-51.5 0Z" transform="translate(331 31)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l54.9 0l0 22l-54.9 0Z" transform="translate(61 31)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
+<path d="M-5 -5l54.9 0l0 22l-54.9 0Z" transform="translate(331 31)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#3c3c41" stroke-width="0" class="zr0-cls-0"></path>
 <text dominant-baseline="central" text-anchor="start" style="font-size:12px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" y="6" transform="translate(61 31)" fill="#0a0a0a">grouped</text>
 <text dominant-baseline="central" text-anchor="start" style="font-size:12px;font-family:'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;font-weight:600;" y="6" transform="translate(331 31)" fill="#0a0a0a">stacked</text>
 <path d="M-5 -5l107.3 0l0 21l-107.3 0Z" transform="translate(437.72 9)" fill="rgb(0,0,0)" fill-opacity="0" stroke="#b7b9be" stroke-width="0" class="zr0-cls-0"></path>

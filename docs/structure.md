@@ -10400,7 +10400,8 @@ programme, design in `docs/design/figure-spec.md`)
 - `png.ts`: `encodePng` (dependency-free PNG: filtered rows, a small synchronous deflate in `_deflate.ts`),
   `encodePngAsync` (the platform's `CompressionStream`), `pngDataUrl`, `base64`.
 - `export.ts`: whole-figure export: `chartToSvg` (ECharts server-side rendering, in the mode the option was built in,
-  a hand-written option in the site's dark theme unless asked for light, with an optional background), `composeSvg` (charts and overlay
+  a hand-written option in the site's dark theme unless asked for light, with an optional background; with no canvas
+  to measure text, ECharts measures it by `textWidth`, as the figure's own layout does), `composeSvg` (charts and overlay
   cells as one SVG), `svgDataUrl`, `svgToPng` (canvas), `exportSize` for slides and blogs.
 
 `views/` (headless: one builder per exposition record kind, from `lib/exposition`)

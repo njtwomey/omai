@@ -450,6 +450,21 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   (NetworkX's takes the weight and the seed), and weighted votes do nothing on the unweighted block model, so the
   method's table alone gives one control. Against: one of the two controls still moves the data.
 
+- Legends of exported figures ran their entries together (`games/rock-paper-scissors`: "population (replicator)"
+  touched the next swatch). Cause, in render: with no canvas (Node, where `chartToSvg` draws every example figure),
+  zrender measures text by the widths of a narrow sans-serif, 107 px for that name at 11 px against the 117 px it
+  takes in Inter, and ECharts places each legend entry by that width with a gap of 10 px. `chartToSvg` now gives
+  ECharts the measure the figure's own layout uses (`textWidth` in `charts/_header.ts`, which places the header and
+  wraps the legend, and which the scene backend draws with), keeping an em for a CJK character because zrender reads
+  the height of a line from one. In a browser the canvas still measures. Test: `svg/export.test.ts`, which fails
+  without the change. The legend boxes of the ECharts reference pictures (`packages/render/fixtures/spec/*.echarts.svg`,
+  15 files) are regenerated: their text widths now equal those of the scene pictures beside them, which did not
+  change. 30 example figures move (legends and titles placed by the new widths); looked at in PNG: the simplex,
+  optimisers, forecast, BART, ROC, cross-validation and Kalman figures. The label "equilibrium" beside the marker
+  at the centre sat on the learners' path, which spirals round that point in every frame, so no place beside the marker
+  stays clear; the example names the equilibrium in the panel's title instead. Seen in passing, not changed: the
+  Kalman example's legend lists "estimate 0" to "estimate 6", one entry per faded segment of its trail.
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.
