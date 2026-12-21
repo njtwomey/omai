@@ -1,6 +1,6 @@
 import { gaussianNB, learnGolden, leastSquares } from '../../testing/learn.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
-import { multiOutputClassifier, multiOutputRegressor, regressorChain } from './multioutput.ts'
+import { independentOutputs, multiOutputClassifier, multiOutputRegressor, regressorChain } from './multioutput.ts'
 
 learnGolden('multi-output wrappers against sklearn.multioutput', 'learn/multioutput', {
   regressor: (inputs) => {
@@ -19,3 +19,15 @@ learnGolden('multi-output wrappers against sklearn.multioutput', 'learn/multiout
     return { predict: f.predict(q), proba0: each[0] as Tensor, proba1: each[1] as Tensor, proba2: each[2] as Tensor }
   },
 })
+
+learnGolden(
+  'independentOutputs, the engine of the wrappers, against sklearn.multioutput',
+  'learn/multioutput',
+  {
+    regressor: (inputs) => {
+      const [x, y, q] = inputs as [Tensor, Tensor, Tensor]
+      return { predict: independentOutputs('each', leastSquares(), 'regression').fit({ x, y }).predict(q) }
+    },
+  },
+  ['regressor'],
+)

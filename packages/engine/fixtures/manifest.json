@@ -19,6 +19,14 @@
       "cases": 3
     },
     {
+      "fixture": "anomaly/density_detector.json",
+      "source": "oracle/cases/anomaly/density_detector.py",
+      "reference": {
+        "scipy": "1.18.1"
+      },
+      "cases": 2
+    },
+    {
       "fixture": "anomaly/isolation.json",
       "source": "oracle/cases/anomaly/isolation.py",
       "reference": {
@@ -43,6 +51,14 @@
         "numpy": "2.5.4"
       },
       "cases": 5
+    },
+    {
+      "fixture": "anomaly/matrix_profile_detector.json",
+      "source": "oracle/cases/anomaly/matrix_profile_detector.py",
+      "reference": {
+        "stumpy": "1.14.1"
+      },
+      "cases": 4
     },
     {
       "fixture": "anomaly/neighbours.json",
@@ -2288,7 +2304,7 @@
       "reference": {
         "scikit-learn": "1.9.1"
       },
-      "cases": 37
+      "cases": 38
     },
     {
       "fixture": "learn/preprocessing/imputation.json",
@@ -2374,6 +2390,14 @@
         "sklearn": "1.9.1"
       },
       "cases": 8
+    },
+    {
+      "fixture": "linear/adaptive_lasso.json",
+      "source": "oracle/cases/linear/adaptive_lasso.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 7
     },
     {
       "fixture": "linear/ard.json",
@@ -2474,6 +2498,14 @@
       "cases": 6
     },
     {
+      "fixture": "linear/negative_binomial.json",
+      "source": "oracle/cases/linear/negative_binomial.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 3
+    },
+    {
       "fixture": "linear/online.json",
       "source": "oracle/cases/linear/online.py",
       "reference": {
@@ -2504,6 +2536,14 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 14
+    },
+    {
+      "fixture": "linear/robust_m.json",
+      "source": "oracle/cases/linear/robust_m.py",
+      "reference": {
+        "statsmodels": "0.15.0"
+      },
+      "cases": 4
     },
     {
       "fixture": "linear/subset.json",

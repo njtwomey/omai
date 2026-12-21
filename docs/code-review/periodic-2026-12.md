@@ -389,6 +389,31 @@ docs (D5, D6, D4, D7, D9; agent-ap4-site).
   ticks jump from every decade to every tenth one, so page 9 and `optim/optimisers` showed two labels over twelve
   decades.
 
+## Fixtures and open items on agent-lf4-dups (2026-12-21)
+
+- Item 14 of the series (the three duplicate pairs and SVD++'s solver) was already done before this branch: RandAugment
+  in `391941483`, the dual encoders in `29a0d3325`, the physics-informed networks in `e0cba8d73` (the copies removed,
+  their options rebuilt on the kept files, the moves listed in the changelog), and `svdppRecommender`'s solver slot in
+  `015ad5af0` (`svdppSolvers`: its own SGD beside every solver of `smoothSolvers`). Nothing was left to do.
+- Reference fixtures. Counted as the estimators (`@index estimator`, 465) whose name no golden or reference test
+  mentions: 196 before, 184 after. Thirteen gained one. New oracle cases: `linear/robust_m` (`robustLinearModel`
+  against statsmodels' RLM, four norms: coefficients, scale and the weight of each row), `linear/negative_binomial`
+  (`negativeBinomialRegression`, the dispersion estimated and fixed, against statsmodels), `linear/adaptive_lasso`
+  (`adaptiveLasso` and `relaxedLasso` against scikit-learn's Lasso), `anomaly/density_detector`
+  (`kernelDensityDetector` against scipy's `gaussian_kde`, with the leave-one-out training scores),
+  `anomaly/matrix_profile_detector` (`matrixProfileDetector` against stumpy's `stump` and `aamp`) and a case of
+  `learn/preprocessing/features` (`interactionFeatures` against scikit-learn's interaction-only polynomial). On
+  fixtures that checked the function beneath: `coxRegression` (statsmodels' PHReg cases), `arimaForecaster` and
+  `etsForecaster` (the ARIMA and ETSModel cases), `deming` (the total least squares cases, on the features divided
+  by their error scales), `independentOutputs` and `makePipeline` (the scikit-learn cases of their wrappers).
+  `goldenSuite` and `learnGolden` take `only`, the case functions a second suite over a fixture keeps. Every one
+  matched at the first run except the statsmodels side of the dispersion (Newton gave NaN; BFGS is used), so no
+  behaviour changed. Of the 184 left, most have no installed reference or none that can match: the probprog methods
+  (about 60, pinned by the EP and VI digests and their validation suites), the neural networks and the randomised
+  trees and ensembles (random initialisation or sampling; extra trees, quantile forests, BART, NGBoost), the rule
+  learners, UMAP, TriMAP and PaCMAP, EBM, k-modes, ML-kNN, the label model and the other weak and semi-supervised
+  learners (no package installed), and the robust high-breakdown fits (LTS, LMS, S and MM, random subsets).
+
 Still open:
 - `metrics/roc` draws its contingency table as HTML in a `foreignObject`, which rsvg (and so the headless check) does
   not draw; it shows in a browser.

@@ -19,11 +19,18 @@ export function decodeParams(params: Params): Params {
 
 /**
  * Register one test per case of a fixture: `fns[c.fn]` computes the output, which must match within the case's
- * tolerances (string outputs must be equal). Unknown function names fail their test.
+ * tolerances (string outputs must be equal). Unknown function names fail their test. `only` keeps the cases of the
+ * named functions (a second suite over a fixture that another file checks in full).
  */
-export function goldenSuite(title: string, fixture: string, fns: Readonly<Record<string, CaseFn>>): void {
+export function goldenSuite(
+  title: string,
+  fixture: string,
+  fns: Readonly<Record<string, CaseFn>>,
+  only?: readonly string[],
+): void {
   describe(title, () => {
     for (const c of loadFixture(fixture).cases) {
+      if (only !== undefined && !only.includes(c.fn)) continue
       it(c.name, () => {
         const f = fns[c.fn]
         if (f === undefined) throw new Error(`no function ${c.fn}`)

@@ -1,7 +1,7 @@
 import { learnGolden, leastSquares, ridge, str } from '../../testing/learn.ts'
 import type { Fitted } from '../estimator/estimator.ts'
 import type { Tensor } from '../tensor/index.ts'
-import { columnTransformer, featureUnion, pipeline, transformedTargetRegressor } from './compose.ts'
+import { columnTransformer, featureUnion, makePipeline, pipeline, transformedTargetRegressor } from './compose.ts'
 import { kFold } from './model-selection/splitters.ts'
 import {
   minMaxScaler,
@@ -81,3 +81,25 @@ learnGolden('composition against sklearn.pipeline and sklearn.compose', 'learn/c
     return { predict: est.fit({ x: x as Tensor, y: y as Tensor }).predict?.(z as Tensor) as Tensor }
   },
 })
+
+learnGolden(
+  'makePipeline, the pipeline of unnamed steps, against sklearn.pipeline',
+  'learn/compose',
+  {
+    polyRidge: ([x, y, z]) => {
+      const steps = makePipeline(polynomialFeatures(), standardScaler(), ridge({ alpha: 0.5 }))
+      const [poly, scale] = steps.hyper.steps.map(([name]) => name)
+      const f = steps.fit({ x: x as Tensor, y: y as Tensor })
+      return {
+        predict: f.predict?.(z as Tensor) as Tensor,
+        score: f.score?.({ x: x as Tensor, y: y as Tensor }) ?? Number.NaN,
+        transform: f.intermediate(z as Tensor)[scale ?? ''] as Tensor,
+        names:
+          [f.namedSteps[poly ?? ''], f.namedSteps[scale ?? '']]
+            .reduce<string[] | undefined>((names, s) => s?.featureNamesOut?.(names), undefined)
+            ?.join(',') ?? '',
+      }
+    },
+  },
+  ['polyRidge'],
+)
