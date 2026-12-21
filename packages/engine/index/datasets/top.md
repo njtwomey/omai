@@ -46,7 +46,7 @@ Part of [datasets](../datasets.md).
 - dataset `ackley`: Ackley test function. `src/lib/datasets/objectives.ts:210` `omai-engine/datasets`
 - dataset `additionTask`: Multi-digit addition task. `src/lib/datasets/sequence-tasks.ts:262` `omai-engine/datasets`
 - dataset `additiveData`: Additive data with known smooth components and a chosen family. `src/lib/datasets/additive.ts:88` `omai-engine/datasets`
-- dataset `additiveModel`: Additive (GAM) data with known shape functions. `src/lib/datasets/regression-curves.ts:635` `omai-engine/datasets`
+- dataset `additiveModel`: Additive (GAM) data with known shape functions. `src/lib/datasets/regression-curves.ts:627` `omai-engine/datasets`
 - dataset `adultIncome`: Adult census income table. `src/lib/datasets/tables-uci.ts:259` `omai-engine/datasets`
 - dataset `airPassengers`: Vendored monthly airline passenger series. `src/lib/datasets/timeseries.ts:511` `omai-engine/datasets`
 - dataset `anisotropicBlobs`: Anisotropic blobs for clustering. `src/lib/datasets/clustering.ts:179` `omai-engine/datasets`
@@ -94,7 +94,7 @@ Part of [datasets](../datasets.md).
 - dataset `digits`: Vendored 8x8 handwritten digits. `src/lib/datasets/classification-real.ts:155` `omai-engine/datasets`
 - dataset `discontinuityDesign`: Regression-discontinuity data. `src/lib/datasets/causal.ts:546` `omai-engine/datasets`
 - dataset `dishonestCasino`: Occasionally dishonest casino (hidden Markov). `src/lib/datasets/hidden-markov.ts:38` `omai-engine/datasets`
-- dataset `dopplerCurve`: Donoho-Johnstone Doppler function. `src/lib/datasets/regression-curves.ts:410` `omai-engine/datasets`
+- dataset `dopplerCurve`: Donoho-Johnstone Doppler function. `src/lib/datasets/regression-curves.ts:405` `omai-engine/datasets`
 - dataset `driftingTopics`: Corpus whose topics drift over time. `src/lib/datasets/corpus.ts:308` `omai-engine/datasets`
 - dataset `dyckTask`: Balanced-bracket recognition task. `src/lib/datasets/sequence-tasks.ts:185` `omai-engine/datasets`
 - dataset `electrocardiogram`: Electrocardiogram record. `src/lib/datasets/timeseries.ts:686` `omai-engine/datasets`
@@ -127,7 +127,7 @@ Part of [datasets](../datasets.md).
 - dataset `hawkesProcess`: Self-exciting Hawkes process events. `src/lib/datasets/events.ts:294` `omai-engine/datasets`
 - dataset `heartDisease`: Heart disease table. `src/lib/datasets/tables-uci.ts:89` `omai-engine/datasets`
 - dataset `heatOperator`: Operator-learning pairs for the heat equation. `src/lib/datasets/operators.ts:156` `omai-engine/datasets`
-- dataset `heteroscedastic`: Regression with input-dependent noise. `src/lib/datasets/regression-curves.ts:459` `omai-engine/datasets`
+- dataset `heteroscedastic`: Regression with input-dependent noise. `src/lib/datasets/regression-curves.ts:453` `omai-engine/datasets`
 - dataset `himmelblau`: Himmelblau test function. `src/lib/datasets/objectives.ts:135` `omai-engine/datasets`
 - dataset `hyphenationWords`: English words with their hyphenation points, one tag per letter (Moby Hyphenator sample). `src/lib/datasets/hyphenation.ts:40` `omai-engine/datasets`
 - dataset `implicitFeedback`: Implicit-feedback interaction counts. `src/lib/datasets/ranking.ts:438` `omai-engine/datasets`
@@ -138,7 +138,7 @@ Part of [datasets](../datasets.md).
 - dataset `ionosphere`: Ionosphere radar data. `src/lib/datasets/classification-uci.ts:120` `omai-engine/datasets`
 - dataset `iris`: Fisher's iris measurements. `src/lib/datasets/classification-real.ts:63` `omai-engine/datasets`
 - dataset `irtResponses`: Item responses with known abilities and difficulties. `src/lib/datasets/planted-pgm.ts:60` `omai-engine/datasets`
-- dataset `kanFunctions`: Regression problems from the KAN paper. `src/lib/datasets/regression-curves.ts:874` `omai-engine/datasets`
+- dataset `kanFunctions`: Regression problems from the KAN paper. `src/lib/datasets/regression-curves.ts:866` `omai-engine/datasets`
 - dataset `karateClub`: Zachary's karate club graph. `src/lib/datasets/graphs.ts:78` `omai-engine/datasets`
 - dataset `kinshipTriples`: Knowledge-graph triples of family relations. `src/lib/datasets/graphs.ts:931` `omai-engine/datasets`
 - dataset `labelProportionBags`: Bags with label proportions. `src/lib/datasets/weak-labels.ts:507` `omai-engine/datasets`
@@ -146,7 +146,7 @@ Part of [datasets](../datasets.md).
 - dataset `labellingVotes`: Labelling-function votes with chosen accuracies, coverages and copies. `src/lib/datasets/weak-labels.ts:245` `omai-engine/datasets`
 - dataset `latentFactors`: Blobs or squares from position, scale and orientation factors with the grid of levels. `src/lib/datasets/latent-factors.ts:113` `omai-engine/datasets`
 - dataset `lesMiserables`: Les Misérables co-appearance graph. `src/lib/datasets/graphs.ts:108` `omai-engine/datasets`
-- dataset `lineData`: Noisy straight line. `src/lib/datasets/regression-curves.ts:280` `omai-engine/datasets`
+- dataset `lineData`: Noisy straight line. `src/lib/datasets/regression-curves.ts:278` `omai-engine/datasets`
 - dataset `lineThresholdProblem`: Points on a line labelled by a threshold, with the version space and true errors. `src/lib/datasets/classification-tasks.ts:83` `omai-engine/datasets`
 - dataset `linearOutliers`: Straight line with outliers. `src/lib/datasets/outliers.ts:240` `omai-engine/datasets`
 - dataset `linearRegressionPrompts`: Real-valued in-context linear regression prompts, tokens and targets. `src/lib/datasets/in-context-regression.ts:74` `omai-engine/datasets`
@@ -190,7 +190,7 @@ Part of [datasets](../datasets.md).
 - dataset `penguins`: Palmer penguins table. `src/lib/datasets/classification-real.ts:206` `omai-engine/datasets`
 - dataset `penguinsClassification`: Palmer penguins as numeric classification. `src/lib/datasets/classification-real.ts:234` `omai-engine/datasets`
 - dataset `permutationComposition`: Sequence task: compose permutations. `src/lib/datasets/sequence-tasks.ts:596` `omai-engine/datasets`
-- dataset `piecewiseLinear`: Piecewise-linear regression data. `src/lib/datasets/regression-curves.ts:566` `omai-engine/datasets`
+- dataset `piecewiseLinear`: Piecewise-linear regression data. `src/lib/datasets/regression-curves.ts:558` `omai-engine/datasets`
 - dataset `pinwheel`: Pinwheel arms labelled by arm, with the exact posterior. `src/lib/datasets/classification.ts:877` `omai-engine/datasets`
 - dataset `pinwheelDensity`: Pinwheel of swirled elongated Gaussians. `src/lib/datasets/densities.ts:249` `omai-engine/datasets`
 - dataset `plantedRuleList`: Rows labelled by a planted rule list. `src/lib/datasets/rule-lists.ts:54` `omai-engine/datasets`
@@ -200,7 +200,7 @@ Part of [datasets](../datasets.md).
 - dataset `positiveUnlabelled`: Positive-unlabelled data. `src/lib/datasets/weak-labels.ts:426` `omai-engine/datasets`
 - dataset `pottsSamples`: Samples of a Potts model. `src/lib/datasets/planted-pgm.ts:120` `omai-engine/datasets`
 - dataset `quadraticBowl`: Convex quadratic bowl. `src/lib/datasets/objectives.ts:374` `omai-engine/datasets`
-- dataset `quantileCurves`: Curves with known conditional quantiles. `src/lib/datasets/regression-curves.ts:512` `omai-engine/datasets`
+- dataset `quantileCurves`: Curves with known conditional quantiles. `src/lib/datasets/regression-curves.ts:505` `omai-engine/datasets`
 - dataset `quantileModelOutputs`: Quantile predictions of a miscalibrated model with known true coverage. `src/lib/datasets/quantile-outputs.ts:61` `omai-engine/datasets`
 - dataset `rastrigin`: Rastrigin test function. `src/lib/datasets/objectives.ts:192` `omai-engine/datasets`
 - dataset `regimeSwitching`: Series switching between two Gaussian regimes. `src/lib/datasets/hidden-markov.ts:116` `omai-engine/datasets`
@@ -218,8 +218,8 @@ Part of [datasets](../datasets.md).
 - dataset `shapeletSeries`: Series with a planted shapelet. `src/lib/datasets/shapelet-series.ts:45` `omai-engine/datasets`
 - dataset `shapes`: Images of circles, squares and triangles with labels. `src/lib/datasets/images.ts:59` `omai-engine/datasets`
 - dataset `signedDistance`: Exact signed distance samples of sphere, box, torus or union shapes. `src/lib/datasets/neural-fields.ts:150` `omai-engine/datasets`
-- dataset `sincCurve`: Noisy sinc function. `src/lib/datasets/regression-curves.ts:370` `omai-engine/datasets`
-- dataset `sineCurve`: Noisy sine regression with known function. `src/lib/datasets/regression-curves.ts:234` `omai-engine/datasets`
+- dataset `sincCurve`: Noisy sinc function. `src/lib/datasets/regression-curves.ts:366` `omai-engine/datasets`
+- dataset `sineCurve`: Noisy sine regression with known function. `src/lib/datasets/regression-curves.ts:233` `omai-engine/datasets`
 - dataset `sineTasks`: Sine-wave tasks with random amplitude and phase, the few-shot regression benchmark. `src/lib/datasets/task-distributions.ts:64` `omai-engine/datasets`
 - dataset `sinusoids`: Sinusoids in white noise. `src/lib/datasets/timeseries.ts:252` `omai-engine/datasets`
 - dataset `smallMolecules`: Small molecules as graphs. `src/lib/datasets/graphs.ts:873` `omai-engine/datasets`
@@ -232,7 +232,7 @@ Part of [datasets](../datasets.md).
 - dataset `spikedCovarianceData`: Data from a spiked covariance. `src/lib/datasets/known-covariance.ts:160` `omai-engine/datasets`
 - dataset `spirals`: Interleaved spiral arms. `src/lib/datasets/classification.ts:768` `omai-engine/datasets`
 - dataset `spokenDigits`: Stream of spoken-digit audio. `src/lib/datasets/audio.ts:112` `omai-engine/datasets`
-- dataset `stepCurve`: Noisy staircase function. `src/lib/datasets/regression-curves.ts:326` `omai-engine/datasets`
+- dataset `stepCurve`: Noisy staircase function. `src/lib/datasets/regression-curves.ts:323` `omai-engine/datasets`
 - dataset `strokeGlyphs`: Digits drawn from jittered pen paths, with the path of each image as truth. `src/lib/datasets/stroke-glyphs.ts:193` `omai-engine/datasets`
 - dataset `sunspots`: Yearly sunspot numbers. `src/lib/datasets/timeseries.ts:540` `omai-engine/datasets`
 - dataset `survivalData`: Survival times with known hazards, censoring and late entry. `src/lib/datasets/predictions.ts:265` `omai-engine/datasets`
@@ -244,7 +244,7 @@ Part of [datasets](../datasets.md).
 - dataset `tinyShakespeare`: Tiny Shakespeare text. `src/lib/datasets/corpus.ts:491` `omai-engine/datasets`
 - dataset `titanic`: Titanic survival counts. `src/lib/datasets/classification-real.ts:274` `omai-engine/datasets`
 - dataset `topicCorpus`: Topic-model corpus with true topics. `src/lib/datasets/corpus.ts:122` `omai-engine/datasets`
-- dataset `torus`: Torus manifold. `src/lib/datasets/manifolds.ts:330` `omai-engine/datasets`
+- dataset `torus`: Torus manifold. `src/lib/datasets/manifolds.ts:331` `omai-engine/datasets`
 - dataset `toySuperposition`: Toy model of superposition data. `src/lib/datasets/latent.ts:301` `omai-engine/datasets`
 - dataset `translationPairs`: English and French sentences from a grammar, word alignments known. `src/lib/datasets/translation.ts:92` `omai-engine/datasets`
 - dataset `treatmentEffects`: Observational data with known treatment effects. `src/lib/datasets/causal.ts:188` `omai-engine/datasets`
