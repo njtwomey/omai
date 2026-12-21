@@ -6741,7 +6741,7 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 6
+      "cases": 8
     },
     {
       "fixture": "timeseries/cointegration.json",

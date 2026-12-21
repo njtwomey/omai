@@ -11,7 +11,9 @@ the cases keep clear of those degrees of freedom, so no convention enters.
 
 Each case gives, per step, the log predictive of the observation, the mean and standard deviation of the predictive
 (the mixture over run lengths), the probability that a segment starts at this observation (run length 1 after it), the
-most probable run length and its probability, and, at the end, the log evidence."""
+most probable run length and its probability, and, at the end, the log evidence. The detector cases give the scores of
+the change-point detector of anomaly/series-detectors.ts, which runs the same recursion on the series in its own
+unit."""
 
 import numpy as np
 import numpy.typing as npt
@@ -108,6 +110,41 @@ def bocpd(y: Vector, model: dict[str, float | str], hazard: float) -> dict[str, 
     return result
 
 
+def change_point_scores(y: Vector, shift: str, hazard: float, delay: int) -> tuple[Vector, float, float]:
+    """The scores of anomaly/series-detectors.ts' change-point detector: the series centred on its median and divided by
+    the noise of its successive differences (1.4826 times their median absolute deviation over the square root of two),
+    the segment's prior as wide as the series is in that unit (at least 3), and the score of a value the posterior
+    probability that a segment starts there, read `delay` values later (or after the last value, for the last ones). The
+    first value starts the first segment and scores 0."""
+    centre = float(np.median(y))
+    steps = np.diff(y)
+    deviation = float(np.median(np.abs(steps - np.median(steps))))
+    robust = 1.4826 * deviation / np.sqrt(2.0)
+    std = float(np.std(y))
+    noise = robust if robust > 0 else (std or 1.0)
+    spread = max(3.0, std / noise)
+    z = (y - centre) / noise
+    model: dict[str, float | str] = (
+        {"kind": "mean", "sigma": 1.0, "priorMean": 0.0, "priorStd": spread}
+        if shift == "mean"
+        else {"kind": "mean-variance", "mu0": 0.0, "kappa0": 1.0 / spread**2, "alpha0": 1.0, "beta0": 1.0}
+    )
+    n = len(z)
+    weights = {0: 1.0}
+    scores = np.zeros(n)
+    for t in range(n):
+        starts = list(weights)
+        joint = np.array([weights[s] * np.exp(predictive(model, z[s:t], float(z[t]))[0]) for s in starts])
+        posterior = joint / joint.sum()
+        for s, p in zip(starts, posterior, strict=True):
+            # A start is read once its run holds `delay` values, or at the end.
+            if s > 0 and (t - s + 1 == delay or (t == n - 1 and t - s + 1 < delay)):
+                scores[s] = float(p)
+        weights = {s: float(p) * (1.0 - hazard) for s, p in zip(starts, posterior, strict=True)}
+        weights[t + 1] = hazard
+    return scores, centre, noise
+
+
 def cases() -> list[Case]:
     g = rng(5)
     mean_series = np.concatenate([g.normal(0.0, 0.5, 25), g.normal(3.0, 0.5, 20), g.normal(-1.0, 0.5, 20)])
@@ -142,6 +179,21 @@ def cases() -> list[Case]:
                 model=str(model["kind"]),
                 hazardRate=hazard,
                 **knobs,
+            )
+        )
+    for shift, y, hazard, delay in [("mean", mean_series, 0.01, 10), ("mean-and-variance", both_series, 0.02, 5)]:
+        scores, centre, noise = change_point_scores(y, shift, hazard, delay)
+        out.append(
+            case(
+                f"detector/{shift}",
+                "detector",
+                [y],
+                {"scores": scores, "centre": np.asarray(centre), "noise": np.asarray(noise)},
+                rtol=1e-9,
+                atol=1e-10,
+                shift=shift,
+                hazard=hazard,
+                delay=delay,
             )
         )
     return out

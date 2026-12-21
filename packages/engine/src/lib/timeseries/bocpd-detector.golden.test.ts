@@ -21,24 +21,29 @@ const KNOBS = [
   'rate',
 ] as const
 
-learnGolden('the BOCPD detector against Adams and MacKay in numpy and scipy', 'timeseries/bocpd_detector', {
-  bocpd: ([y], p, c) => {
-    // The knobs of the segment model are the case's parameters of the same names; the hazard's rate is `hazardRate`.
-    const knobs = Object.fromEntries(KNOBS.filter((k) => p[k] !== undefined).map((k) => [k, num(p, k)]))
-    const fitted = bocpdDetector({
-      model: { kind: str(p, 'model'), ...knobs },
-      hazard: { kind: 'constant', rate: num(p, 'hazardRate') },
-    }).fit(changepointData(Array.from(toFlat(y as never))))
-    expect(fitted.params.steps, c.name).toBe(toFlat(y as never).length)
-    const f = fitted.params
-    return {
-      logPredictive: [...f.logPredictive],
-      predictiveMean: [...f.predictiveMean],
-      predictiveStd: [...f.predictiveStd],
-      changeProbability: [...f.changeProbability],
-      mapRunLength: [...f.mapRunLength],
-      mapProbability: [...f.mapProbability],
-      logEvidence: f.logEvidence,
-    }
+learnGolden(
+  'the BOCPD detector against Adams and MacKay in numpy and scipy',
+  'timeseries/bocpd_detector',
+  {
+    bocpd: ([y], p, c) => {
+      // The knobs of the segment model are the case's parameters of the same names; the hazard's rate is `hazardRate`.
+      const knobs = Object.fromEntries(KNOBS.filter((k) => p[k] !== undefined).map((k) => [k, num(p, k)]))
+      const fitted = bocpdDetector({
+        model: { kind: str(p, 'model'), ...knobs },
+        hazard: { kind: 'constant', rate: num(p, 'hazardRate') },
+      }).fit(changepointData(Array.from(toFlat(y as never))))
+      expect(fitted.params.steps, c.name).toBe(toFlat(y as never).length)
+      const f = fitted.params
+      return {
+        logPredictive: [...f.logPredictive],
+        predictiveMean: [...f.predictiveMean],
+        predictiveStd: [...f.predictiveStd],
+        changeProbability: [...f.changeProbability],
+        mapRunLength: [...f.mapRunLength],
+        mapProbability: [...f.mapProbability],
+        logEvidence: f.logEvidence,
+      }
+    },
   },
-})
+  ['bocpd'],
+)

@@ -3,7 +3,7 @@ import { decode, expectMatches, loadFixture } from '../../testing/golden.ts'
 import { key } from '../random/index.ts'
 import { spearman } from '../stats/index.ts'
 import { type Tensor, tensor, toFlat } from '../tensor/index.ts'
-import { averagePathLength, isolationForest } from './isolation.ts'
+import { averagePathLength, extendedIsolationForest, isolationForest } from './isolation.ts'
 
 // Random trees: a forest agrees with scikit-learn's only in expectation, so the scores are held to the average of twenty of
 // its forests within a few standard deviations of one forest, and the ranking of the rows is checked besides (the
@@ -32,12 +32,13 @@ describe('the isolation forests against scikit-learn', () => {
       }
       const [x, q] = inputs as [Tensor, Tensor]
       const p = c.params
-      const model = isolationForest({
+      const hyper = {
         nEstimators: p['trees'] as number,
         maxSamples: p['samples'] as number,
-        extended: p['extended'] as boolean,
         ...(p['extensionLevel'] === undefined ? {} : { extensionLevel: p['extensionLevel'] as number }),
-      })
+      }
+      // The extended cases go through the extended estimator, the others through the plain one.
+      const model = p['extended'] === true ? extendedIsolationForest(hyper) : isolationForest(hyper)
       const fitted = model.fit({ x }, { key: key(11) })
       const scores = Array.from(toFlat(fitted.anomalyScores(x)))
       const novel = Array.from(toFlat(fitted.anomalyScores(q)))
